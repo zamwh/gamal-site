@@ -1509,8 +1509,7 @@ class SalesAgent:
                     else:
                         text = SR.SAFE_HANDOFF
                         with self.lock:
-                        with self.lock:
-                        self._trace(session, st["turn"], "fallback", {"left": [k_ for k_, _ in chk2["problems"]]})
+                            self._trace(session, st["turn"], "fallback", {"left": [k_ for k_, _ in chk2["problems"]]})
                 else:
                     text = chk2["text"]
             else:
