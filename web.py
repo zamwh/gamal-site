@@ -271,13 +271,8 @@ class Server:
                             return self._file(fp, CTYPES[fp.rsplit(".", 1)[1]], "private, no-store")
                         q = {k: v[0] for k, v in urllib.parse.parse_qs(u_q).items()}
                         return self._send(200, admin.get(app, u, path, q))
-                    if path == "/api/voice/status":     # may this visitor talk to the voice salesman now?
-                        v = getattr(app, "voice", None)
-                        if not v:
-                            return self._send(200, {"on": False})
-                        vq = {k: x[0] for k, x in urllib.parse.parse_qs(u_q).items()}
-                        staff = bool(admin.user_for(app, self.headers.get("Cookie")))
-                        return self._send(200, v.status(str(vq.get("v", ""))[:40], self._vip(), staff))
+                    if path.startswith("/api/voice/"):
+                        return self._send(404, {"error": "voice_disabled"})
                     if path == "/api/wa/webhook":     # Meta checks the WhatsApp webhook address once
                         wa = getattr(app, "wa", None)
                         ch = wa.verify_get(urllib.parse.parse_qs(u_q)) if wa else None
@@ -392,40 +387,8 @@ class Server:
                             except Exception as e:
                                 print("interest:", e, flush=True)
                         return self._send(200, res)
-                    if path.startswith("/api/voice/"):   # the voice salesman: open / delegate / beat / close
-                        v = getattr(app, "voice", None)
-                        if not v:
-                            return self._send(404, {"error": "not found"})
-                        if server.limited(self._vip(), "voice"):
-                            return self._send(429, {"ok": False, "why": "rate"})
-                        call = str(data.get("call", ""))[:20]
-                        if path == "/api/voice/open":
-                            staff = bool(admin.user_for(app, self.headers.get("Cookie")))
-                            return self._send(200, v.open(str(data.get("visitor", ""))[:40], str(data.get("session", "")),
-                                                          str(data.get("sdp", "")), self._vip(), staff, bool(data.get("resume")),
-                                                          str(data.get("voice", ""))[:20] or None))
-                        if path == "/api/voice/turn":      # «رد ورد» voices: one recorded sentence in, the answer and its audio out
-                            if server.limited(self._vip(), "turn"):
-                                return self._send(429, {"ok": False, "why": "rate"})
-                            staff = bool(admin.user_for(app, self.headers.get("Cookie")))
-                            picks = data.get("picks") if isinstance(data.get("picks"), list) else None
-                            ms = data.get("ms")
-                            return self._send(200, v.turn(str(data.get("visitor", ""))[:40], str(data.get("session", "")),
-                                                          str(data.get("audio", "")), str(data.get("mime", ""))[:60],
-                                                          ms if isinstance(ms, (int, float)) else 0, self._vip(), staff, picks,
-                                                          bool(data.get("hello")), str(data.get("voice", ""))[:20] or None))
-                        if path == "/api/voice/delegate":
-                            picks = data.get("picks") if isinstance(data.get("picks"), list) else None
-                            return self._send(200, v.delegate(call, str(data.get("text", "")), picks))
-                        if path == "/api/voice/beat":
-                            sbm = data.get("standby_ms")
-                            return self._send(200, v.beat(call, sbm if isinstance(sbm, (int, float)) else None))
-                        if path == "/api/voice/close":
-                            usage = data.get("usage") if isinstance(data.get("usage"), (dict, list)) else None
-                            sbm = data.get("standby_ms")
-                            return self._send(200, v.close(call, usage, str(data.get("reason", "end"))[:20],
-                                                           sbm if isinstance(sbm, (int, float)) else None))
-                        return self._send(404, {"error": "not found"})
+                    if path.startswith("/api/voice/"):
+                        return self._send(404, {"error": "voice_disabled"})
                     if path == "/api/chat":
                         if server.limited(ip, "chat"):
                             return self._send(429, {"error": "رسائل كثيرة، انتظر دقيقة"})
