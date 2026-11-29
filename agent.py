@@ -163,7 +163,7 @@ TOOLS = [
             "consent": {"type": "boolean", "description": "الزبون وافق أن يُبلَّغ"}}, "required": ["category", "consent"]}}},
     {"type": "function", "function": {
         "name": "handoff_to_owner",
-        "description": "يحوّل الزبون لصاحب المحل عندما تظهر نية شراء جدية أو تفاوض أو طلب خاص. يرجع رابط تواصل يظهر للزبون كزر.",
+        "description": "يرجع زر تواصل. استدعه فقط إذا طلب الزبون صراحةً موظفاً/خدمة العملاء أو طلب إكمال الشراء؛ لا تستدعه لمجرد اعتراض على السعر أو تعثر الفهم أو طول المحادثة.",
         "parameters": {"type": "object", "properties": {
             "reason": {"type": "string"}, "summary": {"type": "string", "description": "ملخص سطر واحد لصاحب المحل"},
             "codes": {"type": "array", "items": {"type": "string"}}}, "required": ["reason", "summary"]}}},
@@ -1620,8 +1620,7 @@ class SalesAgent:
         self.taste.save(pkey, prof)
         if self.analytics:
             self.analytics.log_ai(session, "-", "canned", stage, "plain:" + why, 0, 0, 0, 0.0, int((time.time() - t0) * 1000), need)
-        return {"text": text, "pieces": pieces, "stage": stage, "canned": True, "suggest": self._suggest(c),
-                "handoff": self.whatsapp_link(self._focus(st, ref_code))}
+        return {"text": text, "pieces": pieces, "stage": stage, "canned": True, "suggest": self._suggest(c)}
 
     def _suggest(self, c):
         """Free quick-reply chips based on what we already know."""
