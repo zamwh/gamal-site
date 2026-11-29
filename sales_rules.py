@@ -392,11 +392,6 @@ def moment(r, known, shown, ref=None, pre=None, sold_ref=None, bridal=False, wan
         out.append(PLAYBOOK["ready"] + (f" القطعة: [[{ref}]]." if ref else ""))
         if bridal:
             out.append("هذي قطعة مناسبة عرس وهو جاهز يشتري: قل إن فريق المبيعات يكمل معه على الواتساب باسم القطعة (الزر تحت).")
-    elif not shown and not wants_show and len(missing) == 3 and not (sel & {"kind", "occasion", "budget", "piece"}):
-        discovery = True
-        out.append(f"ما نعرف عنه شي للحين: اسأل سؤال واحد بس عن {SLOT_Q['occasion']}. لا تبحث ولا تعرض قطع في هذا الرد."
-                   + ("" if r.get("intents") else " وإذا سؤاله ما له علاقة بالذهب أو المحل، قل بلطف إنك مساعد المحل وما عندك هذي "
-                                                   "المعلومة، بدون ما تخمّن أي جواب، وبعدها سؤالك."))
     elif not shown and (sel & {"kind", "occasion", "budget", "browse_strong", "browse"} or wants_show):
         if known.get("weight"):
             out.append(f"طلب وزن {known['weight']:g} جم: ابحث بـ near_weight={known['weight']:g}، واعرض الأقرب، وقل الفرق من diff_g "

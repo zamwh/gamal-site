@@ -37,6 +37,10 @@ check("1c «وين القطعة الأولى» is not a question about the shop'
 r = SR.route("السلام عليكم، متى تفتحون؟ وكم سعر الجرام اليوم؟ وأبغى أشوف عقد خفيف للدوام")
 check("1d a mixed message goes to the model, its common questions answered first",
       r["path"] == "llm" and r["faq"] == ["greet", "hours", "gold_price"] and "kind" in r["selling"], r)
+r = SR.route("كيف أحافظ على الذهب؟")
+m, d = SR.moment(r, {}, False)
+check("1e a general gold question is not forced into a sales questionnaire",
+      not d and "ما نعرف عنه شي للحين" not in m, (r, m, d))
 r = SR.route("عطني خصم على الطقم الأول", shown=True)
 check("1e a discount question with a piece still goes to the sales team", r["path"] == "template" and r["faq"] == ["discount"], r)
 
