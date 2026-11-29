@@ -1143,8 +1143,7 @@ class SalesAgent:
                 return ask("save_plan", f"سعر الجنيه {ps:,.0f} ريال يمني على {basis}، وميزانيتك أقل منه شوي. تقدر تزيدها شوي، "
                                         "ولا تحب أعرض لك قطع ذهب خفيفة ضمن ميزانيتك؟")
             return ask("save_plan", f"بميزانية {float(budget):,.0f} تقدر تاخذ {n} جنيه ذهب، مجموعها {n * ps:,.0f} ريال يمني على {basis}، "
-                                    "والسعر النهائي بسعر يوم الشراء. فريق المبيعات يجهزها لك ويثبت معك الشراء على الواتساب (الزر تحت).",
-                       handoff=True)
+                                    "والسعر النهائي بسعر يوم الشراء.")
         if not (f.get("occasion") or f.get("style")) and "use" not in asked and not (kind and (budget or weight)):
             return ask("use", ok + "لبس يومي، ولا لمناسبة وتبغاه لافت للحضور؟")
         if not kind and "kind" not in asked:
