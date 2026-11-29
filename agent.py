@@ -626,7 +626,7 @@ class SalesAgent:
         near_budget = bool(budget) and sort == "taste" and not args.get("similar_to_code")
         if near_budget:                                # a stated budget: the asked kind first, closest to the budget, not the cheapest
             base = [p for p in pool if not other(p)] or pool
-            band = [p for p in base if p["price"] >= float(budget) * 0.6]
+            band = [p for p in base if p["price"] >= max(0.0, float(budget) - budget_below)]
             pool = band or base
         if sort != "taste":
             key = {"price_asc": lambda p: p["price"], "price_desc": lambda p: -p["price"],
