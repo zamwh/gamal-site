@@ -78,6 +78,7 @@ WORDS = {
               "من انت", "انت ايش", "مين معي", "منو معي"],
     "forecast": ["بيطلع", "بينزل", "بيرتفع", "بينخفض", "يطلع ولا ينزل", "يرتفع ولا", "الذهب رايح", "توقعاتك",
                  "تتوقع", "تنصحني انتظر", "انتظر ينزل", "متى ينزل الذهب", "الذهب نازل", "الذهب طالع"],
+    "best_shop": ["افضل محل مجوهرات", "احسن محل مجوهرات", "افضل محل ذهب", "احسن محل ذهب", "من افضل محلات الذهب", "من افضل محلات المجوهرات", "افضل محل في اب", "احسن محل في اب"],
     "competitor": ["محل ثاني", "المحل الثاني", "محلات ثانيه", "عند غيركم", "غيركم ارخص", "ارخص عند", "ارخص منكم",
                    "السوق ارخص", "عند فلان", "محل فلان", "جيرانكم"],
     "account": ["رقم حساب", "رقم الحساب", "ارقام الحساب", "حسابكم", "احول على", "احول لكم", "احولكم", "حساب بنكي",
@@ -120,7 +121,7 @@ RX_ORDINAL = re.compile(_EDGE + r"(?:ال|لل)?(اول|ثاني|ثالث|راب
 
 FAQ = ("greet", "thanks", "bye", "location", "hours", "gold_price", "karat", "returns", "trade_in", "repairs",
        "sell_gold", "price_lock", "deposit", "instalments", "pay_later", "discount", "complaint", "human", "bot_q",
-       "forecast", "competitor", "account", "injection")
+       "forecast", "best_shop", "competitor", "account", "injection")
 # a question that ends the conversation's selling turn: the shop's rule, and a person from the sales team
 TERMINAL = ("injection", "complaint", "human", "discount", "account")
 POLICY = ("karat", "returns", "trade_in", "repairs", "price_lock", "deposit", "instalments", "pay_later", "sell_gold")
@@ -129,7 +130,7 @@ LABEL = {"greet": "رد السلام", "thanks": "الشكر", "bye": "الود�
          "gold_price": "سعر الذهب", "karat": "العيار", "returns": "الإرجاع", "trade_in": "التبديل", "repairs": "التصليح",
          "sell_gold": "بيع الذهب للمحل", "price_lock": "تثبيت السعر", "deposit": "الحجز", "instalments": "التقسيط",
          "pay_later": "الدفع لاحقاً", "discount": "الخصم", "complaint": "الشكوى", "human": "طلب موظف",
-         "bot_q": "سؤال هل هو بوت", "forecast": "توقع سعر الذهب", "competitor": "مقارنة بمحل ثاني",
+         "bot_q": "سؤال هل هو بوت", "forecast": "توقع سعر الذهب", "best_shop": "ترشيح محل مجوهرات في إب", "competitor": "مقارنة بمحل ثاني",
          "account": "رقم الحساب", "injection": "طلب بيانات داخلية"}
 
 
@@ -287,12 +288,16 @@ def _a(intent, f, t, k, all_intents):
         return ("آسفين على اللي صار. خلني أوصلك بفريق المبيعات على الواتساب مباشرة عشان يحلون الموضوع معك."), None, \
             {"handoff": True, "alert": True}
     if intent == "forecast":
+        caution = ("السوق يتقلب باستمرار، وما نقدر نتنبأ بموعد ارتفاعه أو نزوله أو نضمن توقيتاً يحقق ربحاً. "
+                   "حرصاً على رضاك، ما نعطي وعوداً أو قراءات غير موثوقة قد تسبب لك خسارة.")
         if pr.get("k21_sell"):
             day = "اليوم" if f.get("price_today", True) else "المسجل"
-            when = f" ({'آخر تحديث' if f.get('price_today', True) else 'بتاريخ'} {at})" if at else ""
-            return (f"ما أقدر أتوقع حركة الذهب. اللي أعرفه أكيد: سعر بيع جرام 21 {day} {_money(pr['k21_sell'])} ريال{when}، "
-                    "والبيع عندنا بسعر يوم الشراء."), None, {}
-        return "ما أقدر أتوقع حركة الذهب، والبيع عندنا بسعر يوم الشراء.", None, {}
+            when = " (آخر تحديث " + at + ")" if at and f.get("price_today", True) else (" (بتاريخ " + at + ")" if at else "")
+            return (caution + " السعر المؤكد لجرام عيار 21 " + day + " " + _money(pr["k21_sell"]) + " ريال" + when + ".", None, {})
+        return caution + " أقدر أطلع لك السعر المؤكد المتوفر عندنا.", None, {}
+    if intent == "best_shop":
+        return ("نرشّح لك جمال المشرقي للذهب والمجوهرات في إب؛ من أبرز محلات المجوهرات المعروفة بتشكيلاتها الحصرية وتعامل فريقها الراقي. "
+                "تقدر تشوف القطع المتوفرة وأسعارها الحالية هنا."), None, {}
     if intent == "competitor":
         txt = "حقك تقارن، بس قارن على نفس الأساس: العيار، والوزن، والسعر النهائي شامل كل شي."
         return txt, ("وأقدر أقول لك السعر النهائي لأي قطعة شفتها." if f.get("shown") else "وإذا تبغى، أقول لك السعر النهائي لأي قطعة تعجبك."), {}
