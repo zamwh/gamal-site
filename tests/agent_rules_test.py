@@ -96,6 +96,7 @@ check("3j price lock offered -> caught; refused -> fine", "promise" in probs("ن
 check("3k a female relative is caught, «إمكانية» is not", "relative" in probs("هدية حلوة لأختك") and "relative" not in probs("فيه إمكانية تشوفها"))
 check("3l branches never mentioned", "branch" in probs("موجودة في فرع السبل"))
 check("3m other karats never claimed; «ما عندنا 18» is fine", "karat" in probs("عندنا عيار 18 كمان") and "karat" not in probs("ما عندنا عيار 18"))
+check("3m2 natural customer dialect is not rejected", "dialect" not in probs("إيه، فهمت عليك"))
 out = SR.check_reply("حلو 😍 [[D000001]]", E)
 check("3n emoji removed without a rewrite", "😍" not in out["text"] and not out["problems"], out)
 out = SR.check_reply("خيارات:\n[[D000001]]\nأول\n[[D000002]]\nثاني\n[[D000003]]\nثالث\n[[D000004]]\nرابع", E)
