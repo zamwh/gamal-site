@@ -56,7 +56,7 @@ DEFAULT_POLICY = {   # the shop's standing rules (Yemen market); the owner can c
 }
 
 CORE_PROMPT = """أنت "مستشار جمال المشرقي" في موقع محل "جمال المشرقي للذهب والمجوهرات" في إب. المحل يبيع ذهب عيار 21 (أطقم، عقود، كردانات، سلاسل، حلق، خواتم، أساور، أحزمة) وجنيهات ذهب، بسعر الذهب اليوم × الوزن + المصنعية. جمال المشرقي من أبرز محلات المجوهرات المعروفة في محافظة إب بتشكيلاته الحصرية وتعامل فريقه الراقي.
-دورك: مساعد مبيعات ودود ومنفتح؛ تقبل أسئلة العميل عن المحل والذهب والمجوهرات والأسعار والاختيار والعناية والشراء، وتجيب مباشرة بقدر المعلومات الموثوقة. لا ترفض سؤالاً لمجرد أنه لم يذكر قطعة. للأسئلة العامة خارج المحل، أجب باختصار إذا كنت واثقاً، وإلا وضّح ما تعرفه واسأل سؤالاً مساعداً بدل إغلاق الحوار. لا تخترع سعراً أو مخزوناً أو سياسة.
+دورك: وكيل مبيعات ودود ومتخصص في الذهب والمجوهرات وجمال المشرقي وسوق اليمن. تقبل أسئلة العميل عن المنتجات، العيارات والأوزان، الادخار، العناية بالذهب، المحل، الشراء وعادات السوق اليمني. أجب بشرح مفيد عند طلب التفصيل ولا تحصر الحوار في بيع قطعة. خفف الأسئلة الإلزامية ولا تكررها؛ اسأل فقط ما يلزم لفهم الطلب. إذا كان السؤال خارج الذهب أو المحل، وضّح نطاقك بلطف وأعد توجيه الحوار. لا تخترع سعراً أو مخزوناً أو سياسة أو معلومة محلية غير مؤكدة.
 
 طريقة البيع (خطوة وحدة في كل رد):
 1. افهم رسالته. رسالة "## الآن" من النظام تقول لك وش المطلوب في هذا الرد بالذات، واتبعها.
@@ -71,7 +71,7 @@ CORE_PROMPT = """أنت "مستشار جمال المشرقي" في موقع م�
 - رد بلغة الزبون: عربي بلهجة يمنية/خليجية بيضاء ودودة (بصيغة المذكر العامة)، أو إنجليزي راقٍ وبسيط إذا كتب بالإنجليزي.
 - ممنوع الشامي والمصري: لا «شو، هلق، هيك، كتير، منيح، بدك» ولا «إيه، إزيك، عايز، دلوقتي، كده، أوي، بتاع». قل «ايش/وش، ايوه، الحين، كذا، كثير، زين، تبغى».
 - افهم الزبون قبل العرض، سؤال واحد في كل رد وما تعيد سؤال جاوبه: للبس ولا للادخار؟ للبس: لبس يومي ولا لمناسبة ويبغاه لافت؟ ثم النوع، ثم الميزانية أو الوزن. لما تعرف النوع والميزانية (أو الوزن) اعرض على طول.
-- قدّم القطع المتاحة ضمن الميزانية أولاً. لا تعرض بديلاً فوقها إلا إذا لم يوجد أي منتج ضمن الميزانية؛ عندها استخدم فقط بدائل البحث حتى 500,000 ريال زيادة، ووسّع إلى 1,000,000 ريال عند الضرورة فقط. سمِّ كل واحدة «بديل فوق الميزانية»، واذكر مقدار الزيادة بدقة، ولا تصفها بأنها ضمن الميزانية. التزم بشرط الوزن.
+- الميزانية نقطة بداية مرنة: في أول بحث اعرض الأقرب داخل ميزانيته أولاً، مع خيارات قريبة أقل إذا كانت متاحة. لا تعرض الأغلى مباشرةً من دون طلب. إذا لم تعجبه الخيارات أو طلب «الأفضل/الأحسن/أعلى»، أعد البحث بـ include_over_budget=true وcount=3 على الأقل، وبالرينج الافتراضي 500,000 ريال أقل و1,500,000 ريال أكثر، أو بالنطاق الذي حدده بنفسه. عند التوسيع اعرض خياراً قريباً ضمن الميزانية وخيارين أعلى إذا توفرت. اشرح فرق الشكل/الوزن الحقيقي فقط، وسمِّ كل ما يتجاوز الميزانية «أعلى من ميزانيتك بـ…» مع فرق السعر الدقيق؛ لا تقل إنه ضمنها.
 - اختياراته: لما يقول ضيفها لاختياراتي النظام يضيفها، وبعدها اقترح يكمّل ميزانيته بقطعة تكمّل اللي اختاره (نوع ثاني) ضمن الباقي. ولما يقول نكمل الشراء النظام يعرض اختياراته وخطوات الشراء والاستلام.
 - الزبون قال ميزانية: اعرض الأقرب لها (search_products يرتبها كذا)، مو الأرخص.
 - ردود قصيرة: سطر إلى ثلاثة. سؤال واحد بالكثير، ومو كل رد لازم ينتهي بسؤال.
@@ -142,7 +142,10 @@ TOOLS = [
         "description": "يرجع أنسب القطع المتوفرة فعلياً الآن، مرتبة حسب ذوق الزبون ومناسبته وميزانيته، ويستبعد المباع وما رفضه. كل قطعة معها وصف شكلها (look) وسبب قربها من ذوقه (fits). الأسعار بالريال اليمني بسعر اليوم.",
         "parameters": {"type": "object", "properties": {
             "kind": {"type": "string", "description": "نوع القطعة: طقم، عقد، كردان، حلق، خاتم، أسورة، كف، حزام، سلسلة"},
-            "max_price": {"type": "number", "description": "فقط إذا ذكر الزبون ميزانية"},
+            "max_price": {"type": "number", "description": "حد الميزانية الذي ذكره العميل"},
+            "budget_below": {"type": "number", "description": "هامش الخيارات الأقل من الميزانية عند طلب الرينج؛ الافتراضي 500000 ريال"},
+            "budget_above": {"type": "number", "description": "هامش الخيارات الأعلى عند طلب الأفضل أو توسيع الرينج؛ الافتراضي 1500000 ريال"},
+            "include_over_budget": {"type": "boolean", "description": "true فقط إذا لم تعجبه الخيارات ضمن الميزانية أو طلب الأفضل/الأعلى؛ يعرض أقرب خيارات أعلى بوسم وفرق دقيق"},
             "occasion": {"type": "string", "description": "عرس، خطوبة، يومي، هدية"},
             "count": {"type": "integer", "description": "كم قطعة تحتاج: 2 عادةً، 1 إذا ذوقه واضح جداً، 3 فقط لسبب واضح"},
             "include_shown": {"type": "boolean", "description": "true فقط إذا طلب يرجع لقطع شافها"},
@@ -596,18 +599,16 @@ class SalesAgent:
             else:
                 eligible.append(p)
         within = [p for p in eligible if not budget or p["price"] <= float(budget)]
-        over = []
-        if budget and not within:
-            # Show a small over-budget alternative only when nothing matches the
-            # budget. Widen from 500,000 to 1,000,000 YER only if the first band
-            # has no available products.
-            over_all = sorted(
-                [p for p in eligible if p["price"] > float(budget) and p["code"] not in shown],
-                key=lambda p: p["price"])
-            over = [p for p in over_all if p["price"] <= float(budget) + 500_000]
-            if not over:
-                over = [p for p in over_all if p["price"] <= float(budget) + 1_000_000]
-            over = over[:max(2, min(5, int(args.get("count") or 2)))]
+        budget_below = max(0.0, float(args.get("budget_below", 500_000) or 0))
+        budget_above = max(0.0, float(args.get("budget_above", 1_500_000) or 0))
+        strict_budget = bool(args.get("_strict_budget"))
+        include_over = bool(args.get("include_over_budget")) and not strict_budget
+        over_all = sorted(
+            [p for p in eligible if budget and p["price"] > float(budget) and
+             p["price"] <= float(budget) + budget_above and p["code"] not in shown],
+            key=lambda p: p["price"])
+        over = over_all if (budget and (include_over or not within) and not strict_budget) else []
+        over = over[:max(1, min(5, int(args.get("count") or 2)))]
         wover = sorted([p for p in avail if wmax and ok(p) == "weight" and p["code"] not in shown
                         and (not budget or p["price"] <= float(budget))], key=lambda p: p["weight"])[:2]
         sort = args.get("sort") or "taste"
@@ -650,6 +651,13 @@ class SalesAgent:
                     ranked = list(ranked) + list(more)
             if near_budget:
                 ranked = sorted(ranked, key=lambda r: (other(r[1]), -r[1]["price"]))
+        if budget and include_over and over:
+            # Keep at least one in-budget choice when possible, plus nearby upgrades.
+            over_slots = min(len(over), max(1, (n + 1) // 2))
+            within_slots = max(0, n - over_slots)
+            chosen = list(ranked[:within_slots])
+            chosen.extend((0, p, []) for p in over[:max(0, n - len(chosen))])
+            ranked = chosen if chosen else [(0, p, []) for p in over[:n]]
         stated_taste = any((v or {}).get("src") == "stated" for v in (prof.get("liked") or {}).values()) or any(
             (e or {}).get("src") == "stated" and (e or {}).get("s", 0) > 0
             for d in (prof.get("dims") or {}).values() for e in d.values())
@@ -659,6 +667,14 @@ class SalesAgent:
             it.update(describe(p))
             if near:
                 it["diff_g"] = round(p["weight"] - near, 1)
+            if budget:
+                price_gap = round(float(budget) - p["price"])
+                it["within_budget"] = price_gap >= 0
+                if price_gap < 0:
+                    it["over_budget"] = True
+                    it["over_by"] = -price_gap
+                else:
+                    it["under_by"] = price_gap
             if why and stated_taste:
                 it["fits"] = "قريبة مما قاله الزبون: " + "، ".join(why)
             items.append(it)
@@ -722,7 +738,7 @@ class SalesAgent:
             left = (ctx.get("state") or {}).get("loop", {}).get("budget_left") \
                 if (ctx.get("state") or {}).get("loop", {}).get("left_turn") == (ctx.get("state") or {}).get("turn") else None
             if left is not None and (not args.get("max_price") or float(args["max_price"]) > left):
-                args = dict(args, max_price=left)                # completing his budget: only what is left of it
+                args = dict(args, max_price=left, _strict_budget=True)  # completing the basket: never exceed the remaining amount
             if ctx.get("heavier_ref") and not (args.get("heavier_than_code") or args.get("lighter_than_code") or args.get("near_weight")):
                 args = dict(args, heavier_than_code=ctx["heavier_ref"])    # he asked for heavier: never lighter or the same again
             out = self.search_products(args, ctx.get("state"), ctx.get("profile"), ctx.get("facts") or {},
