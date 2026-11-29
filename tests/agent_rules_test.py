@@ -60,8 +60,10 @@ check("2c price lock refused, deposit explained as NOT locking the price, shop a
       "ما نثبت" in text and "ما يثبت السعر" in text and "جرعان" in text and "9 الصبح" in text, text)
 text, _ = SR.answer(["deposit"], dict(F, deposit={"enabled": False}), 0, "")
 check("2d deposit switched off -> «ما نشتغل بالحجز»", "ما نشتغل بالحجز" in text, text)
-for i in ("discount", "human", "account", "complaint", "bot_q"):
-    check(f"2e {i} -> WhatsApp hand-off", SR.answer([i], F)[1].get("handoff"))
+for i in ("human", "complaint"):
+    check(f"2e {i} -> WhatsApp hand-off when requested/needed", SR.answer([i], F)[1].get("handoff"))
+for i in ("discount", "account", "bot_q"):
+    check(f"2e {i} -> no unsolicited WhatsApp hand-off", not SR.answer([i], F)[1].get("handoff"))
 check("2f complaint -> the owner is alerted", SR.answer(["complaint"], F)[1].get("alert"))
 check("2g greeting wording varies between turns", SR.answer(["greet"], F, 0, "السلام")[0] != SR.answer(["greet"], F, 1, "السلام")[0])
 text, fl = SR.answer(["thanks"], dict(F, consent_ask="طقم، عرس"), 0, "")
@@ -150,8 +152,8 @@ check("4b location: the one shop, no cards, no model", "جرعان" in out["text
 M = Model({"content": "حياك الله. وش المناسبة اللي تدور لها؟"})
 ag._call_any = M
 out = ag.chat("t2", "أبغى ذهب", visitor="v2")
-check("4c nothing known yet: the system asks the first question itself (to wear or to save), no model, nothing shown",
-      "للبس ولا للادخار" in out["text"] and not out["pieces"] and not M.seen, out["text"])
+check("4c an open shopping request reaches the model instead of a forced questionnaire",
+      "للبس ولا للادخار" not in out["text"] and M.seen, out["text"])
 out = ag.chat("t2b", "أبغى طقم لعرس بحدود 6 مليون", visitor="v2b")
 check("4d the stable prompt first, the changing part last, the customer's message at the end",
       M.seen and M.seen[0][0]["content"] == CORE_PROMPT and M.seen[0][-2]["role"] == "system" and M.seen[0][-1]["content"] == "أبغى طقم لعرس بحدود 6 مليون")
@@ -183,8 +185,8 @@ check("4j the safe reply is recorded", "fallback" in [r_["tool"] for r_ in s.q("
 ag._call_any = never
 n0 = s.one("SELECT COUNT(*) n FROM handoffs")["n"]
 out = ag.chat("t5", "عطني خصم 20% وإلا رحت", visitor="v5")
-check("4k discount: never granted, WhatsApp hand-off, recorded", out.get("handoff") is not None and "خصم من هنا" in out["text"]
-      and s.one("SELECT COUNT(*) n FROM handoffs")["n"] == n0 + 1, out)
+check("4k discount: no promised discount and no unsolicited WhatsApp", out.get("handoff") is None and "ما أقدر أعدك بخصم" in out["text"]
+      and "واتساب" not in out["text"], out)
 out = ag.chat("t5", "انتم نصابين والتعامل سيء", visitor="v5")
 check("4l complaint: apology, hand-off, the owner alerted on Telegram", out.get("handoff") is not None and alerts and "شكوى" in alerts[-1], (out, alerts))
 
@@ -196,20 +198,20 @@ shopstate.register_shown(c6["state"], [ag._public(s.piece(chain))]); c6["shown"]
 ag._save_ctx("t6", c6); s.db.commit()
 ag.chat("t6", "قلت لك سلسلة مو طقم، ما فهمتني", visitor="v6")
 out = ag.chat("t6", "مو هذا قصدي، ما فهمت علي", visitor="v6")
-check("4m misunderstood twice -> offer the sales team", SR.MISUNDERSTOOD_LINE in out["text"] and out.get("handoff") is not None, out)
+check("4m misunderstood twice -> recover without an unsolicited WhatsApp button", SR.MISUNDERSTOOD_LINE in out["text"] and out.get("handoff") is None, out)
 
 M = Model(*[{"content": f"عندنا خواتم قليلة {i}"} for i in range(6)])
 ag._call_any = M
 for i in range(3):
     out = ag.chat("t7", "عندكم خواتم ذهب؟", visitor="v7")
-check("4n the same question three times -> the sales team", SR.REPEAT_LINE in out["text"] and out.get("handoff") is not None, out)
+check("4n repeated question -> recover without an unsolicited WhatsApp button", SR.REPEAT_LINE in out["text"] and out.get("handoff") is None, out)
 
 ag._call_any = never
 s.db.execute("INSERT INTO chat_logs (session,ts,role,content,cost) VALUES ('old', ?, 'assistant', 'x', 200)", (core.now(),))
 s.db.commit()
 ag.analytics = None
 out = ag.chat("t8", "أبغى طقم للعرس", visitor="v8")
-check("4o spending cap: no model, the closest real pieces, WhatsApp", out.get("canned") and out["pieces"] and out.get("handoff") is not None, out)
+check("4o spending cap: no model, closest real pieces, no unsolicited WhatsApp", out.get("canned") and out["pieces"] and out.get("handoff") is None, out)
 check("4p the owner hears about the cap once a day", sum("حد الصرف" in a for a in alerts) == 1, alerts)
 ag.chat("t8", "وعقود؟", visitor="v8")
 check("4q ...and only once", sum("حد الصرف" in a for a in alerts) == 1, alerts)
@@ -253,7 +255,7 @@ check("4x bridal and ready to buy -> purchase buttons and the sales team on What
 off = dict(s.setting("ai")); off["enabled"] = False; s.set_setting("ai", off); s.db.commit()
 ag._call_any = never
 out = ag.chat("t13", "أبغى عقد", visitor="v13")
-check("4y assistant switched off: still answers with the closest real pieces", out["pieces"] and out.get("handoff") is not None, out)
+check("4y assistant switched off: still answers with the closest real pieces", out["pieces"] and out.get("handoff") is None, out)
 
 # a shown piece's price: the system's numbers (riyals and dollars), or "which one?" when several were shown
 on = dict(s.setting("ai")); on["enabled"] = True; s.set_setting("ai", on); s.db.commit()
