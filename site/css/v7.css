@@ -171,3 +171,7 @@ html.day .vd-end{color:#c24f3c;background:rgba(194,79,60,.08);border-color:rgba(
 .g2s-act .g2s-map-brand{display:inline-flex;align-items:center;gap:4px;direction:ltr;white-space:nowrap}
 .g2s-act .g2s-map-brand img{display:block;width:66px;height:26px;object-fit:contain;flex:none}
 .g2s-act .g2s-map-brand b{font-weight:500;color:var(--ink)}
+/* Location actions: compact on desktop and full-width on phones. */
+.g2s-act .g2s-map,.g2s-act .g2s-wa{min-width:0;padding-inline:16px;gap:7px;font-size:14px}
+.g2s-act .g2s-map svg,.g2s-act .g2s-wa svg{flex:none}
+@media (max-width:480px){.g2s-act{display:grid;grid-template-columns:1fr}.g2s-act .btn{width:100%;min-width:0}}
