@@ -121,7 +121,7 @@ RX_ORDINAL = re.compile(_EDGE + r"(?:ال|لل)?(اول|ثاني|ثالث|راب
 
 FAQ = ("greet", "thanks", "bye", "location", "hours", "gold_price", "karat", "returns", "trade_in", "repairs",
        "sell_gold", "price_lock", "deposit", "instalments", "pay_later", "discount", "complaint", "human", "bot_q",
-       "forecast", "best_shop", "competitor", "account", "injection")
+       "forecast", "competitor", "account", "injection")
 # a question that ends the conversation's selling turn: the shop's rule, and a person from the sales team
 TERMINAL = ("injection", "complaint", "human", "discount", "account")
 POLICY = ("karat", "returns", "trade_in", "repairs", "price_lock", "deposit", "instalments", "pay_later", "sell_gold")

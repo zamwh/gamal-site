@@ -51,8 +51,8 @@ r5within = ag.search_products({"kind": "طقم", "max_price": cheapest_set + 100
 check('9c when an in-budget product exists, no over-budget product is mixed in',
       r5within["items"] and all(i["price"] <= cheapest_set + 100_000 for i in r5within["items"])
       and not r5within.get("over_budget"), [(i["price"], i.get("over_by")) for i in r5within["items"]])
-r5far = ag.search_products({"kind": "طقم", "max_price": cheapest_set - 1_000_001, "count": 2}, shopstate.new_state())
-check('9d do not widen beyond one million over budget',
+r5far = ag.search_products({"kind": "طقم", "max_price": cheapest_set - 1_500_001, "count": 2}, shopstate.new_state())
+check('9d do not widen beyond one and a half million over budget',
       not r5far["items"] and not r5far.get("over_budget"), r5far)
 lightest = min(p["weight"] for p in ag._available() if ag._match_kind(p, "عقد"))
 r6 = ag.search_products({"kind": "عقد", "max_weight": lightest - 5, "count": 2}, shopstate.new_state())

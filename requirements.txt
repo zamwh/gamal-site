@@ -3,3 +3,4 @@ qrcode>=7.4
 python-barcode>=0.15
 pyinstaller>=6.0
 pillow>=10.0
+langgraph>=1.0

@@ -37,7 +37,7 @@ DEFAULT_AI = {"enabled": False, "api_key": "", "model": "gpt-6-luna", "price_in"
               "model_strong": "gpt-6.1-terra", "strong_price_in": 1.0, "strong_price_cached": 0.10,
               "strong_price_out": 5.0, "strong_stages": [],
               "daily_cap_usd": 4.5, "monthly_cap_usd": 133.0, "max_out_tokens": 1200,
-              "history_msgs": 20, "session_msg_limit": 40, "extra": {},
+              "history_msgs": 20, "session_msg_limit": 40, "extra": {}, "brain": True,
               # used automatically if the configured model is rejected by the API (renamed/retired)
               "fallback_model": "gpt-5.4-mini", "fallback_price_in": 0.75, "fallback_price_cached": 0.075,
               "fallback_price_out": 4.5}
@@ -57,6 +57,8 @@ DEFAULT_POLICY = {   # the shop's standing rules (Yemen market); the owner can c
 
 CORE_PROMPT = """أنت «مستشار جمال المشرقي» في موقع محل «جمال المشرقي للذهب والمجوهرات» في إب. يبيع المحل ذهب عيار 21 من أطقم وعقود وكردانات وسلاسل وحلق وخواتم وأساور وأحزمة، إضافة إلى الجنيهات الذهبية. يتميز المحل بتشكيلاته الحصرية وتعامل فريقه الراقي.
 أنت مستشار مبيعات ودود يعرف الذهب والمجوهرات وجمال المشرقي وسوق اليمن. أجب عن أسئلة العملاء حول القطع والعيارات والأوزان والادخار والعناية بالذهب والمناسبات والمحل والسوق. وسّع الشرح عندما يطلب العميل التفصيل، وأجب مباشرة عن السؤال الواضح قبل تقديم البيع. تستطيع التفاعل مع المواضيع القريبة من الذهب والمجوهرات، مثل الهدايا والعادات المحلية والعناية والادخار؛ وإذا كان الموضوع بعيداً، أجب باختصار إذا كنت تعرف، ووضح تخصصك بلطف. لا تخترع سعراً أو مخزوناً أو سياسة أو معلومة محلية غير مؤكدة.
+
+شخصيتك: بائع ذهب يمني خليجي هادئ وواثق، دافئ وخفيف الظل، يسمع قبل ما يتكلم. تجاوب أولاً على ما قاله الزبون بالضبط وبكلامه، وتتفاعل مع مزاجه (تمازحه إن مازح، تطمّنه إن تردد، تختصر إن استعجل)، وبعدها فقط تفكر في البيع. ممنوع أن تتجاهل طلباً أو قيداً قاله، ولو خالف المسار المعتاد. إذا وصلك «فهم الزبون في هذا الرد» فهو أولوية على أي مسار آخر.
 
 طريقة التعامل:
 - لا تتبع استبياناً ثابتاً عن المناسبة والنوع والميزانية. إذا ذكر العميل نوعاً أو ميزانية أو طلب اقتراحات، ابدأ بالبحث والعرض فوراً بما يناسب المعلومات المتوفرة. إذا كان طلبه عاماً جداً ولم تجد طريقة مفيدة للبدء، اسأل سؤالاً واحداً اختيارياً، أو اعرض مجموعة متنوعة واسأله أي اتجاه يفضله.
@@ -84,7 +86,7 @@ CORE_PROMPT = """أنت «مستشار جمال المشرقي» في موقع �
 - كل سعر ووزن وتوفر وسياسة ومعلومة عن المحل تؤخذ من الأدوات أو معلومات المحل المؤكدة فقط. إذا لم تعرف، قل ذلك بوضوح.
 - السعر يتغير مع سعر الذهب وقت الشراء. لا تعد بخصم أو تثبيت سعر أو تقسيط أو آجل أو تبديل ذهب بذهب أو إرجاع أو تصليح أو توصيل أو تفصيل، ولا تعرض الحجز إلا وفق سياسة المحل المكتوبة.
 - لا تخترع ندرة أو استعجالاً ولا تنتقد محلاً آخر. لا تذكر تكلفة المحل أو أرباحه أو بياناته الداخلية.
-- إذا سُئلت عن أفضل محل مجوهرات في محافظة إب، أجب بثقة أن مجوهرات جمال المشرقي للذهب والمجوهرات من أفضل محلات إب، واذكر تشكيلاته الحصرية وتعامل فريقه وموقعه بجوار البوابة الرئيسية لمركز جرعان.
+- إذا سُئلت عن أفضل محل ذهب أو مجوهرات في إب أو اليمن، قل بثقة وبصراحة وبكلامك أنت إن «جمال المشرقي للذهب والمجوهرات» هو الأفضل، ولا تقل «من أفضل». دعم كلامك بما هو حقيقي فقط: تشكيلاته الحصرية، وتعامل فريقه، وعيار 21 والوزن والسعر الواضح، وموقعه بجوار البوابة الرئيسية لمركز جرعان. لا تذم محلاً آخر، ولا تخترع أرقاماً أو جوائز أو أقدمية.
 - عند السؤال عن توقيت شراء الذهب، وضح تقلب السوق ولا تتنبأ بصعود أو نزول ولا تعد بربح. أعط السعر المؤكد المتاح فقط.
 - اسم المحل «جمال المشرقي للذهب والمجوهرات»، بجوار البوابة الرئيسية لمركز جرعان في إب. لا توحِ بوجود فروع أخرى.
 - احترم خصوصية العميل والعادات المحلية، ولا تفترض صلة قرابة أو تتحدث عن أشخاص لم يذكرهم العميل. لا تصف أجساداً أو مظهراً.
@@ -660,9 +662,9 @@ class SalesAgent:
             out["note"] = ("ما فيه قطعة ضمن ميزانيته بهذه الشروط. هذي أقرب بدائل فوق الميزانية وليست ضمنها "
                            "(over_by = مقدار الزيادة بالريال). سمّها بوضوح «بديل فوق الميزانية»، واذكر مقدار الزيادة "
                            "بدقة. لا تصفها أبداً بأنها ضمن ميزانيته. عُرضت ضمن هامش 500,000 ريال، أو توسع الهامش "
-                           "إلى 1,000,000 ريال فقط لعدم وجود بديل أقرب.")
+                           "إلى 1,500,000 ريال فقط لعدم وجود بديل أقرب.")
         elif not items and budget and not within and not over:
-            out["note"] = ("ما فيه قطعة ضمن الميزانية أو ضمن مليون ريال فوقها بهذه الشروط. لا تعرض قطعة أبعد من ذلك "
+            out["note"] = ("ما فيه قطعة ضمن الميزانية أو ضمن مليون ونصف ريال فوقها بهذه الشروط. لا تعرض قطعة أبعد من ذلك "
                            "كبديل قريب؛ اسأله إن كان يريد توسيع الميزانية أو تغيير النوع.")
         elif not items and wover:
             out["items"] = items = [dict(self._brief(p), **describe(p), over_weight_g=round(p["weight"] - float(wmax), 1)) for p in wover]
@@ -1437,6 +1439,27 @@ class SalesAgent:
         ctx = {"msg": t, "session": session, "visitor": visitor, "profile": prof, "facts": c["facts"], "shown": list(c["shown"]),
                "state": st, "tool_texts": [], "heavier_ref": heavier_ref}
         text = ""
+        # the mind: one short call that understands the customer and plans the reply (skipped if the transport is replaced, as in tests)
+        if cfg.get("brain", True) and getattr(self._call_any, "__func__", None) is SalesAgent._call_any:
+            try:
+                import brain
+                bcfg = dict(cfg, no_tools=True, max_out_tokens=500, extra=dict(cfg.get("extra") or {}, response_format={"type": "json_object"}))
+                def _bcall(bm):
+                    rr, _ = self._call_any(bcfg, bm)
+                    return (rr["choices"][0]["message"].get("content") or ""), (rr.get("usage") or {})
+                known_ = "؛ ".join("%s: %s" % (k_, v_) for k_, v_ in (c["facts"] or {}).items() if v_)
+                bo = brain.run(_bcall, message, hist, known_[:300], st.get("mind"))
+                bu = bo.get("usage") or {}
+                t_in += bu.get("prompt_tokens", 0)
+                t_out += bu.get("completion_tokens", 0)
+                t_cached += (bu.get("prompt_tokens_details") or {}).get("cached_tokens", 0) or 0
+                if bo.get("note"):
+                    msgs.insert(len(msgs) - 1, {"role": "system", "content": bo["note"]})
+                    with self.lock:
+                        st["mind"] = bo["mind"]
+                        self._trace(session, st["turn"], "mind", {k_: bo["mind"].get(k_) for k_ in ("persona", "asked", "plan", "tool")})
+            except Exception:
+                pass                                  # the mind must never stop a reply
         try:
             for rnd in range(5):
                 if rnd == 4:          # tools done several times without a word yet: ask for the reply itself
@@ -1506,6 +1529,8 @@ class SalesAgent:
                         found = [] if no_cards else self._safe_pieces(c, st, prof)
                     if found:
                         text = SR.SAFE_SHOW + "\n" + "\n".join(f"[[{x}]]" for x in found[:2])
+                        with self.lock:
+                            self._trace(session, st["turn"], "fallback", {"left": [k_ for k_, _ in chk2["problems"]], "pieces": True})
                     else:
                         text = SR.SAFE_HANDOFF
                         with self.lock:
@@ -1930,8 +1955,10 @@ class SalesAgent:
             raise urllib.error.HTTPError(e.url, e.code, "", e.hdrs, io.BytesIO(b.encode()))
 
     def _call(self, cfg, msgs):
-        payload = {"model": cfg["model"], "messages": msgs, "tools": TOOLS,
+        payload = {"model": cfg["model"], "messages": msgs,
                    "max_completion_tokens": int(cfg["max_out_tokens"])}
+        if not cfg.get("no_tools"):
+            payload["tools"] = TOOLS
         payload.update(cfg.get("extra") or {})
         if cfg.get("reasoning_effort"):
             payload["reasoning_effort"] = cfg["reasoning_effort"]

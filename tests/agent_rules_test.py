@@ -161,8 +161,8 @@ check("4c an open shopping request reaches the model instead of a forced questio
       "للبس ولا للادخار" not in out["text"] and M.seen, out["text"])
 out = ag.chat("t2b", "أبغى طقم لعرس بحدود 6 مليون", visitor="v2b")
 check("4d the stable prompt first, the changing part last, the customer's message at the end",
-      M.seen and M.seen[0][0]["content"] == CORE_PROMPT and M.seen[0][-2]["role"] == "system" and M.seen[0][-1]["content"] == "أبغى طقم لعرس بحدود 6 مليون")
-dyn = M.seen[0][-2]["content"] if M.seen else ""
+      M.seen and M.seen[-1][0]["content"] == CORE_PROMPT and M.seen[-1][-2]["role"] == "system" and M.seen[-1][-1]["content"] == "أبغى طقم لعرس بحدود 6 مليون")
+dyn = M.seen[-1][-2]["content"] if M.seen else ""
 check("4e the full sales library is no longer pasted in every turn", dyn and "SPIN" not in dyn and "Sandler" not in dyn and len(dyn) < 6000, len(dyn))
 
 ag.DISCOVERY = False     # from here: the model's own behaviour (the understanding questions are tested in flow_test.py)
@@ -255,7 +255,7 @@ c12 = ag._ctx("t12"); c12["state"] = st12; c12["facts"] = {"occasion": "عرس"}
 ag._save_ctx("t12", c12); s.db.commit()
 out = ag.chat("t12", "خلاص ابغى الاول", visitor="v12")
 check("4x bridal and ready to buy -> purchase buttons and the sales team on WhatsApp with the piece named",
-      out.get("offer") and out.get("handoff") and S1 in urllib.parse.unquote(out["handoff"]), out)
+      out.get("offer") and not out.get("handoff") and S1 in urllib.parse.unquote(out["offer"].get("wa", "")), out)
 
 off = dict(s.setting("ai")); off["enabled"] = False; s.set_setting("ai", off); s.db.commit()
 ag._call_any = never
