@@ -573,6 +573,10 @@ def check_reply(text, env):
         probs.append(("banned", f"كلمة ممنوعة في ردك: «{b.group(0).strip()}». قل المحل أو فريق المبيعات."))
     if RELATIVES.search(" " + plain + " "):
         probs.append(("relative", "لا تذكر نساء الزبون بالقرابة أبداً. قل العروس أو صاحبة المناسبة فقط."))
+    bad = DIALECT_BAD.findall(" " + plain + " ")
+    if bad:
+        probs.append(("dialect", "كلمات شامية أو مصرية: «" + "، ".join(dict.fromkeys(w for _, w in bad)) + "». اكتبها باللهجة "
+                                 "اليمنية أو الخليجية: ايش، ايوه، الحين، كذا، كثير، زين، تبغى."))
     if BRANCH.search(plain):
         probs.append(("branch", "لا تذكر فرع ولا فروع. المحل في كلامك واحد: جمال المشرقي للذهب والمجوهرات، بجوار البوابة "
                                 "الرئيسية لمركز جرعان في إب."))

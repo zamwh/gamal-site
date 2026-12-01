@@ -72,5 +72,5 @@ check('12 fallback names the exact over-budget difference in rial', fallback_pie
 import voice, agent
 ins = voice.PERSONA
 check('4  voice: Yemeni or Gulf only, Levantine and Egyptian words banned', "ممنوع الشامي والمصري" in ins and "دلوقتي" in ins and "هلق" in ins)
-check('5  text assistant: the same dialect rule', "ممنوع الشامي والمصري" in agent.CORE_PROMPT if hasattr(agent, "CORE_PROMPT") else False)
+check('5  text assistant: the same dialect rule', "لا تستعمل أنت كلمات شامية أو مصرية" in agent.CORE_PROMPT if hasattr(agent, "CORE_PROMPT") else False)
 print(f'{sum(res)}/{len(res)} passed'); sys.exit(0 if all(res) else 1)
