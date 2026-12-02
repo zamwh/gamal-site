@@ -1484,7 +1484,7 @@ class SalesAgent:
                 _m = norm(message)
                 bud = c["facts"].get("budget") or st["request"].get("budget")
                 if bud and re.search(r"ادخار|ادخر|استثمار", _m) and not SR.route(_m)["kinds"] and not ref_code and not st["shown"] \
-                        and not r["faq"] and not re.search(r"للبس|البسها|تلبس", _m):
+                        and not r["faq"] and (not re.search(r"للبس|البسها|تلبس", _m) or re.search(r"ما\s+(?:راح\s+|ح)?(?:تلبس|البس)|بدون لبس|مو للبس|مو لللبس", _m)):
                     # a saver with a budget: the ingots and gold pounds in stock under it come first, picked by the system
                     sv = []
                     for kk in ("سبيكة", "جنيه"):
