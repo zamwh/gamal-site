@@ -497,6 +497,20 @@ class Bot(threading.Thread):
             if text == "c:rs":
                 return self._edit(token, chat, mid, "🔄 أعيد تشغيل النظام؟ يرجع خلال ثواني، والبيانات ما تتأثر.",
                                   control._back([[{"text": "نعم، أعد التشغيل", "callback_data": "c:rsy"}]]))
+            if text == "c:rd":
+                if app.store.mode != "demo":
+                    return self._edit(token, chat, mid, "🧪 هذا الزر للتجربة فقط، والنظام الحين على البيانات الحقيقية، فما ينفع هنا.", control._back())
+                return self._edit(token, chat, mid, "🧪 أرجّع القطع التجريبية كما حطيناها (D000001 وما بعدها)، هنا وفي الموقع؟\n"
+                                  "فواتير وحجوزات التجربة تنمسح. المستخدمون والأسعار والإعدادات والقناة والروابط تبقى.",
+                                  control._back([[{"text": "نعم، أرجعها", "callback_data": "c:rdy"}]]))
+            if text == "c:rdy":
+                import core
+                with app.lock:
+                    n = 0
+                    core.reset_demo_items(app.store)
+                    n = len(app.store.q("SELECT 1 FROM pieces WHERE status='available' AND show_online=1"))
+                return self._edit(token, chat, mid, "✅ رجعت القطع التجريبية (%d قطعة معروضة في الموقع). الموقع يتحدّث خلال دقيقة.\n"
+                                  "ملاحظة: فواتير التجربة اللي في برنامج الكاشير نفسه تنمسح من هناك بزر «إرجاع القطع التجريبية» في البرنامج." % n, control._back())
             if text == "c:rsy":
                 self._edit(token, chat, mid, "🔄 جاري إعادة التشغيل... اضغط «🩺 حالة النظام» بعد دقيقة.", control._back())
                 control.restart_later()
