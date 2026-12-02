@@ -46,6 +46,14 @@ def call(token, method, data=None, timeout=35):
         return {"ok": True, "result": {"file_path": "v.mp4"}}
     return {"ok": True, "result": {}}
 bot.call = call
+import time as _t
+_h = bot.handle
+def handle(token, u):
+    _h(token, u)
+    for _ in range(300):
+        if not [t for t in threading.enumerate() if t is not threading.main_thread() and t.name.startswith('Thread-') and t.daemon and t.is_alive() and 'hero' in repr(getattr(t, '_target', ''))]: break
+        _t.sleep(0.1)
+bot.handle = handle
 bot.send = lambda token, chat, text, markup=None, **k: calls.append(("sendMessage", {"text": text, "reply_markup": markup})) or {}
 bot._edit = lambda token, chat, mid, text, markup=None: calls.append(("editMessageText", {"text": text, "reply_markup": markup})) or {}
 

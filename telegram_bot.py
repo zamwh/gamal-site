@@ -512,10 +512,12 @@ class Bot(threading.Thread):
         if not fid:
             return self.send(token, chat, "أرسل " + ("الفيديو." if kind == "video" else "صورة."))
         cap = (msg.get("caption") or "").strip()
+        if kind == "video":
+            self.send(token, chat, "📥 وصلني الملف (%.1f ميجا)، جاري تنزيله..." % ((size or 0) / 1048576))
         try:
             raw = self._download(token, fid, size)
             if kind == "video":
-                self.send(token, chat, "⏳ وصل الفيديو، جاري تجهيزه للموقع (نص دقيقة تقريباً)...")
+                self.send(token, chat, "⏳ نزل الفيديو، جاري تجهيزه للموقع (نص دقيقة تقريباً)...")
                 with tempfile.TemporaryDirectory() as td:
                     src = os.path.join(td, "in.bin")
                     open(src, "wb").write(raw)
@@ -556,6 +558,13 @@ class Bot(threading.Thread):
                              markup=control._back([[{"text": "تخطي", "callback_data": "c:hero"}]]))
         t, k = control.hero_view(self.app)
         return self.send(token, chat, done + "\n\n" + t, markup=k)
+
+    def _hero_safe(self, token, chat, msg):
+        try:
+            self._save_hero(token, chat, msg)
+        except Exception as e:
+            print("telegram hero:", e, flush=True)
+            self.send(token, chat, "صار خطأ وأنا أجهز الفيديو: %s" % str(e)[:300])
 
     def _piece_ok(self, code):
         try:
@@ -988,6 +997,15 @@ class Bot(threading.Thread):
                         self.handle(token, u)
                     except Exception as e:
                         print("telegram handle:", e, flush=True)
+                        try:
+                            m = u.get("message") or (u.get("callback_query") or {}).get("message") or {}
+                            who = str((u.get("message") or u.get("callback_query") or {}).get("from", {}).get("id", ""))
+                            with self.app.lock:
+                                staff_ids = cfg(self.app.store)["staff"]
+                            if m.get("chat", {}).get("id") and who in staff_ids:
+                                self.send(token, m["chat"]["id"], "صار خطأ عندي: %s" % str(e)[:300])
+                        except Exception:
+                            pass
                 try:
                     self._channel_tick(token)
                 except Exception as e:
@@ -1044,6 +1062,9 @@ class Bot(threading.Thread):
                 return self.send(token, chat, f"أرسل الحين {dict(self.ROLES)[role]} للقطعة {code}.")
         vid_in = bool(msg.get("video") or msg.get("animation") or (msg.get("document") or {}).get("mime_type", "").startswith("video/"))
         if staff and (msg.get("photo") or msg.get("document") or vid_in) and chat in self.hero_wait:
+            if vid_in:
+                threading.Thread(target=self._hero_safe, args=(token, chat, msg), daemon=True).start()
+                return
             return self._save_hero(token, chat, msg)
         if staff and vid_in:
             return self.send(token, chat, "للفيديو: افتح «🖼️ صور الواجهة» من التحكم، واضغط «🎬 فيديو الواجهة»، وبعدها أرسله.")
