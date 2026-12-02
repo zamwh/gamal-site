@@ -417,13 +417,16 @@ class Bot(threading.Thread):
                 from web import media_dir
                 files = control.orphan_cat_files(app)[:10]
                 if not files:
-                    return self._edit(token, chat, mid, "🔎 ما لقيت صور محفوظة تنرجع.", control._back([[{"text": "↩️ صور الأقسام", "callback_data": "c:cats"}]]))
+                    with app.lock:
+                        dd = media_dir(app.store)
+                    tot = len([n for n in os.listdir(dd) if n.startswith("ct_")])
+                    return self._edit(token, chat, mid, "🔎 ما لقيت صور محفوظة تنرجع (ملفات صور الأقسام في السيرفر: %d)." % tot, control._back([[{"text": "↩️ صور الأقسام", "callback_data": "c:cats"}]]))
                 self._edit(token, chat, mid, "🔎 لقيت %d صورة. أرسلتها لك تحت، وتحت كل صورة اضغط القسم اللي تبغاها له." % len(files), control._back([[{"text": "↩️ صور الأقسام", "callback_data": "c:cats"}]]))
                 with app.lock:
                     d = media_dir(app.store)
                 sites = [(k, n) for k, n, s in cp.KINDS if s]
                 for f in files:
-                    kb = [[{"text": n, "callback_data": "c:cpa:%s:%s" % (f[:-4], k)} for k, n in sites[i:i + 3]] for i in range(0, len(sites), 3)]
+                    kb = [[{"text": n, "callback_data": "c:cpa:%s:%s" % (f, k)} for k, n in sites[i:i + 3]] for i in range(0, len(sites), 3)]
                     try:
                         self.upload(token, "sendPhoto", {"chat_id": str(chat), "caption": "لأي قسم هذي الصورة؟",
                                                          "reply_markup": json.dumps({"inline_keyboard": kb}, ensure_ascii=False)},
@@ -437,8 +440,8 @@ class Bot(threading.Thread):
                 _, _, stem, key = (text.split(":") + ["", ""])[:4]
                 with app.lock:
                     d = media_dir(app.store)
-                name = stem + ".jpg"
-                if re.fullmatch(r"ct_\d+_[0-9a-f]{10}", stem) and key in cp.SITE_KEYS and os.path.exists(os.path.join(d, name)):
+                name = stem
+                if re.fullmatch(r"ct_\d+_[0-9a-f]{10}\.(jpg|png|webp)", stem) and key in cp.SITE_KEYS and os.path.exists(os.path.join(d, name)):
                     with app.lock:
                         cur = dict(app.store.setting("cat_imgs", None) or {})
                         cur[key] = name

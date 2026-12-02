@@ -269,7 +269,7 @@ def orphan_cat_files(app):
         d = media_dir(app.store)
     out = []
     for n in os.listdir(d):
-        if re.fullmatch(r"ct_\d+_[0-9a-f]{10}\.jpg", n) and n not in used:
+        if re.fullmatch(r"ct_\d+_[0-9a-f]{10}\.(jpg|png|webp)", n) and n not in used:
             out.append((os.path.getmtime(os.path.join(d, n)), n))
     return [n for _, n in sorted(out, reverse=True)]
 

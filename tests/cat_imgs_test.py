@@ -65,9 +65,22 @@ check('13b the picture file is still on disk', os.path.exists(os.path.join(mdir,
 c = press('c:cpu'); check('13c undo brings the pictures back', (s.setting('cat_imgs', {}) or {}).get('rings') == ci2['rings'])
 press('c:cp0y'); ups = []
 bot.upload = lambda token, method, fields, files: ups.append((method, fields, files)) or {'ok': True}
-c = press('c:cpr'); check('13d «استرجاع صوري» sends the saved picture with the section buttons', len(ups) == 1 and 'c:cpa:%s:belts' % ci2['rings'][:-4] in json.dumps(ups[0][1], ensure_ascii=False), ups)
-c = press('c:cpa:%s:belts' % ci2['rings'][:-4]); check('13e choosing a section puts the picture back there', (s.setting('cat_imgs', {}) or {}).get('belts') == ci2['rings'])
+c = press('c:cpr'); check('13d «استرجاع صوري» sends the saved picture with the section buttons', len(ups) == 1 and 'c:cpa:%s:belts' % ci2['rings'] in json.dumps(ups[0][1], ensure_ascii=False), ups)
+c = press('c:cpa:%s:belts' % ci2['rings']); check('13e choosing a section puts the picture back there', (s.setting('cat_imgs', {}) or {}).get('belts') == ci2['rings'])
 c = press('c:cpa:ct_1_aaaaaaaaaa:belts'); check('13f an unknown file is refused', (s.setting('cat_imgs', {}) or {}).get('belts') == ci2['rings'])
 press('c:cp0y')
 c = press('c:cp:gloves'); check('14 gloves are prompt-only, no picture slot', 111 not in bot.hero_wait)
+
+
+# pictures saved without Pillow keep their own extension (png / webp): they are found too
+import shutil
+for ext in ('png', 'webp'):
+    nm = 'ct_1700000000_%s.%s' % ('ab12cd34ef' if ext == 'png' else 'ab12cd34e0', ext)
+    open(os.path.join(mdir, nm), 'wb').write(b'x')
+fl = control.orphan_cat_files(app)
+check('15 saved png and webp section pictures are found too', any(f.endswith('.png') for f in fl) and any(f.endswith('.webp') for f in fl), fl)
+ups.clear(); press('c:cpr')
+nm_png = [f for f in fl if f.endswith('.png')][0]
+check('16 and offered with working buttons', any(('c:cpa:%s:rings' % nm_png) in json.dumps(u[1], ensure_ascii=False) for u in ups), len(ups))
+press('c:cpa:%s:rings' % nm_png); check('17 choosing puts the png back', (s.setting('cat_imgs', {}) or {}).get('rings') == nm_png)
 sys.exit(0 if all(res) else 1)
