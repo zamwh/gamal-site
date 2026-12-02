@@ -1019,10 +1019,14 @@ const _rc=renderCart;renderCart=function(k){_rc(k);$('payAmt').textContent=$('ct
 async function pickCustomer(){let rows=[];try{rows=await api('customers','')}catch(e){}
   modal(`<h2>العميل</h2><div class="grid g2"><div><label>الاسم</label><input id="pcN" value="${esc($('cn').value)}"></div><div><label>الجوال</label><input id="pcP" value="${esc($('cp').value)}" style="direction:ltr;text-align:right" oninput="pcFilter()"></div></div>
   <div id="pcList" style="max-height:280px;overflow:auto;margin-top:10px"></div>
-  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="setCust($('pcN').value,$('pcP').value)">اعتماد</button><button class="btn" onclick="setCust('','')">بدون عميل</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="setCust($('pcN').value,$('pcP').value)">اعتماد</button><button class="btn" id="pcAdd" onclick="pcAdd()">+ إضافة عميل جديد</button><button class="btn" onclick="setCust('','')">بدون عميل</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
   window._pcRows=rows;pcFilter();setTimeout(()=>$('pcP').focus(),30)}
+async function pcAdd(){const n=($('pcN').value||'').trim(),p=($('pcP').value||'').trim();
+  if(!n){$('pcN').focus();return toast('اكتب اسم العميل',true)}
+  if(p.replace(/\D/g,'').length<7){$('pcP').focus();return toast('اكتب جوال العميل (٧ أرقام على الأقل)',true)}
+  try{await api('save_customer',{name:n,phone:p,notes:''});toast('تمت إضافة العميل '+n);setCust(n,p)}catch(e){}}
 function pcFilter(){const q=($('pcP').value||'').replace(/\D/g,'');const rows=(window._pcRows||[]).filter(c=>!q||c.phone.includes(q.replace(/^0+/,''))).slice(0,30);
-  $('pcList').innerHTML=rows.map(c=>`<div class="nt" style="cursor:pointer" onclick="setCust('${esc(c.name).replace(/'/g,'')}','${c.phone}')"><div class="k">${esc((c.name||'?')[0])}</div><div><b>${esc(c.name||'بدون اسم')}</b><small>${c.phone} · ${c.invoices} فاتورة · ${fmt(c.amount)} ر.ي</small></div></div>`).join('')||'<p class="mut">اكتب الجوال، وينحفظ العميل تلقائياً مع أول فاتورة.</p>'}
+  $('pcList').innerHTML=rows.map(c=>`<div class="nt" style="cursor:pointer" onclick="setCust('${esc(c.name).replace(/'/g,'')}','${c.phone}')"><div class="k">${esc((c.name||'?')[0])}</div><div><b>${esc(c.name||'بدون اسم')}</b><small>${c.phone} · ${c.invoices} فاتورة · ${fmt(c.amount)} ر.ي</small></div></div>`).join('')||'<p class="mut">ما في عميل بهذا الرقم. اكتب الاسم والجوال واضغط «إضافة عميل جديد».</p>'}
 function setCust(n,p){$('cn').value=n||'';$('cp').value=p||'';$('custLbl').textContent=n||p||'عميل';$('custChip').classList.toggle('on',!!(n||p));closeModal()}
 /* discount F8: lower the making charge of every line by a percentage */
 function discountAll(){if(!CART.length)return toast('الفاتورة فاضية',true);
