@@ -111,6 +111,25 @@ html.dark #login .lgcap{background:linear-gradient(180deg,rgba(255,240,210,.16),
   #uPick.lgu{margin:2px 0 12px!important}.lgu .ua .av{width:64px;height:64px;font-size:24px}#login .lgcap .go{width:40px;height:40px}#login #demoHint{margin-top:8px!important}}
 @media(max-height:600px){#login .lg img#logoL{display:none}}
 @media(prefers-reduced-motion:reduce){#login .lgbg i{animation:none}.lgu .ua,.lgu .ua .av,#login .lgcap{transition:none}}
+
+/* ---- Liquid Glass lens: العدسة الزجاجية المتحركة للتنقل والاختيار */
+.rail,.seg,.tabs,.pills{position:relative}
+.rail>a,.seg>span,.tabs>span,.pills>span{position:relative;z-index:1;transition:color .25s,transform .45s cubic-bezier(.34,1.56,.64,1)}
+.rail a.on,.seg .on,.tabs .on{background:none!important;box-shadow:none!important;color:var(--txt)}
+.rail a.on,.seg .on,.tabs .on,.pills .on{transform:scale(1.08)}
+.pills .on{background:transparent;border:1px solid transparent;color:var(--txt);padding:10px 16px}
+.rail a:hover:not(.on){background:none}
+.lens{position:absolute;z-index:0;pointer-events:none;opacity:0;border-radius:22px;
+  background:linear-gradient(180deg,rgba(255,236,180,.30),rgba(255,255,255,.06) 55%,rgba(255,225,150,.20));
+  -webkit-backdrop-filter:blur(7px) saturate(1.8) brightness(1.12);backdrop-filter:blur(7px) saturate(1.8) brightness(1.12);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -2px 3px rgba(255,255,255,.35),
+    inset 5px 0 9px -4px rgba(70,150,255,.55),inset -5px 0 9px -4px rgba(255,110,70,.5),inset 0 7px 12px -6px rgba(255,255,255,.7),
+    0 10px 22px -10px rgba(120,80,10,.45),0 2px 5px rgba(0,0,0,.10)}
+html.dark .lens{background:linear-gradient(180deg,rgba(255,236,180,.22),rgba(255,255,255,.04) 55%,rgba(255,225,150,.14));
+  box-shadow:inset 0 0 0 1px rgba(255,235,190,.28),inset 0 1.5px 1px rgba(255,245,220,.6),inset 5px 0 9px -4px rgba(70,150,255,.5),inset -5px 0 9px -4px rgba(255,110,70,.45),inset 0 7px 12px -6px rgba(255,255,255,.25),0 10px 22px -10px rgba(0,0,0,.7)}
+.lens.show{opacity:1}
+.lens.mv{transition:left .5s cubic-bezier(.34,1.38,.5,1),top .5s cubic-bezier(.34,1.38,.5,1),width .5s cubic-bezier(.34,1.38,.5,1),height .5s cubic-bezier(.34,1.38,.5,1),opacity .25s}
+@media(prefers-reduced-motion:reduce){.lens.mv,.rail>a,.seg>span,.tabs>span,.pills>span{transition:none}}
 /* shell */
 #appv{display:none;position:relative;z-index:1;height:100vh;grid-template-columns:84px minmax(0,1fr);grid-template-rows:72px 1fr;gap:16px;padding:16px}
 .rail{grid-row:1/3;display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:4px;overflow:hidden}
@@ -1271,6 +1290,27 @@ setInterval(async()=>{if(!USER)return;let ev=[];try{const r=await window.pywebvi
     if($('v-set')&&$('v-set').classList.contains('on')&&SPANE==='devices')devScan()}},4000);
 const _co=checkout;checkout=async function(){const had=CART.length;await _co();if(had&&!CART.length){setCust('','');shiftChip();bellCount()}};
 window.addEventListener('pywebviewready',boot);
+
+/* عدسة Liquid Glass: تتحرك إلى العنصر المختار في القوائم والتبويبات والخيارات */
+(function(){
+const SEL='.rail,.seg,.tabs,.pills';let raf=0;
+function place(c){
+  let l=c.querySelector(':scope > .lens');
+  if(!l){l=document.createElement('i');l.className='lens';c.appendChild(l)}
+  const on=c.querySelector(':scope a.on,:scope > span.on');
+  if(!on||!c.offsetWidth||!on.offsetWidth){l.classList.remove('show');return}
+  const ex=c.classList.contains('rail')?3:5,ey=c.classList.contains('rail')?1:4;
+  l.style.left=(on.offsetLeft-ex)+'px';l.style.top=(on.offsetTop-ey)+'px';
+  l.style.width=(on.offsetWidth+ex*2)+'px';l.style.height=(on.offsetHeight+ey*2)+'px';
+  l.style.borderRadius=Math.min(26,(on.offsetHeight+ey*2)/2)+'px';
+  if(!l.classList.contains('show')){l.classList.remove('mv');l.classList.add('show');
+    requestAnimationFrame(()=>requestAnimationFrame(()=>l.classList.add('mv')))}
+}
+function refresh(){raf=0;document.querySelectorAll(SEL).forEach(place)}
+function q(){if(!raf)raf=requestAnimationFrame(refresh)}
+new MutationObserver(q).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+addEventListener('resize',q);document.fonts&&document.fonts.ready.then(q);q();
+})();
 </script>
 </body>
 </html>
