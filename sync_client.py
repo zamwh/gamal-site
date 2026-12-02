@@ -45,7 +45,7 @@ def status(s):
     c = _cfg(s)
     return {"linked": bool(c.get("url") and c.get("key")), "url": c.get("url", ""), "prefix": c.get("prefix", ""),
             "last_ok": c.get("last_ok"), "last_error": c.get("last_error"), "queued_sales": len(_pending_sales(s, c)),
-            "queued_pieces": len(_pending_pieces(s, c)), "pulled": c.get("pulled_n", 0), "conflicts": c.get("conflicts", [])[-20:]}
+            "queued_pieces": len(_pending_pieces(s, c)), "pulled": c.get("pulled_n", 0), "server_n": c.get("server_n"), "conflicts": c.get("conflicts", [])[-20:]}
 
 
 def _pending_sales(s, c):
@@ -248,7 +248,14 @@ def _pull_new_pieces(s, c, stock):
     for x in stock:
         code = str(x.get("code") or "").strip().upper()
         f = x.get("full")
-        if not code or not isinstance(f, dict) or s.one("SELECT 1 FROM pieces WHERE code=?", (code,)):
+        if not code or not isinstance(f, dict):
+            continue
+        have = s.one("SELECT id, status FROM pieces WHERE code=?", (code,))
+        if have:
+            # trial mode: the website is the truth for stock; a piece sold here in a trial that never reached the site comes back
+            if s.mode == "demo" and have["status"] in ("sold", "inactive", "transfer") and x.get("status") in ("available", "reserved"):
+                s.db.execute("UPDATE pieces SET status=? WHERE id=?", (x["status"], have["id"]))
+                done.append(code)
             continue
         try:
             s.add_piece(owner["id"], x["type"], x["karat"], x["weight"], f.get("making_mode", "gram"), f.get("making_value", 0), br["id"],
@@ -283,6 +290,7 @@ def _apply(s, c, body, res, sales, pieces, upd, pr):
         c["reset_server"] = False
     # pieces the website has but this computer doesn't: they come down, so the system and the site hold the same stock
     try:
+        c["server_n"] = len(res.get("stock", []))
         pulled = _pull_new_pieces(s, c, res.get("stock", []))
         if pulled:
             c["sent_pieces"] = list(set(c.get("sent_pieces", [])) | set(pulled))[-20000:]
@@ -330,7 +338,7 @@ class Worker(threading.Thread):
 def after_demo_reset(s):
     """The demo items were reset here: forget what was sent, and tell the website to reset its demo pieces too."""
     c = _cfg(s)
-    c["sent_pieces"] = []; c["sent_media"] = {}; c["sent_invoices"] = []; c["server_codes"] = []
+    c["sent_pieces"] = []; c["sent_media"] = {}; c["sent_invoices"] = []; c["server_codes"] = []; c["conflicts"] = []; c["pulled_n"] = 0
     if c.get("url") and c.get("key"):
         c["reset_server"] = True
     _save(s, c)

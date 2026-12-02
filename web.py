@@ -152,7 +152,7 @@ class Server:
             if not core.online_ok(s, p, bid):
                 continue
             try:
-                out.append(dict(self.app.agent._public(p), gallery=self.gallery(p)))
+                out.append(dict(self.app.agent._public(p), gallery=self.gallery(p), price=None))
             except Exception:
                 pass
         return out
@@ -189,6 +189,9 @@ class Server:
                   "gallery": [{"role": k, "url": self.app.agent._murl(roles[k])} for k in core.PHOTO_ROLES if roles[k]],
                   "description": p["description"], "occasion": p["occasion"],
                   "breakdown": s.piece_price(p), "price_time": (s.current_prices() or {}).get("created_at")})
+        if p["status"] == "sold":              # a sold piece shows no price at all
+            d["price"] = None
+            d["breakdown"] = None
         return d
 
     def _handler(self):
