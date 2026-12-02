@@ -59,6 +59,15 @@ press('c:cp:rings'); bio2 = io.BytesIO(); Image.new('RGB', (900, 1200), (100, 80
 bot.handle('T', {'update_id': 4, 'message': {'chat': {'id': 111, 'type': 'private'}, 'from': {'id': 111}, 'photo': [{'file_id': 'g', 'file_size': 100}]}})
 ci2 = s.setting('cat_imgs', {}) or {}
 check('12 replaced: new name, old file deleted', ci2['rings'] != old and not os.path.exists(os.path.join(mdir, old)), (old, ci2))
-press('c:cp0'); check('13 reset returns the defaults', not (s.setting('cat_imgs', {}) or {}))
+c = press('c:cp0'); check('13a the reset asks first and nothing changed', 'c:cp0y' in btns(c) and (s.setting('cat_imgs', {}) or {}).get('rings'))
+c = press('c:cp0y'); check('13 reset returns the defaults, with an undo button', not (s.setting('cat_imgs', {}) or {}) and 'c:cpu' in btns(c))
+check('13b the picture file is still on disk', os.path.exists(os.path.join(mdir, ci2['rings'])))
+c = press('c:cpu'); check('13c undo brings the pictures back', (s.setting('cat_imgs', {}) or {}).get('rings') == ci2['rings'])
+press('c:cp0y'); ups = []
+bot.upload = lambda token, method, fields, files: ups.append((method, fields, files)) or {'ok': True}
+c = press('c:cpr'); check('13d «استرجاع صوري» sends the saved picture with the section buttons', len(ups) == 1 and 'c:cpa:%s:belts' % ci2['rings'][:-4] in json.dumps(ups[0][1], ensure_ascii=False), ups)
+c = press('c:cpa:%s:belts' % ci2['rings'][:-4]); check('13e choosing a section puts the picture back there', (s.setting('cat_imgs', {}) or {}).get('belts') == ci2['rings'])
+c = press('c:cpa:ct_1_aaaaaaaaaa:belts'); check('13f an unknown file is refused', (s.setting('cat_imgs', {}) or {}).get('belts') == ci2['rings'])
+press('c:cp0y')
 c = press('c:cp:gloves'); check('14 gloves are prompt-only, no picture slot', 111 not in bot.hero_wait)
 sys.exit(0 if all(res) else 1)

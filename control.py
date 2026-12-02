@@ -229,7 +229,7 @@ def cats_view(app):
             lines.append("• %s: %s" % (n, "صورة خاصة ✅" if cur.get(k) else "الافتراضية"))
     lines.append("\nاضغط القسم وأرسل صورته (الأفضل مربعة 1:1، وكـ «ملف» عشان تبقى جودتها).\nأو اضغط «📋 برومتات الصور» وتطلع لك البرومتات جاهزة للنسخ.")
     sites = [(k, n) for k, n, site in cp.KINDS if site]
-    rows = [[{"text": "📋 برومتات الصور", "callback_data": "c:cpm"}]]
+    rows = [[{"text": "📋 برومتات الصور", "callback_data": "c:cpm"}, {"text": "🔎 استرجاع صوري", "callback_data": "c:cpr"}]]
     for i in range(0, len(sites), 3):
         rows.append([{"text": "🔁 " + n, "callback_data": "c:cp:" + k} for k, n in sites[i:i + 3]])
     rows.append([{"text": "↩️ رجّعها كلها افتراضية", "callback_data": "c:cp0"}])
@@ -245,6 +245,33 @@ def prompts_view():
     rows.append([{"text": "↩️ صور الأقسام", "callback_data": "c:cats"}])
     return ("📋 برومتات صور الأقسام: اضغط النوع وتجيك رسالة فيها البرومت، اضغط عليه مرة وينسخ.\n"
             "في فلو: ارفع صورة الموديل وصورة القطعة مع البرومت. البرومت يحدد اللقطة بس، والموديل ولبسها من صورتها."), {"inline_keyboard": rows}
+
+
+def undo_cats(app):
+    """Puts back the pictures from before the last «رجّعها افتراضية». Returns how many came back."""
+    with app.lock:
+        prev = dict(app.store.setting("cat_imgs_prev", None) or {})
+        if not prev:
+            return 0
+        cur = dict(app.store.setting("cat_imgs", None) or {})
+        cur.update({k: v for k, v in prev.items() if v})
+        app.store.set_setting("cat_imgs", cur)
+        app.store.set_setting("cat_imgs_prev", {})
+        app.store.db.commit()
+    return len(prev)
+
+
+def orphan_cat_files(app):
+    """Section picture files on disk that no section uses now (newest first): what a reset left behind."""
+    from web import media_dir
+    with app.lock:
+        used = set((app.store.setting("cat_imgs", None) or {}).values())
+        d = media_dir(app.store)
+    out = []
+    for n in os.listdir(d):
+        if re.fullmatch(r"ct_\d+_[0-9a-f]{10}\.jpg", n) and n not in used:
+            out.append((os.path.getmtime(os.path.join(d, n)), n))
+    return [n for _, n in sorted(out, reverse=True)]
 
 
 def set_cat(app, key, name):
@@ -263,8 +290,11 @@ def set_cat(app, key, name):
 
 
 def clear_cats(app, key=None):
+    """Back to the default pictures. The picture files stay on disk and the previous choice is kept, so «تراجع» and «استرجاع صوري» bring them back."""
     with app.lock:
         cur = dict(app.store.setting("cat_imgs", None) or {})
+        if cur:
+            app.store.set_setting("cat_imgs_prev", cur)
         for k in ([key] if key else list(cur)):
             cur.pop(k, None)
         app.store.set_setting("cat_imgs", cur)
