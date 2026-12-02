@@ -82,7 +82,7 @@ async def m():
         EDGE = sorted(min(1, (((d['x'] / W0 - .5) / .5) ** 2 + ((d['y'] / H0 - .5) / .5) ** 2) ** .5 / 1.4142) for d in D) if D else [0]
         check('13f many round lights (30 or more), thick toward the edges (the middle one is past 0.6 of the way out)', len(D) >= 30 and EDGE[len(EDGE) // 2] >= .6, (len(D), EDGE[len(EDGE) // 2]))
         mv = max(min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5 for b in D2) for a in D) if D and D2 else 999
-        check('13g they barely move: under 6px in 3 seconds', mv < 6, mv)
+        check('13g they drift slowly but visibly: between 2 and 25px in 3 seconds', 2 <= mv < 25, mv)
         FR = lambda L, w, h: sorted((round(d['x'] / w, 1), round(d['y'] / h, 1)) for d in L)
         vp = pg.viewport_size
         await pg.set_viewport_size({'width': vp['width'], 'height': vp['height'] - 70}); await pg.wait_for_timeout(600)       # the phone's browser bar moving

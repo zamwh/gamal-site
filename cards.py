@@ -25,8 +25,10 @@ def ensure(s):
 
 
 def norm_uid(raw):
-    t = "".join(ch for ch in str(raw or "").strip().upper() if ch.isalnum())
-    return t[:40]
+    t = str(raw or "").strip().upper()
+    if t.startswith("0X"):
+        t = t[2:]
+    return "".join(ch for ch in t if ch.isalnum())[:40]
 
 
 def variants(raw):

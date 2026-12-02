@@ -232,7 +232,7 @@
       while (dots.length < n && tries++ < 4000) {
         var nx = Math.random(), ny = Math.random(), e = Math.sqrt(Math.pow((nx - .5) / .5, 2) + Math.pow((ny - .5) / .5, 2)) / 1.4142;
         if (Math.random() > ss(.38, .9, e)) continue;                                      // the nearer the middle, the less likely
-        dots.push({ nx: nx, ny: ny, r: 10 + Math.random() * 34, a: .12 + Math.random() * .2, w: .05 + Math.random() * .06, ph: Math.random() * 6.28, ph2: Math.random() * 6.28, am: 3 + Math.random() * 5 });
+        dots.push({ nx: nx, ny: ny, r: 10 + Math.random() * 34, a: .12 + Math.random() * .2, w: .13 + Math.random() * .12, ph: Math.random() * 6.28, ph2: Math.random() * 6.28, am: 14 + Math.random() * 16 });
       }
     }
     function draw(t) {
@@ -242,14 +242,14 @@
       dots.forEach(function (d) {
         var x = d.nx * W + d.am * Math.sin(t / 1000 * d.w + d.ph), y = d.ny * H + d.am * Math.cos(t / 1000 * d.w * .8 + d.ph2), r = d.r * hs;
         var near = 1 - Math.min(1, Math.sqrt(x * x + y * y) / (len * .9));                        // a little brighter toward the light's corner
-        ctx.globalAlpha = Math.min(1, d.a * (.55 + .6 * near) * (.9 + .1 * Math.sin(t / 1000 * d.w * 1.7 + d.ph2)));
+        ctx.globalAlpha = Math.min(1, d.a * (.55 + .6 * near) * (.8 + .2 * Math.sin(t / 1000 * d.w * 1.3 + d.ph2)));
         ctx.drawImage(disc, x - r, y - r, r * 2, r * 2); drawn.push({ x: x, y: y, r: r });
       });
       cv._discs = drawn; ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(keep, W * .5 - W * .43, H * .53 - H * .45, W * .86, H * .9); ctx.globalCompositeOperation = 'source-over';
     }
     function tick(t) { if (!on) return; raf = requestAnimationFrame(tick); draw(t) }
-    function go() { if (on || REDUCED || !vis || document.hidden) return; on = true; raf = requestAnimationFrame(tick) }
+    function go() { if (on || !vis || document.hidden) return; on = true; raf = requestAnimationFrame(tick) }
     function stop() { on = false; cancelAnimationFrame(raf) }
     size(); seed(); draw(0);
     window.addEventListener('resize', function () {            // scrolling on a phone resizes the page (the browser bar): keep the same lights, only a real width change reshuffles

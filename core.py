@@ -738,6 +738,10 @@ class Store:
         inv["shop"] = self.setting("shop")
         inv["storefront"] = storefront(self)          # what the customer sees: one shop name and its address
         inv["demo"] = self.mode == "demo"
+        paid = self.one("""SELECT COALESCE(-SUM(t.amount),0) a, MIN(c.number) n FROM card_tx t JOIN cards c ON c.id=t.card_id
+                           WHERE t.invoice=? AND t.kind='spend'""", (number,))
+        if paid and paid["a"]:
+            inv["card_paid"], inv["card_number"] = paid["a"], paid["n"]       # paid (partly) from a gift card
         return inv
 
     def list_invoices(self, kind=None, limit=200):

@@ -388,6 +388,11 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
       <div class="vh"><h2>العملاء</h2><span class="sp"></span><input id="cuq" placeholder="بحث بالاسم أو الجوال" style="width:260px" oninput="loadCustomers()"><button class="btn gold" onclick="editCustomer()">+ عميل</button></div>
       <div class="glass card"><div class="tw"><table id="custT"></table></div></div>
     </section>
+    <!-- NFC cards: VIP and gift -->
+    <section class="view" id="v-cards">
+      <div class="vh"><h2>البطاقات</h2><span class="sp"></span><select id="cdk" onchange="loadCards()" style="width:130px"><option value="">كل البطاقات</option><option value="vip">VIP</option><option value="gift">هدية</option></select><input id="cdq" placeholder="بحث بالرقم أو الاسم أو الجوال" style="width:260px" oninput="loadCards()"><button class="btn gold" id="cdNew" onclick="issueCard()">+ بطاقة جديدة</button></div>
+      <div class="glass card"><div class="tw"><table id="cardsT"></table></div></div>
+    </section>
     <!-- invoices -->
     <section class="view" id="v-inv">
       <div class="vh"><h2>الفواتير والسندات</h2><span class="sp"></span><select id="ik" onchange="loadInvoices()" style="width:180px"><option value="">الكل</option><option value="sale">فواتير البيع</option><option value="purchase">سندات الشراء</option></select></div>
@@ -830,9 +835,9 @@ Object.assign(IC,{
  cust:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 20a6.5 6.5 0 00-3-5.5"/>',
  shifts:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
  res:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'});
-const NAV2=[['sale','الكاشير'],['pieces','القطع'],['buy','شراء ذهب'],['count','الجرد',['owner','manager']],['sup','الموردين',['owner','manager','accountant']],['cust','العملاء'],['inv','الفواتير'],['res','الحجوزات'],['shifts','الورديات'],['dash','التقارير',['owner','manager','accountant']],['set','الإعدادات',['owner']]];
+const NAV2=[['sale','الكاشير'],['pieces','القطع'],['buy','شراء ذهب'],['count','الجرد',['owner','manager']],['sup','الموردين',['owner','manager','accountant']],['cust','العملاء'],['cards','البطاقات'],['inv','الفواتير'],['res','الحجوزات'],['shifts','الورديات'],['dash','التقارير',['owner','manager','accountant']],['set','الإعدادات',['owner']]];
 const LOADERS={sale:()=>loadSale(),dash:()=>loadDash(),pieces:()=>loadPieces(),prices:()=>loadPrices(),res:()=>loadRes(),inv:()=>loadInvoices(),ai:()=>loadAI(),log:()=>loadLog(),set:()=>loadSettings(),
-  buy:()=>{if(!$('buyLines').children.length)addBuyLine()},count:()=>loadCount(),sup:()=>loadSuppliers(),cust:()=>loadCustomers(),shifts:()=>loadShifts()};
+  buy:()=>{if(!$('buyLines').children.length)addBuyLine()},count:()=>loadCount(),sup:()=>loadSuppliers(),cust:()=>loadCustomers(),cards:()=>loadCards(),shifts:()=>loadShifts()};
 enter=async function(){$('login').style.display='none';$('appv').style.display='grid';
   const demo=INFO.mode==='demo';$('modeTop').innerHTML=demo?'<span class="badge demo">وضع التجربة</span>':'';
   BR=await api('branches');
@@ -975,6 +980,53 @@ const _lset=loadSettings;loadSettings=async function(){$('snav').innerHTML=SNAV.
 async function saveShop(){await api('save_settings',{shop:{name:$('shName').value.trim(),phone:$('shPhone').value,address:$('shAddr').value}});INFO=await api('info');shopHeader();toast('تم حفظ بيانات المحل')}
 async function uploadLogo(inp){const f=inp.files&&inp.files[0];if(!f)return;const d=await new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=bad;r.readAsDataURL(f)});await api('upload_logo',d);INFO=await api('info');shopHeader();$('shopLogoPrev').src=MB()+'shop_logo.png?'+Date.now();toast('تم حفظ الشعار')}
 async function saveRestock(){await api('restock_threshold',+$('rsTh').value||0);toast('تم الحفظ')}
+
+/* ===== NFC cards: VIP (making discount) and gift (prepaid balance). The reader types the card number like a keyboard and presses Enter ===== */
+IC.cards='<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/>';
+const CKIND={vip:'VIP',gift:'هدية'};
+const canCards=()=>['owner','manager'].includes(USER.role);
+async function loadCards(){if($('cdNew'))$('cdNew').style.display=canCards()?'':'none';
+  const rows=await api('cards_list',$('cdq').value||'',$('cdk').value||'');
+  $('cardsT').innerHTML='<tr><th>الرقم</th><th>النوع</th><th>صاحب البطاقة</th><th>الجوال</th><th>الخصم / الرصيد</th><th>الحالة</th><th></th></tr>'+rows.map(c=>`<tr><td><b>${esc(c.number)}</b></td><td><span class="pill ${c.kind==='vip'?'available':''}">${CKIND[c.kind]}</span></td><td>${esc(c.holder_name||'—')}</td><td style="direction:ltr;text-align:right">${esc(c.holder_phone||'')}</td><td class="gold-t">${c.kind==='vip'?c.discount_pct+'% من المصنعية':fmt(c.balance)+' ر.ي'}</td><td><span class="pill ${c.status==='active'?'available':'inactive'}">${c.status==='active'?'فعّالة':'موقوفة'}</span></td><td><button class="btn sm" onclick="cardView('${c.uid}')">عرض</button></td></tr>`).join('')||'<tr><td class="mut">ما فيه بطاقات. اضغط «بطاقة جديدة» وقرّب البطاقة من القارئ</td></tr>'}
+let CK_KIND='gift';
+function issueCard(){if(!canCards())return toast('إصدار البطاقات للمدير فقط',true);CK_KIND='gift';
+  modal(`<h2>بطاقة جديدة</h2><div class="pills" id="ckK" style="margin:8px 0"><span data-v="gift" class="on" onclick="ckKind('gift')">بطاقة هدية</span><span data-v="vip" onclick="ckKind('vip')">بطاقة VIP</span></div>
+  <label>رقم البطاقة <span class="mut">(قرّب البطاقة من القارئ وينكتب الرقم لحاله)</span></label><input id="ckU" style="direction:ltr;text-align:right" placeholder="قرّب البطاقة..." onkeydown="if(event.key==='Enter'){event.preventDefault();$(CK_KIND==='vip'?'ckN':'ckA').focus()}">
+  <div id="ckGift"><label>مبلغ الهدية (ر.ي)</label><input id="ckA" type="number" placeholder="0"><label>اسم صاحب الهدية (اختياري)</label><input id="ckH"></div>
+  <div id="ckVip" style="display:none"><label>الاسم</label><input id="ckN"><label>الجوال</label><input id="ckP" style="direction:ltr;text-align:right"><label>نسبة الخصم من المصنعية %</label><input id="ckD" type="number" value="10"></div>
+  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="saveCard()">إصدار</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`);setTimeout(()=>$('ckU').focus(),40)}
+function ckKind(k){CK_KIND=k;document.querySelectorAll('#ckK span').forEach(x=>x.classList.toggle('on',x.dataset.v===k));$('ckGift').style.display=k==='gift'?'':'none';$('ckVip').style.display=k==='vip'?'':'none'}
+async function saveCard(){const v=CK_KIND==='vip';
+  const d=v?{kind:'vip',uid:$('ckU').value,holder_name:$('ckN').value,holder_phone:$('ckP').value,discount_pct:+$('ckD').value}:{kind:'gift',uid:$('ckU').value,amount:+$('ckA').value,holder_name:$('ckH').value};
+  const c=await api('card_issue',d);closeModal();toast('تم إصدار البطاقة '+c.number);loadCards()}
+async function cardView(u){const c=await api('card_lookup',u);window._ck=c;
+  const KH={issue:'إصدار',topup:'شحن',spend:'دفع',refund:'استرجاع',adjust:'تعديل'};
+  modal(`<h2>${esc(c.number)} · ${CKIND[c.kind]}</h2><p class="mut">${esc(c.holder_name||'')} ${esc(c.holder_phone||'')}</p>
+  <div style="font:700 30px Plex;margin:6px 0 12px" class="gold-t">${c.kind==='vip'?c.discount_pct+'% خصم على المصنعية':fmt(c.balance)+' <small style="font-size:14px">ر.ي رصيد</small>'}</div>
+  ${c.kind==='gift'?`<div class="row"><input id="ckT" type="number" placeholder="مبلغ الشحن" style="width:160px"><button class="btn gold" onclick="topCard()">شحن الرصيد</button>${USER.role==='owner'?'<button class="btn" onclick="adjCard()">تصحيح الرصيد</button>':''}</div>`:''}
+  <div class="row" style="margin-top:10px">${canCards()?`<button class="btn ${c.status==='active'?'red':'gold'}" onclick="stCard('${c.status==='active'?'blocked':'active'}')">${c.status==='active'?'إيقاف البطاقة (ضاعت)':'إعادة تفعيل'}</button>`:''}<button class="btn" onclick="closeModal()">إغلاق</button></div>
+  <table style="margin-top:12px"><tr><th>التاريخ</th><th>العملية</th><th>المبلغ</th><th>الرصيد بعدها</th><th>الفاتورة</th></tr>${(c.history||[]).map(h=>`<tr><td class="mut">${esc(h.ts)}</td><td>${KH[h.kind]||h.kind}</td><td>${fmt(h.amount)}</td><td>${fmt(h.balance_after)}</td><td>${esc(h.invoice||'')}</td></tr>`).join('')||'<tr><td class="mut" colspan="5">لا توجد حركات</td></tr>'}</table>`)}
+async function topCard(){const a=+$('ckT').value;if(!(a>0))return toast('اكتب مبلغ الشحن',true);await api('card_topup',window._ck.uid,a);toast('تم الشحن');cardView(window._ck.uid);loadCards()}
+async function stCard(st){await api('card_status',window._ck.uid,st);toast(st==='blocked'?'تم إيقاف البطاقة':'تم تفعيل البطاقة');closeModal();loadCards()}
+async function adjCard(){const b=prompt('الرصيد الصحيح للبطاقة');if(b===null)return;const n=prompt('سبب التصحيح');if(!n)return;await api('card_adjust',window._ck.uid,+b,n);cardView(window._ck.uid);loadCards()}
+/* in the sale: scanning a card attaches it to the open invoice */
+let CARD=null;
+function cardDisc(){if(!CARD||CARD.kind!=='vip')return 0;let mk=0;CART.forEach(c=>{mk+=lineParts(c).mk});return Math.round(mk*CARD.discount_pct/100)}
+function setCard(c){CARD=c;renderCardChip();renderCart();if(c)toast(c.kind==='vip'?'بطاقة VIP: خصم '+c.discount_pct+'% من المصنعية':'بطاقة هدية: الرصيد '+fmt(c.balance))}
+function renderCardChip(){let b=$('cardChip');if(!b){b=document.createElement('button');b.id='cardChip';b.className='cchip';b.onclick=()=>setCard(null);$('wChip').after(b)}
+  b.style.display=CARD?'':'none';if(CARD)b.innerHTML=`<span>${CARD.kind==='vip'?'VIP '+CARD.discount_pct+'%':'هدية '+fmt(CARD.balance)}</span> ✕`;b.classList.toggle('on',!!CARD)}
+const _atc=addToCart;addToCart=async function(){const v=$('scan').value.trim();if(!v)return;
+  if(!PIECES.some(p=>p.code===v.toUpperCase())){try{const r=await window.pywebview.api.card_lookup(v);
+    if(r.ok){$('scan').value='';if(r.data.status!=='active')return toast('البطاقة موقوفة',true);return setCard(r.data)}}catch(e){}}
+  return _atc()};
+const _rc2=renderCart;renderCart=function(k){_rc2(k);const d=cardDisc();if(d&&CART.length){const t=+($('ctotal').textContent.replace(/[^0-9]/g,'')||0)-d;
+  $('ctotal').textContent=fmt(Math.max(0,t));$('payAmt').textContent=$('ctotal').textContent;$('csum').insertAdjacentHTML('beforeend',`<div class="d"><span>خصم بطاقة VIP ${CARD.discount_pct}%</span><span>− ${fmt(d)}</span></div>`)}
+  if(CARD&&CARD.kind==='gift'&&CART.length){const t=+($('ctotal').textContent.replace(/[^0-9]/g,'')||0),u=Math.min(CARD.balance,t);$('csum').insertAdjacentHTML('beforeend',`<div class="d"><span>من بطاقة الهدية ${esc(CARD.number)}</span><span>− ${fmt(u)}</span></div>`)}};
+const _api=api;api=async function(m,...a){if(m==='create_sale'&&CARD&&a[0]){const d=a[0];
+    if(CARD.kind==='vip'){const x=cardDisc();if(x){d.vip_card=CARD.uid;d.adjust_amount=-x;d.adjust_reason='خصم بطاقة VIP '+CARD.number}}
+    else{const t=+($('ctotal').textContent.replace(/[^0-9]/g,'')||0);d.gift_card=CARD.uid;d.gift_amount=Math.min(CARD.balance,t)}}
+  const r=await _api(m,...a);if(m==='create_sale'&&CARD){if(r&&r.card_paid)toast('تم الدفع من البطاقة، المتبقي في البطاقة '+fmt(r.card_balance));CARD=null;renderCardChip()}return r};
+const _ih2=invHTML;invHTML=function(inv){let h=_ih2(inv);return inv.card_paid?h.replace('<div class="igr">',`<div><span>مدفوع من بطاقة الهدية ${esc(inv.card_number||'')}</span><b>${fmt(inv.card_paid)}</b></div><div class="igr">`):h};
 
 const _co=checkout;checkout=async function(){const had=CART.length;await _co();if(had&&!CART.length){setCust('','');shiftChip();bellCount()}};
 window.addEventListener('pywebviewready',boot);
