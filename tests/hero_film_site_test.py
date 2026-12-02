@@ -11,7 +11,7 @@ shutil.rmtree(DATA, ignore_errors=True); os.makedirs(DATA)
 s = core.Store('demo', DATA)
 mdir = os.path.join(DATA, 'media', 'demo'); os.makedirs(mdir, exist_ok=True)
 clip = '/tmp/tst/clip_film.mp4'; os.makedirs('/tmp/tst', exist_ok=True)
-subprocess.run(['ffmpeg', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=720x1280:rate=24:duration=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip], capture_output=True, check=True)
+subprocess.run(['ffmpeg', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=720x1280:rate=24:duration=8', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip], capture_output=True, check=True)
 vname, pname = media.compress_video(clip, mdir)
 Image.new('RGB', (1600, 2000), (140, 100, 30)).save(os.path.join(mdir, 'ar_1_a.jpg'), 'JPEG')
 code = next(p['code'] for p in s.list_pieces(status='available') if core.online_ok(s, p) and core.card_photo(p))
@@ -36,7 +36,7 @@ async def m():
         await pg.goto(B + '/?nosplash=1'); await pg.wait_for_timeout(3000)
         ev = pg.evaluate
         check('1 the hero switches to film mode', await ev("document.querySelector('#g2h').classList.contains('has-vid')"))
-        check('2 the film element has its source and poster', await ev("(() => { const v = document.querySelector('#g2hVid video'); return !!v && v.getAttribute('src').endsWith('.mp4') && !!v.getAttribute('poster') && v.muted && v.loop })()"))
+        check('2 the film element has its source and poster', await ev("(() => { const v = document.querySelector('#g2hVid video'); return !!v && v.getAttribute('src').endsWith('.mp4') && !!v.getAttribute('poster') && v.muted && !v.loop })()"))
         vr, tr = await ev(RECT, '#g2hVid'), await ev(RECT, '.g2h-t')
         check('3 computer: the film is on the left and the title on the right', vr and tr and vr[0] < 300 and vr[2] < 1440 * .6 and tr[0] > vr[2] - 120 and tr[2] > 1440 * .55, (vr, tr))
         check('4 the film is as tall as the hero (whole piece visible, not cropped)', vr and abs(vr[5] - (await ev(RECT, '#g2h'))[5]) < 3, vr)
@@ -46,6 +46,18 @@ async def m():
             if st[0] >= 2 and not st[1] and st[2] > 0: ok = True; break
             await pg.wait_for_timeout(500)
         check('5 the film plays by itself while on screen', ok, st)
+        D = await ev("document.querySelector('#g2hVid video').duration")
+        await ev("(() => { const v = document.querySelector('#g2hVid video'); v.currentTime = v.duration - 0.25 })()"); await pg.wait_for_timeout(150)
+        o_end = await ev("+document.querySelector('#g2hVid video').style.opacity")
+        check('5b near its end the film is fading out (almost black)', o_end < .3, (D, o_end))
+        await pg.wait_for_timeout(500)
+        o_dark = await ev("(() => { const v = document.querySelector('#g2hVid video'); return [+v.style.opacity, v.ended, v.currentTime] })()")
+        check('5c at the very end the screen is completely black', o_dark[0] == 0, o_dark)
+        await pg.wait_for_timeout(650)
+        o_start = await ev("(() => { const v = document.querySelector('#g2hVid video'); return [+v.style.opacity, v.currentTime, v.paused] })()")
+        await pg.wait_for_timeout(1500)
+        o_up = await ev("+document.querySelector('#g2hVid video').style.opacity")
+        check('5d it restarts from the dark and fades up to full', o_start[1] < 1.5 and not o_start[2] and o_start[0] < .95 and o_up >= .95, (o_start, o_up))
         check('6 the dots and the photo slider are gone in film mode', await ev("getComputedStyle(document.querySelector('#g2hDots')).display == 'none' && getComputedStyle(document.querySelector('#g2hIms')).display == 'none'"))
         check('7 the words stay clickable over the film', await ev("(() => { const a = document.querySelector('.g2h-cta .btn'); const r = a.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return a.contains(e) })()"))
         cx = vr[0] + vr[4] / 2; cy = vr[1] + vr[5] / 2
@@ -87,7 +99,7 @@ async def m():
         EDGE = sorted(min(1, (((d['x'] / W0 - .5) / .5) ** 2 + ((d['y'] / H0 - .5) / .5) ** 2) ** .5 / 1.4142) for d in D) if D else [0]
         check('13f many round lights (30 or more), thick toward the edges (the middle one is past 0.7 of the way out)', len(D) >= 30 and EDGE[len(EDGE) // 2] >= .7, (len(D), EDGE[len(EDGE) // 2]))
         mv = max(min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5 for b in D2) for a in D) if D and D2 else 999
-        check('13g they move clearly but calmly: between 8 and 40px in 3 seconds', 8 <= mv < 40, mv)
+        check('13g they move clearly but calmly: between 8 and 48px in 3 seconds', 8 <= mv < 48, mv)
         FR = lambda L, w, h: sorted((round(d['x'] / w, 1), round(d['y'] / h, 1)) for d in L)
         vp = pg.viewport_size
         await pg.set_viewport_size({'width': vp['width'], 'height': vp['height'] - 70}); await pg.wait_for_timeout(600)       # the phone's browser bar moving

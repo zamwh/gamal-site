@@ -159,8 +159,23 @@
     if (!hv || !hv.src) { box.hidden = true; box.innerHTML = ''; box.dataset.src = ''; hero.classList.remove('has-vid'); return }
     if (box.dataset.src !== hv.src) {
       box.dataset.src = hv.src;
-      box.innerHTML = '<video muted loop playsinline webkit-playsinline preload="auto" disablepictureinpicture' + (hv.poster ? ' poster="' + esc(hv.poster) + '"' : '') + ' src="' + esc(hv.src) + '"></video>';
+      box.innerHTML = '<video muted playsinline webkit-playsinline preload="auto" disablepictureinpicture' + (hv.poster ? ' poster="' + esc(hv.poster) + '"' : '') + ' src="' + esc(hv.src) + '"></video>';
       var v = box.firstChild; v.muted = true; v.defaultMuted = true;
+      /* no hard loop: the film melts to full black over its last moments, rests a beat in the dark, then comes back from black at the start */
+      var FO = 1.5, FI = .9, REST = 600, raf = 0, resting = false;
+      function shade() {
+        raf = 0; if (v.paused && !v.ended) return;
+        var d = v.duration, t = v.currentTime, o = 1;
+        if (d && isFinite(d)) { var fo = Math.min(FO, d * .3), fi = Math.min(FI, d * .2); o = Math.max(0, Math.min(1, (d - t) / fo, t / fi)) }
+        v.style.opacity = resting ? 0 : o;
+        raf = requestAnimationFrame(shade);
+      }
+      function kick() { if (!raf) raf = requestAnimationFrame(shade) }
+      v.addEventListener('playing', kick);
+      v.addEventListener('ended', function () {
+        resting = true; v.style.opacity = 0;
+        setTimeout(function () { resting = false; try { v.currentTime = 0 } catch (e) { } var p = v.play(); if (p && p.catch) p.catch(function () { }); kick() }, REST);
+      });
       if (!REDUCED && 'IntersectionObserver' in window) {
         new IntersectionObserver(function (en) { en.forEach(function (x) { if (x.isIntersecting) { var p = v.play(); if (p && p.catch) p.catch(function () { }) } else v.pause() }) }, { threshold: .15 }).observe(box);
       } else if (!REDUCED) { var q = v.play(); if (q && q.catch) q.catch(function () { }) }
