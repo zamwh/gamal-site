@@ -29,7 +29,7 @@ async def main():
           return {on:on.dataset.v,lt:parseFloat(l.style.top),ot:on.offsetTop,n:r.querySelectorAll('.lens').length}}""")
         check('2 lens follows the chosen page, only one lens', i2['on'] == tgt and abs(i2['lt'] - (i2['ot'] - 1)) < 1.5 and i2['n'] == 1, i2)
         sty = await pg.evaluate("(()=>{const l=document.querySelector('.rail .lens');const c=getComputedStyle(l);return [c.backdropFilter||c.webkitBackdropFilter,c.pointerEvents,c.opacity]})()")
-        check('3 glass blur, no pointer capture, visible', 'blur' in sty[0] and sty[1] == 'none' and sty[2] == '1', sty)
+        check('3 clear glass (no blur over the item), no pointer capture, visible', (not sty[0] or sty[0] == 'none') and sty[1] == 'none' and sty[2] == '1', sty)
         n = await pg.evaluate("document.querySelectorAll('.seg,.tabs,.pills').length")
         seg = await pg.evaluate("""()=>{document.body.insertAdjacentHTML('beforeend','<div class="seg" id="tseg" style="position:fixed;top:10px;left:10px;width:300px"><span class="on">أ</span><span>ب</span><span>ج</span></div>');
           return new Promise(r=>setTimeout(()=>{const s=document.getElementById('tseg');const a=s.querySelector('.lens');const x0=parseFloat(a.style.left);

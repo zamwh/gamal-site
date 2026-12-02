@@ -120,13 +120,11 @@ html.dark #login .lgcap{background:linear-gradient(180deg,rgba(255,240,210,.16),
 .pills .on{background:transparent;border:1px solid transparent;color:var(--txt);padding:10px 16px}
 .rail a:hover:not(.on){background:none}
 .lens{position:absolute;z-index:0;pointer-events:none;opacity:0;border-radius:22px;
-  background:linear-gradient(180deg,rgba(255,236,180,.30),rgba(255,255,255,.06) 55%,rgba(255,225,150,.20));
-  -webkit-backdrop-filter:blur(7px) saturate(1.8) brightness(1.12);backdrop-filter:blur(7px) saturate(1.8) brightness(1.12);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -2px 3px rgba(255,255,255,.35),
-    inset 5px 0 9px -4px rgba(70,150,255,.55),inset -5px 0 9px -4px rgba(255,110,70,.5),inset 0 7px 12px -6px rgba(255,255,255,.7),
-    0 10px 22px -10px rgba(120,80,10,.45),0 2px 5px rgba(0,0,0,.10)}
-html.dark .lens{background:linear-gradient(180deg,rgba(255,236,180,.22),rgba(255,255,255,.04) 55%,rgba(255,225,150,.14));
-  box-shadow:inset 0 0 0 1px rgba(255,235,190,.28),inset 0 1.5px 1px rgba(255,245,220,.6),inset 5px 0 9px -4px rgba(70,150,255,.5),inset -5px 0 9px -4px rgba(255,110,70,.45),inset 0 7px 12px -6px rgba(255,255,255,.25),0 10px 22px -10px rgba(0,0,0,.7)}
+  background:linear-gradient(180deg,rgba(255,244,214,.34),rgba(255,236,190,.10) 60%,rgba(214,168,78,.16));
+  box-shadow:inset 0 0 0 1px rgba(214,168,78,.55),inset 0 1.5px 1px rgba(255,255,255,.85),inset 0 -1.5px 2px rgba(176,128,40,.25),
+    0 8px 18px -10px rgba(150,100,20,.45)}
+html.dark .lens{background:linear-gradient(180deg,rgba(255,230,170,.20),rgba(255,225,150,.05) 60%,rgba(214,168,78,.14));
+  box-shadow:inset 0 0 0 1px rgba(226,181,90,.5),inset 0 1.5px 1px rgba(255,240,205,.5),inset 0 -1.5px 2px rgba(176,128,40,.3),0 8px 18px -10px rgba(0,0,0,.7)}
 .lens.show{opacity:1}
 .lens.mv{transition:left .5s cubic-bezier(.34,1.38,.5,1),top .5s cubic-bezier(.34,1.38,.5,1),width .5s cubic-bezier(.34,1.38,.5,1),height .5s cubic-bezier(.34,1.38,.5,1),opacity .25s}
 @media(prefers-reduced-motion:reduce){.lens.mv,.rail>a,.seg>span,.tabs>span,.pills>span{transition:none}}
