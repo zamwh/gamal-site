@@ -55,6 +55,12 @@ def media_dir(store, kind="media"):
     return d
 
 
+def _codes(data):
+    """One piece («code») or several («codes»: the customer's picks or a bride set), cleaned, in a fixed order."""
+    raw = data.get("codes") if isinstance(data.get("codes"), list) else [data.get("code", "")]
+    return sorted({re.sub(r"[^A-Z0-9]", "", str(c).upper())[:20] for c in raw if str(c).strip()} - {""})[:20]
+
+
 class Server:
     def __init__(self, app, port=8080, host="0.0.0.0"):
         self.app = app
@@ -132,13 +138,25 @@ class Server:
         return {"v": 2, "demo": s.mode == "demo", "shop": s.setting("shop"), "prices": prices, "history": hist,
                 "links": s.setting("links", {}), "deposit_pct": res["deposit_pct"],
                 "branches": self.shops(),
-                "pieces": [dict(self.app.agent._public(p, p["price"]), gallery=self.gallery(p))
-                           for p in s.list_pieces(status="available") if core.online_ok(s, p, bid)],
+                "pieces": self.live_pieces(s, bid),
                 "soldout": self.soldout(s, bid),
                 "policy": {"deposit": s.policy_text("deposit"), "full": s.policy_text("full")},
                 "ai": bool(ai.get("enabled") and ai.get("api_key")),
                 "hero": ["/media/" + n for n in (s.setting("hero", []) or []) if n][:3],
                 "heroVideo": self._hero_video(s), "arrival": self._arrival(s)}
+
+    def live_pieces(self, s, bid=False):
+        """Pieces on offer, plus the ones under a website order: those stay on the page marked «محجوزة»."""
+        held = core.held_codes(s)
+        out = []
+        for p in s.list_pieces():
+            if p["status"] not in ("available", "reserved") or not core.online_ok(s, p, bid):
+                continue
+            d = dict(self.app.agent._public(p, p.get("price")), gallery=self.gallery(p))
+            if p["code"] in held or p["status"] == "reserved":
+                d["status"] = "reserved"
+            out.append(d)
+        return out
 
     def soldout(self, s, bid=False):
         """Pieces that just sold: they stay on the page greyed out as «نفذ من المخزون», so visitors see the stock is moving."""
@@ -379,9 +397,12 @@ class Server:
                             rows = app.store.q("SELECT code, status FROM pieces WHERE show_online=1 AND status IN ('available','reserved')"
                                                + (" AND branch_id=?" if bid else ""), (bid,) if bid else ())
                             v = app.store.one("SELECT COALESCE(MAX(updated_at),'') AS v, COUNT(*) AS n FROM pieces")
+                            held = core.held_codes(app.store)
+                            hv = app.store.one("SELECT COUNT(*) n, COALESCE(MAX(created_at),'') t FROM reservations WHERE status IN ('pending','active')")
                             sold = [x["code"] for x in server.soldout(app.store, bid)]
-                        return self._send(200, {"v": f"{v['v']}|{v['n']}", "sold": sold, "available": [r["code"] for r in rows if r["status"] == "available"],
-                                                "reserved": [r["code"] for r in rows if r["status"] == "reserved"]})
+                        return self._send(200, {"v": f"{v['v']}|{v['n']}|{hv['n']}|{hv['t']}", "sold": sold,
+                                                "available": [r["code"] for r in rows if r["status"] == "available" and r["code"] not in held],
+                                                "reserved": [r["code"] for r in rows if r["status"] == "reserved" or r["code"] in held]})
                     m = re.fullmatch(r"/api/piece/([A-Za-z0-9]{1,20})", path)
                     if m:
                         with app.lock:
@@ -515,24 +536,30 @@ class Server:
                     if path == "/api/terms":
                         if server.limited(ip, "terms"):
                             return self._send(429, {"error": "محاولات كثيرة"})
-                        code, kind = str(data.get("code", "")).upper()[:20], str(data.get("kind", ""))
-                        if kind not in ("deposit", "full") or not data.get("accepted"):
+                        codes = _codes(data)
+                        code, kind = ",".join(codes), str(data.get("kind", ""))
+                        if not codes or kind not in ("deposit", "full") or not data.get("accepted"):
                             return self._send(400, {"error": "لازم توافق على الشروط"})
                         with app.lock:
-                            p = app.store.piece(code)
-                            if p["status"] != "available" or not core.online_ok(app.store, p):
-                                raise GoldError("القطعة غير متاحة حالياً")
-                            price = app.store.piece_price(p)["total"]
+                            held = core.held_codes(app.store)
                             pct = float(app.store.setting("reservation")["deposit_pct"])
-                            amount = price if kind == "full" else round(price * pct / 100)
+                            price = amount = 0
+                            for c in codes:
+                                p = app.store.piece(c)
+                                if p["status"] != "available" or not core.online_ok(app.store, p) or c in held:
+                                    raise GoldError(f"القطعة {c} غير متاحة حالياً" if len(codes) > 1 else "القطعة غير متاحة حالياً")
+                                pr = app.store.piece_price(p)["total"]
+                                price += pr
+                                amount += pr if kind == "full" else round(pr * pct / 100)
                             accounts = app.store.setting("payments", []) or []
                         return self._send(200, {"token": server.terms_token(code, kind), "accounts": accounts,
                                                 "amount": amount, "price": price})
                     if path == "/api/request":
                         if server.limited(ip, "request"):
                             return self._send(429, {"error": "طلبات كثيرة، حاول بعد قليل"})
-                        code, kind = str(data.get("code", "")).upper()[:20], str(data.get("kind", ""))
-                        if not server.check_token(str(data.get("token", "")), code, kind):
+                        codes = _codes(data)
+                        code, kind = ",".join(codes), str(data.get("kind", ""))
+                        if not codes or not server.check_token(str(data.get("token", "")), code, kind):
                             return self._send(400, {"error": "اعرض الشروط ووافق عليها أولاً"})
                         raw = str(data.get("receipt", ""))
                         mm = re.match(r"data:image/(jpeg|jpg|png|webp);base64,(.+)$", raw, re.S)
@@ -547,7 +574,7 @@ class Server:
                             name = f"{int(time.time())}_{secrets.token_hex(6)}.{'png' if blob[:4] == b'\x89PNG' else 'jpg'}"
                             with open(os.path.join(d, name), "wb") as f:
                                 f.write(blob)
-                            r = app.store.request_reservation(code, str(data.get("name", "")), str(data.get("phone", "")),
+                            r = app.store.request_group(codes, str(data.get("name", "")), str(data.get("phone", "")),
                                                               True, kind, str(data.get("payer", "")), name, "web",
                                                               str(data.get("session", "")), str(data.get("pickup", "")))
                         return self._send(200, r)

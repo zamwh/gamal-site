@@ -510,6 +510,11 @@ class Api:
             p = self._s.piece(code)
             p["pricing"] = self._s.piece_price(p)
             res = self._s.reservation_for_piece(p["id"])
+            if not res and p["status"] == "reserved":            # held by a website order (known from the server)
+                wh = (self._s.setting("web_holds", {}) or {}).get(p["code"])
+                if wh:
+                    res = {"number": wh.get("number"), "order": wh.get("order"), "deposit": float(wh.get("deposit") or 0) if wh.get("status") == "active" else 0,
+                           "web": True, "status": wh.get("status"), "name": wh.get("name"), "phone": wh.get("phone"), "kind": wh.get("kind")}
             p["reservation"] = res
             return p
         return self._run(f)

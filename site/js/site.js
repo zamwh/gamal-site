@@ -576,21 +576,68 @@
     if (ONLINE) fetch('/api/piece/' + encodeURIComponent(code)).then(function (r) { return r.ok ? r.json() : null }).then(function (d) { if (!d || d.code !== openCode) return; if (d.status === 'hidden' || d.status === 'inactive' || (d.status === 'sold' && !(BY[code] && BY[code].status === 'sold'))) { $('#pieceWrap').innerHTML = '<div class="empty" style="margin:160px 0">هذه القطعة بيعت أو لم تعد متاحة. <a class="link" href="#collections">شاهد القطع المتوفرة</a></div>'; return } draw(Object.assign({}, base, d)) }).catch(function () { });
   }
 
-  /* ---------- bride builder ---------- */
-  var BR = [], bKind = '';
+  /* ---------- bride builder: steps in order, a budget, «complete it for me», the set laid out, share, buy ---------- */
+  var BR = [], bKind = '', BBUD = 0;
+  var BORDER = ['طقم', 'عقد', 'كردان', 'حلق', 'كف', 'أسورة', 'حزام', 'خاتم', 'سلسلة'];
+  var BHINT = { 'طقم': 'ابدأ بطقم كامل، أو تخطّاه واختر القطع وحدة وحدة', 'عقد': 'قلب الطقم: اختر العقد أولاً', 'حلق': 'حلق ينسجم مع العقد', 'كف': 'كف بخواتمه', 'أسورة': 'أسورة أو أكثر', 'حزام': 'حزام العروس', 'خاتم': 'الخاتم', 'سلسلة': 'سلسلة ناعمة', 'كردان': 'كردان فخم' };
+  function bKinds() { var k = []; SITE.pieces.forEach(function (p) { if (k.indexOf(p.kind) < 0) k.push(p.kind) }); return k.sort(function (a, b) { var x = BORDER.indexOf(a), y = BORDER.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) }) }
+  function bPicked() { return BR.map(function (c) { return BY[c] }).filter(Boolean) }
+  function bFromHash() {                       // a shared set: #bride?c=CODE1,CODE2&b=BUDGET
+    var q = (location.hash.split('?')[1] || ''); if (!q) return;
+    var u = new URLSearchParams(q), c = (u.get('c') || '').split(',').filter(function (x) { return BY[x] });
+    if (c.length) BR = c; var bb = +u.get('b'); if (bb > 0) BBUD = bb;
+  }
+  function bShareUrl() { return location.origin + location.pathname + '#bride?c=' + BR.join(',') + (BBUD ? '&b=' + BBUD : '') }
+  function bComplete() {                       // one piece for each kind not chosen yet, in the same style, within what is left of the budget
+    var pk = bPicked(), style = (pk[0] || {}).style, left = BBUD ? BBUD - pk.reduce(function (a, p) { return a + p.price }, 0) : Infinity, added = 0;
+    var have = pk.map(function (p) { return p.kind }); if (have.indexOf('طقم') >= 0) have = have.concat(['عقد', 'حلق']);
+    bKinds().forEach(function (k) {
+      if (have.indexOf(k) >= 0) return;
+      var c = SITE.pieces.filter(function (p) { return p.kind === k && p.status === 'available' && BR.indexOf(p.code) < 0 && p.price <= left });
+      c.sort(function (a, b) { return ((b.style === style) - (a.style === style)) || (a.price - b.price) });
+      if (c[0]) { BR.push(c[0].code); left -= c[0].price; added++ }
+    });
+    toast(added ? 'كمّلنا لك ' + added + (added > 2 ? ' قطع' : added === 2 ? ' قطعتين' : ' قطعة') + ' تناسب اختيارك' : (BBUD ? 'ما فيه قطع تكمّل الطقم ضمن الميزانية الباقية' : 'الطقم مكتمل'));
+    T('bride_complete', null, String(added)); renderBride();
+  }
   function renderBride() {
-    var kinds = []; SITE.pieces.forEach(function (p) { if (kinds.indexOf(p.kind) < 0) kinds.push(p.kind) }); if (!bKind) bKind = kinds[0];
-    $('#bSteps').innerHTML = kinds.map(function (k, i) { return '<button class="' + (k === bKind ? 'on' : '') + '" data-k="' + esc(k) + '">' + (i + 1) + ' · ' + esc(k) + '</button>' }).join('');
+    var kinds = bKinds(); if (!bKind || kinds.indexOf(bKind) < 0) bKind = kinds[0];
+    var pk = bPicked(), tot = pk.reduce(function (a, p) { return a + p.price }, 0), wt = pk.reduce(function (a, p) { return a + p.weight }, 0);
+    var done = function (k) { return pk.some(function (p) { return p.kind === k }) };
+    $('#bSteps').innerHTML = kinds.map(function (k, i) { return '<button class="' + (k === bKind ? 'on' : '') + (done(k) ? ' dn' : '') + '" data-k="' + esc(k) + '"><i>' + (done(k) ? '✓' : i + 1) + '</i>' + esc(k) + '</button>' }).join('');
     $$('#bSteps button').forEach(function (b) { b.onclick = function () { bKind = b.dataset.k; renderBride() } });
+    var idx = kinds.indexOf(bKind), next = kinds[idx + 1];
     var items = SITE.pieces.filter(function (p) { return p.kind === bKind });
-    $('#bGrid').innerHTML = items.map(function (p) { return '<article class="card' + (BR.indexOf(p.code) >= 0 ? ' sel' : '') + '" data-pick="' + p.code + '"><div class="ph"><img src="' + esc(p.photo || '') + '" alt=""><span class="chk"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div><div class="bd"><h3>' + esc(p.title) + '</h3><div class="pr">' + moneyH(p.price) + '</div></div></article>' }).join('');
-    $$('[data-pick]').forEach(function (c) { c.onclick = function () { var k = c.dataset.pick, i = BR.indexOf(k); if (i >= 0) BR.splice(i, 1); else BR.push(k); renderBride() } });
-    var picked = BR.map(function (c) { return BY[c] }).filter(Boolean), tot = picked.reduce(function (a, p) { return a + p.price }, 0);
-    $('#bSum').innerHTML = '<h3>باقتك</h3>' + (picked.length ? picked.map(function (p) { return '<div class="li"><img src="' + esc(p.photo || '') + '" alt=""><div class="t">' + esc(p.title) + '</div><span class="num" style="color:var(--gold);font-size:14px">' + fmt(conv(p.price)) + '</span></div>' }).join('') : '<p style="color:var(--mut);font-size:14px">اختر القطع من اليمين وتظهر هنا.</p>') +
-      '<div class="tot"><span>المجموع على سعر اليوم</span><b>' + moneyH(tot) + '</b></div><div style="display:grid;gap:10px"><a class="btn g full" href="#" id="bSend"' + (picked.length ? '' : ' style="opacity:.4;pointer-events:none"') + '><svg class="b"><use href="#s-wa"/></svg>أرسل الباقة على واتساب</a><button class="btn full" id="bList"' + (picked.length ? '' : ' disabled') + '>احفظها في اختياراتي</button><button class="btn full" data-open-chat="ساعدني أنسق باقة عروس">ساعدني أنسّق</button></div>';
-    $('#bSend').onclick = function (e) { var u = wa('السلام عليكم، جهزت باقة عروس من الموقع: ' + picked.map(function (p) { return p.title + ' (' + p.code + ')' }).join('، ')); T('whatsapp_click', null, 'bride'); if (!u) { e.preventDefault(); toast('رقم الواتساب يُضاف قريباً') } else { this.href = u; this.target = '_blank' } };
-    $('#bList').onclick = function () { BR.forEach(function (c) { if (!inList(c)) { LIST.push(c); T('shortlist_add', c, 'bride') } }); saveList(); toast('حُفظت الباقة في اختياراتي') };
+    $('#bGrid').innerHTML = '<div class="bhint" style="grid-column:1/-1"><span>' + esc(BHINT[bKind] || 'اختر ما يعجبك') + '</span>' + (next ? '<button class="link" id="bNext">' + (done(bKind) ? 'التالي: ' : 'تخطَّ إلى ') + esc(next) + ' ‹</button>' : '') + '</div>' +
+      items.map(function (p) {
+        var res = p.status !== 'available', over = BBUD && BR.indexOf(p.code) < 0 && tot + p.price > BBUD;
+        return '<article class="card' + (BR.indexOf(p.code) >= 0 ? ' sel' : '') + (res ? ' rsv' : '') + (over ? ' over' : '') + '" data-pick="' + p.code + '"><div class="ph"><img src="' + esc(p.photo || '') + '" alt=""><span class="chk"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' + (res ? '<span class="tag l">محجوزة</span>' : over ? '<span class="tag l">فوق الميزانية</span>' : '') + '</div><div class="bd"><h3>' + esc(p.title) + '</h3><div class="m"><span class="num">' + p.weight.toFixed(2) + '</span> جم</div><div class="pr">' + moneyH(p.price) + '</div></div></article>';
+      }).join('');
+    var nb = $('#bNext'); if (nb) nb.onclick = function () { bKind = next; renderBride(); scrollTo({ top: $('#bSteps').getBoundingClientRect().top + scrollY - 120, behavior: 'smooth' }) };
+    $$('[data-pick]').forEach(function (c) { c.onclick = function () { var k = c.dataset.pick; if (BY[k] && BY[k].status !== 'available') return toast('هذي القطعة محجوزة حالياً'); var i = BR.indexOf(k); if (i >= 0) BR.splice(i, 1); else { BR.push(k); T('bride_pick', k) } renderBride() } });
+    var pct = BBUD ? Math.min(100, Math.round(tot / BBUD * 100)) : 0, overB = BBUD && tot > BBUD;
+    var av = pk.filter(function (p) { return p.status === 'available' });
+    $('#bSum').innerHTML = '<h3>طقمك</h3>' +
+      '<label class="bbud"><span>ميزانيتك (اختياري)</span><input class="inp num" id="bBud" inputmode="numeric" placeholder="مثلاً 5,000,000" value="' + (BBUD ? fmt(BBUD) : '') + '"><small>' + curLbl('YER') + '</small></label>' +
+      (BBUD ? '<div class="bbar' + (overB ? ' ov' : '') + '"><i style="width:' + pct + '%"></i></div><div class="bbar-t">' + (overB ? 'تجاوزت الميزانية بـ ' + esc(money(tot - BBUD, 'YER')) : 'باقي ' + esc(money(BBUD - tot, 'YER'))) + '</div>' : '') +
+      (pk.length ? '<div class="bset">' + pk.map(function (p, i) { return '<img src="' + esc(p.photo || '') + '" alt="" style="--i:' + i + '">' }).join('') + '</div>' +
+        pk.map(function (p) { return '<div class="li"><img src="' + esc(p.photo || '') + '" alt=""><div class="t">' + esc(p.title) + '<br><small class="num" style="color:var(--mut)">' + p.weight.toFixed(2) + ' جم</small></div><span class="num" style="color:var(--gold);font-size:14px">' + fmt(conv(p.price)) + '</span><button class="bx" data-unpick="' + p.code + '" aria-label="حذف">' + X + '</button></div>' }).join('')
+        : '<p style="color:var(--mut);font-size:14px">اختر قطعتك الأولى، أو اكتب ميزانيتك واضغط «كمّلها لي».</p>') +
+      '<div class="tot"><span>الوزن ' + '<b class="num" style="font-size:15px;color:var(--ink)">' + wt.toFixed(2) + '</b> جم · المجموع على سعر اليوم</span><b>' + moneyH(tot) + '</b></div>' +
+      '<div style="display:grid;gap:10px">' +
+      '<button class="btn full" id="bAuto"><svg class="b"><use href="#s-spark"/></svg>كمّلها لي</button>' +
+      (av.length ? '<button class="btn g full" id="bBuy">اشترِ الطقم بتحويل كامل</button><button class="btn full" id="bRes">احجز الطقم بعربون ' + (SITE.deposit_pct || 10) + '%</button>' : '') +
+      '<div class="bshare"><button class="btn s" id="bShare"' + (pk.length ? '' : ' disabled') + '>شارك الطقم</button><a class="btn s" href="#" id="bSend"' + (pk.length ? '' : ' style="opacity:.4;pointer-events:none"') + '><svg class="b"><use href="#s-wa"/></svg>واتساب</a><button class="btn s" id="bList"' + (pk.length ? '' : ' disabled') + '>لاختياراتي</button></div>' +
+      '<button class="btn full" data-open-chat="ساعدني أنسق طقم العروس" style="opacity:.85">اسأل المستشار</button></div>';
+    var bi = $('#bBud'); bi.onchange = function () { BBUD = +String(bi.value).replace(/[^\d]/g, '') || 0; T('bride_budget', null, String(BBUD)); renderBride() };
+    $$('[data-unpick]').forEach(function (b) { b.onclick = function () { BR.splice(BR.indexOf(b.dataset.unpick), 1); renderBride() } });
+    $('#bAuto').onclick = bComplete;
+    [['#bBuy', 'full'], ['#bRes', 'deposit']].forEach(function (x) { var b = $(x[0]); if (b) b.onclick = function () { checkout(groupOf(av, 'طقم العمر'), x[1], 'bride') } });
+    $('#bShare').onclick = function () { var u = bShareUrl(); T('bride_share'); if (navigator.share) navigator.share({ title: 'طقمي من جمال المشرقي', url: u }).catch(function () { }); else { try { navigator.clipboard.writeText(u); toast('انسخ رابط الطقم') } catch (e) { } } };
+    $('#bSend').onclick = function (e) { var u = wa('السلام عليكم، هذا الطقم اللي جهزته من الموقع: ' + pk.map(function (p) { return p.title + ' (' + p.code + ')' }).join('، ') + '\n' + bShareUrl()); T('whatsapp_click', null, 'bride'); if (!u) { e.preventDefault(); toast('رقم الواتساب يُضاف قريباً') } else { this.href = u; this.target = '_blank' } };
+    $('#bList').onclick = function () { BR.forEach(function (c) { if (!inList(c)) { LIST.push(c); T('shortlist_add', c, 'bride') } }); saveList(); toast('حُفظ الطقم في اختياراتي') };
     bindChatBtns($('#bSum'));
+    window.GM_bride = { codes: BR.slice(), share: bShareUrl() };
   }
 
   /* ---------- calculator: lives inside the price card (renderTicker) ---------- */
@@ -625,13 +672,16 @@
   var X = '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function renderList() {
     var d = $('#drawer'); if (!d.classList.contains('open')) return;
-    var items = LIST.map(function (c) { return BY[c] }).filter(Boolean), tot = items.reduce(function (a, p) { return a + p.price }, 0);
+    var items = LIST.map(function (c) { return BY[c] }).filter(Boolean), avail = items.filter(function (p) { return p.status === 'available' }), tot = avail.reduce(function (a, p) { return a + p.price }, 0);
     d.innerHTML = '<div class="hd"><h3>اختياراتي</h3><button class="ibtn" data-close>' + X + '</button></div><div class="list">' +
-      (items.length ? items.map(function (p) { return '<div class="li"><img src="' + esc(p.photo || '') + '" data-open="' + p.code + '" alt=""><div class="t"><b>' + esc(p.title) + '</b><span class="num">' + p.weight.toFixed(2) + ' جم</span></div><div class="p num">' + fmt(conv(p.price)) + '</div><button data-rm="' + p.code + '" aria-label="حذف" style="color:var(--faint)">' + X + '</button></div>' }).join('') : '<div class="empty" style="margin-top:20px">ما أضفت قطع بعد. اضغط على أي قطعة تعجبك.</div>') + '</div>' +
-      (items.length ? '<div class="ft2"><div class="tot"><span>المجموع على سعر اليوم</span><b>' + moneyH(tot) + '</b></div><a class="btn g full" id="sendList" href="#"><svg class="b"><use href="#s-wa"/></svg>أرسل اختياراتي على واتساب</a></div>' : '');
+      (items.length ? items.map(function (p) { return '<div class="li"><img src="' + esc(p.photo || '') + '" data-open="' + p.code + '" alt=""><div class="t"><b>' + esc(p.title) + '</b><span class="num">' + p.weight.toFixed(2) + ' جم</span>' + (p.status === 'reserved' ? '<span class="lirs">محجوزة</span>' : p.status === 'sold' ? '<span class="lirs">نفذت</span>' : '') + '</div><div class="p num">' + (p.status === 'available' ? fmt(conv(p.price)) : '') + '</div><button data-rm="' + p.code + '" aria-label="حذف" style="color:var(--faint)">' + X + '</button></div>' }).join('') : '<div class="empty" style="margin-top:20px">ما أضفت قطع بعد. اضغط على أي قطعة تعجبك.</div>') + '</div>' +
+      (items.length ? '<div class="ft2"><div class="tot"><span>المجموع على سعر اليوم' + (avail.length < items.length ? ' (' + avail.length + ' متاحة)' : '') + '</span><b>' + moneyH(tot) + '</b></div>' +
+        (avail.length ? '<button class="btn g full" id="buyAll">اشترِ ' + (avail.length > 1 ? 'الكل' : 'القطعة') + ' بتحويل كامل</button><button class="btn full" id="resAll" style="margin-top:8px">احجز ' + (avail.length > 1 ? 'الكل' : 'القطعة') + ' بعربون ' + (SITE.deposit_pct || 10) + '%</button>' : '') +
+        '<a class="btn full" id="sendList" href="#" style="margin-top:8px"><svg class="b"><use href="#s-wa"/></svg>أرسل اختياراتي على واتساب</a></div>' : '');
     $$('[data-close]', d).forEach(function (b) { b.addEventListener('click', closeDrawer) });
     $$('[data-rm]', d).forEach(function (b) { b.onclick = function () { toggleList(b.dataset.rm) } });
     $$('[data-open]', d).forEach(function (b) { b.onclick = function () { closeDrawer(); location.hash = 'p-' + b.dataset.open } });
+    [['#buyAll', 'full'], ['#resAll', 'deposit']].forEach(function (x) { var b = $(x[0], d); if (b) b.onclick = function () { closeDrawer(); checkout(groupOf(avail, 'اختياراتي'), x[1], 'list') } });
     var s = $('#sendList', d); if (s) s.onclick = function (e) { var u = wa('السلام عليكم، أبغى أستفسر عن هذي القطع: ' + items.map(function (p) { return p.title + ' (' + p.code + ')' }).join('، ')); T('whatsapp_click', null, 'shortlist'); if (!u) { e.preventDefault(); toast('رقم الواتساب يُضاف قريباً') } else { s.href = u; s.target = '_blank' } };
   }
   function openDrawer() { $('#drawer').classList.add('open'); $('#ov').classList.add('open'); renderList() }
@@ -650,13 +700,14 @@
     if (h.indexOf('p-') === 0) { pg = 'piece'; arg = h.slice(2) }
     else if (h.indexOf('collection-') === 0) { pg = 'collections'; arg = h.slice(11) }
     else if (['collections', 'bride', 'gold'].indexOf(h) >= 0) pg = h;
+    else if (h.indexOf('bride?') === 0) { pg = 'bride'; arg = h }
     else if (h === 'branches' || h === 'about' || h === 'home') pg = 'home';
     var changed = pg !== ROUTE || pg === 'piece' || pg === 'collections'; ROUTE = pg;
     $$('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'pg-' + pg) });
     $$('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.r === pg || (pg === 'piece' && a.dataset.r === 'collections')) });
     if (pg === 'collections') { renderCollection(arg); T('collection_open', null, arg || 'all') }
     if (pg === 'piece') renderPiece(arg.toUpperCase(), PENDING_VIA); PENDING_VIA = null;
-    if (pg === 'bride') { renderBride(); T('bride_open') }
+    if (pg === 'bride') { if (arg) bFromHash(); renderBride(); T('bride_open') }
     if (pg === 'gold') renderTicker();
     if (changed) { if (h === 'branches' || h === 'about') setTimeout(function () { $('#' + h).scrollIntoView() }, 60); else window.scrollTo(0, 0) }
     T('page_view', null, pg); reveal(); scrollFx();
@@ -774,6 +825,11 @@
     CK = null; $('#modal').classList.remove('open');
     if (!$('#drawer').classList.contains('open')) $('#ov').classList.remove('open');
   }
+  function groupOf(items, label) {             // several pieces bought or reserved with one transfer
+    if (items.length === 1) return items[0];
+    var codes = items.map(function (p) { return p.code });
+    return { code: codes.join(','), codes: codes, title: label + ' — ' + items.length + ' قطع', price: items.reduce(function (a, p) { return a + p.price }, 0), items: items, group: true };
+  }
   function checkout(p, kind, via) {
     CK = { p: p, kind: kind, step: 1, started: true, via: via }; T('checkout_start', p.code, kind, via === 'ai');
     $('#ov').classList.add('open'); $('#modal').classList.add('open'); ckDraw();
@@ -781,7 +837,8 @@
   function ckDraw() {
     var m = $('#modal'), p = CK.p, pct = SITE.deposit_pct || 10, amt = CK.kind === 'full' ? p.price : Math.round(p.price * pct / 100);
     var steps = '<div class="stp">' + [1, 2, 3, 4].map(function (i) { return '<i' + (i <= CK.step ? ' class="on"' : '') + '></i>' }).join('') + '</div>';
-    var hd = '<div class="hd"><h3>' + (CK.kind === 'full' ? 'شراء بتحويل كامل' : 'حجز بعربون') + '</h3><button class="ibtn" data-cx>' + X + '</button></div>';
+    var hd = '<div class="hd"><h3>' + (CK.kind === 'full' ? 'شراء بتحويل كامل' : 'حجز بعربون') + '</h3><button class="ibtn" data-cx>' + X + '</button></div>' +
+      (p.group ? '<div class="ckg">' + p.items.map(function (x) { return '<span><img src="' + esc(x.photo || '') + '" alt="">' + esc(x.title) + '</span>' }).join('') + '<small>طلب واحد وتحويل واحد لكل القطع</small></div>' : '');
     var body = '';
     if (CK.step === 1) {
       body = '<div class="choice"><button class="opt" data-k="full"><b>شراء بتحويل كامل المبلغ</b><span>السعر يثبت بسعر الذهب وقت التحويل، وتستلم القطعة من ' + ((SITE.branches || []).length === 1 ? 'المحل' : 'الفرع') + ' بعد تأكيد المحاسب.</span><span class="amt num">' + esc(money(p.price)) + '</span></button>' +
@@ -813,7 +870,7 @@
       T('terms_accept', p.code, CK.kind);
       if (!ONLINE) { CK.amount = amt; CK.accounts = [{"name": "بنك الكريمي", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "0000 0000 0000"}, {"name": "النجم للحوالات", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "000000000"}, {"name": "محفظة جيب", "holder": "جمال المشرقي", "account": "770 000 000"}, {"name": "محفظة ون كاش", "holder": "جمال المشرقي", "account": "770 000 000"}]; CK.step = 3; return ckDraw() }
       ta.disabled = true;
-      fetch('/api/terms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: p.code, kind: CK.kind, accepted: true }) })
+      fetch('/api/terms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: p.code, codes: p.codes || [p.code], kind: CK.kind, accepted: true }) })
         .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw d; return d }) })
         .then(function (d) { CK.token = d.token; CK.accounts = d.accounts; CK.amount = d.amount; CK.step = 3; ckDraw() })
         .catch(function (e) { ta.disabled = false; $('#ckErr').textContent = (e && e.error) || 'تعذر الاتصال' });
@@ -822,14 +879,14 @@
     var tf = $('#toForm', m); if (tf) tf.onclick = function () { CK.step = 4; ckDraw() };
     var fr = $('#fRec', m); if (fr) fr.onchange = function () { var f = fr.files[0]; if (!f) return; shrink(f, function (url) { CK.receipt = url; $('#recPrev').src = url; $('#recPrev').classList.remove('hidden'); $('#dropTx').textContent = 'تم إرفاق الإيصال' }) };
     var sb = $('#submit', m); if (sb) sb.onclick = function () {
-      var d = { code: p.code, kind: CK.kind, token: CK.token, name: $('#fName').value.trim(), phone: $('#fPhone').value.trim(), payer: $('#fPayer').value.trim(), pickup: ($('#fPick') || {}).value || '', receipt: CK.receipt, session: window.T.session };
+      var d = { code: p.code, codes: p.codes || [p.code], kind: CK.kind, token: CK.token, name: $('#fName').value.trim(), phone: $('#fPhone').value.trim(), payer: $('#fPayer').value.trim(), pickup: ($('#fPick') || {}).value || '', receipt: CK.receipt, session: window.T.session };
       if (!d.name || d.phone.length < 7) return $('#ckErr').textContent = 'اكتب الاسم ورقم الجوال';
       if (!d.payer || !d.receipt) return $('#ckErr').textContent = 'اكتب اسم المحوِّل وأرفق صورة الإيصال';
       if (!ONLINE) { CK.number = 'DEMO'; CK.done = true; CK.step = 5; return ckDraw() }
       sb.disabled = true; sb.textContent = 'جاري الإرسال…';
       fetch('/api/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
         .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw x; return x }) })
-        .then(function (x) { T('request_submit', p.code, CK.kind, CK.via === 'ai'); CK.number = x.number; CK.done = true; CK.step = 5; ckDraw() })
+        .then(function (x) { T('request_submit', p.code, CK.kind, CK.via === 'ai'); CK.number = x.number; CK.done = true; CK.step = 5; (p.items || [p]).forEach(function (q) { if (BY[q.code]) BY[q.code].status = 'reserved' }); ckDraw(); try { renderAll() } catch (e) { } })
         .catch(function (e) { sb.disabled = false; sb.textContent = 'أرسل الطلب للمراجعة'; $('#ckErr').textContent = (e && e.error) || 'تعذر الإرسال' });
     };
   }

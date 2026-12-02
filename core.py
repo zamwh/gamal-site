@@ -214,7 +214,7 @@ class Store:
                    ("featured_until", "TEXT"), ("media_at", "TEXT")],
         "reservations": [("kind", "TEXT NOT NULL DEFAULT 'deposit'"), ("payer_name", "TEXT"),
                          ("receipt", "TEXT"), ("amount", "REAL"), ("source", "TEXT"), ("session", "TEXT"),
-                         ("pickup", "TEXT")],
+                         ("pickup", "TEXT"), ("grp", "TEXT")],
         "invoice_items": [("std_making", "REAL"), ("making_discount", "REAL NOT NULL DEFAULT 0")],
         "invoices": [("pay_method", "TEXT")],
     }
@@ -690,6 +690,13 @@ class Store:
         for item in items:
             p = self.piece(item["code"])
             res = self.reservation_for_piece(p["id"]) if p["status"] == "reserved" else None
+            if p["status"] == "reserved" and not res:
+                wh = (self.setting("web_holds", {}) or {}).get(p["code"])
+                if wh and wh.get("status") == "pending":
+                    raise GoldError(f"القطعة {p['code']} عليها طلب من الموقع ({wh.get('order')}) بانتظار تأكيد التحويل")
+                if wh:
+                    res = {"number": wh["number"], "deposit": float(wh.get("deposit") or 0), "kind": wh.get("kind"),
+                           "quoted_price": float(wh.get("quoted_price") or 0)}
             if p["status"] != "available" and not res:
                 raise GoldError(f"القطعة {p['code']} غير متاحة للبيع ({p['status']})")
             if res:
@@ -908,7 +915,75 @@ class Store:
         ops.on_reservation(self, out)
         return out
 
+    def request_group(self, codes, customer_name, customer_phone, accepted, kind="deposit",
+                      payer_name="", receipt="", source="web", session="", pickup=""):
+        """Several pieces (the customer's picks or a bride set) bought or reserved with ONE transfer and one order number.
+        Each piece gets its own row (number-1, number-2…) tied by grp = the order number; confirming one confirms all."""
+        codes = list(dict.fromkeys(str(c).strip().upper() for c in codes if str(c).strip()))[:20]
+        if not codes:
+            raise GoldError("ما فيه قطع في الطلب")
+        if len(codes) == 1:
+            return self.request_reservation(codes[0], customer_name, customer_phone, accepted, kind, payer_name, receipt,
+                                            source, session, pickup)
+        if kind not in ("deposit", "full"):
+            raise GoldError("نوع الطلب غير معروف")
+        if not accepted:
+            raise GoldError("لازم توافق على الشروط قبل التحويل")
+        if not customer_name.strip() or len(customer_phone.strip()) < 7:
+            raise GoldError("الاسم ورقم الجوال مطلوبان")
+        if not payer_name.strip() or not receipt:
+            raise GoldError("اكتب اسم المحوِّل وأرفق صورة إيصال التحويل")
+        self.expire_reservations()
+        held = held_codes(self)
+        ps = []
+        for c in codes:
+            p = self.piece(c)
+            if p["status"] != "available" or not online_ok(self, p) or c in held:
+                raise GoldError(f"القطعة {c} ما عادت متاحة، شيلها من الطلب وكمّل بالباقي")
+            ps.append(p)
+        pct = float(self.setting("reservation")["deposit_pct"])
+        seq = int(self.setting("res_seq", 0)) + 1
+        self.set_setting("res_seq", seq)
+        base = f"{'D' if self.mode == 'demo' else ''}{'P' if kind == 'full' else 'R'}{seq:05d}"
+        ts, total, tprice = now(), 0, 0
+        for i, p in enumerate(ps, 1):
+            price = self.piece_price(p)["total"]
+            amount = price if kind == "full" else round(price * pct / 100)
+            total += amount; tprice += price
+            self.db.execute("""INSERT INTO reservations (id, number, piece_id, customer_name, customer_phone, quoted_price,
+                               deposit, status, policy_text, accepted_at, created_at, kind, payer_name, receipt, amount,
+                               source, session, pickup, grp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            (new_id(), f"{base}-{i}", p["id"], customer_name.strip()[:80], customer_phone.strip()[:20], price, amount,
+                             "pending", self.policy_text(kind), ts, ts, kind, payer_name.strip()[:80], receipt, amount,
+                             source[:10], (session or "")[:40], (pickup or "")[:40], base))
+        self.log(None, "reservation_request", "reservation", None, {"number": base, "codes": codes, "kind": kind})
+        self.db.commit()
+        out = {"number": base, "amount": total, "price": tprice, "code": "، ".join(codes), "codes": codes, "kind": kind}
+        import ops
+        ops.on_reservation(self, out)
+        return out
+
+    def _group_rows(self, number):
+        """The reservation rows behind an order number: a single row, or every piece of a group order."""
+        r = self.one("SELECT * FROM reservations WHERE number=?", (number,))
+        g = (r or {}).get("grp") if r else None
+        g = g or (number if not r else None)
+        if g:
+            rows = self.q("SELECT * FROM reservations WHERE grp=? ORDER BY number", (g,))
+            if rows:
+                return rows
+        return [r] if r else []
+
     def confirm_reservation(self, uid, number):
+        rows = self._group_rows(number)
+        if len(rows) > 1:                       # one transfer for the whole order: confirm every piece
+            for r in rows:
+                if r["status"] == "pending":
+                    self._confirm_one(uid, r["number"])
+            return
+        return self._confirm_one(uid, number)
+
+    def _confirm_one(self, uid, number):
         self.require(uid, "owner", "accountant")
         self.expire_reservations()
         r = self.one("SELECT * FROM reservations WHERE number=?", (number,))
@@ -928,6 +1003,15 @@ class Store:
         self.db.commit()
 
     def close_reservation(self, uid, number, status, note=""):
+        rows = self._group_rows(number)
+        if len(rows) > 1:
+            for r in rows:
+                if r["status"] in ("pending", "active"):
+                    self._close_one(uid, r["number"], status, note)
+            return
+        return self._close_one(uid, number, status, note)
+
+    def _close_one(self, uid, number, status, note=""):
         self.require(uid, "owner", "manager", "accountant")
         if status not in ("cancelled", "extended"):
             raise GoldError("إجراء غير معروف")
@@ -1096,6 +1180,22 @@ def set_feature(s, key, on):
     s.set_setting("features_off", sorted(off))
     s.db.commit()
     return features(s)
+
+
+def held_codes(s):
+    """Pieces under a website order (waiting for the transfer check, or confirmed): customers see them as «محجوزة»."""
+    return {r["code"] for r in s.q("""SELECT p.code FROM reservations r JOIN pieces p ON p.id=r.piece_id
+                                       WHERE r.status IN ('pending','active')""")}
+
+
+def hold_info(s):
+    """{code: order details} for the branch programs, so the cashier sees who it is held for and the deposit is deducted."""
+    out = {}
+    for r in s.q("""SELECT r.number, r.grp, r.status, r.kind, r.customer_name, r.customer_phone, r.deposit, r.quoted_price, p.code
+                    FROM reservations r JOIN pieces p ON p.id=r.piece_id WHERE r.status IN ('pending','active')"""):
+        out[r["code"]] = {"number": r["number"], "order": r["grp"] or r["number"], "status": r["status"], "kind": r["kind"],
+                          "name": r["customer_name"], "phone": r["customer_phone"], "deposit": r["deposit"], "quoted_price": r["quoted_price"]}
+    return out
 
 
 def one_shop_home(s):

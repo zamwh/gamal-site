@@ -270,6 +270,36 @@ def _pull_new_pieces(s, c, stock):
     return done
 
 
+def _apply_holds(s, holds, stock):
+    """Website orders reach this computer: the piece shows «محجوزة» here, the cashier is told, and when the order is
+    cancelled on the server the piece is back on sale. A confirmed order can be sold here with its deposit deducted."""
+    old = s.setting("web_holds", {}) or {}
+    live = {x["code"]: x.get("status") for x in stock}
+    for code, h in holds.items():
+        p = s.one("SELECT id, status, title, type FROM pieces WHERE code=?", (code,))
+        if not p:
+            continue
+        if p["status"] == "available":
+            s.db.execute("UPDATE pieces SET status='reserved', updated_at=? WHERE id=?", (core.now(), p["id"]))
+        if code not in old or old[code].get("status") != h.get("status"):
+            try:
+                import ops
+                what = "تأكّد التحويل" if h.get("status") == "active" else "طلب جديد من الموقع"
+                ops.notify(s, "reservation", f"{what} — {p['title'] or p['type']} ({code})",
+                           f"الطلب {h.get('order')} · {h.get('name')} {h.get('phone')} · " +
+                           ("شراء بتحويل كامل" if h.get("kind") == "full" else f"عربون {float(h.get('deposit') or 0):,.0f}"), h.get("order"))
+            except Exception:
+                pass
+    for code in set(old) - set(holds):             # cancelled / expired on the server, and not sold: back on sale here
+        if live.get(code) == "available":
+            local_res = s.one("""SELECT 1 FROM reservations r JOIN pieces p ON p.id=r.piece_id
+                                 WHERE p.code=? AND r.status='active'""", (code,))
+            if not local_res:
+                s.db.execute("UPDATE pieces SET status='available', updated_at=? WHERE code=? AND status='reserved'", (core.now(), code))
+    s.set_setting("web_holds", holds)
+    s.db.commit()
+
+
 def _apply(s, c, body, res, sales, pieces, upd, pr):
     """The answer is in: write it down (short; the lock is held)."""
     c = _cfg(s)
@@ -288,6 +318,8 @@ def _apply(s, c, body, res, sales, pieces, upd, pr):
         c["price_pending"] = False
     if body.get("reset_demo"):
         c["reset_server"] = False
+    if isinstance(res.get("holds"), dict):
+        _apply_holds(s, res["holds"], res.get("stock", []))
     if isinstance(res.get("features_off"), list):          # the switches set from Telegram reach this computer
         s.set_setting("features_off", [str(x)[:20] for x in res["features_off"]][:50])
     # pieces the website has but this computer doesn't: they come down, so the system and the site hold the same stock

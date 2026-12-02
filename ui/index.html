@@ -659,6 +659,8 @@ async function addCode(code){
   if(CART.find(c=>c.code===code)){OPEN=CART.findIndex(c=>c.code===code);renderCart();return toast('القطعة مضافة في الفاتورة',true)}
   let p;try{p=await api('piece',code)}catch(e){return}
   if(p.status==='reserved'&&!p.reservation)return toast('القطعة محجوزة',true);
+  if(p.reservation&&p.reservation.web&&p.reservation.status==='pending')return toast('محجوزة من الموقع للعميل '+(p.reservation.name||'')+' ('+(p.reservation.order||'')+') — بانتظار تأكيد التحويل',true);
+  if(p.reservation&&p.reservation.web)toast('طلب الموقع '+(p.reservation.order||'')+' للعميل '+(p.reservation.name||'')+' '+(p.reservation.phone||'')+(p.reservation.kind==='full'?' — مدفوعة بالكامل':' — العربون يُخصم'));
   if(p.status!=='available'&&p.status!=='reserved')return toast('القطعة '+(ST[p.status]||p.status),true);
   CART.push({code:p.code,title:titleOf(p),karat:p.karat,weight:p.weight,gp:p.pricing.gram_price,mode:p.making_mode,std:p.making_value,mv:p.making_value,photo:photoOf(p),
     deposit:p.reservation?p.reservation.deposit:0,res:p.reservation?p.reservation.number:null});
