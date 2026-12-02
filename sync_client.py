@@ -117,18 +117,25 @@ def _pending_media(s, c):
             if p["code"] in sent and sigs.get(p["code"]) != _media_sig(p)]
 
 
-def _pull_photos(s, c, stock, limit=6):
+def _pull_photos(s, c, stock, limit=6, L=None):
+    """Photos added on the server come down. The downloads run WITHOUT the app lock (a slow network never freezes the cashier);
+    only the short database writes take it."""
+    import contextlib
     from core import piece_roles, PHOTO_ROLES
+    L = L or contextlib.nullcontext()
     folder = os.path.join(s.base_dir, "media", s.mode)
     os.makedirs(folder, exist_ok=True)
     n = 0
     sigs = c.setdefault("sent_media", {})
     for x in stock:
         srv = x.get("media") or {}
-        p = s.one("SELECT * FROM pieces WHERE code=?", (x["code"],))
-        if not p or not any(srv.values()):
+        if not any(srv.values()):
             continue
-        loc = piece_roles(p)
+        with L:
+            p = s.one("SELECT * FROM pieces WHERE code=?", (x["code"],))
+            if not p:
+                continue
+            loc = piece_roles(p)
         want = {k: srv[k] for k in PHOTO_ROLES if srv.get(k) and not loc.get(k)}
         if not want:
             continue
@@ -138,7 +145,7 @@ def _pull_photos(s, c, stock, limit=6):
                 break
             fp = os.path.join(folder, name)
             if not os.path.exists(fp):
-                with urllib.request.urlopen(c["url"] + "/media/" + urllib.parse.quote(name), timeout=30) as r:
+                with urllib.request.urlopen(c["url"] + "/media/" + urllib.parse.quote(name), timeout=15) as r:
                     data = r.read()
                 with open(fp, "wb") as f:
                     f.write(data)
@@ -147,17 +154,30 @@ def _pull_photos(s, c, stock, limit=6):
         if got:
             merged = dict(loc, **got)
             ordered = [merged[k] for k in PHOTO_ROLES if merged.get(k)]
-            s.db.execute("UPDATE pieces SET media=?, photos=? WHERE id=?", (json.dumps(merged), json.dumps(ordered), p["id"]))
-            s.db.commit()
-            if x["code"] in set(c.get("sent_pieces", [])):
-                sigs[x["code"]] = _media_sig(s.one("SELECT * FROM pieces WHERE id=?", (p["id"],)))   # came from the server: nothing to send back
-    _save(s, c)
+            with L:
+                s.db.execute("UPDATE pieces SET media=?, photos=? WHERE id=?", (json.dumps(merged), json.dumps(ordered), p["id"]))
+                s.db.commit()
+                if x["code"] in set(c.get("sent_pieces", [])):
+                    sigs[x["code"]] = _media_sig(s.one("SELECT * FROM pieces WHERE id=?", (p["id"],)))   # came from the server: nothing to send back
+    with L:
+        _save(s, c)
 
 
-def run_once(s, timeout=25):
-    c = _cfg(s)
-    if not (c.get("url") and c.get("key")):
-        return {"skipped": "not linked"}
+def run_once(s, timeout=25, lock=None):
+    """One round. With `lock` (the app's lock) the network and the photo encoding run WITHOUT it: the cashier is never held up by
+    a slow connection; the lock is taken only for the short database reads and writes."""
+    import contextlib
+    L = lock or contextlib.nullcontext()
+    with L:
+        c = _cfg(s)
+        if not (c.get("url") and c.get("key")):
+            return {"skipped": "not linked"}
+        snap = _snapshot(s, c)
+    return _round(s, c, snap, timeout, L)
+
+
+def _snapshot(s, c):
+    """What to send this round (database reads only; call with the lock held)."""
     pend = _pending_pieces(s, c)
     waiting = {p["code"] for p in pend}
     sales, need = [], []
@@ -174,7 +194,14 @@ def run_once(s, timeout=25):
         k = max(1, sum(1 for v in __import__("core").piece_roles(p).values() if v))
         if pieces and nph + k > 4:
             break
-        pieces.append(p); nph += k
+        pieces.append(dict(p)); nph += k
+    upd = [dict(p) for p in _pending_media(s, c)[:2]] if len(pieces) < 2 else []
+    return {"sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices()}
+
+
+def _round(s, c, snap, timeout, L):
+    sales, pieces, upd, pr = snap["sales"], snap["pieces"], snap["upd"], snap["pr"]
+    # the heavy part (photo encoding) and the network: no lock held
     body = {"key": c["key"], "sales": [{k: v for k, v in x.items() if k != "_n"} for x in sales],
             "pieces": [{"code": p["code"], "type": p["type"], "karat": p["karat"], "weight": p["weight"],
                         "making_mode": p["making_mode"], "making_value": p["making_value"], "category": p["category"],
@@ -182,13 +209,11 @@ def run_once(s, timeout=25):
                         "occasion": p.get("occasion") or "", "description": p.get("description") or "", "photo": _photo(s, p),
                         "media": _media(s, p), "showcase": _show(p)}
                        for p in pieces]}
-    upd = _pending_media(s, c)[:2] if len(pieces) < 2 else []
     if upd:
         sigs0 = c.get("sent_media", {})
         body["media_updates"] = [dict({"code": p["code"], "showcase": _show(p)},
                                       **({"media": _media(s, p)} if (sigs0.get(p["code"]) if isinstance(sigs0.get(p["code"]), dict) else {}).get("ph") != _ph_sig(p) else {}))
                                  for p in upd]
-    pr = s.current_prices()
     if c.get("price_pending") and pr:
         body["price"] = {k: pr.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy")}
     try:
@@ -196,8 +221,23 @@ def run_once(s, timeout=25):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             res = json.loads(r.read())
     except Exception as e:                                      # offline: keep everything queued, try again later
-        c["last_error"] = f"{time.strftime('%H:%M')} — {str(e)[:120]}"; _save(s, c)
+        with L:
+            c = _cfg(s)
+            c["last_error"] = f"{time.strftime('%H:%M')} — {str(e)[:120]}"; _save(s, c)
         return {"offline": True, "error": str(e)}
+    with L:
+        out = _apply(s, c, body, res, sales, pieces, upd, pr)
+        stock = res.get("stock", [])
+        c = _cfg(s)
+    try:
+        _pull_photos(s, c, stock, L=L)             # downloads without the lock
+    except Exception as e:
+        print("photo pull:", e, flush=True)
+    return out
+
+
+def _apply(s, c, body, res, sales, pieces, upd, pr):
+    """The answer is in: write it down (short; the lock is held)."""
     c = _cfg(s)
     done_refs = {a["ref"] for a in res.get("applied", [])} | {x["ref"] for x in res.get("conflicts", [])}
     c["sent_invoices"] = list(set(c.get("sent_invoices", [])) | {x["_n"] for x in sales if x["ref"] in done_refs})[-5000:]
@@ -219,11 +259,6 @@ def run_once(s, timeout=25):
     for p in s.q("SELECT code FROM pieces WHERE status IN ('available','reserved')"):
         if p["code"] in known and p["code"] not in live:
             core.mark_sold_elsewhere(s, p["code"])
-    # photos added on the server (from the phone or Telegram) come down, so the cashier shows them too
-    try:
-        _pull_photos(s, c, res.get("stock", []))
-    except Exception as e:
-        print("photo pull:", e, flush=True)
     sp = res.get("prices") or {}
     if sp.get("k21_sell") and not c.get("price_pending") and (not pr or pr.get("k21_sell") != sp["k21_sell"] or pr.get("k21_buy") != sp["k21_buy"]):
         owner = s.one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
@@ -238,6 +273,8 @@ def run_once(s, timeout=25):
     return {"ok": True, "applied": len(res.get("applied", [])), "conflicts": res.get("conflicts", []), "pieces": res.get("pieces", [])}
 
 
+
+
 class Worker(threading.Thread):
     """Every 30 seconds: send and receive. Never blocks a sale; a failed round simply waits for the next."""
     def __init__(self, app, every=30):
@@ -247,8 +284,7 @@ class Worker(threading.Thread):
     def run(self):
         while True:
             try:
-                with self.app.lock:
-                    run_once(self.app.store, timeout=20)
+                run_once(self.app.store, timeout=20, lock=self.app.lock)       # never holds the lock during the network
             except Exception:
                 pass
             time.sleep(self.every)

@@ -171,7 +171,12 @@ class Api:
 
     def sync_now(self):
         import sync_client
-        return self._run(lambda: sync_client.run_once(self._s))
+        try:                                         # the network part runs without the app lock (the screen never freezes)
+            return {"ok": True, "data": sync_client.run_once(self._s, lock=self._app.lock)}
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
 
     def branches(self):
         return self._run(self._s.branches)
