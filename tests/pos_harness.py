@@ -6,6 +6,7 @@ import core
 from app import App, Api
 from agent import SalesAgent
 
+CALLS = []      # every call the screen made to the program: (method, args)
 STUB = """window.pywebview = {api: new Proxy({}, {get: (_, m) => (...a) => window.__py(m, JSON.stringify(a)).then(JSON.parse)})};"""
 
 def make_app():
@@ -23,6 +24,7 @@ async def open_ui(p, api, user="owner", pw="123456", viewport=(1366, 768)):
     pg.on("dialog", lambda dlg: asyncio.ensure_future(dlg.accept("")))
     async def py(m, args):
         fn = getattr(api, m, None)
+        CALLS.append((m, json.loads(args)))
         if fn is None: return json.dumps({"ok": False, "error": "no method " + m})
         return json.dumps(fn(*json.loads(args)), ensure_ascii=False, default=str)
     await pg.expose_function("__py", py)

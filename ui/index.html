@@ -471,6 +471,19 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
             <div><label>الطباعة بعد البيع</label><select id="stAuto" onchange="AUTO_PRINT=this.value==='1';try{localStorage.setItem('gm_autoprint',this.value)}catch(e){}"><option value="1">تلقائية بدون نافذة</option><option value="0">أطبع بنفسي</option></select></div></div>
             <p class="mut" style="font-size:13px;margin-top:12px">الطابعة المستخدمة هي الطابعة الافتراضية في ويندوز (الإعدادات ← الطابعات).</p>
           </div>
+          <div class="sp-p" data-p="devices">
+            <h2>الأجهزة: قارئ QR والبطاقات وطابعة الملصقات</h2><p class="mut sub">القارئات تكتب لحالها مثل لوحة المفاتيح، فما تحتاج تعريف خاص. جرّب كل قارئ هنا.</p>
+            <label>جرّب القارئ (اضغط داخل الخانة ثم امسح أو قرّب البطاقة)</label>
+            <input id="rdT" placeholder="امسح باركود أو QR أو قرّب بطاقة NFC..." style="direction:ltr;text-align:right" onkeydown="if(event.key==='Enter'){event.preventDefault();readerTest()}">
+            <div id="rdR" class="nt" style="margin-top:8px;display:none"></div>
+            <h3 style="margin-top:18px">ملصق القطعة وطابعة الملصقات</h3>
+            <div class="grid g2"><div><label>مقاس الملصق</label><select id="lbSz" onchange="lbSave()"><option value="62x14">62×14 مم (ملصق خاتم/ذهب طويل)</option><option value="50x30">50×30 مم</option><option value="40x30">40×30 مم</option><option value="30x20">30×20 مم</option><option value="custom">مقاس آخر...</option></select></div>
+            <div><label>اسم طابعة الملصقات (فاضي = الطابعة الافتراضية)</label><input id="lbPr" onchange="lbSave()" placeholder="مثل: Xprinter XP-365B"></div></div>
+            <div class="grid g2" id="lbCu" style="display:none"><div><label>العرض (مم)</label><input id="lbW" type="number" value="50" onchange="lbSave()"></div><div><label>الارتفاع (مم)</label><input id="lbH" type="number" value="30" onchange="lbSave()"></div></div>
+            <div class="row" style="margin-top:10px"><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbQ" checked style="width:auto" onchange="lbSave()"> رمز QR</label><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbB" checked style="width:auto" onchange="lbSave()"> باركود</label><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbP" style="width:auto" onchange="lbSave()"> السعر</label></div>
+            <div class="row" style="margin-top:12px"><button class="btn" onclick="lbTest()">طباعة ملصق تجريبي</button></div>
+            <label style="margin-top:14px">اسم طابعة الفواتير والإيصالات (فاضي = الطابعة الافتراضية)</label><input id="lbDoc" onchange="lbSave()" placeholder="مثل: POS-80">
+          </div>
           <div class="sp-p" data-p="ai">
             <h2>الذكاء الاصطناعي</h2><p class="mut sub">مساعد الموقع والوكيل الداخلي.</p>
             <label class="row" style="color:var(--txt)"><input type="checkbox" id="aiOn" style="width:auto"> تشغيل المساعد</label>
@@ -795,7 +808,7 @@ async function printInvoice(inv,auto){const sale=inv.kind==='sale';window._lastI
   <button class="btn" onclick="closeModal()">إغلاق</button></div>
   <div class="invprev"><div>${$('print').innerHTML}</div></div>`);
   if(auto&&AUTO_PRINT){$('prst').textContent='جاري الطباعة...';const ok=await doPrint();$('prst').textContent=ok?'انرسلت للطابعة تلقائياً':''}}
-async function printLabel(code){const l=await api('label',code);
+async function printLabelOld(code){const l=await api('label',code);
   $('print').innerHTML=`<div class="label"><img class="qr" src="${l.qr}"><div style="flex:1"><b>${l.code}</b> · ع${l.karat}<br>${l.weight} جم · ${esc(l.type)}<br><img class="bc" src="${l.barcode}"></div></div>`;
   modal(`<h2>ملصق ${code}</h2><div style="background:#fff;padding:12px;border-radius:10px">${$('print').innerHTML}</div><p class="mut" style="font-size:13px">رمز QR يفتح صفحة القطعة بسعر اللحظة على: <span style="direction:ltr;display:inline-block">${esc(l.url)}</span></p><div class="row"><button class="btn gold" onclick="window.print()">طباعة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 
@@ -971,7 +984,7 @@ async function loadShifts(){await shiftChip();const s=SHIFT;
 async function closeShift(){const c=$('shC').value;if(c===''){toast('اكتب النقد المعدود',true);return}const r=await api('shift_close',+c,$('shN').value);const d=(r.counted_cash||0)-(r.expected_cash||0);
   toast(d===0?'الدرج مطابق':(d>0?'زيادة ':'عجز ')+fmt(Math.abs(d)),d<0);loadShifts()}
 /* settings with a side menu */
-const SNAV=[['shop','بيانات المحل','<path d="M4 10l2-6h12l2 6M4 10h16v10H4zM9 20v-5h6v5"/>'],['invoice','تصميم الفاتورة والطباعة','<path d="M6 9V3h12v6M6 17H4v-6h16v6h-2M7 14h10v7H7z"/>'],['ai','الذكاء الاصطناعي','<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>'],['look','المظهر والخط','<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/>'],['users','المستخدمين','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/>'],['site','الموقع والعرض','<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.5 3 13.5 0 17M12 3.5c-3 3.5-3 13.5 0 17"/>'],['link','الفروع والربط','<path d="M10 14a4 4 0 005.6 0l3-3a4 4 0 00-5.6-5.6l-1 1M14 10a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1-1"/>'],['sale','البيع والحجز','<path d="M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6z"/>'],['alerts','التنبيهات','<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/>'],['backup','النسخ الاحتياطي','<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'],['about','حول البرنامج','<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>']];
+const SNAV=[['shop','بيانات المحل','<path d="M4 10l2-6h12l2 6M4 10h16v10H4zM9 20v-5h6v5"/>'],['devices','الأجهزة والملصقات','<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M10 10v4M13 10v4M16 10v4"/>'],['invoice','تصميم الفاتورة والطباعة','<path d="M6 9V3h12v6M6 17H4v-6h16v6h-2M7 14h10v7H7z"/>'],['ai','الذكاء الاصطناعي','<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>'],['look','المظهر والخط','<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/>'],['users','المستخدمين','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/>'],['site','الموقع والعرض','<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.5 3 13.5 0 17M12 3.5c-3 3.5-3 13.5 0 17"/>'],['link','الفروع والربط','<path d="M10 14a4 4 0 005.6 0l3-3a4 4 0 00-5.6-5.6l-1 1M14 10a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1-1"/>'],['sale','البيع والحجز','<path d="M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6z"/>'],['alerts','التنبيهات','<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/>'],['backup','النسخ الاحتياطي','<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'],['about','حول البرنامج','<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>']];
 let SPANE='shop';
 function openSettings(p){SPANE=p||SPANE;go('set')}
 function showPane(p){SPANE=p;document.querySelectorAll('#snav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));document.querySelectorAll('.sp-p').forEach(x=>x.classList.toggle('on',x.dataset.p===p))}
@@ -1079,6 +1092,40 @@ function creditModal(){const total=+($('ctotal').textContent.replace(/[^0-9]/g,'
   <div class="row" style="margin-top:12px"><button class="btn gold" onclick="CREDIT={paid:+$('crP').value||0};closeModal();window._payOpen=false;checkout()">تأكيد البيع الآجل</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`);setTimeout(()=>$('crP').select(),40)}
 const _api2=api;api=async function(m,...a){if(m==='create_sale'&&CREDIT&&a[0]){a[0].credit=true;a[0].paid_now=CREDIT.paid;a[0].pay_method='credit'}
   try{const r=await _api2(m,...a);if(m==='create_sale'&&CREDIT){CREDIT=null;if(r&&r.debt_voucher)toast('سُجّل الدين، المتبقي على العميل '+fmt(r.debt_balance))}return r}catch(e){if(m==='create_sale')CREDIT=null;throw e}};
+
+/* ===== readers (QR / barcode / NFC) and the label printer ===== */
+function scanClean(v){v=String(v||'').replace(/[\u0000-\u001f]/g,'').trim();const m=v.match(/\/p\/([A-Za-z0-9]+)/)||v.match(/#p-([A-Za-z0-9]+)/);return m?m[1].toUpperCase():v}
+const _atc2=addToCart;addToCart=async function(){const e=$('scan');if(e)e.value=scanClean(e.value);return _atc2()};
+const _cs=countScan;countScan=async function(){const e=$('cscan');if(e)e.value=scanClean(e.value);return _cs()};
+/* a reader types fast and ends with Enter: on the sale screen it goes to the scan box even when nothing is focused */
+document.addEventListener('keydown',e=>{if(!$('v-sale').classList.contains('on')||$('mbg').style.display==='flex'||e.ctrlKey||e.metaKey||e.altKey)return;
+  const a=document.activeElement,t=a&&a.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
+  if(e.key&&e.key.length===1){const s=$('scan');if(s&&$('modeCode').style.display!=='none'){s.focus()}}},true);
+async function readerTest(){const raw=$('rdT').value.trim();if(!raw)return;$('rdT').value='';const clean=scanClean(raw);const box=$('rdR');box.style.display='';
+  let what='رقم غير معروف في النظام';
+  try{const r=await window.pywebview.api.card_lookup(raw);if(r.ok)what='بطاقة '+(r.data.kind==='vip'?'VIP':'هدية')+' '+r.data.number+(r.data.holder_name?' · '+r.data.holder_name:'')}catch(e){}
+  if(what.startsWith('رقم')){try{const r=await window.pywebview.api.piece(clean);if(r.ok)what='قطعة '+r.data.code+' · '+(r.data.title||r.data.type)}catch(e){}}
+  box.innerHTML=`<div class="k">✓</div><div><b style="direction:ltr;display:inline-block">${esc(raw)}</b><small>${esc(what)}</small></div>`;$('rdT').focus()}
+function lbGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_label')||'{}')}catch(e){}return Object.assign({sz:'62x14',w:50,h:30,q:1,b:1,p:0,pr:'',doc:''},o)}
+function lbDims(o){o=o||lbGet();if(o.sz==='custom')return[Math.max(15,+o.w||50),Math.max(10,+o.h||30)];const a=o.sz.split('x');return[+a[0],+a[1]]}
+function lbSave(){const o={sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:$('lbP').checked?1:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim()};
+  try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}$('lbCu').style.display=o.sz==='custom'?'':'none'}
+function lbLoad(){if(!$('lbSz'))return;const o=lbGet();$('lbSz').value=o.sz;$('lbW').value=o.w;$('lbH').value=o.h;$('lbQ').checked=!!o.q;$('lbB').checked=!!o.b;$('lbP').checked=!!o.p;$('lbPr').value=o.pr;$('lbDoc').value=o.doc;$('lbCu').style.display=o.sz==='custom'?'':'none'}
+const _ls2=loadSettings;loadSettings=async function(){await _ls2();lbLoad()};
+function labelHTML(l,price){const o=lbGet(),[w,h]=lbDims(o),fs=Math.max(5.5,Math.min(9,h*.34)),qh=h-2,wide=w>=45;
+  return `<div class="label" style="width:${w}mm;height:${h}mm;font-size:${fs}px;border:0;margin:0;padding:1mm;box-sizing:border-box;page-break-after:always;overflow:hidden">${o.q?`<img class="qr" src="${l.qr}" style="height:${qh}mm;width:${qh}mm">`:''}<div style="flex:1;min-width:0;line-height:1.25"><b>${esc(l.code)}</b> · ع${l.karat}<br>${l.weight} جم${wide?' · '+esc(l.type):''}${o.p&&price?`<br><b>${fmt(price)}</b>`:''}${o.b&&wide&&h>=22?`<br><img class="bc" src="${l.barcode}" style="height:${Math.min(8,h*.25)}mm;width:${Math.min(w*.5,34)}mm">`:''}${o.b&&wide&&h<22&&!o.q?`<br><img class="bc" src="${l.barcode}" style="height:5mm;width:24mm">`:''}</div></div>`}
+let LBN=1;
+async function printLabel(code,n){const l=await api('label',code);const o=lbGet();let price=null;if(o.p){try{const p=await api('piece',code);price=p.pricing&&p.pricing.total}catch(e){}}
+  LBN=n||LBN||1;window._lbl={l,price};drawLabelModal(code)}
+function drawLabelModal(code){const {l,price}=window._lbl;const [w,h]=lbDims();$('print').innerHTML=Array(LBN).fill(labelHTML(l,price)).join('');
+  modal(`<h2>ملصق ${esc(code)}</h2><div style="background:#fff;padding:12px;border-radius:10px;overflow:auto">${labelHTML(l,price)}</div><p class="mut" style="font-size:13px">المقاس ${w}×${h} مم. تغيير المقاس والطابعة من الإعدادات ← الأجهزة والملصقات.</p>
+  <div class="row"><label style="margin:0">عدد النسخ</label><input id="lbN" type="number" min="1" max="50" value="${LBN}" style="width:80px" onchange="LBN=Math.max(1,Math.min(50,+this.value||1));drawLabelModal('${code}')"><button class="btn gold" onclick="doPrint()">طباعة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
+async function lbTest(){lbSave();const rows=await api('list_pieces','available','','');if(!rows.length)return toast('ما فيه قطعة للتجربة',true);printLabel(rows[0].code,1)}
+const _dp=doPrint;doPrint=async function(){const f=$('print').firstElementChild,o=lbGet();
+  if(f&&f.classList&&f.classList.contains('label')){const [w,h]=lbDims(o);let st=$('pgcss');if(!st){st=document.createElement('style');st.id='pgcss';document.head.appendChild(st)}
+    st.textContent=`@media print{@page{size:${w}mm ${h}mm;margin:0}}`;
+    try{const r=await window.pywebview.api.print_silent('label',h,w,o.pr||'');if(r&&r.ok&&r.data)return true}catch(e){}window.print();return false}
+  const h=printHeightMm();pageCss(h);try{const r=await window.pywebview.api.print_silent(PRINT_SIZE,h,0,o.doc||'');if(r&&r.ok&&r.data)return true}catch(e){}window.print();return false};
 
 const _co=checkout;checkout=async function(){const had=CART.length;await _co();if(had&&!CART.length){setCust('','');shiftChip();bellCount()}};
 window.addEventListener('pywebviewready',boot);

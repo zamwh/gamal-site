@@ -286,7 +286,7 @@ class Api:
             return name
         return self._run(f)
 
-    def print_silent(self, paper="a4", height_mm=0):
+    def print_silent(self, paper="a4", height_mm=0, width_mm=0, printer=""):
         """Print the invoice straight to the default printer, no dialog (Windows WebView2).
         Returns False when not possible here, and the screen falls back to the normal print window."""
         def f():
@@ -307,7 +307,15 @@ class Api:
                 ps = core2.Environment.CreatePrintSettings()
                 ps.ShouldPrintBackgrounds = True
                 ps.ShouldPrintHeaderAndFooter = False
-                if paper == "th80":          # a thermal roll: 80 mm wide, as long as the content
+                if printer:
+                    try:
+                        ps.PrinterName = str(printer)          # a named printer (the label printer); empty = the default one
+                    except Exception:
+                        pass
+                if paper == "label":         # one label: its own size, no margins
+                    ps.PageWidth, ps.PageHeight = max(15.0, float(width_mm or 62)) / 25.4, max(10.0, float(height_mm or 14)) / 25.4
+                    ps.MarginTop = ps.MarginBottom = ps.MarginLeft = ps.MarginRight = 0
+                elif paper == "th80":          # a thermal roll: 80 mm wide, as long as the content
                     ps.PageWidth, ps.PageHeight = 80 / 25.4, max(60.0, float(height_mm or 0)) / 25.4
                     ps.MarginTop = ps.MarginBottom = 0.04
                     ps.MarginLeft = ps.MarginRight = 0.06
