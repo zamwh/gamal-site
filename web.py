@@ -139,7 +139,7 @@ class Server:
         res = s.setting("reservation")
         ai = self.app.agent.cfg()
         return {"v": 2, "demo": s.mode == "demo", "shop": s.setting("shop"), "prices": prices, "history": hist,
-                "links": s.setting("links", {}), "deposit_pct": res["deposit_pct"],
+                "links": self._links(s), "deposit_pct": res["deposit_pct"],
                 "branches": self.shops(),
                 "pieces": self.live_pieces(s, bid),
                 "soldout": self.soldout(s, bid),
@@ -148,6 +148,21 @@ class Server:
                 "hero": ["/media/" + n for n in (s.setting("hero", []) or []) if n][:3],
                 "heroVideo": self._hero_video(s), "arrival": self._arrival(s),
                 "catImgs": {k: "/media/" + n for k, n in (s.setting("cat_imgs", {}) or {}).items() if n}}
+
+    @staticmethod
+    def _links(s):
+        """The shop's links, with the Telegram channel filled from the linked channel when none is typed."""
+        lk = dict(s.setting("links", {}) or {})
+        if not str(lk.get("telegram") or "").startswith("https://"):
+            lk.pop("telegram", None)
+            try:
+                import tg_channel
+                u = (tg_channel.get(s).get("username") or "").lstrip("@")
+                if u:
+                    lk["telegram"] = "https://t.me/" + u
+            except Exception:
+                pass
+        return lk
 
     def live_pieces(self, s, bid=False):
         """Pieces on offer, plus the ones under a website order: those stay on the page marked «محجوزة»."""

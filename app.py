@@ -712,7 +712,7 @@ class Api:
                 s.set_setting("ai", ai)
             if "links" in d:
                 s.set_setting("links", {k: str(d["links"].get(k, ""))[:200] for k in ("tiktok", "facebook",
-                                                                                     "instagram", "whatsapp")})
+                                                                                     "instagram", "whatsapp", "telegram")})
             if "payments" in d:
                 s.set_setting("payments", [{k: str(a.get(k, ""))[:80] for k in ("name", "holder", "account")}
                                            for a in d["payments"]][:8])

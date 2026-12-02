@@ -66,9 +66,12 @@
   function bindLinks() {
     $$('[data-link]').forEach(function (a) {
       var k = a.dataset.link, u = k === 'whatsapp' ? wa('السلام عليكم، أبغى أستفسر عن مجموعتكم') : (SITE.links || {})[k];
+      if (k === 'telegram' && !u) { a.remove(); return }
+      a.hidden = false;
       if (u) { a.href = u; a.target = '_blank'; a.rel = 'noopener' }
       a.onclick = function (e) { if (!u) { e.preventDefault(); toast('الرابط يُضاف قريباً') } T(k === 'whatsapp' ? 'whatsapp_click' : 'social_click', null, k) };
     });
+    var so = $('#social'); if (so) so.style.setProperty('--n', $$('.sc', so).length)
   }
 
   /* ---------- price card: sell big, buy small, the pound below; "how much is your gold today" and the price history inside ---------- */

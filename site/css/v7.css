@@ -268,9 +268,9 @@ html.day .vd-end{color:#c24f3c;background:rgba(194,79,60,.08);border-color:rgba(
 
 
 /* ---- الأقسام في الرئيسية: مربعات قابلة للسحب، كل مربع يعرض الصورة كاملة، والاسم تحتها */
-.g2s{display:flex;gap:12px;margin-top:22px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 6px;overscroll-behavior-x:contain;cursor:grab}
-.g2s::-webkit-scrollbar{display:none}
-.g2s.grab{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.g2qr{display:flex;gap:12px;margin-top:22px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 6px;overscroll-behavior-x:contain;cursor:grab}
+.g2qr::-webkit-scrollbar{display:none}
+.g2qr.grab{cursor:grabbing;scroll-snap-type:none;user-select:none}
 .g2q{flex:none;width:min(64vw,260px);scroll-snap-align:start;display:block;text-decoration:none;color:var(--ink)}
 @media (min-width:900px){.g2q{width:calc((100% - 36px)/4)}}
 .g2q-im{display:block;position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#0c0a08;border:1px solid rgba(217,184,114,.18)}
