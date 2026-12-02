@@ -618,9 +618,8 @@ class Store:
                 auto_deposit += res["deposit"]
             if u["role"] == "seller" and u["branch_id"] and p["branch_id"] != u["branch_id"]:
                 raise GoldError(f"القطعة {p['code']} في فرع آخر")
+            # one shop now: pieces entered under another branch's name must not block a sale; the invoice takes the first piece's branch
             branch_id = branch_id or p["branch_id"]
-            if p["branch_id"] != branch_id:
-                raise GoldError("كل قطع الفاتورة لازم تكون من نفس الفرع")
             base = self.gram_price(p["karat"], "sell")
             override = item.get("gram_price")
             gp = float(override) if override not in (None, "") else base
