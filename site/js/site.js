@@ -328,15 +328,26 @@
   function renderCatTiles() {
     var big = $('#g2cBig'), sm = $('#g2cSm'); if (!big || !sm) return;
     var col = function (k) { return COLS.filter(function (c) { return c.key === 'cat-' + k })[0] };
-    var cnt = function (k) { var n = colItems(col(k)).length; return n ? n + (n > 2 ? ' قطع' : n === 2 ? ' قطعتين' : ' قطعة') : 'قريباً' };
+    var items = function (k) { return colItems(col(k)) };
+    var cnt = function (n) { return n + (n > 2 ? ' قطع' : n === 2 ? ' قطعتين' : ' قطعة') };
     var go = '<span class="g2t-go" aria-hidden="true"><svg class="i ar"><use href="#s-arr"/></svg></span>';
-    big.innerHTML = [['sets', 'الأطقم', 'أطقم كاملة للعرايس والمناسبات'], ['necklaces', 'العقود', 'عقود وكردانات بتصاميم حصرية']].map(function (c) {
-      var its = colItems(col(c[0])).filter(function (p) { return p.photo }), pic = (its.filter(function (p) { return p.featured })[0] || its[0] || {}).photo || 'img/cat_' + c[0] + '.webp';
-      return '<a class="g2t g2t-b" href="#collection-cat-' + c[0] + '"><img src="' + esc(pic) + '" alt="" loading="lazy"><span class="g2t-tx"><span><b>' + c[1] + '</b><small>' + c[2] + '</small></span>' + go + '</span></a>';
+    var NAMES = { sets: ['الأطقم', 'أطقم كاملة للعرايس والمناسبات'], necklaces: ['العقود', 'عقود وكردانات بتصاميم حصرية'], bracelets: ['الأساور', ''], rings: ['الخواتم', ''], earrings: ['الحلق', ''], chains: ['السلاسل', ''], belts: ['الأحزمة', ''] };
+    // only categories that really have pieces; the two with the most pieces get the large tiles (sets and necklaces first on a tie)
+    var ORDER = ['sets', 'necklaces', 'bracelets', 'chains', 'rings', 'earrings', 'belts'];
+    var live = ORDER.filter(function (k) { return items(k).length });
+    var top = live.slice().sort(function (a, b) { return items(b).length - items(a).length || ORDER.indexOf(a) - ORDER.indexOf(b) }).slice(0, 2);
+    big.className = 'g2c-big n' + top.length;
+    big.innerHTML = top.map(function (k) {
+      var its = items(k).filter(function (p) { return p.photo }), pic = (its.filter(function (p) { return p.featured })[0] || its[0] || {}).photo || 'img/cat_' + k + '.webp';
+      var sub = NAMES[k][1] || cnt(items(k).length);
+      return '<a class="g2t g2t-b" href="#collection-cat-' + k + '"><img src="' + esc(pic) + '" alt="" loading="lazy"><span class="g2t-tx"><span><b>' + NAMES[k][0] + '</b><small>' + sub + '</small></span>' + go + '</span></a>';
     }).join('');
-    sm.innerHTML = [['bracelets', 'الأساور'], ['rings', 'الخواتم'], ['earrings', 'الحلق'], ['chains', 'السلاسل'], ['belts', 'الأحزمة']].map(function (c) {
-      return '<a class="g2t g2t-s" href="#collection-cat-' + c[0] + '"><img src="img/cat_' + c[0] + '.webp" alt="" loading="lazy"><span class="g2t-tx"><span><b>' + c[1] + '</b><small>' + cnt(c[0]) + '</small></span>' + go + '</span></a>';
-    }).join('') + (SITE.prices ? '<a class="g2t-pound" href="#gold"><small>الجنيه الذهب</small><b>الجنيهات</b><span>' + moneyH(SITE.prices.pound.sell) + '</span></a>' : '');
+    var rest = live.filter(function (k) { return top.indexOf(k) < 0 });
+    sm.innerHTML = rest.map(function (k) {
+      var its = items(k).filter(function (p) { return p.photo }), pic = (its[0] || {}).photo || 'img/cat_' + k + '.webp';
+      return '<a class="g2r" href="#collection-cat-' + k + '"><span class="g2r-n"><b>' + NAMES[k][0] + '</b><small>' + cnt(items(k).length) + '</small></span><span class="g2r-pv" aria-hidden="true"><img src="' + esc(pic) + '" alt="" loading="lazy"></span><svg class="i ar g2r-a"><use href="#s-arr"/></svg></a>';
+    }).join('') + (SITE.prices ? '<a class="g2r g2r-pound" href="#gold"><span class="g2r-n"><b>الجنيهات الذهب</b><small>' + moneyH(SITE.prices.pound.sell) + '</small></span><svg class="i ar g2r-a"><use href="#s-arr"/></svg></a>' : '');
+    sm.classList.toggle('empty', !sm.children.length);
   }
   function spark(svg) {
     var h = (SITE.history || []).map(function (x) { return x.v }); if (h.length < 2) { svg.style.display = 'none'; if (svg.id === 'sparkGold') $('#sparkNote').textContent = 'يظهر رسم السعر بعد تسجيل أسعار أكثر من يوم.'; return }
