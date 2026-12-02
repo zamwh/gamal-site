@@ -132,7 +132,7 @@
   function pbDelta(ch) {
     if (!ch) return '<span class="dl" title="لا تغيير عن السعر السابق"><svg viewBox="0 0 26 16"><path d="M2 8.5C8 6.5 12 10.5 19 8.2"/><path class="hd" d="M18.6 5.4L24 8L18.6 10.8Z"/></svg></span>';
     var up = ch > 0;
-    return '<span class="dl ' + (up ? 'up' : 'dn') + '" title="' + (up ? 'ارتفع' : 'نزل') + ' عن السعر السابق"><svg viewBox="0 0 26 16"><path d="M2 13.5C8.5 13.5 11.5 10.5 18.6 5.6"/><path class="hd" d="M17.2 2.6L24 2.2L20.8 8.4Z"/></svg><span class="num">' + fmt(conv(Math.abs(ch))) + '</span></span>';
+    return '<span class="dl ' + (up ? 'up' : 'dn') + '" title="' + (up ? 'ارتفع' : 'نزل') + ' عن السعر السابق"><svg viewBox="0 0 26 16"><path d="M2 14L8 8L12 11.5L18.5 4.5"/><path class="hd" d="M22.2 .6L20.7 6.5L16.3 2.5Z"/></svg><span class="num">' + fmt(conv(Math.abs(ch))) + '</span></span>';
   }
   function renderBar() {
     var bar = $('#pbar'), p = SITE.prices; if (!bar || !p) return;
