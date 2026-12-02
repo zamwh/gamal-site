@@ -1032,24 +1032,7 @@ def seed_demo(s):
         s._quiet = False
 
 
-def _seed_demo(s):
-    branches = [("الفرع الأول", "مركز جرعان — المحل رقم 6", "", ""),
-                ("الفرع الثاني", "بجوار البوابة الرئيسية لمركز جرعان", "", ""),
-                ("الفرع الثالث", "السبل — داخل ون مول", "", "")]
-    ids = []
-    for name, addr, phone, mp in branches:
-        bid = new_id()
-        s.db.execute("INSERT INTO branches VALUES (?,?,?,?,?)", (bid, name, addr, phone, mp))
-        ids.append(bid)
-    s.db.commit()
-    owner = s.create_user("owner", "صاحب المحل (تجريبي)", "owner", "123456")
-    s.create_user("manager", "مدير الفرع (تجريبي)", "manager", "123456", ids[0], by=owner)
-    s.create_user("seller", "بائع (تجريبي)", "seller", "123456", ids[0], by=owner)
-    s.create_user("accountant", "المحاسب (تجريبي)", "accountant", "123456", None, by=owner)
-    s.set_prices(owner, 51500, 49500, usd_rate=535, sar_rate=140)
-    s.set_prices(owner, 52000, 50000, usd_rate=535, sar_rate=140)
-    s.set_setting("links", {"tiktok": "https://www.tiktok.com/@almashraqi.gold8", "facebook": "https://www.facebook.com/share/1JkbaD2t5t/", "instagram": "https://www.instagram.com/almashreqi_gold", "whatsapp": "+967770088801"})
-    s.set_setting("payments", [{"name": "بنك الكريمي", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "0000 0000 0000"}, {"name": "النجم للحوالات", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "000000000"}, {"name": "محفظة جيب", "holder": "جمال المشرقي", "account": "770 000 000"}, {"name": "محفظة ون كاش", "holder": "جمال المشرقي", "account": "770 000 000"}])
+def _seed_demo_pieces(s, owner, ids):
     # demo pieces use the shop's real photos (assets/demo), copied into the demo media folder
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "demo")
     dst = os.path.join(s.base_dir, "media", s.mode)
@@ -1075,6 +1058,27 @@ def _seed_demo(s):
             photos = ["demo_" + photo + ".jpg"]
         s.add_piece(owner, typ, 21, w, "gram", mk, ids[b], title=title, photos=photos, style=style, occasion=occ,
                     description=desc)
+
+
+def _seed_demo(s):
+    branches = [("الفرع الأول", "مركز جرعان — المحل رقم 6", "", ""),
+                ("الفرع الثاني", "بجوار البوابة الرئيسية لمركز جرعان", "", ""),
+                ("الفرع الثالث", "السبل — داخل ون مول", "", "")]
+    ids = []
+    for name, addr, phone, mp in branches:
+        bid = new_id()
+        s.db.execute("INSERT INTO branches VALUES (?,?,?,?,?)", (bid, name, addr, phone, mp))
+        ids.append(bid)
+    s.db.commit()
+    owner = s.create_user("owner", "صاحب المحل (تجريبي)", "owner", "123456")
+    s.create_user("manager", "مدير الفرع (تجريبي)", "manager", "123456", ids[0], by=owner)
+    s.create_user("seller", "بائع (تجريبي)", "seller", "123456", ids[0], by=owner)
+    s.create_user("accountant", "المحاسب (تجريبي)", "accountant", "123456", None, by=owner)
+    s.set_prices(owner, 51500, 49500, usd_rate=535, sar_rate=140)
+    s.set_prices(owner, 52000, 50000, usd_rate=535, sar_rate=140)
+    s.set_setting("links", {"tiktok": "https://www.tiktok.com/@almashraqi.gold8", "facebook": "https://www.facebook.com/share/1JkbaD2t5t/", "instagram": "https://www.instagram.com/almashreqi_gold", "whatsapp": "+967770088801"})
+    s.set_setting("payments", [{"name": "بنك الكريمي", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "0000 0000 0000"}, {"name": "النجم للحوالات", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "000000000"}, {"name": "محفظة جيب", "holder": "جمال المشرقي", "account": "770 000 000"}, {"name": "محفظة ون كاش", "holder": "جمال المشرقي", "account": "770 000 000"}])
+    _seed_demo_pieces(s, owner, ids)
     s.add_piece(owner, "أسورة مستعملة نظيفة", 21, 9.6, "fixed", 0, ids[0], category="clean_scrap",
                 cost_per_gram=49500, notes="كسر نظيف (تجريبي)", show_online=False)
     s.create_purchase(owner, [{"type": "كسر", "karat": 21, "weight": 6.2, "as_scrap": True}],
@@ -1082,10 +1086,42 @@ def _seed_demo(s):
     s.db.commit()
 
 
+def clean_old_demo(s):
+    """Demo databases made by the very first versions hold invented pieces (men's rings, a gold pound, no photos, no names).
+    Once: drop the untitled, never-sold ones and put the current demo pieces (real photos, set/necklace only) in their place."""
+    if s.mode != "demo" or s.setting("demo_clean_v1"):
+        return 0
+    n = 0
+    try:
+        old = s.q("""SELECT id FROM pieces WHERE COALESCE(title,'')='' AND COALESCE(category,'')!='clean_scrap'
+                     AND id NOT IN (SELECT piece_id FROM invoice_items WHERE piece_id IS NOT NULL)
+                     AND id NOT IN (SELECT piece_id FROM reservations)""")
+        for r in old:
+            s.db.execute("DELETE FROM pieces WHERE id=?", (r["id"],))
+            n += 1
+        have = s.one("SELECT 1 FROM pieces WHERE title='طقم عروس متكامل بالورد'")
+        if n and not have:
+            owner = s.one("SELECT id FROM users WHERE role='owner' ORDER BY rowid LIMIT 1")
+            ids = [b["id"] for b in s.q("SELECT id FROM branches ORDER BY rowid")]
+            if owner and ids:
+                ids = (ids + ids * 3)[:3] if len(ids) < 3 else ids
+                s._quiet = True
+                try:
+                    _seed_demo_pieces(s, owner["id"], ids)
+                finally:
+                    s._quiet = False
+        s.db.commit()
+        s.set_setting("demo_clean_v1", 1)
+    except Exception as e:
+        print("clean_old_demo:", e, flush=True)
+    return n
+
+
 def refresh_demo_photos(s):
     """Demo mode: when better shop photos ship with an update, swap them in (same file names)."""
     if s.mode != "demo":
         return 0
+    clean_old_demo(s)
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "demo")
     dst = os.path.join(s.base_dir, "media", s.mode)
     n = 0
