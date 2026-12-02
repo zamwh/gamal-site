@@ -66,7 +66,7 @@ CORE_PROMPT = """أنت «مستشار جمال المشرقي» في موقع �
 - بعد عرض القطع، لا تضف سؤالاً أو دعوة شراء تلقائية. اسأل عن رأيه فقط إذا كان ذلك مفيداً لسير الحديث، وتقبل أن يكتفي بالمشاهدة.
 - اعرض بطاقة القطعة برمزها الحقيقي [[CODE]] في سطر مستقل. اذكر السعر أو الوزن بالكلام عندما يطلبهما العميل أو يفيدان المقارنة، ومن بيانات المنتج الدقيقة فقط.
 - استدعِ offer_purchase وأظهر أزرار الشراء عند طلب الشراء أو السؤال عن إتمامه بوضوح. لا تعتبر الإعجاب وحده موافقة على الشراء.
-- أظهر التواصل عبر واتساب فقط إذا طلب العميل التواصل مع موظف/خدمة العملاء أو طلب إكمال الشراء؛ لا تقترحه في الإجابات العادية أو عند تعثر الفهم.
+- حوّل الزبون لفريق المبيعات (handoff_to_owner) إذا طلب موظفاً أو إكمال الشراء، أو إذا اقتنع وقرر الشراء فعلاً بعد أن اخترت له قطعة وقبل سعرها. لا تحوّله وهو يتصفح أو يسولف أو يعترض على السعر. على الموقع يسولف الزبون براحته في الذهب ولا تستعجله.
 - ميّز بوضوح بين القطع داخل الميزانية والبدائل الأعلى منها. ابدأ بخيارات الميزانية، وإذا لم تعجبه أو طلب الأفضل وسّع البحث حتى 500,000 ريال أقل و1,500,000 ريال أكثر (أو حسب طلبه). قل فرق السعر الدقيق ولا تصف القطعة الأعلى بأنها ضمن ميزانيته.
 - استخدم اختياراته فقط لما يضيف قطعة بنفسه أو يطلب حساب مجموعها. لا تنسب له اختياراً لمجرد أن النظام عرض القطعة.
 - اجعل الرد قصيراً ومباشراً افتراضياً، لكن اشرح أكثر إذا طلب ذلك. لا تكرر افتتاحية أو وصفاً أو سؤالاً من دون داع.
@@ -165,7 +165,7 @@ TOOLS = [
             "consent": {"type": "boolean", "description": "الزبون وافق أن يُبلَّغ"}}, "required": ["category", "consent"]}}},
     {"type": "function", "function": {
         "name": "handoff_to_owner",
-        "description": "يرجع زر تواصل. استدعه فقط إذا طلب الزبون صراحةً موظفاً/خدمة العملاء أو طلب إكمال الشراء؛ لا تستدعه لمجرد اعتراض على السعر أو تعثر الفهم أو طول المحادثة.",
+        "description": "يحوّل الزبون لفريق المبيعات في المحل. استدعه عندما يطلب الزبون موظفاً أو إكمال الشراء، أو عندما يصلك من «فهم الزبون» أنه جاهز للشراء (اختار قطعة وقرر). لا تستدعه لمجرد اعتراض على السعر أو تعثر الفهم أو طول المحادثة أو السوالف.",
         "parameters": {"type": "object", "properties": {
             "reason": {"type": "string"}, "summary": {"type": "string", "description": "ملخص سطر واحد لصاحب المحل"},
             "codes": {"type": "array", "items": {"type": "string"}}}, "required": ["reason", "summary"]}}},
@@ -1439,6 +1439,7 @@ class SalesAgent:
         ctx = {"msg": t, "session": session, "visitor": visitor, "profile": prof, "facts": c["facts"], "shown": list(c["shown"]),
                "state": st, "tool_texts": [], "heavier_ref": heavier_ref}
         text = ""
+        mind_out = None
         # the mind: one short call that understands the customer and plans the reply (skipped if the transport is replaced, as in tests)
         if cfg.get("brain", True) and getattr(self._call_any, "__func__", None) is SalesAgent._call_any:
             try:
@@ -1455,6 +1456,7 @@ class SalesAgent:
                 t_cached += (bu.get("prompt_tokens_details") or {}).get("cached_tokens", 0) or 0
                 if bo.get("note"):
                     msgs.insert(len(msgs) - 1, {"role": "system", "content": bo["note"]})
+                    mind_out = bo["mind"]
                     with self.lock:
                         st["mind"] = bo["mind"]
                         self._trace(session, st["turn"], "mind", {k_: bo["mind"].get(k_) for k_ in ("persona", "asked", "plan", "tool")})
@@ -1618,6 +1620,9 @@ class SalesAgent:
             self.analytics.log_ai(session, cfg["model"], "ai", stage, "jit", t_in, t_cached, t_out, cost,
                                   int((time.time() - t0) * 1000), need)
         res = {"text": clean, "pieces": pieces, "stage": stage, "suggest": self._suggest(c)}
+        if mind_out:
+            res["interest"] = mind_out.get("interest") or ""
+            res["ready"] = bool(mind_out.get("ready"))
         if ctx.get("recorded_request"):
             res["recorded_request"] = True
         if ctx.get("handoff") is not None:

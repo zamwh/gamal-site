@@ -40,7 +40,9 @@ MIND_PROMPT = """أنت «عقل» مستشار مبيعات ذهب في محل 
  "must": ["كل قيد أو طلب قاله وتجب مراعاته في الرد: نوع، ميزانية، وزن، شيء رفضه، أو كلمة يجب الرد عليها"],
  "plan": "ماذا يفعل المستشار في هذا الرد بالضبط، في جملة أو جملتين: يجاوب سؤاله أولاً؟ يعرض؟ يمازحه؟ يطمّنه؟",
  "tool": "اسم الأداة المناسبة (search_pieces أو price_breakdown أو piece_details أو offer_purchase أو none) ومعها الشروط الأهم",
- "tone": "نبرة الرد المناسبة لهذا الزبون الآن في كلمات قليلة"}
+ "tone": "نبرة الرد المناسبة لهذا الزبون الآن في كلمات قليلة",
+ "interest": "واحدة فقط: buy إذا يتكلم عن شراء قطعة أو سعر أو زيارة المحل، browse إذا يتصفح أو يسأل عن القطع، gold إذا يسأل عن الذهب والادخار والعناية بشكل عام، chitchat إذا يسولف في أمور بعيدة عن الذهب والمحل، abuse إذا يسيء أو يستهزئ",
+ "ready": "true فقط إذا اقتنع الزبون وقرر: اختار قطعة بعينها وقبل سعرها، أو يسأل كيف يشتري أو متى يأتي ليشتري، أو طلب الحجز. وإلا false"}
 قواعد: لا تخترع شيئاً لم يقله الزبون. الأولوية دائماً لما طلبه هو الآن، حتى لو خالف المسار المعتاد للبيع. اكتب بالعربية المختصرة."""
 
 NOTE_HEAD = "## فهم الزبون في هذا الرد (من عقل المستشار؛ التزم به قبل أي مسار آخر)"
@@ -68,6 +70,10 @@ def parse(raw):
     if isinstance(must, str):
         must = [must]
     out["must"] = [_clip(x, 120) for x in must if _clip(x, 120)][:6]
+    it = _clip(d.get("interest"), 20).lower()
+    out["interest"] = it if it in ("buy", "browse", "gold", "chitchat", "abuse") else ""
+    rd = d.get("ready")
+    out["ready"] = rd is True or str(rd).strip().lower() == "true"
     return out if (out["asked"] or out["plan"]) else None
 
 
@@ -88,6 +94,8 @@ def render(mind, prev=None):
         lines.append("- الأداة المقترحة: " + mind["tool"])
     if mind.get("tone"):
         lines.append("- النبرة: " + mind["tone"])
+    if mind.get("ready"):
+        lines.append("- الزبون جاهز للشراء: اختم بجملة تطمّنه أن فريق المبيعات في المحل سيكمل معه مباشرة، واستدعِ handoff_to_owner بالقطعة التي اختارها.")
     if prev and prev.get("persona") and prev.get("persona") != mind.get("persona"):
         lines.append("- كان قبل ذلك: " + prev["persona"])
     lines.append("- جاوب على ما طلبه أولاً وبكلامه، وبشخصية البائع الودود، ثم أي شيء آخر. لا تتجاهل طلباً ولا قيداً.")

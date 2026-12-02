@@ -230,9 +230,18 @@ class Server:
                 if path.startswith("/api/") and server.limited(self._ip(), "api"):
                     return self._send(429, {"error": "too many requests"})
                 try:
+                    if path == "/robots.txt":
+                        return self._send(200, b"User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n", "text/plain; charset=utf-8", "no-cache")
                     if path == "/" or re.fullmatch(r"/p/[A-Za-z0-9]{1,20}", path):
                         with open(SITE, "rb") as f:
                             html = f.read().replace(b"<head>", b'<head><base href="/">', 1)
+                        try:                      # the shop's own social pages, for search engines (sameAs)
+                            with app.lock:
+                                lk = app.store.setting("links", {}) or {}
+                            same = [v for k, v in lk.items() if k != "whatsapp" and str(v).startswith("https://")]
+                        except Exception:
+                            same = []
+                        html = html.replace(b"__SAMEAS__", json.dumps(same).encode())
                         return self._send(200, html, "text/html; charset=utf-8", "no-cache")
                     m = STATIC.fullmatch(path)
                     if m and server.limited(self._ip(), "static"):

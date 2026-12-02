@@ -500,7 +500,7 @@
     if (h.indexOf('p-') === 0) { pg = 'piece'; arg = h.slice(2) }
     else if (h.indexOf('collection-') === 0) { pg = 'collections'; arg = h.slice(11) }
     else if (['collections', 'bride', 'gold'].indexOf(h) >= 0) pg = h;
-    else if (h === 'branches' || h === 'home') pg = 'home';
+    else if (h === 'branches' || h === 'about' || h === 'home') pg = 'home';
     var changed = pg !== ROUTE || pg === 'piece' || pg === 'collections'; ROUTE = pg;
     $$('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'pg-' + pg) });
     $$('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.r === pg || (pg === 'piece' && a.dataset.r === 'collections')) });
@@ -508,7 +508,7 @@
     if (pg === 'piece') renderPiece(arg.toUpperCase(), PENDING_VIA); PENDING_VIA = null;
     if (pg === 'bride') { renderBride(); T('bride_open') }
     if (pg === 'gold') renderTicker();
-    if (changed) { if (h === 'branches') setTimeout(function () { $('#branches').scrollIntoView() }, 60); else window.scrollTo(0, 0) }
+    if (changed) { if (h === 'branches' || h === 'about') setTimeout(function () { $('#' + h).scrollIntoView() }, 60); else window.scrollTo(0, 0) }
     T('page_view', null, pg); reveal(); scrollFx();
     if (pg === 'home' && window.ringRefresh) setTimeout(window.ringRefresh, 80);
   }

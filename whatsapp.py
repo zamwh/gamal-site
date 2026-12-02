@@ -208,12 +208,28 @@ class WhatsApp:
             self.busy.add(wa)
         try:
             r = self.app.agent.chat("wa" + re.sub(r"\D", "", wa)[-12:], text, "wa" + re.sub(r"\D", "", wa)[-12:])
+            interest = r.get("interest") or ""
+            if interest in ("chitchat", "abuse"):          # off the subject: once to the site, then no more paid messages
+                last = (self._flow().get(wa) or {}).get("redirected", 0)
+                if time.time() - last > self.CHAT_GAP:
+                    self._set_flow(wa, redirected=time.time())
+                    self.send_text(wa, self._redirect_text(interest == "abuse"), by="agent")
+                return
+            if interest:
+                self._set_flow(wa, redirected=0)
+            ready = bool(r.get("ready")) or r.get("handoff") is not None
             reply = re.sub(r"\[\[[A-Za-z0-9]+\]\]", "", r.get("text") or "")
+            if ready:                                     # there is no «button below» on WhatsApp
+                reply = "\n".join(x for x in reply.split("\n") if "الزر" not in x and "الأزرار" not in x)
             reply = re.sub(r"\n{3,}", "\n\n", reply).strip()
+            if ready:
+                reply = (reply + "\n" if reply else "") + "أبشر، فريق المبيعات في المحل يكمل معك هنا مباشرة."
             if reply:
                 self.send_text(wa, reply, by="agent")
             for p in (r.get("pieces") or [])[:3]:
                 self._send_piece(wa, p)
+            if ready:
+                self._handoff_owner(wa, name, text, r)
         except Exception as e:
             print("whatsapp answer:", e, flush=True)
         finally:
@@ -296,7 +312,50 @@ class WhatsApp:
     def _human_recent(self, wa, c):
         with self.app.lock:
             r = self.store.one("SELECT MAX(ts) t FROM wa_messages WHERE wa=? AND dir='out' AND by='staff'", (wa,))
-        return bool(r and r["t"] and time.time() - r["t"] < int(c["human_quiet_min"]) * 60)
+        if r and r["t"] and time.time() - r["t"] < int(c["human_quiet_min"]) * 60:
+            return True
+        hold = (self.store.setting("wa_hold", {}) or {}).get(wa, 0)      # handed to the shop's team by the agent
+        return bool(hold and time.time() < hold)
+
+    # ---------- keeping the conversation on gold: chit-chat goes to the site, a convinced buyer goes to the shop's team
+    CHAT_GAP = 12 * 3600
+    HOLD_MIN = 120
+
+    def _flow(self):
+        return self.store.setting("wa_flow", {}) or {}
+
+    def _set_flow(self, wa, **kw):
+        d = self._flow()
+        now = time.time()
+        d = {k: v for k, v in d.items() if now - v.get("ts", 0) < 7 * 86400}
+        e = dict(d.get(wa) or {}, **kw, ts=now)
+        d[wa] = e
+        self.store.set_setting("wa_flow", d)
+        self.store.db.commit()
+
+    def _redirect_text(self, abuse=False):
+        if abuse:
+            return "نعتذر منك، أقدر أخدمك فقط في الذهب والمجوهرات."
+        base = self._base()
+        t = ("حياك الله في جمال المشرقي للذهب والمجوهرات. هنا على الواتساب أخدمك في الذهب والقطع والأسعار. "
+             "وإذا تحب تسولف أو تستكشف التشكيلات براحتك، المستشار في موقعنا يرحب بك ويساعدك")
+        return t + (": " + base if base else ".") + "\nوإذا احتجت شيئاً من الذهب أنا حاضر هنا."
+
+    def _handoff_owner(self, wa, name, text, r):
+        """A convinced buyer: the shop's team takes over; the agent stays quiet with him for a while."""
+        hold = self.store.setting("wa_hold", {}) or {}
+        now = time.time()
+        hold = {k: v for k, v in hold.items() if v > now}
+        already = hold.get(wa, 0) > now
+        hold[wa] = now + self.HOLD_MIN * 60
+        self.store.set_setting("wa_hold", hold)
+        self.store.db.commit()
+        if not already:
+            codes = [p.get("code") for p in (r.get("pieces") or []) if p.get("code")]
+            self._notify("🔔 زبون جاهز يشتري على الواتساب: %s +%s\nآخر كلامه: «%s»%s\nكلّمه الحين: https://wa.me/%s" % (
+                name or "", re.sub(r"\D", "", wa), text[:140], ("\nالقطعة: " + ", ".join(codes)) if codes else "",
+                re.sub(r"\D", "", wa)))
+        return not already
 
     def _notify(self, text):
         bot = getattr(self.app, "bot", None)
