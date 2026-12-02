@@ -202,9 +202,12 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
 @media(max-width:640px){.pslots{grid-template-columns:1fr 1fr 1fr;gap:8px}.pslot b{font-size:11.5px}.pslot small{display:none}}
 /* ===== AuraTech-style shell (gold) ===== */
 #appv{grid-template-columns:96px 1fr;grid-template-rows:60px 1fr;gap:14px;padding:14px}
-.rail{padding:12px 0;gap:2px;overflow-y:auto;overflow-x:hidden}
-.rail a{width:76px;padding:7px 0 6px;border-radius:15px;font-size:12px;gap:4px}
-.rail a svg{width:23px;height:23px}
+.rail{padding:10px 0;gap:1px;overflow:hidden}
+.rail a{flex:0 1 auto;min-height:0}
+.rail a{width:76px;padding:clamp(3px,.75vh,7px) 0;border-radius:14px;font-size:clamp(10.5px,1.45vh,12px);gap:clamp(1px,.4vh,4px)}
+.rail a svg{width:clamp(18px,2.6vh,23px);height:clamp(18px,2.6vh,23px)}
+.ume{cursor:pointer;gap:8px;padding:4px 12px 4px 6px}.ume .av2{width:28px;height:28px;border-radius:50%;background:var(--gg);color:var(--ggt);display:grid;place-items:center;font:700 13px Plex;box-shadow:var(--ggsh)}
+.ume small{color:var(--mut);font-size:12px}
 .rail .av{width:46px;height:46px;border-radius:50%;background:var(--gg);color:var(--ggt);display:grid;place-items:center;font:700 18px Plex;box-shadow:var(--ggsh);cursor:pointer;margin:8px 0 4px;flex:none}
 .top{padding:0 16px;gap:10px;border-radius:20px}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}.brand img{height:38px;width:auto}
@@ -297,11 +300,10 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
     <div id="nav" style="display:contents"></div><div class="sp"></div>
     <a data-v="ai" onclick="go('ai')" id="navAI"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>المساعد</a>
     <a onclick="toggleTheme()" id="themeBtn"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg><span id="themeLbl">ليلي</span></a>
-    <div class="av" id="avatar" onclick="userMenu()" title="الحساب"></div>
   </aside>
   <header class="top glass">
     <div class="brand"><img id="topLogo" src="/assets/logo_mark.png" alt=""><b id="shopName">جمال المشرقي للذهب والمجوهرات</b></div>
-    <div class="tchip"><span class="dot"></span><span id="whoName"></span></div>
+    <div class="tchip ume" onclick="userMenu()" title="الحساب"><span class="av2" id="avatar"></span><span id="whoName"></span><small id="whoRole"></small></div>
     <div class="tchip" id="shiftChip" onclick="go('shifts')" style="cursor:pointer"></div>
     <span id="modeTop"></span>
     <div class="sp"></div>
@@ -873,15 +875,16 @@ Object.assign(IC,{
  cust:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 20a6.5 6.5 0 00-3-5.5"/>',
  shifts:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
  res:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'});
-const NAV2=[['sale','الكاشير'],['pieces','القطع'],['buy','شراء ذهب'],['count','الجرد',['owner','manager']],['sup','الموردين',['owner','manager','accountant']],['cust','العملاء'],['cards','البطاقات'],['inv','الفواتير'],['res','الحجوزات'],['shifts','الورديات'],['dash','التقارير',['owner','manager','accountant']],['set','الإعدادات',['owner']]];
+const NAV2=[['sale','الكاشير'],['pieces','القطع'],['buy','شراء ذهب'],['sup','الموردين',['owner','manager','accountant']],['cust','العملاء'],['cards','البطاقات'],['inv','الفواتير'],['res','الحجوزات'],['shifts','الورديات'],['dash','التقارير',['owner','manager','accountant']],['set','الإعدادات',['owner']]];
 const LOADERS={sale:()=>loadSale(),dash:()=>loadDash(),pieces:()=>loadPieces(),prices:()=>loadPrices(),res:()=>loadRes(),inv:()=>loadInvoices(),ai:()=>loadAI(),log:()=>loadLog(),set:()=>loadSettings(),
   buy:()=>{if(!$('buyLines').children.length)addBuyLine()},count:()=>loadCount(),sup:()=>loadSuppliers(),cust:()=>loadCustomers(),cards:()=>loadCards(),shifts:()=>loadShifts()};
 enter=async function(){$('login').style.display='none';$('appv').style.display='grid';
   const demo=INFO.mode==='demo';$('modeTop').innerHTML=demo?'<span class="badge demo">وضع التجربة</span>':'';
   BR=await api('branches');
-  $('whoName').textContent=USER.name;$('avatar').textContent=(USER.name||'?').trim()[0];
-  $('nav').innerHTML=NAV2.filter(n=>!n[2]||n[2].includes(USER.role)).map(n=>`<a data-v="${n[0]}" onclick="go('${n[0]}')"><svg viewBox="0 0 24 24">${IC[n[0]]}</svg>${n[1]}</a>`).join('');
-  $('navAI').style.display=['owner','manager'].includes(USER.role)?'':'none';
+  $('whoName').textContent=USER.name;$('avatar').textContent=(USER.name||'?').trim()[0];$('whoRole').textContent=RL[USER.role]||'';
+  try{const r=await window.pywebview.api.features();FEAT=(r&&r.data)||{}}catch(e){FEAT={}}
+  $('nav').innerHTML=NAV2.filter(n=>(!n[2]||n[2].includes(USER.role))&&FEAT[n[0]]!==false).map(n=>`<a data-v="${n[0]}" onclick="go('${n[0]}')"><svg viewBox="0 0 24 24">${IC[n[0]]}</svg>${n[1]}</a>`).join('');
+  $('navAI').style.display=['owner','manager'].includes(USER.role)&&FEAT.ai!==false?'':'none';applyFeat();
   const bo=BR.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
   $('pbr').innerHTML='<option value="">كل الفروع</option>'+bo;$('nuB').innerHTML='<option value="">كل الفروع</option>'+bo;$('stBr').innerHTML=bo;
   shopHeader();ticker();syncChip();setInterval(syncChip,20000);clock();setInterval(clock,20000);shiftChip();bellCount();setInterval(bellCount,30000);heldCount();themeLabel();go('sale')};
@@ -895,7 +898,14 @@ function themeLabel(){const d=document.documentElement.classList.contains('dark'
 function setTheme(t){try{localStorage.setItem('theme',t)}catch(e){}applyTheme();themeLabel();lookPills()}
 const _tt=toggleTheme;toggleTheme=function(){_tt();themeLabel();lookPills()};
 function lookPills(){const d=document.documentElement.classList.contains('dark');if($('lkDay')){$('lkDay').classList.toggle('on',!d);$('lkNight').classList.toggle('on',d)}}
-function userMenu(){modal(`<h2>${esc(USER.name)}</h2><p class="mut">${RL[USER.role]||''}</p><div class="row"><button class="btn" onclick="closeModal();go('shifts')">ورديتي</button><button class="btn red" onclick="doLogout()">تسجيل خروج</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
+let FEAT={};
+/* switched-off features (from Telegram): their buttons and screens disappear; data stays */
+function applyFeat(){const off=k=>FEAT[k]===false;
+  if($('wChip'))$('wChip').style.display=off('weight')?'none':'';if($('shiftChip'))$('shiftChip').style.display=off('shifts')?'none':'';
+  let st=$('featCss');if(!st){st=document.createElement('style');st.id='featCss';document.head.appendChild(st)}
+  st.textContent=(off('debts')?'#creditBtn{display:none!important}':'')+(off('labels')?'button[onclick^="printLabel"]{display:none!important}':'')+(off('cards')?'#cardChip{display:none!important}':'')}
+setInterval(async()=>{if(typeof USER==='undefined'||!USER)return;try{const r=await window.pywebview.api.features();const f=(r&&r.data)||{};if(JSON.stringify(f)!==JSON.stringify(FEAT)){FEAT=f;$('nav').innerHTML=NAV2.filter(n=>(!n[2]||n[2].includes(USER.role))&&FEAT[n[0]]!==false).map(n=>`<a data-v="${n[0]}" onclick="go('${n[0]}')"><svg viewBox="0 0 24 24">${IC[n[0]]}</svg>${n[1]}</a>`).join('');$('navAI').style.display=['owner','manager'].includes(USER.role)&&FEAT.ai!==false?'':'none';applyFeat()}}catch(e){}},60000);
+function userMenu(){modal(`<h2>${esc(USER.name)}</h2><p class="mut">${RL[USER.role]||''}</p><div class="row" style="flex-wrap:wrap">${FEAT.shifts!==false?'<button class="btn" onclick="closeModal();go(\'shifts\')">ورديتي</button>':''}${['owner','manager'].includes(USER.role)&&FEAT.count!==false?'<button class="btn" onclick="closeModal();go(\'count\')">الجرد</button>':''}<button class="btn" onclick="closeModal();openSettings('users')">حسابي</button><button class="btn red" onclick="doLogout()">تسجيل خروج</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 /* shift chip + KPIs */
 let SHIFT=null;
 async function shiftChip(){try{SHIFT=await api('shift_current')}catch(e){SHIFT=null}
@@ -1004,10 +1014,10 @@ async function loadShifts(){await shiftChip();const s=SHIFT;
 async function closeShift(){const pw=$('shP').value;if(!pw){toast('اكتب كلمة سر المدير',true);return}
   const c=$('shC').value;await api('shift_close',+(c||0),$('shN').value,pw);toast('تم إغلاق الوردية');loadShifts()}
 /* settings with a side menu */
-const SNAV=[['shop','بيانات المحل','<path d="M4 10l2-6h12l2 6M4 10h16v10H4zM9 20v-5h6v5"/>'],['devices','الأجهزة والملصقات','<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M10 10v4M13 10v4M16 10v4"/>'],['invoice','تصميم الفاتورة والطباعة','<path d="M6 9V3h12v6M6 17H4v-6h16v6h-2M7 14h10v7H7z"/>'],['ai','الذكاء الاصطناعي','<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>'],['look','المظهر والخط','<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/>'],['users','المستخدمين','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/>'],['site','الموقع والعرض','<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.5 3 13.5 0 17M12 3.5c-3 3.5-3 13.5 0 17"/>'],['link','الفروع والربط','<path d="M10 14a4 4 0 005.6 0l3-3a4 4 0 00-5.6-5.6l-1 1M14 10a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1-1"/>'],['sale','البيع والحجز','<path d="M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6z"/>'],['alerts','التنبيهات','<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/>'],['backup','النسخ الاحتياطي','<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'],['about','حول البرنامج','<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>']];
+const SNAV=[['count','الجرد','<path d="M9 4h6v3H9zM6 6h12v15H6z"/><path d="M9 12l2 2 4-4"/>'],['shop','بيانات المحل','<path d="M4 10l2-6h12l2 6M4 10h16v10H4zM9 20v-5h6v5"/>'],['devices','الأجهزة والملصقات','<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M10 10v4M13 10v4M16 10v4"/>'],['invoice','تصميم الفاتورة والطباعة','<path d="M6 9V3h12v6M6 17H4v-6h16v6h-2M7 14h10v7H7z"/>'],['ai','الذكاء الاصطناعي','<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>'],['look','المظهر والخط','<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/>'],['users','المستخدمين','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/>'],['site','الموقع والعرض','<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.5 3 13.5 0 17M12 3.5c-3 3.5-3 13.5 0 17"/>'],['link','الفروع والربط','<path d="M10 14a4 4 0 005.6 0l3-3a4 4 0 00-5.6-5.6l-1 1M14 10a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1-1"/>'],['sale','البيع والحجز','<path d="M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6z"/>'],['alerts','التنبيهات','<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/>'],['backup','النسخ الاحتياطي','<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'],['about','حول البرنامج','<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>']];
 let SPANE='shop';
 function openSettings(p){SPANE=p||SPANE;go('set')}
-function showPane(p){SPANE=p;document.querySelectorAll('#snav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));document.querySelectorAll('.sp-p').forEach(x=>x.classList.toggle('on',x.dataset.p===p))}
+function showPane(p){if(p==='count'){if(FEAT.count===false)return toast('الجرد موقوف من التحكم',true);go('count');return}SPANE=p;document.querySelectorAll('#snav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));document.querySelectorAll('.sp-p').forEach(x=>x.classList.toggle('on',x.dataset.p===p))}
 const _lset=loadSettings;loadSettings=async function(){$('snav').innerHTML=SNAV.map(n=>`<a data-p="${n[0]}" onclick="showPane('${n[0]}')"><svg viewBox="0 0 24 24">${n[2]}</svg>${n[1]}</a>`).join('');showPane(SPANE);
   await _lset();const s=await api('get_settings');$('shName').value=(s.shop||{}).name||'';$('shopLogoPrev').src=(s.shop||{}).logo?MB()+s.shop.logo:'/assets/logo_light.png';
   $('brT').innerHTML='<tr><th>الفرع</th><th>العنوان</th></tr>'+BR.map(b=>`<tr><td>${esc(b.name)}</td><td class="mut">${esc(b.address||'')}</td></tr>`).join('');

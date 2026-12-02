@@ -288,6 +288,8 @@ def _apply(s, c, body, res, sales, pieces, upd, pr):
         c["price_pending"] = False
     if body.get("reset_demo"):
         c["reset_server"] = False
+    if isinstance(res.get("features_off"), list):          # the switches set from Telegram reach this computer
+        s.set_setting("features_off", [str(x)[:20] for x in res["features_off"]][:50])
     # pieces the website has but this computer doesn't: they come down, so the system and the site hold the same stock
     try:
         c["server_n"] = len(res.get("stock", []))

@@ -1076,6 +1076,28 @@ def online_branch(s):
     return st.get("branch_id") if st.get("only", True) else None
 
 
+# features the shop can switch on/off (from the Telegram «⚙️ التحكم ← 🧩 الميزات»). Everything is on unless switched off.
+FEATURES = [("buy", "شراء الذهب (الكسر)"), ("weight", "البيع بالوزن"), ("debts", "البيع بالدين والسندات"),
+            ("cards", "بطاقات VIP والهدايا"), ("res", "الحجوزات"), ("cust", "العملاء"), ("sup", "الموردين"),
+            ("shifts", "الورديات"), ("count", "الجرد"), ("dash", "التقارير"), ("labels", "طباعة الملصقات"),
+            ("ai", "المساعد داخل البرنامج")]
+
+
+def features(s):
+    off = s.setting("features_off", []) or []
+    return {k: k not in off for k, _ in FEATURES}
+
+
+def set_feature(s, key, on):
+    if key not in dict(FEATURES):
+        raise GoldError("ميزة غير معروفة")
+    off = set(s.setting("features_off", []) or [])
+    (off.discard if on else off.add)(key)
+    s.set_setting("features_off", sorted(off))
+    s.db.commit()
+    return features(s)
+
+
 def one_shop_home(s):
     """Once: while only one shop is on show, every piece belongs to it (pieces entered under the other branch keys were hidden
     from the website)."""

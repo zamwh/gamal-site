@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OPTIONS = [("🩺 حالة النظام", "c:st"), ("🤖 وكيل الزبائن", "c:ai"), ("🎙️ الصوت للزبائن", "c:vo"),
            ("📞 المكالمات", "c:ph"), ("💬 الواتساب", "c:wa"), ("💰 تحديث سعر الذهب", "c:pr"), ("🖼️ صور الواجهة", "c:hero"), ("⭐ العملاء المميزين", "c:vip"),
            ("📣 اتصل بالمميزين", "c:call"), ("🌐 الدومين", "c:dm"), ("💾 نسخة احتياطية", "c:bk"), ("🔄 إعادة تشغيل", "c:rs"),
-           ("📘 الأوامر", "c:help")]
+           ("🧩 الميزات", "c:ft"), ("📘 الأوامر", "c:help")]
 INTRO = "⚙️ التحكم: كل شي في النظام من هنا. اختر من تحت."
 HELP = ("كل شي بالأزرار. وللي يحب الكتابة، هذي أوامر اختيارية:\n"
         "/price 52000 51000  تحديث سعر جرام 21 (البيع ثم الشراء)\n"
@@ -148,6 +148,23 @@ def state_view(app, what):
         on, name, note = bool(app.phone.cfg().get("enabled", True)), "📞 المكالمات", "اتصال المستشار بالعملاء المميزين."
     btn = ("⛔ وقّفه" if on else "✅ شغّله")
     return f"{name}: {_on(on)}\n{note}", _back([[{"text": btn, "callback_data": "c:t" + what}]])
+
+
+def features_view(app):
+    import core
+    with app.lock:
+        f = core.features(app.store)
+    rows = [[{"text": ("✅ " if f[k] else "⛔ ") + name, "callback_data": "c:f:" + k}] for k, name in core.FEATURES]
+    return ("🧩 الميزات: اضغط على أي ميزة تشغّلها أو توقفها. الموقوفة تختفي من برنامج المحل خلال دقيقة، وبياناتها تبقى محفوظة.",
+            _back(rows))
+
+
+def feature_flip(app, key):
+    import core
+    with app.lock:
+        on = not core.features(app.store).get(key, True)
+        core.set_feature(app.store, key, on)
+    return on
 
 
 def set_price(app, text):

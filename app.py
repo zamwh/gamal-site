@@ -104,6 +104,13 @@ class Api:
             return u
         return self._run(f)
 
+    def features(self):
+        try:
+            with self._app.lock:
+                return {"ok": True, "data": core.features(self._s)}
+        except Exception:
+            return {"ok": True, "data": {}}
+
     def login_users(self):
         try:
             with self._app.lock:

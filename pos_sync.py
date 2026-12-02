@@ -151,5 +151,5 @@ def sync(store, data):
                        "description": p.get("description") or "", "own_title": p.get("title") or ""}}
              for p in store.list_pieces() if p["status"] in ("available", "reserved")]
     cur = store.current_prices() or {}
-    return {"ok": True, "branch_id": branch_id, "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
+    return {"ok": True, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
             "prices": {k: cur.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy", "created_at")}}

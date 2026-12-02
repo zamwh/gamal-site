@@ -312,6 +312,14 @@ class Bot(threading.Thread):
                 with app.lock:
                     t, k = control.state_view(app, text[3:])
                 return self._edit(token, chat, mid, "تم ✅\n" + t, k)
+            if text == "c:ft" or text.startswith("c:f:"):
+                if text.startswith("c:f:"):
+                    try:
+                        control.feature_flip(app, text[4:])
+                    except Exception:
+                        pass
+                t, k = control.features_view(app)
+                return self._edit(token, chat, mid, t, k)
             if text == "c:pr":
                 with app.lock:
                     p = app.store.current_prices()
