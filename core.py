@@ -384,21 +384,30 @@ class Store:
     def set_prices(self, uid, k21_sell, k21_buy, k18_sell=None, k18_buy=None, k24_sell=None,
                    k24_buy=None, pound_sell=None, pound_buy=None, usd_rate=None, sar_rate=None):
         self.require(uid, "owner", "manager")
-        k21_sell, k21_buy = float(k21_sell), float(k21_buy)
+        def num(v):
+            try:
+                x = float(v)
+            except (TypeError, ValueError):
+                raise GoldError("أدخل سعر بيع وشراء صحيح لعيار 21")
+            if x != x or x in (float("inf"), float("-inf")):
+                raise GoldError("أدخل سعر بيع وشراء صحيح لعيار 21")
+            return x
+        k21_sell, k21_buy = num(k21_sell), num(k21_buy)
         if k21_sell <= 0 or k21_buy <= 0:
             raise GoldError("أدخل سعر بيع وشراء صحيح لعيار 21")
         derive = lambda base, k: round(base * k / 21)
         pw = float(self.setting("pound_weight", 8))
+        opt = lambda v: num(v) if v else None
         row = {
             "k21_sell": k21_sell, "k21_buy": k21_buy,
-            "k18_sell": float(k18_sell) if k18_sell else derive(k21_sell, 18),
-            "k18_buy": float(k18_buy) if k18_buy else derive(k21_buy, 18),
-            "k24_sell": float(k24_sell) if k24_sell else derive(k21_sell, 24),
-            "k24_buy": float(k24_buy) if k24_buy else derive(k21_buy, 24),
-            "pound_sell": float(pound_sell) if pound_sell else round(k21_sell * pw),
-            "pound_buy": float(pound_buy) if pound_buy else round(k21_buy * pw),
-            "usd_rate": float(usd_rate) if usd_rate else None,
-            "sar_rate": float(sar_rate) if sar_rate else None,
+            "k18_sell": opt(k18_sell) or derive(k21_sell, 18),
+            "k18_buy": opt(k18_buy) or derive(k21_buy, 18),
+            "k24_sell": opt(k24_sell) or derive(k21_sell, 24),
+            "k24_buy": opt(k24_buy) or derive(k21_buy, 24),
+            "pound_sell": opt(pound_sell) or round(k21_sell * pw),
+            "pound_buy": opt(pound_buy) or round(k21_buy * pw),
+            "usd_rate": opt(usd_rate),
+            "sar_rate": opt(sar_rate),
         }
         pid = new_id()
         self.db.execute("""INSERT INTO prices VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -464,9 +473,19 @@ class Store:
                   category="new", cost_per_gram=None, notes="", show_online=True,
                   title="", photos=None, style="", occasion="", description="", code=None, media=None):
         u = self.user(uid)
-        if int(karat) not in KARATS:
+        try:
+            karat = int(karat)
+        except (TypeError, ValueError):
             raise GoldError("عيار غير مدعوم")
-        weight = float(weight)
+        if karat not in KARATS:
+            raise GoldError("عيار غير مدعوم")
+        try:
+            weight = float(weight)
+            making_value = float(making_value or 0)
+        except (TypeError, ValueError):
+            raise GoldError("الوزن أو المصنعية رقم غير صحيح")
+        if weight != weight or weight in (float("inf"), float("-inf")) or making_value != making_value or making_value < 0:
+            raise GoldError("الوزن أو المصنعية رقم غير صحيح")
         if weight <= 0:
             raise GoldError("الوزن لازم يكون أكبر من صفر")
         if making_mode not in ("gram", "fixed"):

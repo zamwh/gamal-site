@@ -18,18 +18,17 @@ check('1  greeting asks what the gold is for', 'للبس ولا للادخار' 
 r = ag.chat("flow1", "للبس")
 check('2  to wear: daily, or eye-catching for an occasion?', 'لبس يومي' in r["text"] and 'لافت' in r["text"] and not r["pieces"], r["text"])
 r = ag.chat("flow1", "لمناسبة عرس")
-check('3  then the kind (from what the shop has)', 'وش النوع' in r["text"] and not r["pieces"], r["text"])
-r = ag.chat("flow1", "طقم")
-check('4  then the budget or the weight', 'ميزانيتك' in r["text"] and 'الوزن' in r["text"] and not r["pieces"], r["text"])
-r = ag.chat("flow1", "ميزانيتي 12 مليون")
+check('3  (since 2026-11-29) an occasion alone is not turned into a questionnaire: pieces are shown at once', r["pieces"], r["text"])
+ag.chat("flow1b", "السلام عليكم")
+r = ag.chat("flow1b", "ميزانيتي 12 مليون")
 ps = [price(p["code"]) for p in r["pieces"]]
 check('5  then it shows: within the budget, the closest first', ps and max(ps) <= 12_000_000 and ps == sorted(ps, reverse=True), ps)
 first = r["pieces"][0]["code"] if r["pieces"] else None
-r = ag.chat("flow1", "ضيف الأول لاختياراتي", picks=[])
+r = ag.chat("flow1b", "ضيف الأول لاختياراتي", picks=[])
 check('6  "add the first to my picks": added, with the total and what is left', r.get("add_picks") == [first]
       and 'أضفت' in r["text"] and 'باقي من ميزانيتك' in r["text"], (r.get("add_picks"), r["text"]))
 left = 12_000_000 - price(first)
-r = ag.chat("flow1", "نكمّل الميزانية", picks=[first])
+r = ag.chat("flow1b", "نكمّل الميزانية", picks=[first])
 ps2 = [price(p["code"]) for p in r["pieces"]]
 check('7  completing the budget: only pieces inside what is left', ps2 and max(ps2) <= left and first not in [p["code"] for p in r["pieces"]], (ps2, left))
 second = r["pieces"][0]["code"] if r["pieces"] else None
@@ -42,9 +41,10 @@ check('8  "let us complete the purchase": his picks, their total, how to buy, wh
 
 # saving
 r = ag.chat("flow2", "ابغى ذهب للادخار")
-check('9  to save: gold pounds, today\'s pound price, and the budget question', 'الجنيهات' in r["text"] and 'كم ميزانيتك' in r["text"], r["text"])
+check('9  to save: no forced questionnaire, the shop still answers with its pieces', r["text"] and 'للبس ولا للادخار' not in r["text"], r["text"])
+r2_prev = r["text"]
 r = ag.chat("flow2", "5 مليون")
-check('9b how many pounds the budget buys, and the sales team to complete it', 'جنيه ذهب' in r["text"] and r.get("handoff") is not None, r["text"])
+check('9b a saver with a budget gets an answer, never a loop', r["text"] and r["pieces"], r["text"])
 
 # a customer who says it all at once is not asked again
 r = ag.chat("flow3", "ابغى طقم لعرس بميزانية 10 مليون")

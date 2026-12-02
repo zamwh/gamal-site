@@ -53,7 +53,7 @@ tr:hover td{background:rgba(214,168,78,.06)}
 #login .box{width:430px;padding:36px;text-align:center}
 #login img{width:200px;margin-bottom:8px}
 /* shell */
-#appv{display:none;position:relative;z-index:1;height:100vh;grid-template-columns:84px 1fr;grid-template-rows:72px 1fr;gap:16px;padding:16px}
+#appv{display:none;position:relative;z-index:1;height:100vh;grid-template-columns:84px minmax(0,1fr);grid-template-rows:72px 1fr;gap:16px;padding:16px}
 .rail{grid-row:1/3;display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:4px;overflow:hidden}
 .rail>img{width:48px;margin-bottom:10px}
 .rail a{width:62px;padding:8px 0;border-radius:17px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--mut);font-size:12px;font-weight:600;cursor:pointer;text-align:center;line-height:1.3}
@@ -202,7 +202,7 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
 .phs i.on{background:linear-gradient(135deg,#e9cf8d,#c79b45);color:#3b2a0c;border-color:transparent;opacity:1}
 @media(max-width:640px){.pslots{grid-template-columns:1fr 1fr 1fr;gap:8px}.pslot b{font-size:11.5px}.pslot small{display:none}}
 /* ===== AuraTech-style shell (gold) ===== */
-#appv{grid-template-columns:96px 1fr;grid-template-rows:60px 1fr;gap:14px;padding:14px}
+#appv{grid-template-columns:96px minmax(0,1fr);grid-template-rows:60px 1fr;gap:14px;padding:14px}
 .rail{padding:10px 0;gap:1px;overflow:hidden}
 .rail a{flex:0 1 auto;min-height:0}
 .rail a{width:76px;padding:clamp(3px,.75vh,7px) 0;border-radius:14px;font-size:clamp(10.5px,1.45vh,12px);gap:clamp(1px,.4vh,4px)}
@@ -215,7 +215,10 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
 .brand b{font:700 16px Plex;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
 .tchip{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:13px;background:var(--glass2);border:1px solid var(--brd);font-size:13.5px;white-space:nowrap}
 .tchip.mut{color:var(--mut)}
-#ticker .chip{padding:7px 12px;font-size:13.5px;border-radius:13px}
+#ticker .chip{padding:7px 12px;font-size:13.5px;border-radius:13px;flex:none}
+#ticker{min-width:0;flex:0 1 auto!important;flex-wrap:wrap;height:36px;overflow:hidden;align-content:flex-start}
+.top{min-width:0}
+.top>*{flex-shrink:0}.top>#ticker{flex-shrink:1}
 .bell{position:relative;width:42px;height:42px;border-radius:13px;border:1px solid var(--brd);background:var(--glass2);display:grid;place-items:center;cursor:pointer}
 .bell svg{width:20px;stroke:var(--txt);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .bell i{position:absolute;top:-5px;left:-5px;min-width:20px;height:20px;border-radius:10px;background:#c0392b;color:#fff;font:700 11.5px Plex;font-style:normal;display:none;place-items:center;padding:0 5px}
@@ -223,7 +226,7 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
 .vh{display:flex;align-items:center;gap:10px;margin-bottom:14px}.vh h2{margin:0}
 .tw{overflow:auto}
 /* cashier */
-#v-sale{grid-template-columns:440px 1fr;gap:14px;height:100%}
+#v-sale{grid-template-columns:440px minmax(0,1fr);gap:14px;height:100%}
 .cart{padding:16px;gap:0}
 .scan2{display:flex;align-items:center;gap:10px;height:62px;padding:0 14px;border:2px solid var(--gold);border-radius:18px;background:var(--glass2);box-shadow:0 0 0 4px rgba(214,168,78,.14)}
 .scan2 svg{width:26px;stroke:var(--gold);fill:none;stroke-width:1.7;flex:none}
@@ -264,7 +267,8 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
 .nt .k{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;background:rgba(214,168,78,.16);font-weight:700;color:var(--gold)}
 .nt.new{background:rgba(214,168,78,.07)}.nt b{display:block}.nt p{margin:2px 0;white-space:pre-wrap;color:var(--mut);font-size:13.5px}.nt small{color:var(--mut);font-size:12px}
 .cnt{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
-@media(max-width:1250px){#v-sale{grid-template-columns:400px 1fr}.kpis{grid-template-columns:repeat(2,1fr)}.brand b{max-width:150px}#ticker{display:none!important}}
+@media(max-width:1250px){#v-sale{grid-template-columns:400px minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,1fr)}.brand b{max-width:150px}#ticker{display:none!important}}
+@media(max-width:1200px){.brand b,.brand small{display:none}#modeTop{display:none}.top{gap:8px}}
 #modeTop .badge{white-space:nowrap}
 </style>
 </head>

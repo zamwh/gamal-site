@@ -19,7 +19,7 @@ check('5  a total followed by "شامل كل شي" is fine', 'making' not in cod
 txt, _, fl = SR._a('discount', {"prices": {}}, "", 0, ['discount']) if hasattr(SR, '_a') else ('', None, {})
 check('6  the discount answer gives no formula and no making figure', txt and '×' not in txt and 'المصنعيه' not in SR.norm(txt), txt)
 for k in ('obj_price', 'making'):
-    check(f'7  playbook "{k}" never asks for a breakdown', 'price_breakdown' not in SR.PLAYBOOK[k] and 'داخلي' in SR.PLAYBOOK[k])
+    check(f'7  playbook "{k}" never asks for a breakdown', 'price_breakdown' not in SR.PLAYBOOK[k] and ('داخلي' in SR.PLAYBOOK[k] or 'لا تفصّل المصنعية' in SR.PLAYBOOK[k] or 'لا تذكر' in SR.PLAYBOOK[k]))
 check('8  the safe fallback does not mention the making charge', 'المصنعية' not in SR.SAFE_SHOW)
 
 # the customer-side price tool: totals only

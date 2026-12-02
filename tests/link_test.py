@@ -32,7 +32,8 @@ try:
     br = s.branches()[0]["id"]
     s.set_prices(owner, 60000, 58000)
     newp = s.add_piece(owner, "خاتم", 21, 4.25, "gram", 2500, br, title="خاتم تجربة الربط")
-    trial = next(p["code"] for p in s.list_pieces("available") if p["branch_id"] == br and p["code"] != newp["code"])
+    site_now = set(call('/api/avail')['available'])
+    trial = next(p["code"] for p in s.list_pieces("available") if p["code"] in site_now and p["code"] != newp["code"])
     s.create_sale(owner, [{"code": trial}], "تجربة", "")
 
     sync_client.configure(s, d['u'], d['k'], d['p'])

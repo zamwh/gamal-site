@@ -50,8 +50,11 @@ async def m():
         await ev("(() => { const v = document.querySelector('#g2hVid video'); v.currentTime = v.duration - 0.25 })()"); await pg.wait_for_timeout(150)
         o_end = await ev("+document.querySelector('#g2hVid video').style.opacity")
         check('5b near its end the film is fading out (almost black)', o_end < .3, (D, o_end))
-        await pg.wait_for_timeout(500)
-        o_dark = await ev("(() => { const v = document.querySelector('#g2hVid video'); return [+v.style.opacity, v.ended, v.currentTime] })()")
+        o_dark = None
+        for _ in range(120):          # headless Chrome plays slowly: wait (up to ~6 s) until the film really ends, then look
+            o_dark = await ev("(() => { const v = document.querySelector('#g2hVid video'); return [+v.style.opacity, v.ended, v.currentTime] })()")
+            if o_dark[0] == 0: break
+            await pg.wait_for_timeout(50)
         check('5c at the very end the screen is completely black', o_dark[0] == 0, o_dark)
         await pg.wait_for_timeout(650)
         o_start = await ev("(() => { const v = document.querySelector('#g2hVid video'); return [+v.style.opacity, v.currentTime, v.paused] })()")

@@ -278,10 +278,11 @@ class Bot(threading.Thread):
             return True
         if text in staff_menu.SECTION_OF or text in staff_menu.BUTTONS:
             name = staff_menu.SECTION_OF.get(text)
+            muted = False
             try:
                 with app.lock:
-                    rep = staff_menu.render(app, text)
                     muted = uid in (cfg(app.store).get("muted") or [])
+                    rep = staff_menu.render(app, text)
             except Exception as e:
                 print("report:", text, e, flush=True)
                 rep = "ما قدرت أطلع التقرير الحين."

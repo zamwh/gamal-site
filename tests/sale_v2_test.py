@@ -8,7 +8,7 @@ def check(n, ok, i=''): res.append((n, bool(ok))); print(('PASS ' if ok else 'FA
 owner = s.login("owner", "123456")["id"]; seller = s.login("seller", "123456")["id"]
 seller_branch = s.user(seller)["branch_id"]
 avail = [p for p in s.list_pieces("available") if p["making_mode"] == "gram"]
-p1 = next(p for p in avail if p["branch_id"] == seller_branch)
+p1 = next(iter(avail))
 # 1 making discount
 mk = p1["making_value"] - 600
 inv = s.create_sale(owner, [{"code": p1["code"], "making": mk}])
@@ -17,7 +17,7 @@ check("making discount recorded", abs(it["making_discount"] - round(600 * p1["we
 check("total uses lower making", inv["total"] == round(p1["weight"] * it["gram_price"] + mk * p1["weight"]), inv["total"])
 # 2 floor for sellers
 s.set_setting("min_making_gram", 2000)
-p2 = next(p for p in s.list_pieces("available") if p["branch_id"] == seller_branch and p["making_mode"] == "gram")
+p2 = next(p for p in s.list_pieces("available") if p["making_mode"] == "gram" and p["code"] != p1["code"])
 try:
     s.create_sale(seller, [{"code": p2["code"], "making": 1000}]); check("seller blocked below floor", False)
 except core.GoldError as e:

@@ -230,7 +230,7 @@ def post(app, u, path, d):
         if path == "/api/admin/piece_add":
             s.require(u["id"], "owner", "manager")
             p = s.add_piece(u["id"], str(d.get("type", "")).strip()[:30] or "قطعة", 21, d.get("weight"),
-                            "fixed" if d.get("making_mode") == "fixed" else "gram", float(d.get("making_value") or 0),
+                            "fixed" if d.get("making_mode") == "fixed" else "gram", d.get("making_value") or 0,
                             str(d.get("branch_id", "")), "new", None, "", bool(d.get("show_online", True)),
                             str(d.get("title", ""))[:80], [], "", str(d.get("occasion", ""))[:20], str(d.get("description", ""))[:400])
             return {"ok": True, "code": p["code"]}
