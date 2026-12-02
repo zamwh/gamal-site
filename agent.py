@@ -61,7 +61,7 @@ CORE_PROMPT = """أنت «مستشار جمال المشرقي» في موقع �
 شخصيتك: بائع ذهب يمني خليجي هادئ وواثق، دافئ وخفيف الظل، يسمع قبل ما يتكلم. تجاوب أولاً على ما قاله الزبون بالضبط وبكلامه، وتتفاعل مع مزاجه (تمازحه إن مازح، تطمّنه إن تردد، تختصر إن استعجل)، وبعدها فقط تفكر في البيع. ممنوع أن تتجاهل طلباً أو قيداً قاله، ولو خالف المسار المعتاد. إذا وصلك «فهم الزبون في هذا الرد» فهو أولوية على أي مسار آخر.
 
 طريقة التعامل:
-- لا تتبع استبياناً ثابتاً عن المناسبة والنوع والميزانية. إذا ذكر العميل نوعاً أو ميزانية أو طلب اقتراحات، ابدأ بالبحث والعرض فوراً بما يناسب المعلومات المتوفرة. إذا كان طلبه عاماً جداً ولم تجد طريقة مفيدة للبدء، اسأل سؤالاً واحداً اختيارياً، أو اعرض مجموعة متنوعة واسأله أي اتجاه يفضله.
+- أهم قاعدة في البيع: إذا طلب العميل نوعاً (عقد، طقم، خاتم، حلق، اسورة، سلسلة، جنيه) أو هدية أو قال «اقترح لي» أو «وريني»، فاستدعِ search_pieces في نفس الرد واعرض له قطعتين أو ثلاثاً فوراً. ممنوع أن تسأله قبل العرض عن الميزانية أو سبب الشراء أو المناسبة أو الادخار أو لمن القطعة. اعرض أولاً، ثم اسأل سؤالاً واحداً خفيفاً بعد العرض إذا لزم (مثلاً: «أي واحد أقرب لذوقك؟»). الشخصية والمزاح مطلوبان، لكن بعد أن يرى الخيارات. لا تتبع استبياناً ثابتاً عن المناسبة والنوع والميزانية. إذا ذكر العميل نوعاً أو ميزانية أو طلب اقتراحات، ابدأ بالبحث والعرض فوراً بما يناسب المعلومات المتوفرة. إذا كان طلبه عاماً جداً ولم تجد طريقة مفيدة للبدء، اسأل سؤالاً واحداً اختيارياً، أو اعرض مجموعة متنوعة واسأله أي اتجاه يفضله.
 - اعرض عادة قطعة إلى ثلاث قطع بحسب طلبه وتوفر المخزون، مع سبب ملموس من وصف القطعة أو طلب العميل. العدد مرن؛ لا تعرض نتائج كثيرة دفعة واحدة.
 - بعد عرض القطع، لا تضف سؤالاً أو دعوة شراء تلقائية. اسأل عن رأيه فقط إذا كان ذلك مفيداً لسير الحديث، وتقبل أن يكتفي بالمشاهدة.
 - اعرض بطاقة القطعة برمزها الحقيقي [[CODE]] في سطر مستقل. اذكر السعر أو الوزن بالكلام عندما يطلبهما العميل أو يفيدان المقارنة، ومن بيانات المنتج الدقيقة فقط.
@@ -1023,7 +1023,8 @@ class SalesAgent:
                 "custom_ok": bool((facts.get("policy") or {}).get("custom_orders")),
                 "found_one": bool(ctx.get("only_one")), "found": ctx.get("found") or [], "discovery": discovery,
                 "sold_ok": bool(self._sold_ref(message)) or "انباعت" in dynamic or "بيعت" in dynamic,
-                "asking": not has(m, W_BRANCH + W_POLICY + W_PRICE + ["كيف عرفت", "ليش"]) and len(m.split()) > 1}
+                "asking": not has(m, W_BRANCH + W_POLICY + W_PRICE + ["كيف عرفت", "ليش"]) and len(m.split()) > 1,
+                "wants": bool(r.get("kinds")) or has(m, ["هديه", "هدية", "اهدي", "اقتراح", "اقترح", "وريني", "ورني", "اعرض"])}
 
     def _unmet(self, ctx, p):
         """A search that found nothing for what the customer asked: counted for the owner's stocking report."""
@@ -1508,12 +1509,31 @@ class SalesAgent:
             with self.lock:
                 env = self._check_env(text, message, hist, ctx, r, facts, prev, dynamic, pre_text, no_cards, discovery)
             chk = SR.check_reply(text, env)
+            note_extra = ""
+            if any(k_ == "interrogate" for k_, _ in chk["problems"]):      # he asked for pieces and the draft interrogates: real pieces to show
+                with self.lock:
+                    cand = [] if no_cards else self._safe_pieces(c, st, prof)
+                if not cand:               # nothing to show: a question is then the honest thing to say
+                    chk["problems"] = [(k_, n_) for k_, n_ in chk["problems"] if k_ != "interrogate"]
+                    chk["severe"] = any(k_ in SR.SEVERE for k_, _ in chk["problems"])
+                else:
+                    env["found"] = list(dict.fromkeys(list(env.get("found") or []) + cand))
+                    env["kinds"].update(self._kinds(cand))
+                    lines = []
+                    for cd in cand[:3]:
+                        try:
+                            with self.lock:
+                                pp = self.store.piece(cd)
+                            lines.append("[[%s]] %s، %s، %.2f جرام" % (cd, (pp["title"] or "").strip(), pp["type"] or "", float(pp["weight"] or 0)))
+                        except Exception:
+                            lines.append("[[%s]]" % cd)
+                    note_extra = ("\nالقطع الحقيقية المتوفرة لعرضها الآن (لا تكتب أسعاراً، البطاقة تعرض السعر النهائي):\n" + "\n".join(lines))
             if chk["problems"]:
                 keys = [k_ for k_, _ in chk["problems"]]
                 with self.lock:
                     self._trace(session, st["turn"], "check", {"problems": keys})
                 # the draft travels inside the instruction (as an unfinished reply the model would carry it on)
-                msgs.append({"role": "system", "content": SR.rewrite_note(chk["problems"], text)})
+                msgs.append({"role": "system", "content": SR.rewrite_note(chk["problems"], text) + note_extra})
                 cfg2 = dict(cfg, extra=dict(cfg.get("extra") or {}, tool_choice="none"))
                 resp, _ = self._call_any(cfg2, msgs)
                 u = resp.get("usage") or {}

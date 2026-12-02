@@ -72,8 +72,16 @@ async def m():
           for (const fy of [.05, .1, .15, .2, .25, .3]) { const d = ctx.getImageData(0, Math.floor(fy * H), Math.floor(W * .5), 1).data; for (let i = 7; i < d.length; i += 4) { n++; if (Math.abs(d[i] - d[i - 4]) > 9) jumps++ } }
           return jumps / n })()''')
         check('13e the light is a soft haze: no stripes or hard rays (only the few bokeh rims have sharp edges)', smooth < .02, smooth)
+        D = await ev("(() => document.querySelector('#g2nFx')._discs.map(d => ({x: d.x, y: d.y, r: d.r})))()")
+        await pg.wait_for_timeout(3000)
+        D2 = await ev("(() => document.querySelector('#g2nFx')._discs.map(d => ({x: d.x, y: d.y, r: d.r})))()")
+        def over(L): return sum(1 for i in range(len(L)) for j in range(i + 1, len(L)) if ((L[i]['x'] - L[j]['x']) ** 2 + (L[i]['y'] - L[j]['y']) ** 2) ** .5 < (L[i]['r'] + L[j]['r']) * .9)
+        big = sorted(d['r'] for d in D)[len(D) // 2] if D else 0
+        check('13f few discs (5 to 7), big (middle one over 30px across the radius), and overlapping each other', 4 <= len(D) <= 7 and big >= 30 and over(D) >= 2 and over(D2) >= 2, (len(D), big, over(D), over(D2)))
+        mv = max(min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5 for b in D2) for a in D) if D and D2 else 999
+        check('13g they drift slowly (under 20px in 3 seconds)', mv < 20, mv)
         check('13c the middle (the piece) is kept clean of bokeh and light', zones['mid'] < .01 and zones2['mid'] < .01, (zones, zones2))
-        print(zones, zones2); check('13d the light and bokeh gather at the upper-left corner it comes from', zones['corner'] > .12 and zones2['corner'] > .12 and zones['corner'] > zones['far'] * 1.5, (zones, zones2))
+        print(zones, zones2); check('13d the light and bokeh gather at the upper-left corner it comes from', zones['corner'] > .12 and zones2['corner'] > .12 and zones['far'] < .12 and zones['corner'] > zones['far'] * 2, (zones, zones2))
         tp = await ev(RECT, '#g2nPh'); tt = await ev(RECT, '#g2nT')
         check('14 computer: photo and words side by side, no overflow', tp and tt and tp[2] <= tt[0] + 5 or tp[0] >= tt[2] - 5, (tp, tt))
         check('15 no script errors (computer)', not errs, errs)

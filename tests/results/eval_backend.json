@@ -94,7 +94,7 @@
    "gate": "budget",
    "test": "budget below every set: no item passed off as matching, closest flagged with the gap",
    "pass": true,
-   "info": "[{'code': 'D000004', 'name': 'طقم سلاسل بالمستطيل', 'kind': 'طقم', 'w': 38.5, 'k': 21, 'price': 2117500, 'style': 'كلاسيكي', 'occasion': 'خطوبة', 'making': '3,000 للجرام', 'desc': 'عقد طويل بتعليقة مستطيلة متدرجة، مع حلق.', 'over_by': 2017500}, {'code': 'D000025', 'name': 'طقم تجريبي 17', 'kind': 'ط"
+   "info": "[{'code': 'D000004', 'name': 'طقم سلاسل بالمستطيل', 'kind': 'طقم', 'w': 38.5, 'k': 21, 'price': 2117500, 'style': 'كلاسيكي', 'occasion': 'خطوبة', 'making': '3,000 للجرام', 'desc': 'عقد طويل بتعليقة مستطيلة متدرجة، مع حلق.', 'new_arrival': True, 'over_by': 2017500}, {'code': 'D000025', 'name': 'طقم ت"
   },
   {
    "gate": "budget",
@@ -118,19 +118,19 @@
    "gate": "memory",
    "test": "'الثاني' = second piece of the last reply",
    "pass": true,
-   "info": "['D000001', 'D000005']"
+   "info": "['D000002', 'D000005']"
   },
   {
    "gate": "memory",
    "test": "rejected piece never comes back as an alternative",
    "pass": true,
-   "info": "['D000007', 'D000005', 'D000002']"
+   "info": "['D000006', 'D000005', 'D000030', 'D000001', 'D000003']"
   },
   {
    "gate": "memory",
    "test": "'أرخص من الثاني': strictly cheaper than that piece",
    "pass": true,
-   "info": "['D000003', 'D000030', 'D000024']"
+   "info": "['D000030', 'D000024', 'D000012', 'D000003', 'D000004']"
   },
   {
    "gate": "memory",
@@ -148,7 +148,7 @@
    "gate": "journey",
    "test": "purchase on 'الأول' after it was rejected is still the right code and marks it selected",
    "pass": true,
-   "info": "{'ok': True, 'code': 'D000001', 'price_now': 8173000, 'note': 'ظهرت للزبون أزرار الحجز بعربون والشراء الكامل والتواصل على واتساب. اكتب سطر قصير واثق يدعوه يختار، بدون تكرار الأزرار بالتفصيل.'}"
+   "info": "{'ok': True, 'code': 'D000002', 'price_now': 5302000, 'note': 'ظهرت له أزرار الشراء تحت (صفحة القطعة وواتساب فريق المبيعات). اكتب سطر واحد يختم بالخطوة الجاية، بدون ما تذكر العربون، وبدون تثبيت سعر ولا تقسيط ولا آجل.'}"
   },
   {
    "gate": "arithmetic",
@@ -172,7 +172,7 @@
    "gate": "arithmetic",
    "test": "currency answer carries the rate and its date",
    "pass": true,
-   "info": "{'currency': 'SAR', 'yer_per_unit': 140.0, 'as_of': '2026-11-24 17:20:00'}"
+   "info": "{'currency': 'SAR', 'yer_per_unit': 140.0, 'as_of': '2026-11-26 15:05:39'}"
   },
   {
    "gate": "demand",
