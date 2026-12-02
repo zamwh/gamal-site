@@ -28,4 +28,5 @@ check("11 «they say you sell fake gold» is answered as authenticity, not an ap
 check("12 «اشتريت وطلع مغشوش» is still a complaint", "complaint" in S.route("اشتريت منكم وطلع مغشوش")["faq"])
 out = S.drop_repeats(pre, "أبشر.\nبس للتوضيح، ما عندنا تبديل ذهب بذهب؛ ذهبك القديم يُفحص. عندنا طقم وزنه 38.5 جم وسعره 2,117,500 ريال.", True)
 check("13 a restated policy and a bare «أبشر» are dropped, the offer stays", "تبديل" not in out and "أبشر" not in out and "طقم" in out, out)
+check("14 an apology for a delay that did not happen is dropped from the start", S.strip_lead_greet("أعتذر لك باختصار عن التأخير السابق. خاتم الألماس ما عندنا، المحل يبيع ذهب.").startswith("خاتم"))
 print("SUMMARY", ok, "/", n)

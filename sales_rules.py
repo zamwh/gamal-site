@@ -753,4 +753,5 @@ _LEAD_GREET = re.compile(r"^\s*(?:يا\s+)?(?:هلا والله|هلا|اهلا 
 def strip_lead_greet(text):
     """A second «هلا والله» in the middle of a conversation is dropped from the start of the model's reply."""
     out = _LEAD_GREET.sub("", text or "", count=1).lstrip()
+    out = re.sub(r"^\s*(?:معك حق|حقك علينا|أعتذر|اعتذر|آسف|آسفين)[^.؟!\n]*(?:التأخير|تأخرت|السابق|قبل شوي)[^.؟!\n]*[.!؟]\s*", "", out, count=1).lstrip()
     return out if len(out) >= 12 else text
