@@ -984,16 +984,27 @@ class SalesAgent:
             self.search_products(args, st, prof, f, exclude_shown=False).get("items", [])
         return [i["code"] for i in items]
 
-    PRICE_Q = re.compile(r"(كم|بكم)\s*(سعر|سعرها|سعره|يطلع|تطلع|تكلف|يكلف|قيمه|قيمتها|حقها|حقه|الاجمالي)|السعر\s*كم|كم\s*بالدولار|"
-                         r"كم\s*بالسعودي|بالدولار\s*كم|بالسعودي\s*كم")
+    PRICE_Q = re.compile(r"(كم|بكم)\s*(سعر|سعرها|سعره|يطلع|تطلع|تكلف|يكلف|قيمه|قيمتها|حقها|حقه|الاجمالي|تسوي|تسوى|السعر)|السعر\s*كم|كم\s*بالدولار|"
+                         r"كم\s*بالسعودي|بالدولار\s*كم|بالسعودي\s*كم|(وش|ايش|شو|ما)\s*(سعر|سعرها|سعره)|سعرها\s*كم|سعره\s*كم|"
+                         r"\bبكم\s*(القطعه|قطعه|هذي|هذا|هذه|هاذي|ذي|الاول|الاولى|الثاني|الثانيه|الثالث|الثالثه|[a-z]\d{6})|\bبكم\s*$")
 
     def _price_answer(self, st, ref_code, message, facts):
         """«كم سعر هذي؟» / «كم يطلع الأول بالدولار؟» about a piece already shown: the system's own price, never the model's
         arithmetic. Several shown and none named: ask which. -> text or None"""
         import shopstate
         t = norm(message)
-        if not st.get("shown") or not self.PRICE_Q.search(t) or len(t.split()) > 10:
+        typed = []                                  # a piece code typed in the message is the piece he means, shown before or not
+        for c_ in re.findall(r"\b[A-Za-z]\d{6}\b", message or ""):
+            try:
+                if self.store.piece(c_.upper())["status"] in ("available", "reserved") and c_.upper() not in typed:
+                    typed.append(c_.upper())
+            except Exception:
+                pass
+        wants = self.PRICE_Q.search(t) or (len(typed) == 1 and re.search(r"سعر|بكم|بكام|قديش|كام|شكم|ثمن|تكلف|قيمه|يسوى|تسوي|تسوى", t))
+        if not (st.get("shown") or typed) or not wants or len(t.split()) > 10:
             return None
+        if len(typed) == 1:
+            ref_code = typed[0]
         if has(t, sum(KINDS.values(), [])) and has(t, ["ارخص", "اغلى", "اخف", "اثقل"]):
             return None                      # «كم سعر أرخص طقم» is a search, not a price of a shown piece
         code = ref_code
