@@ -65,6 +65,8 @@ def sync(store, data):
     applied, conflicts, pieces_in = [], [], []
     # new pieces entered at the branch: the server becomes their home, so the website and every branch see them
     import media, os
+    core.one_shop_home(store)
+    home = core.online_branch(store) or branch_id     # one shop on show: new pieces from any branch go to it, so the website shows them
     if data.get("reset_demo") and store.mode == "demo":        # the branch reset its demo items: the website's demo pieces go back too
         try:
             core.reset_demo_items(store)
@@ -89,8 +91,9 @@ def sync(store, data):
             except Exception:
                 photos = []
         try:
-            store.add_piece(uid, np["type"], np["karat"], np["weight"], np.get("making_mode", "gram"), np.get("making_value", 0),
-                            branch_id, np.get("category", "new"), None, str(np.get("notes", ""))[:200], bool(np.get("show_online", True)),
+            adder = uid if home == branch_id else (store.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1") or {"id": uid})["id"]
+            store.add_piece(adder, np["type"], np["karat"], np["weight"], np.get("making_mode", "gram"), np.get("making_value", 0),
+                            home, np.get("category", "new"), None, str(np.get("notes", ""))[:200], bool(np.get("show_online", True)),
                             str(np.get("title", ""))[:80], photos, str(np.get("style", ""))[:20], str(np.get("occasion", ""))[:20],
                             str(np.get("description", ""))[:400], code=code, media=roles or None)
             if isinstance(np.get("showcase"), dict):

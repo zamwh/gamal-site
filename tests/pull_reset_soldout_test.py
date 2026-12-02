@@ -4,7 +4,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 DATA = '/tmp/tst/data9'; PORT = 8097
 shutil.rmtree(DATA, ignore_errors=True); os.makedirs(DATA)
 srv = subprocess.Popen([sys.executable, 'server.py', '--mode', 'demo', '--port', str(PORT), '--host', '127.0.0.1', '--data', DATA, '--admin-password', 'Test-12345'], cwd=ROOT, stdout=open('/tmp/tst/srv9.log', 'w'), stderr=subprocess.STDOUT); time.sleep(3)
-import sqlite3 as _sq; _c = _sq.connect(os.path.join(DATA, 'demo.db')); _c.execute("INSERT OR REPLACE INTO settings VALUES ('storefront', '{\"only\": false}')"); _c.commit(); _c.close()
+import sqlite3 as _sq; _c = _sq.connect(os.path.join(DATA, 'demo.db')); _c.commit(); _c.close()
 B = f'http://127.0.0.1:{PORT}'; cj = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 def call(path, d=None, o=None):
     r = urllib.request.Request(B + path, json.dumps(d).encode() if d is not None else None, {'Content-Type': 'application/json'})
@@ -36,6 +36,9 @@ try:
     r = call('/api/pos/sync', {'key': k1, 'sales': [], 'reset_demo': True})
     check('7 website demo pieces are back (D000002 available again)', 'D000002' in call('/api/avail')['available'] and not call('/api/site').get('soldout'))
     check('8 pos has the same 7 shown codes', {p['code'] for p in pos.list_pieces(status='available') if p['category'] != 'clean_scrap'} == {f'D{i:06d}' for i in range(1, 8)})
+    check('9 one shop on show: the website shows all 7 demo pieces after the reset', len(call('/api/site')['pieces']) == 7, len(call('/api/site')['pieces']))
+    call('/api/pos/sync', {'key': k1, 'sales': [], 'pieces': [{'code': 'A000050', 'type': 'عقد', 'karat': 21, 'weight': 10.5, 'title': 'عقد اختبار'}]})
+    check('10 a piece entered at a branch POS shows on the website', 'A000050' in call('/api/avail')['available'])
 finally:
     srv.terminate()
 print('%d/%d' % (sum(res), len(res))); sys.exit(0 if all(res) else 1)

@@ -695,8 +695,6 @@ class Store:
             if res:
                 reserved_numbers.append(res["number"])
                 auto_deposit += res["deposit"]
-            if u["role"] == "seller" and u["branch_id"] and p["branch_id"] != u["branch_id"]:
-                raise GoldError(f"القطعة {p['code']} في فرع آخر")
             # one shop now: pieces entered under another branch's name must not block a sale; the invoice takes the first piece's branch
             branch_id = branch_id or p["branch_id"]
             base = self.gram_price(p["karat"], "sell")
@@ -1078,6 +1076,18 @@ def online_branch(s):
     return st.get("branch_id") if st.get("only", True) else None
 
 
+def one_shop_home(s):
+    """Once: while only one shop is on show, every piece belongs to it (pieces entered under the other branch keys were hidden
+    from the website)."""
+    b = online_branch(s)
+    if not b or s.setting("one_shop_home_v1"):
+        return 0
+    n = s.db.execute("UPDATE pieces SET branch_id=? WHERE branch_id!=?", (b, b)).rowcount
+    s.set_setting("one_shop_home_v1", 1)
+    s.db.commit()
+    return n
+
+
 def online_ok(s, p, bid=False):
     """May customers see this piece (website, assistant, channel)? bid: pass online_branch(s) when checking many."""
     b = online_branch(s) if bid is False else bid
@@ -1130,12 +1140,13 @@ def _seed_demo_pieces(s, owner, ids, coded=False):
         ("flower", "طقم الوردة الطويل مع الحزام", "طقم", 120.0, 3000, "فخم", "عرس", 2,
          "عقد طويل بوردة وشراشيب، حزام بطبقات، وحلق."),
     ]
+    shop = online_branch(s)                     # one shop on show: every demo piece belongs to it, so the website shows them all
     for n_, (photo, title, typ, w, mk, style, occ, b, desc) in enumerate(demo, 1):
         photos = []
         if os.path.exists(os.path.join(src, photo + ".jpg")):
             shutil.copyfile(os.path.join(src, photo + ".jpg"), os.path.join(dst, "demo_" + photo + ".jpg"))
             photos = ["demo_" + photo + ".jpg"]
-        s.add_piece(owner, typ, 21, w, "gram", mk, ids[b], title=title, photos=photos, style=style, occasion=occ,
+        s.add_piece(owner, typ, 21, w, "gram", mk, shop if shop in ids else ids[b], title=title, photos=photos, style=style, occasion=occ,
                     description=desc, code=(f"D{n_:06d}" if coded else None))
 
 
