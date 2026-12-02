@@ -227,7 +227,7 @@ def cats_view(app):
     for k, n, site in cp.KINDS:
         if site:
             lines.append("• %s: %s" % (n, "صورة خاصة ✅" if cur.get(k) else "الافتراضية"))
-    lines.append("\nاضغط القسم وأرسل صورته (الأفضل طولية 3:4، وكـ «ملف» عشان تبقى جودتها).\nأو اضغط «📋 برومتات الصور» وتطلع لك البرومتات جاهزة للنسخ.")
+    lines.append("\nاضغط القسم وأرسل صورته (الأفضل مربعة 1:1، وكـ «ملف» عشان تبقى جودتها).\nأو اضغط «📋 برومتات الصور» وتطلع لك البرومتات جاهزة للنسخ.")
     sites = [(k, n) for k, n, site in cp.KINDS if site]
     rows = [[{"text": "📋 برومتات الصور", "callback_data": "c:cpm"}]]
     for i in range(0, len(sites), 3):

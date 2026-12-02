@@ -265,3 +265,21 @@ html.day .vd-end{color:#c24f3c;background:rgba(194,79,60,.08);border-color:rgba(
 @media(max-width:760px){.pbar{font-size:12px;gap:12px}.pbar .pi>span:first-child{display:none}.pbar .dl{font-size:11px}.pd{padding-top:120px}.phead{padding-top:140px}}
 @media(max-width:380px){.pbar .pi:nth-of-type(2) .dl{display:none}}
 @media(prefers-reduced-motion:reduce){.pbar .dl svg{animation:none!important}}
+
+
+/* ---- الأقسام في الرئيسية: مربعات قابلة للسحب، كل مربع يعرض الصورة كاملة، والاسم تحتها */
+.g2s{display:flex;gap:12px;margin-top:22px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 6px;overscroll-behavior-x:contain;cursor:grab}
+.g2s::-webkit-scrollbar{display:none}
+.g2s.grab{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.g2q{flex:none;width:min(64vw,260px);scroll-snap-align:start;display:block;text-decoration:none;color:var(--ink)}
+@media (min-width:900px){.g2q{width:calc((100% - 36px)/4)}}
+.g2q-im{display:block;position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#0c0a08;border:1px solid rgba(217,184,114,.18)}
+.g2q-im img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;transition:transform 1s var(--out)}
+@media (hover:hover){.g2q:hover .g2q-im img{transform:scale(1.03)}}
+.g2q-n{display:block;padding:10px 4px 2px}
+.g2q-n b{display:block;font-weight:400;font-size:17px;letter-spacing:.01em}
+.g2q-n small{display:block;margin-top:2px;font-size:12px;color:var(--faint,#8f8672);letter-spacing:.04em}
+.g2q-pound .g2q-im{display:grid;place-items:center;text-align:center;background:var(--card)}
+.g2q-pound .g2q-im span{display:flex;flex-direction:column;gap:6px;padding:12px}
+.g2q-pound .g2q-im small{font-size:12.5px;color:var(--mut)}
+.g2q-pound .g2q-im b{font-family:NKL,serif;font-size:clamp(18px,5vw,24px);font-weight:600;color:var(--gold)}

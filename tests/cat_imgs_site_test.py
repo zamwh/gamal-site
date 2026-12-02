@@ -21,7 +21,7 @@ async def main():
                 await r.fulfill(response=resp, body=json.dumps(d))
             await pg.route('**/api/site', route)
             await pg.goto(f'http://127.0.0.1:{PORT}/?nosplash=1'); await pg.wait_for_timeout(2000)
-            srcs = await pg.evaluate("[...document.querySelectorAll('#g2cBig img,#g2cSm img')].map(i=>i.getAttribute('src'))")
+            srcs = await pg.evaluate("[...document.querySelectorAll('#g2s .g2q-im img')].map(i=>i.getAttribute('src'))")
             check('1 tiles use the Telegram pictures', srcs and all('/media/ct_' in s for s in srcs), srcs)
             prev = await pg.evaluate("[...document.querySelectorAll('#catRow a')].map(a=>a.dataset.img)")
             check('2 the sections panel previews use them', prev and all('/media/ct_' in s for s in prev), prev)

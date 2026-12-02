@@ -71,10 +71,9 @@ async def m():
         await pg.click('#priceHome [data-tab="hist"]'); await pg.wait_for_timeout(200)
         check('2i price history tab opens inside the same card', await ev("!document.querySelector('#priceHome [data-pan=\"hist\"]').hidden && document.querySelector('#priceHome [data-pan=\"calc\"]').hidden"))
         # 3 categories
-        big_n = await ev("document.querySelectorAll('#g2cBig a.g2t').length"); sm_n = await ev("document.querySelectorAll('#g2cSm a.g2r:not(.g2r-pound)').length")
-        hrefs = await ev("[...document.querySelectorAll('#g2cBig a, #g2cSm a.g2r:not(.g2r-pound)')].map(a => a.getAttribute('href'))")
-        check('3  two large tiles, then slim rows only for categories that have pieces, all lead to their category', big_n == 2 and 0 <= sm_n <= 5 and all(h.startswith('#collection-cat-') for h in hrefs), hrefs)
-        check('3b the gold pound row stays and no row says «قريباً»', await ev("!!document.querySelector('#g2cSm .g2r-pound')") and await ev("!/قريباً/.test(document.querySelector('.g2c').innerText)"))
+        hrefs = await ev("[...document.querySelectorAll('#g2s a.g2q:not(.g2q-pound)')].map(a => a.getAttribute('href'))")
+        check('3  category tiles only for categories that have pieces, all lead to their category', len(hrefs) >= 1 and all(h.startswith('#collection-cat-') for h in hrefs), hrefs)
+        check('3b the gold pound tile stays and no tile says «قريباً»', await ev("!!document.querySelector('#g2s .g2q-pound')") and await ev("!/قريباً/.test(document.querySelector('.g2c').innerText)"))
         # 4 one shop
         shop = await ev("document.querySelector('#branches').innerText")
         check('4  one shop card: address, hours, no branches', 'لمركز جرعان' in shop and 'من 9 الصباح إلى 10 الليل' in shop and 'فرع' not in shop, shop[:100])

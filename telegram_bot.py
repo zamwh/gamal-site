@@ -396,7 +396,7 @@ class Bot(threading.Thread):
             if text.startswith("c:cp:") and text[5:] in __import__("cat_prompts").SITE_KEYS:
                 import cat_prompts as cp
                 self.hero_wait[chat] = {"kind": "cat", "cat": text[5:], "ts": time.time()}
-                return self._edit(token, chat, mid, "🗂️ أرسل الحين صورة قسم «%s» (الأفضل طولية 3:4، وكـ «ملف» عشان تبقى جودتها)." % cp.NAME[text[5:]],
+                return self._edit(token, chat, mid, "🗂️ أرسل الحين صورة قسم «%s» (الأفضل مربعة 1:1، وكـ «ملف» عشان تبقى جودتها)." % cp.NAME[text[5:]],
                                   control._back([[{"text": "إلغاء", "callback_data": "c:cats"}]]))
             if text == "c:cp0":
                 control.clear_cats(app)

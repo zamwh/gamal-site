@@ -9,7 +9,7 @@ KINDS = [("necklaces", "العقود", True), ("sets", "الأطقم", True), ("
 NAME = {k: n for k, n, _ in KINDS}
 SITE_KEYS = [k for k, _, s in KINDS if s]
 
-_HEAD = ("Vertical 3:4 luxury jewelry category photograph for a gold shop website. Photorealistic editorial jewelry photography. Two attached "
+_HEAD = ("Square 1:1 luxury jewelry category photograph for a gold shop website. Photorealistic editorial jewelry photography. Two attached "
          "references: (1) the MODEL image: keep her exactly as in it, same black dress and dark brown hijab, nothing changed; (2) the PIECE "
          "photo: the jewelry to show.")
 
