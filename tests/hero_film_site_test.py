@@ -68,6 +68,10 @@ async def m():
           const cnt = (x0, y0, x1, y1) => { const d = ctx.getImageData(Math.floor(x0 * W), Math.floor(y0 * H), Math.ceil((x1 - x0) * W), Math.ceil((y1 - y0) * H)).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 10) n++; return n / (d.length / 4) };
           return { mid: cnt(.3, .3, .7, .75), corner: cnt(0, 0, .35, .35), far: cnt(.65, .65, 1, 1) } })()'''
         zones = await ev(ZJS); await pg.wait_for_timeout(5000); zones2 = await ev(ZJS)
+        smooth = await ev('''(() => { const c = document.querySelector('#g2nFx'), W = c.width, H = c.height, ctx = c.getContext('2d'); let jumps = 0, n = 0;
+          for (const fy of [.05, .1, .15, .2, .25, .3]) { const d = ctx.getImageData(0, Math.floor(fy * H), Math.floor(W * .5), 1).data; for (let i = 7; i < d.length; i += 4) { n++; if (Math.abs(d[i] - d[i - 4]) > 9) jumps++ } }
+          return jumps / n })()''')
+        check('13e the light is a soft haze: no stripes or hard rays (only the few bokeh rims have sharp edges)', smooth < .02, smooth)
         check('13c the middle (the piece) is kept clean of bokeh and light', zones['mid'] < .01 and zones2['mid'] < .01, (zones, zones2))
         print(zones, zones2); check('13d the light and bokeh gather at the upper-left corner it comes from', zones['corner'] > .12 and zones2['corner'] > .12 and zones['corner'] > zones['far'] * 1.5, (zones, zones2))
         tp = await ev(RECT, '#g2nPh'); tt = await ev(RECT, '#g2nT')
