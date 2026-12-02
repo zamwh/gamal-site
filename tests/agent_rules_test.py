@@ -303,5 +303,10 @@ shopstate.register_shown(st9, [ag._public(s.piece(c)) for c in SETS[:3]])
 ws = sorted(SETS[:3], key=lambda c: s.piece(c)["weight"])
 check("6b «الأخف منها» resolves to the lightest of the last batch", shopstate.resolve_ref(st9, "طيب أبغى الأخف منها") == ws[0])
 
+ag._call_any = never
+out = ag.chat("t17", "أبغى أدخر في الذهب، ميزانيتي 5 مليون", visitor="v17")
+check("6c a saver with a budget: the ingot is shown by the system (no model, no «not available»)",
+      out["pieces"] and out["pieces"][0]["code"] == ing and "ما عندنا" not in out["text"], (out["text"], [p_["code"] for p_ in out["pieces"]]))
+
 print(f"\n{sum(res)}/{len(res)} passed")
 os.makedirs(os.path.join(os.path.dirname(__file__), "results"), exist_ok=True)

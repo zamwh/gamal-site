@@ -1479,22 +1479,33 @@ class SalesAgent:
             bridal = c["facts"].get("occasion") in ("عرس", "خطوبة")
             mom, discovery = SR.moment(r, known, bool(st["shown"]), ref_code, pre, self._sold_ref(message), bridal,
                                        "browse_strong" in r["selling"], repeat, no_cards)
+            saver = None
             try:
                 _m = norm(message)
-                if re.search(r"ادخار|ادخر|استثمار", _m) and not SR.route(_m)["kinds"] and not ref_code and not st["shown"]:
-                    # a saver: the ingots and gold pounds in stock under his budget come first, named by the system
-                    bud = c["facts"].get("budget") or st["request"].get("budget")
+                bud = c["facts"].get("budget") or st["request"].get("budget")
+                if bud and re.search(r"ادخار|ادخر|استثمار", _m) and not SR.route(_m)["kinds"] and not ref_code and not st["shown"] \
+                        and not r["faq"] and not re.search(r"للبس|البسها|تلبس", _m):
+                    # a saver with a budget: the ingots and gold pounds in stock under it come first, picked by the system
                     sv = []
                     for kk in ("سبيكة", "جنيه"):
-                        ex = self.search_products(dict({"kind": kk, "count": 2}, **({"max_price": bud} if bud else {})),
-                                                  copy.deepcopy(st), prof, c["facts"], exclude_shown=False)
+                        ex = self.search_products({"kind": kk, "count": 2, "max_price": bud}, copy.deepcopy(st), prof, c["facts"],
+                                                  exclude_shown=False)
                         sv += [i["code"] for i in (ex.get("items") or []) if i["code"] not in sv]
                     if sv:
-                        mom = (mom + "\n\n" if mom else "## الآن (من النظام، لهذا الرد بالذات)\n") + \
-                              "- الزبون للادخار والمتوفر ضمن ميزانيته من السبائك والجنيهات: " + "، ".join(f"[[{x}]]" for x in sv[:2]) + \
-                              ". اعرضها أولاً (استدعِ search_pieces بنوع سبيكة أو جنيه) وقل بجملة إنها أقرب لقيمة الذهب، ولا تقل إنها غير متوفرة."
+                        saver = [self._public(self.store.piece(x)) for x in sv[:2]]
             except Exception:
-                pass
+                saver = None
+            if saver:
+                import shopstate
+                text = ("للادخار الأنسب السبيكة أو الجنيه، لأن سعرها أقرب لقيمة الذهب نفسه. هذي المتوفرة ضمن ميزانيتك، والسعر النهائي "
+                        "بسعر يوم الشراء.")
+                c["shown"] += [x["code"] for x in saver]
+                shopstate.register_shown(st, saver)
+                self._log(session, message, text, "plain:saver", 0, 0, 0)
+                self._save_ctx(session, c)
+                self.taste.save(pkey, prof)
+                self.store.db.commit()
+                return {"text": text, "pieces": saver, "stage": stage, "canned": True, "suggest": self._suggest(c)}
             if loop.get("left_turn") == st["turn"]:
                 mom += (f"\n\nيكمّل ميزانيته بعد اختياراته: الباقي منها {loop['budget_left']:,.0f} ريال يمني. استدعِ search_pieces "
                         "بنوع يكمّل اللي اختاره (مو نفس النوع)، والبحث يلتزم بالباقي تلقائياً. لا تعرض شي فوق الباقي.")
