@@ -29,6 +29,7 @@ async def m():
             h, sat, v = colorsys.rgb_to_hsv(*(x / 255 for x in px))
             check(f'{W}: the coppery frame (hue 32) shows as yellow gold (hue 36 to 42)', 36 <= h * 360 <= 42, (px, round(h * 360, 1)))
             check(f'{W}: and it is not darker than the film itself', v >= 0.66, (px, round(v, 2)))
+            check(f'{W}: the gold is richer than the film (saturation above 0.55, source 0.47)', sat >= .55, (px, round(sat, 2)))
         await b.close()
 try: asyncio.run(m())
 finally: srv.terminate()

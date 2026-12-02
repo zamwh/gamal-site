@@ -68,20 +68,23 @@ async def m():
           const cnt = (x0, y0, x1, y1) => { const d = ctx.getImageData(Math.floor(x0 * W), Math.floor(y0 * H), Math.ceil((x1 - x0) * W), Math.ceil((y1 - y0) * H)).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 10) n++; return n / (d.length / 4) };
           return { mid: cnt(.3, .3, .7, .75), corner: cnt(0, 0, .35, .35), far: cnt(.65, .65, 1, 1) } })()'''
         zones = await ev(ZJS); await pg.wait_for_timeout(5000); zones2 = await ev(ZJS)
-        smooth = await ev('''(() => { const c = document.querySelector('#g2nFx'), W = c.width, H = c.height, ctx = c.getContext('2d'); let jumps = 0, n = 0;
-          for (const fy of [.05, .1, .15, .2, .25, .3]) { const d = ctx.getImageData(0, Math.floor(fy * H), Math.floor(W * .5), 1).data; for (let i = 7; i < d.length; i += 4) { n++; if (Math.abs(d[i] - d[i - 4]) > 9) jumps++ } }
+        smooth = await ev('''(() => { const c = document.querySelector('#g2nFx'), W = c.width, H = c.height, ctx = c.getContext('2d'), k = W / c.getBoundingClientRect().width; let jumps = 0, n = 0;
+          const inD = (x, y) => c._discs.some(d => Math.abs(x - d.x * k) < d.r * k + 6 && Math.abs(y - d.y * k) < d.r * k + 6);
+          for (const fy of [.05, .1, .15, .2, .25, .3]) { const y = Math.floor(fy * H), d = ctx.getImageData(0, y, Math.floor(W * .5), 1).data; for (let i = 7; i < d.length; i += 4) { if (inD(i >> 2, y) || inD((i >> 2) - 1, y)) continue; n++; if (Math.abs(d[i] - d[i - 4]) > 9) jumps++ } }
           return jumps / n })()''')
-        check('13e the light is a soft haze: no stripes or hard rays (only the few bokeh rims have sharp edges)', smooth < .02, smooth)
+        check('13e the light is a soft haze: no stripes or hard rays (measured away from the hexagons)', smooth < .02, smooth)
         D = await ev("(() => document.querySelector('#g2nFx')._discs.map(d => ({x: d.x, y: d.y, r: d.r})))()")
         await pg.wait_for_timeout(3000)
         D2 = await ev("(() => document.querySelector('#g2nFx')._discs.map(d => ({x: d.x, y: d.y, r: d.r})))()")
         def over(L): return sum(1 for i in range(len(L)) for j in range(i + 1, len(L)) if ((L[i]['x'] - L[j]['x']) ** 2 + (L[i]['y'] - L[j]['y']) ** 2) ** .5 < (L[i]['r'] + L[j]['r']) * .9)
         big = sorted(d['r'] for d in D)[len(D) // 2] if D else 0
-        check('13f few discs (5 to 7), big (middle one over 30px across the radius), and overlapping each other', 4 <= len(D) <= 7 and big >= 30 and over(D) >= 2 and over(D2) >= 2, (len(D), big, over(D), over(D2)))
+        W0, H0 = await ev("(() => { const r = document.querySelector('#g2nFx').getBoundingClientRect(); return [r.width, r.height] })()")
+        EDGE = sorted(min(1, (((d['x'] / W0 - .5) / .5) ** 2 + ((d['y'] / H0 - .5) / .5) ** 2) ** .5 / 1.4142) for d in D) if D else [0]
+        check('13f many hexagons (30 or more), thick toward the edges (the middle one is past 0.6 of the way out)', len(D) >= 30 and EDGE[len(EDGE) // 2] >= .6, (len(D), EDGE[len(EDGE) // 2]))
         mv = max(min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5 for b in D2) for a in D) if D and D2 else 999
-        check('13g they drift slowly (under 20px in 3 seconds)', mv < 20, mv)
+        check('13g they barely move: under 6px in 3 seconds', mv < 6, mv)
         check('13c the middle (the piece) is kept clean of bokeh and light', zones['mid'] < .01 and zones2['mid'] < .01, (zones, zones2))
-        print(zones, zones2); check('13d the light and bokeh gather at the upper-left corner it comes from', zones['corner'] > .12 and zones2['corner'] > .12 and zones['far'] < .12 and zones['corner'] > zones['far'] * 2, (zones, zones2))
+        print(zones, zones2); check('13d the haze is strongest at the light corner, the edges carry the hexagons, the middle stays empty', zones['corner'] > .12 and zones2['corner'] > .12 and zones['mid'] < .01 and zones['far'] > zones['mid'], (zones, zones2))
         tp = await ev(RECT, '#g2nPh'); tt = await ev(RECT, '#g2nT')
         check('14 computer: photo and words side by side, no overflow', tp and tt and tp[2] <= tt[0] + 5 or tp[0] >= tt[2] - 5, (tp, tt))
         check('15 no script errors (computer)', not errs, errs)
