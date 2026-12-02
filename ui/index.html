@@ -270,7 +270,8 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
     <img id="logoL" src="../assets/logo_dark.png" alt="">
     <div id="modeBadge" style="margin:6px 0 14px"></div>
     <div id="loginForm">
-      <input id="lu" placeholder="اسم المستخدم" autocomplete="off">
+      <div id="uPick" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:12px"></div>
+      <input id="lu" autocomplete="off" aria-hidden="true" tabindex="-1" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none">
       <div style="height:10px"></div>
       <input id="lp" type="password" placeholder="كلمة السر" onkeydown="if(event.key==='Enter')doLogin()">
       <div style="height:16px"></div>
@@ -568,8 +569,13 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 async function boot(){INFO=await api('info');const demo=INFO.mode==='demo';
   $('modeBadge').innerHTML=`<span class="badge ${demo?'demo':'live'}">${demo?'وضع التجربة':'الوضع الحقيقي'}</span>`;
   $('modeLink').textContent=demo?'الانتقال للوضع الحقيقي':'الانتقال لوضع التجربة';
-  $('demoHint').innerHTML=demo?'حسابات التجربة: owner / manager / accountant / seller — كلمة السر 123456':'';
+  $('demoHint').innerHTML=demo?'وضع التجربة — كلمة السر لكل الحسابات: 123456':'';loadUserPick();
   $('loginForm').style.display=INFO.needs_setup?'none':'block';$('setupForm').style.display=INFO.needs_setup?'block':'none'}
+const ROLE_AR={owner:'المالك',manager:'مدير',accountant:'محاسب',seller:'بائع'};
+async function loadUserPick(){let L=[];try{const r=await window.pywebview.api.login_users();L=(r&&r.data)||[]}catch(e){}
+  const box=$('uPick');box.innerHTML=L.map(u=>`<button type="button" class="btn" data-u="${esc(u.username)}" style="min-width:120px"><b>${esc(u.name)}</b><br><small class="mut">${ROLE_AR[u.role]||u.role}</small></button>`).join('');
+  const sel=n=>{$('lu').value=n;[...box.children].forEach(b=>b.classList.toggle('gold',b.dataset.u===n));$('lp').focus()};
+  [...box.children].forEach(b=>b.onclick=()=>sel(b.dataset.u));if(L.length){sel(L[0].username);$('lp').blur()}}
 async function doLogin(){USER=await api('login',$('lu').value,$('lp').value);$('lp').value='';INFO=await api('info');enter()}
 async function doSetup(){const br=$('sb').value.split('\n').map(x=>({name:x.trim()})).filter(b=>b.name);await api('setup_live',$('so').value,$('su').value,$('sp').value,br);toast('تم الإعداد، سجّل الدخول');boot()}
 async function toggleMode(inApp){const to=INFO.mode==='demo'?'live':'demo';if(!confirm(to==='live'?'الانتقال للوضع الحقيقي؟ بيانات التجربة تبقى منفصلة.':'الانتقال لوضع التجربة؟'))return;await api('switch_mode',to);location.reload()}
@@ -880,7 +886,7 @@ let SHIFT=null;
 async function shiftChip(){try{SHIFT=await api('shift_current')}catch(e){SHIFT=null}
   $('shiftChip').innerHTML=SHIFT?'<span class="dot"></span>وردية مفتوحة':'<span class="dot w"></span>بدون وردية';kpis()}
 function kpis(){const s=SHIFT||{};const ic={a:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',b:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',c:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',d:'<path d="M5 20h14l-2-11H7zM9 9a3 3 0 016 0"/>'};
-  const k=[['a','مبيعات الوردية',fmt(s.sales_amount||0)],['b','عدد الفواتير',s.sales_n||0],['c','النقد في الدرج',fmt(s.expected_now||0)],['d','جرامات مباعة',fmt(s.grams||0)+' جم']];
+  const k=[['a','مبيعات الوردية',fmt(s.sales_amount||0)],['b','عدد الفواتير',s.sales_n||0],['d','جرامات مباعة',fmt(s.grams||0)+' جم']];
   $('kpis').innerHTML=k.map(x=>`<div class="kpi glass"><div class="ic"><svg viewBox="0 0 24 24">${ic[x[0]]}</svg></div><div><small>${x[1]}</small><b>${x[2]}</b></div></div>`).join('')}
 const _ls=loadSale;loadSale=async function(){await _ls();shiftChip();$('wChip').classList.toggle('on',SMODE==='weight')};
 const _sm=setMode;setMode=function(m){_sm(m);$('wChip').classList.toggle('on',m==='weight')};
@@ -975,14 +981,13 @@ function editCustomer(p,n){modal(`<h2>${p?'تعديل عميل':'عميل جدي
 async function custInv(p,n){const rows=await api('customer_invoices',p);modal(`<h2>فواتير ${esc(n||p)}</h2><table><tr><th>الرقم</th><th>المبلغ</th><th>التاريخ</th><th></th></tr>${rows.map(r=>`<tr><td>${r.number}</td><td>${fmt(r.total)}</td><td class="mut">${esc(r.created_at)}</td><td><button class="btn sm" onclick="api('invoice','${r.number}').then(printInvoice)">عرض</button></td></tr>`).join('')}</table><div style="margin-top:12px"><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 /* shifts */
 async function loadShifts(){await shiftChip();const s=SHIFT;
-  $('shiftBox').innerHTML=s?`<div class="glass card"><h3>ورديتك مفتوحة من ${esc(s.opened_at)}</h3><div class="cnt">${[['المبيعات',fmt(s.sales_amount)+' ر.ي'],['الفواتير',s.sales_n],['الجرامات',fmt(s.grams)+' جم'],['المتوقع في الدرج',fmt(s.expected_now)]].map(x=>`<div class="kpi glass"><div><small>${x[0]}</small><b>${x[1]}</b></div></div>`).join('')}</div>
-    <p class="mut" style="font-size:13px">المتوقع = افتتاح الدرج ${fmt(s.opening_cash)} + البيع النقدي ${fmt(s.sales_cash)} − شراء الذهب ${fmt(s.buys_amount)}</p>
-    <div class="row"><input id="shC" type="number" placeholder="النقد المعدود في الدرج" style="max-width:260px"><input id="shN" placeholder="ملاحظة (اختياري)"><button class="btn gold" onclick="closeShift()">إغلاق الوردية</button></div></div>`
-  :`<div class="glass card"><h3>ما عندك وردية مفتوحة</h3><div class="row"><input id="shO" type="number" placeholder="النقد في الدرج عند البداية" style="max-width:280px"><button class="btn gold" onclick="api('shift_open',+$('shO').value||0).then(()=>{toast('انفتحت الوردية');loadShifts()})">فتح وردية</button></div></div>`;
-  const rows=await api('shifts');$('shiftT').innerHTML='<tr><th>الموظف</th><th>الفرع</th><th>من</th><th>إلى</th><th>المبيعات</th><th>الفواتير</th><th>المتوقع</th><th>المعدود</th><th>الفرق</th></tr>'+rows.map(r=>{const d=r.closed_at?(r.counted_cash||0)-(r.expected_cash||0):null;
-    return `<tr><td>${esc(r.user_name)}</td><td>${esc(r.branch_name||'')}</td><td class="mut">${esc(r.opened_at)}</td><td class="mut">${esc(r.closed_at||'مفتوحة')}</td><td>${fmt(r.sales_amount)}</td><td>${r.sales_n}</td><td>${fmt(r.closed_at?r.expected_cash:r.expected_now)}</td><td>${r.closed_at?fmt(r.counted_cash):''}</td><td class="${d<0?'bad-t':d>0?'ok-t':''}">${d==null?'':(d>0?'+':'')+fmt(d)}</td></tr>`}).join('')}
-async function closeShift(){const c=$('shC').value;if(c===''){toast('اكتب النقد المعدود',true);return}const r=await api('shift_close',+c,$('shN').value);const d=(r.counted_cash||0)-(r.expected_cash||0);
-  toast(d===0?'الدرج مطابق':(d>0?'زيادة ':'عجز ')+fmt(Math.abs(d)),d<0);loadShifts()}
+  $('shiftBox').innerHTML=s?`<div class="glass card"><h3>ورديتك مفتوحة من ${esc(s.opened_at)}</h3><div class="cnt">${[['المبيعات',fmt(s.sales_amount)+' ر.ي'],['الفواتير',s.sales_n],['الجرامات',fmt(s.grams)+' جم']].map(x=>`<div class="kpi glass"><div><small>${x[0]}</small><b>${x[1]}</b></div></div>`).join('')}</div>
+    <div class="row"><input id="shC" type="number" placeholder="النقد المعدود (اختياري)" style="max-width:220px"><input id="shN" placeholder="ملاحظة (اختياري)"><input id="shP" type="password" placeholder="كلمة سر المدير" style="max-width:200px" autocomplete="off"><button class="btn gold" onclick="closeShift()">إغلاق الوردية</button></div></div>`
+  :`<div class="glass card"><h3>ما عندك وردية مفتوحة</h3><div class="row"><input id="shO" type="number" placeholder="افتتاح الدرج (اختياري)" style="max-width:280px"><button class="btn gold" onclick="api('shift_open',+$('shO').value||0).then(()=>{toast('انفتحت الوردية');loadShifts()})">فتح وردية</button></div></div>`;
+  const rows=await api('shifts');$('shiftT').innerHTML='<tr><th>الموظف</th><th>الفرع</th><th>من</th><th>إلى</th><th>المبيعات</th><th>الفواتير</th></tr>'+rows.map(r=>{const d=r.closed_at?(r.counted_cash||0)-(r.expected_cash||0):null;
+    return `<tr><td>${esc(r.user_name)}</td><td>${esc(r.branch_name||'')}</td><td class="mut">${esc(r.opened_at)}</td><td class="mut">${esc(r.closed_at||'مفتوحة')}</td><td>${fmt(r.sales_amount)}</td><td>${r.sales_n}</td></tr>`}).join('')}
+async function closeShift(){const pw=$('shP').value;if(!pw){toast('اكتب كلمة سر المدير',true);return}
+  const c=$('shC').value;await api('shift_close',+(c||0),$('shN').value,pw);toast('تم إغلاق الوردية');loadShifts()}
 /* settings with a side menu */
 const SNAV=[['shop','بيانات المحل','<path d="M4 10l2-6h12l2 6M4 10h16v10H4zM9 20v-5h6v5"/>'],['devices','الأجهزة والملصقات','<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M10 10v4M13 10v4M16 10v4"/>'],['invoice','تصميم الفاتورة والطباعة','<path d="M6 9V3h12v6M6 17H4v-6h16v6h-2M7 14h10v7H7z"/>'],['ai','الذكاء الاصطناعي','<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>'],['look','المظهر والخط','<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/>'],['users','المستخدمين','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/>'],['site','الموقع والعرض','<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.5 3 13.5 0 17M12 3.5c-3 3.5-3 13.5 0 17"/>'],['link','الفروع والربط','<path d="M10 14a4 4 0 005.6 0l3-3a4 4 0 00-5.6-5.6l-1 1M14 10a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1-1"/>'],['sale','البيع والحجز','<path d="M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6z"/>'],['alerts','التنبيهات','<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/>'],['backup','النسخ الاحتياطي','<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'],['about','حول البرنامج','<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>']];
 let SPANE='shop';

@@ -104,6 +104,13 @@ class Api:
             return u
         return self._run(f)
 
+    def login_users(self):
+        try:
+            with self._app.lock:
+                return {"ok": True, "data": self._s.login_users()}
+        except Exception:
+            return {"ok": True, "data": []}
+
     def logout(self):
         self._uid = None
         return {"ok": True, "data": None}
@@ -249,7 +256,14 @@ class Api:
     def shift_open(self, cash=0):
         return self._opsu("open_shift", cash)
 
-    def shift_close(self, counted, note=""):
+    def shift_close(self, counted, note="", password=""):
+        def f():
+            self._need_login()
+            if not self._s.check_manager_password(password):
+                raise GoldError("كلمة سر المدير غير صحيحة — إغلاق الوردية يحتاج كلمة سر المدير")
+        r = self._run(f)
+        if not r.get("ok"):
+            return r
         return self._opsu("close_shift", counted, note)
 
     def shifts(self):

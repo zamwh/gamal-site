@@ -286,6 +286,17 @@ class Store:
         self.db.commit()
         return {k: u[k] for k in ("id", "username", "name", "role", "branch_id")}
 
+    def login_users(self):
+        """Names to pick from on the login screen (no passwords)."""
+        return self.q("SELECT username,name,role FROM users WHERE active=1 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'accountant' THEN 2 ELSE 3 END, created_at")
+
+    def check_manager_password(self, password):
+        """True when the password belongs to an active owner or manager (needed to close a shift)."""
+        for u in self.q("SELECT pw_hash,salt FROM users WHERE active=1 AND role IN ('owner','manager')"):
+            if hmac.compare_digest(u["pw_hash"], _hash_pw(password or "", u["salt"])):
+                return True
+        return False
+
     def user(self, uid):
         u = self.one("SELECT id,username,name,role,branch_id FROM users WHERE id=? AND active=1", (uid,))
         if not u:
