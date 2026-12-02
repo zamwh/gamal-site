@@ -27,6 +27,11 @@ _FRAME = ("FRAMING: a tight crop where the model's dress and hijab are closed an
           "off-centre accidental frame of a professional shoot, at most a sliver of the chin or cheek edge at the very border of the "
           "frame, never eyes, never a full face.")
 
+_CLEAR = ("NOTHING COVERS THE PIECE, EXPLICIT COMMAND: the hijab, its ends and folds, the sleeves, the dress, hair and fingers must stay completely "
+          "away from the jewelry. No fabric passes over, under or in front of any part of it, no fold falls on it, no shadow darkens it. "
+          "The hijab is pinned tight and held close to the body in a clean structured style with firm edges, so no loose end hangs "
+          "or drifts over the piece. Every part of the piece, from edge to edge, is visible.")
+
 _STYLE = ("LIGHT AND COLOUR (the site's palette): deep warm black-brown studio background, almost black, with a very soft warm gradient; the black dress "
           "and the dark brown hijab melt into it; one large soft key light from the side-front that makes the gold glow with rich "
           "specular highlights and fine texture, a thin warm rim light on the fabric edge, quiet deep shadows. Luxurious, calm, modern, "
@@ -34,7 +39,7 @@ _STYLE = ("LIGHT AND COLOUR (the site's palette): deep warm black-brown studio b
 
 _NEG = ("NEGATIVE: no text, no watermark, no logo, no visible face, no eyes, no bare neck, no bare chest, no cleavage, no extra jewelry, no "
         "second piece, no changed or invented jewelry design, no blurry or melted details, no extra or missing fingers, no distorted "
-        "hands, no bright or pastel background, no fabric covering the jewelry.")
+        "hands, no bright or pastel background, no fabric covering the jewelry, no hijab over the jewelry, no hijab ends falling on the piece, no sleeve over the piece.")
 
 # the shot of each kind of piece (the model, her dress and her hijab come from the model image)
 _SHOT = {
@@ -62,4 +67,4 @@ def prompt(key):
     """The full copy-paste prompt for one kind of piece."""
     if key not in _SHOT:
         return ""
-    return "\n\n".join([_HEAD, _SHOT[key], _FRAME, _FIDELITY, _STYLE, _NEG])
+    return "\n\n".join([_HEAD, _SHOT[key], _FRAME, _CLEAR, _FIDELITY, _STYLE, _NEG])
