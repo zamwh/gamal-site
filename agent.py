@@ -714,21 +714,22 @@ class SalesAgent:
                                    "وإذا يبغى نوع ثاني اذكر other_categories_available.")
             if out.get("items"):
                 out["instructions"] = SR.TOOL_NOTES["search_pieces"]
-                said = " " + (ctx.get("said") or "") + " " + norm(ctx.get("msg") or "") + " "
-                saving = bool(re.search(r"ادخار|ادخر|استثمار", said)) and not re.search(r"(?:ابغاها|ابغاه|اللبس|للبس)\s+(?:للبس|تلبس)|للبس", said)
-                if saving and not args.get("kind") and not (ctx.get("state") or {}).get("request", {}).get("category"):
-                    have = {i["code"] for i in out["items"]}
-                    add = []
-                    for kk in ("سبيكة", "جنيه"):
-                        try:
-                            ex = self.search_products(dict(args, kind=kk, count=2), ctx.get("state"), ctx.get("profile"),
-                                                      ctx.get("facts") or {}, exclude_shown=not args.get("include_shown"))
-                        except Exception:
-                            ex = {}
-                        add += [i for i in (ex.get("items") or []) if i["code"] not in have and i["code"] not in {x["code"] for x in add}]
-                    if add:
-                        out["items"] = (add[:2] + out["items"])[:3]
-                        out["note"] = (out.get("note") or "") + " الزبون للادخار: السبيكة/الجنيه أولاً لأن سعرها أقرب لقيمة الذهب، وقل له ذلك بجملة."
+            said = " " + (ctx.get("said") or "") + " " + norm(ctx.get("msg") or "") + " "
+            saving = bool(re.search(r"ادخار|ادخر|استثمار", said)) and not re.search(r"(?:ابغاها|ابغاه|اللبس|للبس)\s+(?:للبس|تلبس)|للبس", said)
+            if saving and not args.get("kind"):
+                have = {i["code"] for i in (out.get("items") or [])}
+                add = []
+                for kk in ("سبيكة", "جنيه"):
+                    try:
+                        ex = self.search_products(dict(args, kind=kk, count=2), ctx.get("state"), ctx.get("profile"),
+                                                  ctx.get("facts") or {}, exclude_shown=not args.get("include_shown"))
+                    except Exception:
+                        ex = {}
+                    add += [i for i in (ex.get("items") or []) if i["code"] not in have and i["code"] not in {x["code"] for x in add}]
+                if add:
+                    out["items"] = (add[:2] + list(out.get("items") or []))[:3]
+                    out["instructions"] = SR.TOOL_NOTES["search_pieces"]
+                    out["note"] = (out.get("note") or "") + " الزبون للادخار: السبيكة/الجنيه أولاً لأن سعرها أقرب لقيمة الذهب، وقل له ذلك بجملة."
             if out.get("eligible_total") == 1:
                 ctx["only_one"] = True
             if not out.get("within_budget_total") and not str(ctx.get("session") or "").startswith("evaltest"):

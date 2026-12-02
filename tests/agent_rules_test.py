@@ -291,5 +291,17 @@ out = ag.chat("t16", "أبغى عقد 50 جرام بالضبط", visitor="v16")
 check("5f the safe reply shows what HE asked for (necklaces), not whatever the model searched",
       out["pieces"] and all(AV[p["code"]]["type"] == "عقد" for p in out["pieces"]), [(p["code"], AV[p["code"]]["type"]) for p in out["pieces"]])
 
+# ------------------------------------------------------------------ 6. a saver sees the ingot first, even when an earlier ring request is still remembered
+ing = s.add_piece(owner, "سبيكة صغيرة", 24, 5.0, "gram", 3000, AV[SETS[0]]["branch_id"], title="سبيكة صغيرة", photos=[])["code"]
+s.db.commit()
+stx = shopstate.new_state(); shopstate.update_request(stx, category="خاتم")
+ctxs = {"state": stx, "profile": None, "facts": {}, "msg": SR.norm("أبغى أدخر ميزانيتي 5 مليون"), "said": SR.norm("ابغى خاتم الماس"), "session": "evaltest6"}
+out = ag._tool("search_pieces", {"count": 3, "max_price": 5000000}, ctxs)
+check("6a saving: the ingot comes first although a ring request is remembered", out.get("items") and out["items"][0]["code"] == ing, [i["code"] for i in out.get("items", [])])
+st9 = shopstate.new_state()
+shopstate.register_shown(st9, [ag._public(s.piece(c)) for c in SETS[:3]])
+ws = sorted(SETS[:3], key=lambda c: s.piece(c)["weight"])
+check("6b «الأخف منها» resolves to the lightest of the last batch", shopstate.resolve_ref(st9, "طيب أبغى الأخف منها") == ws[0])
+
 print(f"\n{sum(res)}/{len(res)} passed")
 os.makedirs(os.path.join(os.path.dirname(__file__), "results"), exist_ok=True)
