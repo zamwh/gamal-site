@@ -13,39 +13,41 @@ _HEAD = ("Square 1:1 luxury jewelry category photograph, photorealistic editoria
          "references: (1) the MODEL image: keep her exactly as in it, same black dress and dark brown hijab, nothing changed; (2) the PIECE "
          "photo: the jewelry to show.")
 
-_FIDELITY = ("PIECE FIDELITY, ABSOLUTE RULE: the jewelry must be an exact copy of the piece photo. Keep every detail identical: overall shape and "
-             "proportions, the exact pattern, every link, bead, plate, stone, engraving, cut-out and edge, the number and the spacing of "
-             "all the elements, the pendant and the tassels or drops, the surface texture (polished, matte, granulated, hammered), the "
-             "clasp and the thickness. Do not redesign, simplify, smooth, repeat, add, remove, merge or rearrange anything, do not invent "
-             "stones or patterns. The metal is the same warm yellow gold as in the photo, "
-             "with true colour and real reflections. The piece is razor sharp and fully "
-             "visible, never hidden by hair, fabric or fingers. If unsure, copy from the photo, never guess.")
+_LOCK = ("SHAPE LOCK, THE MOST IMPORTANT RULE: the jewelry is NOT redesigned, it is the exact piece from the photo placed on the model. "
+         "Keep the overall silhouette and outline identical: the same width-to-height ratio, the same layout, the same number of rows, "
+         "tiers, sections and drops, the same top and bottom edge shape, the same symmetry. The piece keeps its real size: neither "
+         "longer, wider, bigger nor smaller than in the photo relative to the body. Do not reinterpret it as another style of jewelry. If "
+         "the photo shows it flat, only drape it naturally; the shape stays the same. Before finishing, compare the silhouette with the "
+         "photo and correct any difference.")
 
-_FRAME = ("FRAMING: a tight crop where the model's dress and hijab are closed and cover her fully; no bare neck, no chest and no skin shows except "
-          "what the piece needs. Her face is not the subject: it is cropped out, and where the shot says so only the jawline up to the ear "
-          "edge shows, never the eyes, nose or mouth, never a full face. It feels like a professional shoot framed on the jewelry.")
+_FIDELITY = ("DETAILS, EXACT COPY: every link, bead, plate, stone, engraving, cut-out and edge, the pendant and every tassel or drop, the "
+             "surface texture (polished, matte, granulated), the clasp, the thickness. Do not simplify, smooth, repeat, add, remove or "
+             "invent anything. Same warm yellow gold as the photo, true colour, real reflections. Razor sharp, never hidden by hair, "
+             "fabric or fingers. If unsure, copy from the photo, never guess.")
 
-_WORN = ("WORN NATURALLY, NEVER STRETCHED: the piece is worn exactly as in real life and keeps its own natural size, shape, length and hang, "
-         "lying or hanging by its own weight. Hands only touch it lightly for show; they never hold, pull, lift, stretch or bend it. ONLY the piece in the "
-         "photo is worn: never add a chain, cord, wire or link between pieces, never connect an earring to a necklace or to anything, and "
-         "never add a necklace, earrings, ring, bracelet or any other jewelry that is not in the piece photo.")
+_FRAME = ("FRAMING: a tight crop; her dress and hijab are closed and cover her fully, no bare neck, no chest, no skin except what the piece "
+          "needs. Her face is cropped out; where the shot says so only the jawline up to the ear edge shows, never eyes, nose or mouth.")
 
-_CLEAR = ("NOTHING COVERS THE PIECE, EXPLICIT COMMAND: the hijab, its ends and folds, the sleeves, the dress, hair and fingers must stay completely "
-          "away from the jewelry. No fabric passes over or in front of it, no shadow darkens it. "
-          "The hijab is pinned tight and held close to the body with firm edges, so no loose end hangs over the piece. "
-          "Every part of the piece is visible from edge to edge.")
+_WORN = ("WORN NATURALLY: the piece hangs or lies by its own weight and keeps its natural size, shape and length. Hands only touch it lightly "
+         "for show; they never hold, pull, lift, stretch or bend it. ONLY the piece in the photo is worn: never add a chain, cord or "
+         "link between pieces, never connect an earring to anything, never add any other jewelry.")
+
+_CLEAR = ("NOTHING COVERS THE PIECE: the hijab, its ends, the sleeves, the dress, hair and fingers stay away from the jewelry. No fabric "
+          "passes over it, no shadow darkens it. The hijab is pinned tight to the body with firm edges, no loose end. The whole piece is "
+          "visible edge to edge.")
 
 _SQUARE = ("OUTPUT FORMAT, STRICT: a perfectly SQUARE image, aspect ratio 1:1 (for example 1024x1024), composed for a square canvas, "
            "whatever the shape of the reference images. Not portrait, not vertical, not landscape.")
 
-_STYLE = ("LIGHT AND COLOUR (the site's palette): deep warm black-brown studio background, almost black, with a very soft warm gradient; the black dress "
-          "and the dark brown hijab melt into it; one large soft key light from the side-front that makes the gold glow with rich "
-          "specular highlights and fine texture, a thin warm rim light on the fabric edge, quiet deep shadows. Luxurious gold-and-black campaign look, "
-          "real fabric and skin texture, natural manicure where a hand shows.")
+_STYLE = ("LIGHT AND COLOUR (the site's palette): deep warm black-brown studio background, almost black; the black dress and dark brown "
+          "hijab melt into it; one large soft key light from the side-front making the gold glow with rich highlights, a thin warm rim "
+          "light, deep quiet shadows. Luxurious gold-and-black campaign look, real fabric and skin texture.")
 
-_NEG = ("NEGATIVE: no text, no watermark, no logo, no visible face, no eyes, no bare neck, no bare chest, no extra jewelry, no "
-        "changed or invented jewelry design, no melted details, no extra or missing fingers, no distorted "
-        "hands, no bright background, no vertical or portrait or rectangular image, no fabric covering the jewelry, no hijab over the jewelry, no hijab ends falling on the piece, no sleeve over the piece.")
+_NEG = ("NEGATIVE: no text, no watermark, no logo, no visible face, no eyes, no bare neck, no bare chest, no extra jewelry, no changed, "
+        "reshaped, stretched or invented jewelry design, no melted details, no extra fingers, no bright background, no vertical or "
+        "rectangular image, no hijab or sleeve over the jewelry.")
+
+_END = ("FINAL CHECK: the jewelry in the result has exactly the same overall shape, proportions and layout as the piece photo, worn naturally on the model.")
 
 # the shot of each kind of piece (the model, her dress and her hijab come from the model image)
 _SHOT = {
@@ -86,4 +88,4 @@ def prompt(key):
     """The full copy-paste prompt for one kind of piece."""
     if key not in _SHOT:
         return ""
-    return "\n\n".join([_HEAD, _SHOT[key], _SQUARE, _FRAME, _WORN, _CLEAR, _FIDELITY, _STYLE, _NEG])
+    return "\n\n".join([_HEAD, _LOCK, _SHOT[key], _SQUARE, _FRAME, _WORN, _CLEAR, _FIDELITY, _STYLE, _NEG, _END])
