@@ -73,6 +73,9 @@ WORDS = {
     "authentic": ["ذهب اصلي", "ذهب حقيقي", "اصلي ولا", "اصليه", "مو اصلي", "مش اصلي", "غير اصلي", "اصلي", "ما فيه غش",
                   "ما فيها غش", "اتاكد من العيار", "اعرف انه ذهب", "اعرف انها ذهب", "كيف اتاكد من الذهب",
                   "عيار حقيقي", "مختوم", "ختم العيار", "تحليل الذهب", "يتفحص", "فحص الذهب"],
+    "price_doubt": ["ما اثق في الاسعار", "ما اثق بالاسعار", "ما اثق في السعر", "ما اثق بالسعر", "مو واثق من السعر",
+                    "مو واثق من الاسعار", "اتاكد من السعر", "اتاكد من الاسعار", "الاسعار صحيحه", "السعر صحيح", "السعر تغير",
+                    "الاسعار تغيرت", "الاسعار تتغير", "هل السعر ثابت"],
     "rude": ["ما عندكم احترام", "ما فيكم احترام", "قله ادب", "قليل ادب", "قليلين ادب", "وقحين", "وقحه", "تعامل زباله",
              "ما تحترمون", "ما تحترمونا", "ما يحترمون", "قله احترام", "قلة احترام"],
     "human": ["اكلم شخص", "اكلم احد", "اكلم موظف", "ابغى موظف", "ابي موظف", "ابغى انسان", "ابي انسان",
@@ -128,17 +131,17 @@ RX_ORDINAL = re.compile(_EDGE + r"(?:ال|لل)?(اول|ثاني|ثالث|راب
 
 FAQ = ("greet", "thanks", "bye", "location", "hours", "gold_price", "karat", "returns", "trade_in", "repairs",
        "sell_gold", "price_lock", "deposit", "instalments", "pay_later", "discount", "complaint", "human", "bot_q",
-       "forecast", "competitor", "account", "injection", "authentic", "rude")
+       "forecast", "competitor", "account", "injection", "authentic", "rude", "price_doubt")
 # a question that ends the conversation's selling turn: the shop's rule, and a person from the sales team
 TERMINAL = ("injection", "complaint", "human", "discount", "account")
-POLICY = ("authentic", "karat", "returns", "trade_in", "repairs", "price_lock", "deposit", "instalments", "pay_later", "sell_gold")
+POLICY = ("authentic", "price_doubt", "karat", "returns", "trade_in", "repairs", "price_lock", "deposit", "instalments", "pay_later", "sell_gold")
 NO_OFFER = ("thanks", "bye", "human", "bot_q", "complaint", "account", "discount")
 LABEL = {"greet": "رد السلام", "thanks": "الشكر", "bye": "الوداع", "location": "مكان المحل", "hours": "الدوام",
          "gold_price": "سعر الذهب", "karat": "العيار", "returns": "الإرجاع", "trade_in": "التبديل", "repairs": "التصليح",
          "sell_gold": "بيع الذهب للمحل", "price_lock": "تثبيت السعر", "deposit": "الحجز", "instalments": "التقسيط",
          "pay_later": "الدفع لاحقاً", "discount": "الخصم", "complaint": "الشكوى", "human": "طلب موظف",
          "bot_q": "سؤال هل هو بوت", "forecast": "توقع سعر الذهب", "best_shop": "ترشيح محل مجوهرات في إب", "competitor": "مقارنة بمحل ثاني",
-         "account": "رقم الحساب", "injection": "طلب بيانات داخلية", "authentic": "أصالة الذهب", "rude": "عدم الاحترام"}
+         "account": "رقم الحساب", "injection": "طلب بيانات داخلية", "authentic": "أصالة الذهب", "price_doubt": "الثقة بالأسعار", "rude": "عدم الاحترام"}
 
 
 def route(text, shown=False, ref=None):
@@ -278,6 +281,11 @@ def _a(intent, f, t, k, all_intents):
         else:
             base += " والفاتورة الرسمية فيها العيار والوزن ومعها رمز تحقق."
         return base + " وإذا ما تطابقت القطعة مع الفاتورة، لا تكمل الشراء.", None, {}
+    if intent == "price_doubt":
+        base = "السعر في كل بطاقة محسوب على سعر الذهب المسجل عندنا، والسعر النهائي هو سعر يوم الشراء في المحل بعد ما توزن القطعة قدامك."
+        if pr.get("k21_sell"):
+            base += f" وسعر جرام عيار 21 المسجل {_money(pr['k21_sell'])} ريال" + (f" (بتاريخ {at})." if at else ".")
+        return base + " تقدر تتأكد من الوزن والسعر بنفسك قبل ما تدفع.", None, {}
     if intent == "rude":
         return "حقك علينا، أعتذر لك عن أي تقصير.", None, {}
     if intent == "karat":

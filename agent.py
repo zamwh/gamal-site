@@ -1381,6 +1381,11 @@ class SalesAgent:
                     self._record_handoff(session, "، ".join(SR.LABEL.get(i, i) for i in r["faq"]), message, codes)
                 if "account" in r["faq"]:
                     fc = self._focus(st, ref_code)
+                    if not fc and r.get("kinds"):
+                        import shopstate as _ss
+                        ws = [norm(w) for k_ in r["kinds"] for w in SR.KIND_WORDS.get(k_, [])]
+                        cand = [e for e in _ss.last_batch(st) if any(w in norm((e.get("kind") or "") + " " + (e.get("title") or "")) for w in ws)]
+                        fc = [cand[0]["code"]] if len(cand) == 1 else []
                     try:
                         op = self.store.piece(fc[0]) if fc else None
                         if op and op["status"] == "available":

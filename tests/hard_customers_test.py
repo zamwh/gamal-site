@@ -20,4 +20,6 @@ check("7 «لو كان مو أصلي وش يصير؟» is authenticity", S.route
 pre = "ما نسوي تبديل ذهب بذهب. وإذا حاب تبيع ذهبك، المحل يشتريه بسعر شراء اليوم بعد الفحص والوزن قدامك."
 out = S.drop_repeats(pre, "يا هلا يا غالي. إذا ذهبك عيار 21 سعر الشراء 50,000 ريال. وإذا حاب تبيع ذهبك، المحل يشتريه بسعر شراء اليوم بعد الفحص والوزن قدامك. كم عيار ذهبك؟", True)
 check("8 after a ready answer: no second greeting and no repeated sentence", "يا هلا" not in out and out.count("يشتريه") == 0 and "كم عيار" in out, out)
+r = S.route("ما أثق في الأسعار، كيف أتأكد؟")
+check("9 doubt about prices is answered from the shop's rule, not as selling gold", r["faq"] == ["price_doubt"] and "سعر يوم الشراء" in S.answer(r["faq"], F, 0, "x")[0], r)
 print("SUMMARY", ok, "/", n)
