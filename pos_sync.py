@@ -8,6 +8,7 @@ current stock and gold price, so every branch and the site see the same thing.
 Conflicts (the same piece sold offline in two branches) are never silently dropped: the second sale is returned
 as a conflict and logged for the accountant.
 """
+import re
 import hmac
 import secrets
 
@@ -101,6 +102,34 @@ def _tell_owner(store, title, body=""):
         ops.notify(store, "sync", title, body)
     except Exception as e:
         print("sync notice:", e, flush=True)
+
+
+def _apply_dues(store, dues):
+    """The POS's list of debts with a last day to pay (the whole list every round). Reminder marks stay with a debt while its date is the same."""
+    __import__("dues")._table(store)
+    keep = []
+    for d in (dues or [])[:300]:
+        try:
+            key, phone, due = str(d["key"])[:60], re.sub(r"\D", "", str(d["phone"]))[:20], str(d["due"])[:10]
+            if not key or len(phone) < 7 or not re.match(r"^\d{4}-\d{2}-\d{2}$", due):
+                continue
+            old = store.one("SELECT due FROM pos_dues WHERE key=?", (key,))
+            if old and old["due"] != due:                      # the date moved: the reminders start over
+                store.db.execute("DELETE FROM pos_dues WHERE key=?", (key,)); old = None
+            if old:
+                store.db.execute("UPDATE pos_dues SET phone=?, name=?, amount=?, owed=? WHERE key=?",
+                                 (phone, str(d.get("name") or "")[:80], float(d.get("amount") or 0), float(d.get("owed") or 0), key))
+            else:
+                store.db.execute("INSERT INTO pos_dues (key,phone,name,due,amount,owed) VALUES (?,?,?,?,?,?)",
+                                 (key, phone, str(d.get("name") or "")[:80], due, float(d.get("amount") or 0), float(d.get("owed") or 0)))
+            keep.append(key)
+        except Exception:
+            continue
+    if keep:
+        store.db.execute("DELETE FROM pos_dues WHERE key NOT IN (%s)" % ",".join("?" * len(keep)), keep)
+    else:
+        store.db.execute("DELETE FROM pos_dues")
+    store.db.commit()
 
 
 def _apply_voids(store, uid, voids):
@@ -246,6 +275,11 @@ def sync(store, data):
         except Exception as e:
             media_out.append({"code": code, "error": str(e)[:120]})
     voids_done = _apply_voids(store, uid, data.get("voids") or [])
+    if "dues" in data:
+        try:
+            _apply_dues(store, data.get("dues"))
+        except Exception as e:
+            print("dues:", e, flush=True)
     for s in (data.get("sales") or [])[:200]:
         ref = str(s.get("ref", ""))[:60]
         codes = [str(c).strip().upper() for c in (s.get("codes") or [])][:30]

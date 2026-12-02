@@ -42,6 +42,8 @@ DEFAULT = {
     "per_customer_day": 40,       # agent answers to one customer in a day
     "human_quiet_min": 30,        # a person from the shop answered from the phone -> the agent waits this long
     "template_offer": "",         # the approved template sent after a call (e.g. "gold_offer"); {{1}} = the name
+    "template_debt": "",          # the approved template for the debt reminder (a day before the last day to pay); {{1}} = name, {{2}} = amount
+    "debt_reminder": True,        # remind customers on WhatsApp a day before their last day to pay
     "template_lang": "ar",
     "auto_after_call": False,     # send the template by itself when the call card says the customer agreed
     "notify_staff": True,         # a short notice on Telegram for every new customer conversation
@@ -115,6 +117,7 @@ class WhatsApp:
                 "token": mask(c["token"]), "app_secret": mask(c["app_secret"]), "verify_token": c["verify_token"],
                 "graph_version": c["graph_version"], "per_customer_day": c["per_customer_day"],
                 "human_quiet_min": c["human_quiet_min"], "template_offer": c["template_offer"],
+                "template_debt": c["template_debt"], "debt_reminder": c["debt_reminder"],
                 "template_lang": c["template_lang"], "auto_after_call": c["auto_after_call"],
                 "notify_staff": c["notify_staff"], "ready": self.ready(c),
                 "webhook_url": (base + "/api/wa/webhook") if base else "/api/wa/webhook"}

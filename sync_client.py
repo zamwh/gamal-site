@@ -228,7 +228,11 @@ def _snapshot(s, c):
             break
         pieces.append(dict(p)); nph += k
     upd = [dict(p) for p in _pending_media(s, c)[:2]] if len(pieces) < 2 else []
-    return {"sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices(), "voids": _pending_voids(s, c)[:50]}
+    try:
+        dues = __import__("ledger").open_dues(s)                     # the debts with a last day to pay: the server sends the reminders
+    except Exception:
+        dues = []
+    return {"sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices(), "voids": _pending_voids(s, c)[:50], "dues": dues}
 
 
 def _round(s, c, snap, timeout, L):
@@ -246,6 +250,7 @@ def _round(s, c, snap, timeout, L):
         body["media_updates"] = [dict({"code": p["code"], "showcase": _show(p)},
                                       **({"media": _media(s, p)} if (sigs0.get(p["code"]) if isinstance(sigs0.get(p["code"]), dict) else {}).get("ph") != _ph_sig(p) else {}))
                                  for p in upd]
+    body["dues"] = snap.get("dues") or []
     if snap.get("voids"):
         body["voids"] = [{k: v for k, v in x.items() if k != "_id"} for x in snap["voids"]]
     if c.get("reset_server"):

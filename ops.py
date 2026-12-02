@@ -214,11 +214,14 @@ def customers(s, search=""):
     out = []
     q = (search or "").strip()
     owed = {r["phone"]: r["a"] for r in s.q("SELECT phone, ROUND(SUM(amount),2) a FROM debts GROUP BY phone")}
+    today = __import__("datetime").date.today().isoformat()
     for c in rows:
         a = agg.get(c["phone"], {"n": 0, "amount": 0, "last": ""})
         if q and q not in (c["name"] or "") and q not in c["phone"]:
             continue
-        out.append(dict(c, invoices=a["n"], amount=a["amount"], last=a["last"], owed=owed.get(c["phone"], 0)))
+        o = owed.get(c["phone"], 0)
+        dd = (s.one("SELECT MIN(due) d FROM debts WHERE phone=? AND kind='sale' AND due IS NOT NULL", (c["phone"],)) or {}).get("d") if o > 0.005 else None
+        out.append(dict(c, invoices=a["n"], amount=a["amount"], last=a["last"], owed=o, due=dd or "", late=bool(dd and dd < today)))
     return out
 
 

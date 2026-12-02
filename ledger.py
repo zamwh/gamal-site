@@ -18,6 +18,22 @@ KINDS = {"debt": "سند دين", "receipt": "سند قبض"}
 
 def ensure(s):
     s.db.executescript(SCHEMA)
+    if "due" not in [r[1] for r in s.db.execute("PRAGMA table_info(debts)").fetchall()]:
+        s.db.execute("ALTER TABLE debts ADD COLUMN due TEXT")          # the last day to pay this debt (reminders go out on it)
+        s.db.commit()
+
+
+def _due_date(days):
+    import datetime
+    try:
+        n = int(float(days))
+    except (TypeError, ValueError):
+        return None
+    if n <= 0:
+        return None
+    if n > 3650:
+        raise GoldError("مهلة السداد طويلة جداً")
+    return (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
 
 
 def owed(s, phone):
@@ -45,7 +61,7 @@ def credit_limit(s):
     return float(s.setting("credit_limit", 0) or 0)           # 0 = no limit
 
 
-def add_sale_debt(s, uid, inv, paid_now):
+def add_sale_debt(s, uid, inv, paid_now, due_days=None):
     """After a sale made on credit: what the customer did not pay now becomes his debt. Returns the voucher."""
     phone = ops._norm_phone(inv.get("customer_phone"))
     if len(phone) < 7:
@@ -60,9 +76,10 @@ def add_sale_debt(s, uid, inv, paid_now):
     if lim and owed(s, phone) + rest > lim:
         raise GoldError(f"سقف الدين للعميل {lim:,.0f} ر.ي، وبهذه الفاتورة يتجاوزه")
     name = (inv.get("customer_name") or "").strip()
+    due = _due_date(due_days)
     ops.upsert_customer(s, name, phone)
-    s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,invoice,note,user_id) VALUES (?,?,?,?,?,?,?,?)",
-                 (phone, name, now(), "sale", rest, inv["number"], f"فاتورة {inv['number']} (المدفوع {paid:,.0f})", uid))
+    s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,invoice,note,user_id,due) VALUES (?,?,?,?,?,?,?,?,?)",
+                 (phone, name, now(), "sale", rest, inv["number"], f"فاتورة {inv['number']} (المدفوع {paid:,.0f})", uid, due))
     num = _voucher(s, uid, "debt", phone, name, rest, inv["number"], f"المتبقي على الفاتورة {inv['number']}")
     s.db.execute("UPDATE debts SET voucher=? WHERE id=(SELECT MAX(id) FROM debts)", (num,))
     s.log(uid, "debt_add", "invoice", inv["number"], {"phone": phone, "amount": rest})
@@ -110,7 +127,8 @@ def voucher(s, number):
     if not v:
         raise GoldError("السند غير موجود")
     u = s.one("SELECT name FROM users WHERE id=?", (v["user_id"],)) or {}
-    return dict(v, kind_label=KINDS.get(v["kind"], v["kind"]), user_name=u.get("name", ""), shop=s.setting("shop"),
+    dd = s.one("SELECT due FROM debts WHERE voucher=? AND kind='sale'", (v["number"],)) or {}
+    return dict(v, due=dd.get("due") or "", kind_label=KINDS.get(v["kind"], v["kind"]), user_name=u.get("name", ""), shop=s.setting("shop"),
                 words=__import__("core").amount_in_words(v["amount"]), demo=s.mode == "demo")
 
 
@@ -118,7 +136,23 @@ def debtors(s, search=""):
     rows = s.q("""SELECT phone, MAX(name) name, ROUND(SUM(amount),2) owed, MAX(ts) last FROM debts GROUP BY phone HAVING ABS(SUM(amount))>0.005
                   ORDER BY owed DESC""")
     q = (search or "").strip()
+    today = __import__("datetime").date.today().isoformat()
+    for r in rows:
+        d = s.one("SELECT MIN(due) d FROM debts WHERE phone=? AND kind='sale' AND due IS NOT NULL", (r["phone"],)) or {}
+        r["due"] = d.get("d") or ""
+        r["late"] = bool(r["due"] and r["due"] < today and r["owed"] > 0.005)
     return [r for r in rows if not q or q in (r["name"] or "") or q in r["phone"]]
+
+
+def open_dues(s):
+    """Every credit sale with a last day to pay whose customer still owes: what the site's server needs to send the reminders."""
+    out = []
+    for r in s.q("SELECT * FROM debts WHERE kind='sale' AND due IS NOT NULL ORDER BY due, id"):
+        o = owed(s, r["phone"])
+        if o > 0.005:
+            out.append({"key": r["invoice"] or ("d%s" % r["id"]), "phone": r["phone"], "name": r["name"] or "", "due": r["due"],
+                        "amount": round(r["amount"], 2), "owed": o})
+    return out[:300]
 
 
 def statement(s, phone):

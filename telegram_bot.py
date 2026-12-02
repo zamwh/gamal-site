@@ -136,6 +136,36 @@ class Bot(threading.Thread):
             print("telegram update report failed", flush=True)
             return False
 
+    def _on_due(self, token, q):
+        """A button under a debt call card (dues.py): the staff writes down the result of the call."""
+        import dues
+        try:
+            self.call(token, "answerCallbackQuery", {"callback_query_id": q["id"]})
+        except Exception:
+            pass
+        who = str(q.get("from", {}).get("id", ""))
+        with self.app.lock:
+            c = cfg(self.app.store)
+        if who not in (c.get("staff") or {}) and str(q["message"]["chat"]["id"]) not in (c.get("staff") or {}):
+            return
+        name = (q.get("from", {}).get("first_name") or q.get("from", {}).get("username") or "").strip()
+        res = dues.on_callback(self.app, q, name)
+        if res is None:
+            return
+        m = q["message"]
+        edit = {"chat_id": m["chat"]["id"], "message_id": m["message_id"], "disable_web_page_preview": True}
+        if isinstance(res, dict):                      # «change the result»: the card comes back with its buttons
+            today = dues.local_now().date().isoformat()
+            t, kb = dues._card(res["phone"], {"name": res["name"], "owed": res["owed"], "due": today, "status": None}, today)
+            edit.update(text=t, reply_markup={"inline_keyboard": kb})
+        else:
+            phone = (q.get("data") or "").split(":", 2)[2]
+            edit.update(text=res, reply_markup={"inline_keyboard": [[{"text": "🔄 غيّر النتيجة", "callback_data": "dc:re:" + phone}]]})
+        try:
+            self.call(token, "editMessageText", edit)
+        except Exception as e:
+            print("dues edit:", e, flush=True)
+
     def notify_card(self, text, buttons):
         """A short notice with buttons (e.g. a phone call's card: the details only when the owner taps)."""
         def go():
@@ -1069,6 +1099,8 @@ class Bot(threading.Thread):
             return self._on_reactions(u["message_reaction_count"])
         if u.get("callback_query") and (u["callback_query"].get("data") or "").startswith("lk:"):
             return self._on_like(token, u["callback_query"])
+        if u.get("callback_query") and (u["callback_query"].get("data") or "").startswith("dc:"):
+            return self._on_due(token, u["callback_query"])
         if u.get("callback_query"):
             q = u["callback_query"]
             self.call(token, "answerCallbackQuery", {"callback_query_id": q["id"]})

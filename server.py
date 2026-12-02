@@ -82,6 +82,8 @@ def main():
     app.bot.start()
     import update_notifier
     update_notifier.start(app)
+    import dues
+    dues.start(app)                     # debt reminders: WhatsApp the day before, Telegram call list on the day
     app.store.notify_cb = app.bot.notify        # every sale, reservation and restock reminder reaches the owner on Telegram
     app.store.piece_cb = app.bot.piece_alert     # a new piece asks for its photos, sent straight from the phone
     app.store.sold_cb = app.bot.channel_sold     # a sold piece's post in the shop's channel becomes "تم البيع"

@@ -559,7 +559,7 @@ class Api:
             inv = s.create_sale(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), adj, reason, 0, pm)
             if credit:
                 try:
-                    vno = ledger.add_sale_debt(s, uid, inv, d.get("paid_now") or 0)
+                    vno = ledger.add_sale_debt(s, uid, inv, d.get("paid_now") or 0, d.get("due_days"))
                 except GoldError:
                     s.void_invoice(uid, inv["number"], "تعذر تسجيل الدين")
                     raise
