@@ -231,8 +231,8 @@
       dots = []; var n = W < 500 ? 26 : 42, tries = 0; SW = W;
       while (dots.length < n && tries++ < 4000) {
         var nx = Math.random(), ny = Math.random(), e = Math.sqrt(Math.pow((nx - .5) / .5, 2) + Math.pow((ny - .5) / .5, 2)) / 1.4142;
-        if (Math.random() > ss(.38, .9, e)) continue;                                      // the nearer the middle, the less likely
-        dots.push({ nx: nx, ny: ny, r: 10 + Math.random() * 34, a: .12 + Math.random() * .2, w: .13 + Math.random() * .12, ph: Math.random() * 6.28, ph2: Math.random() * 6.28, am: 14 + Math.random() * 16 });
+        if (Math.random() > ss(.5, .95, e)) continue;                                      // the nearer the middle, the less likely
+        dots.push({ nx: nx, ny: ny, r: 10 + Math.random() * 34, a: .12 + Math.random() * .2, w: .3 + Math.random() * .22, ph: Math.random() * 6.28, ph2: Math.random() * 6.28, am: 34 + Math.random() * 30, tg: 6 + Math.random() * 10 });
       }
     }
     function draw(t) {
@@ -240,7 +240,9 @@
       ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = br; ctx.drawImage(haze, 0, 0, W, H);
       dots.forEach(function (d) {
-        var x = d.nx * W + d.am * Math.sin(t / 1000 * d.w + d.ph), y = d.ny * H + d.am * Math.cos(t / 1000 * d.w * .8 + d.ph2), r = d.r * hs;
+        var bx = d.nx * W, by = d.ny * H, ux = bx - W * .5, uy = by - H * .55, ul = Math.sqrt(ux * ux + uy * uy) || 1; ux /= ul; uy /= ul;       // away from the middle
+        var rad = d.am * (.5 + .5 * Math.sin(t / 1000 * d.w + d.ph)), tan = d.tg * Math.sin(t / 1000 * d.w * .7 + d.ph2);                          // out toward the edge and back, a little sideways
+        var x = bx + ux * rad - uy * tan, y = by + uy * rad + ux * tan, r = d.r * hs;
         var near = 1 - Math.min(1, Math.sqrt(x * x + y * y) / (len * .9));                        // a little brighter toward the light's corner
         ctx.globalAlpha = Math.min(1, d.a * (.55 + .6 * near) * (.8 + .2 * Math.sin(t / 1000 * d.w * 1.3 + d.ph2)));
         ctx.drawImage(disc, x - r, y - r, r * 2, r * 2); drawn.push({ x: x, y: y, r: r });
@@ -258,6 +260,7 @@
     if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { vis = en[en.length - 1].isIntersecting; vis ? go() : stop() }, { threshold: 0 }).observe(host);
     else go();
     document.addEventListener('visibilitychange', function () { document.hidden ? stop() : go() });
+    window.addEventListener('scroll', function () { if (on) return; var r = host.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) { vis = true; go() } }, { passive: true });    // a phone browser that misses the observer
     return stop;
   }
 

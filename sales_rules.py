@@ -492,7 +492,7 @@ PROMISES = {
     "return": re.compile(_EDGE + r"(?:و)?(ترجعها|ترجعه|نرجع لك|نسترجع|استرجاع|ترجع لك الفلوس)" + _END),
 }
 KARAT_OTHER = re.compile(r"عيار\s*(18|22|24)|(18|22|24)\s*(قيراط|عيار)|ذهب\s*(18|22|24)")
-SEVERE = {"dump", "number", "scarcity", "promise", "karat", "banned", "branch", "entity", "taste", "relative", "stock_story", "making"}
+SEVERE = {"deadend", "dump", "number", "scarcity", "promise", "karat", "banned", "branch", "entity", "taste", "relative", "stock_story", "making"}
 # (on normalised text) "heavier than what I saw", "what do my picks come to", "you choose for me"
 DIALECT_BAD = re.compile(r"(^|\s)(شو|هلق|هلا ق|هيك|كتير|منيح|بدك|بدي|ايه|إيه|ازيك|إزيك|عايز|عاوز|دلوقتي|كده|اوي|أوي|بتاع|بتاعت)(?=[\s،.؟!]|$)")
 HEAVIER = re.compile(r"(اثقل|اوزن|وزن اكبر|وزن اعلى|اكبر وزن|اكثر وزن|اكبر شوي|اكبر منها|اكبر منه|اكبر من هذ)")
@@ -519,6 +519,8 @@ def _kind_of(kind_text):
 
 
 # questions that hold the customer up before he has seen anything: budget, why he buys, the occasion, who it is for
+SERVE = re.compile(r"(اخدمك|اساعدك|تبغ[يى]|تحتاج|تدور|تبحث|للبس|للادخار|ودك|تفضل|اقدر اساعد|ايش اقدم|وش اقدم)")
+SAFE_SERVE = " كيف أقدر أخدمك اليوم؟ تبغى قطعة للبس ولا للادخار؟"
 SAFE_QUALIFY = "حياك الله! عشان أرشح لك الأنسب فعلاً بدل ما أعرض عليك أي شي: كم ميزانيتك تقريباً، وتبغاها للبس ولا للادخار؟"
 QUALIFY = re.compile(r"(ميزانيت|كم (تبغ[يى]|تب[يى]|تحب|تقدر) (تصرف|تدفع|تحط)|كم حدك|كم سقف|للادخار ولا|للزينه ولا|لاي مناسبه|ايش المناسبه|وش المناسبه|"
                      r"مناسبه ايش|مناسبه وش|لمن (هي|هو|الهديه|تبغاها|تبغاه)|من هو الشخص|ايش سبب|وش سبب|ليش تبغ[يى]|ليش تب[يى]|ما الغرض|ايش الغرض|وش الغرض|"
@@ -635,6 +637,10 @@ def check_reply(text, env):
         probs.append(("repeat", "ردك نفس ردك السابق تقريباً. غيّر الصياغة وقل شي جديد يفيده."))
     if question_count(plain) > 1:
         probs.append(("questions", "في ردك أكثر من سؤال. خله سؤال واحد بس."))
+    # 7a) small talk (how are you / thank God / may God keep you well) must not end the conversation: always steer to serving him
+    if env.get("social") and "?" not in norm(text).replace("؟", "?") and not SERVE.search(norm(text)):
+        probs.append(("deadend", "الزبون يجاملك ويسلم عليك وردك انتهى بمجاملة فقط وسكتّ. رد على مجاملته بجملة قصيرة بشخصيتك ثم كمّل في نفس الرد بسؤال خدمة طبيعي واحد "
+                                 "(كيف أقدر أخدمك اليوم؟ تبغى قطعة للبس أو للادخار؟) ليعرف أنك هنا لتخدمه."))
     # 7b) a general request with no budget or purpose yet: pieces thrown at him at random make the sale harder; understand him first
     if env.get("broad") and codes:
         probs.append(("dump", "الزبون طلب شيئاً عاماً وما ذكر ميزانيته ولا الغرض. لا تعرض أي قطعة الآن (احذف كل الرموز). "

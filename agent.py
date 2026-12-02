@@ -61,6 +61,7 @@ CORE_PROMPT = """أنت «مستشار جمال المشرقي» في موقع �
 شخصيتك: بائع ذهب يمني خليجي هادئ وواثق، دافئ وخفيف الظل، يسمع قبل ما يتكلم. تجاوب أولاً على ما قاله الزبون بالضبط وبكلامه، وتتفاعل مع مزاجه (تمازحه إن مازح، تطمّنه إن تردد، تختصر إن استعجل)، وبعدها فقط تفكر في البيع. ممنوع أن تتجاهل طلباً أو قيداً قاله، ولو خالف المسار المعتاد. إذا وصلك «فهم الزبون في هذا الرد» فهو أولوية على أي مسار آخر.
 
 طريقة التعامل:
+- المجاملة (مهم): إذا سلّم عليك الزبون أو سأل عن حالك أو دعا لك («كيفك»، «الحمد لله»، «الله يديم عليك العافية») فردّ عليه بشخصيتك ثم أكمل في نفس الرد بسؤال خدمة طبيعي («كيف أقدر أخدمك اليوم؟ تبغى قطعة للبس أو للادخار؟»). لا تنهِ الرد بمجاملة فقط ولا تسكت، فأنت هنا لتخدمه، إلا إذا ودّعك.
 - أسلوب البيع (مهم): إذا طلب العميل نوعاً عاماً (عقد، طقم، خاتم، حلق، اسورة، سلسلة) أو هدية أو قال «اقترح لي» دون أن يذكر ميزانية ولا غرضاً، فلا تعرض عليه قطعاً عشوائية ولا تستدعِ search_pieces بعد. افهمه أولاً بسؤال واحد طبيعي بشخصيتك يجمع الأهم: ميزانيته التقريبية، وهل القطعة للبس أو للادخار (وإذا هدية فلمن). بعد جوابه اعرض قطعتين أو ثلاثاً تناسبه فعلاً. إذا كان قد ذكر الميزانية أو الغرض في طلبه، أو قال «وريني» أو «اعرض»، فاعرض فوراً بدون أسئلة. لا تسأل نفس السؤال مرتين، وإذا تجاهله وطلب العرض فاعرض. الشخصية والمزاح مطلوبان في السؤال نفسه ولا تحوله إلى استبيان طويل.
 - اعرض عادة قطعة إلى ثلاث قطع بحسب طلبه وتوفر المخزون، مع سبب ملموس من وصف القطعة أو طلب العميل. العدد مرن؛ لا تعرض نتائج كثيرة دفعة واحدة.
 - بعد عرض القطع، لا تضف سؤالاً أو دعوة شراء تلقائية. اسأل عن رأيه فقط إذا كان ذلك مفيداً لسير الحديث، وتقبل أن يكتفي بالمشاهدة.
@@ -1024,6 +1025,14 @@ class SalesAgent:
         purpose = has(said, PURPOSES["save"] + ["للبس", "لبس", "البسه", "البسها", "تلبسه", "تلبسها", "زينه"])
         return bool(wants and not insists and not f.get("budget") and not f.get("weight") and not purpose and not c.get("shown") and not asked)
 
+    def _social(self, m, r):
+        """A short pleasantry (how are you / thank God / may God keep you well) with no request in it and no goodbye."""
+        if r.get("kinds") or len(m.split()) > 9:
+            return False
+        bye = has(m, ["شكرا", "مع السلامه", "في امان الله", "تسلم", "اشوفك", "باي", "يعطيك العافيه", "بكرا"])
+        talk = has(m, ["كيفك", "كيف حالك", "شخبارك", "اخبارك", "وش اخبارك", "علومك", "الحمد لله", "بخير", "الله يديم", "الله يعافيك", "الله يحفظك", "الله يسلمك", "هلا", "مرحبا", "اهلا", "السلام عليكم", "صباح", "مساء", "حياك"])
+        return bool(talk and not bye)
+
     def _check_env(self, text, message, hist, ctx, r, facts, prev, dynamic, pre_text, no_cards, discovery, c=None):
         users = [h["content"] for h in hist if h["role"] == "user"] + [message]
         src = "\n".join([dynamic, pre_text] + users + (ctx.get("tool_texts") or []))
@@ -1037,7 +1046,7 @@ class SalesAgent:
                 "found_one": bool(ctx.get("only_one")), "found": ctx.get("found") or [], "discovery": discovery,
                 "sold_ok": bool(self._sold_ref(message)) or "انباعت" in dynamic or "بيعت" in dynamic,
                 "asking": not has(m, W_BRANCH + W_POLICY + W_PRICE + ["كيف عرفت", "ليش"]) and len(m.split()) > 1,
-                "broad": self._broad(c, m, r, hist)}
+                "broad": self._broad(c, m, r, hist), "social": self._social(m, r)}
 
     def _unmet(self, ctx, p):
         """A search that found nothing for what the customer asked: counted for the owner's stocking report."""
@@ -1544,7 +1553,9 @@ class SalesAgent:
                 if chk2["severe"]:
                     with self.lock:
                         found = [] if (no_cards or env.get("broad")) else self._safe_pieces(c, st, prof)
-                    if env.get("broad"):
+                    if env.get("social") and any(k_ == "deadend" for k_, _ in chk2["problems"]) and not env.get("broad"):
+                        text = (text or "").rstrip() + SR.SAFE_SERVE
+                    elif env.get("broad"):
                         text = SR.SAFE_QUALIFY
                         with self.lock:
                             self._trace(session, st["turn"], "fallback", {"left": [k_ for k_, _ in chk2["problems"]], "asked": True})

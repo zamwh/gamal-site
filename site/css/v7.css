@@ -199,6 +199,9 @@ html.day .vd-end{color:#c24f3c;background:rgba(194,79,60,.08);border-color:rgba(
 /* ---- new arrival: a still photo with soft gold light and bokeh drifting over it ---- */
 .g2n{padding:34px 0 18px}
 .g2n[hidden]{display:none}
+.g2n-head{display:flex;align-items:center;justify-content:center;gap:clamp(14px,3vw,34px);margin:0 0 clamp(18px,3vw,34px)}
+.g2n-head h2{margin:0;font-size:clamp(38px,6.2vw,76px);line-height:1.15;font-weight:700;letter-spacing:.01em;white-space:nowrap;background:linear-gradient(180deg,#ffeab0 0%,#f0c35c 48%,#b98a2e 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 22px rgba(240,195,92,.28))}
+.g2n-ln{flex:1;height:1px;min-width:24px;background:linear-gradient(90deg,transparent,rgba(240,195,92,.75))}.g2n-ln:last-child{background:linear-gradient(270deg,transparent,rgba(240,195,92,.75))}
 .g2n-in{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(26px,5vw,70px);align-items:center}
 .g2n-ph{position:relative;display:block;aspect-ratio:4/5;border-radius:26px;overflow:hidden;background:#070605;isolation:isolate;box-shadow:0 30px 70px -30px rgba(0,0,0,.6)}
 .g2n-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

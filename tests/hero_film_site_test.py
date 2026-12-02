@@ -56,6 +56,11 @@ async def m():
         # new arrival
         await ev("document.querySelector('#g2n').scrollIntoView()"); await pg.wait_for_timeout(1800)
         check('10 the new-arrival section shows, with its photo loaded', await ev("(() => { const s = document.querySelector('#g2n'); const i = document.querySelector('#g2nImg'); return !s.hidden && i.complete && i.naturalWidth > 0 })()"))
+        hh = await ev(RECT, '#g2nH'); hp = await ev(RECT, '#g2nPh')
+        fs = await ev("parseFloat(getComputedStyle(document.querySelector('#g2nH')).fontSize)")
+        vw = await ev("innerWidth")
+        check('11b the title «وصل حديثاً» is big and sits above the photo, inside the screen', hh[3] <= hp[1] + 2 and fs >= 36 and hh[0] >= 0 and hh[2] <= vw and 'وصل حديثاً' in await ev("document.querySelector('#g2nH').textContent"), (hh, hp[1], fs, vw))
+        check('11c the small word is no longer repeated under the photo', await ev("!document.querySelector('.g2n-tx .eyebrow')"))
         check('11 it names the piece and links to it', await ev(f"document.querySelector('#g2nBtn').getAttribute('href') == '#p-{code}' && document.querySelector('#g2nT').textContent.length > 2 && document.querySelector('#g2nPh').getAttribute('href') == '#p-{code}'"))
         paint = await ev("(() => { const c = document.querySelector('#g2nFx'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) n++; return n })()")
         check('12 the gold bokeh is painted over the photo', paint > 500, paint)
@@ -80,15 +85,16 @@ async def m():
         big = sorted(d['r'] for d in D)[len(D) // 2] if D else 0
         W0, H0 = await ev("(() => { const r = document.querySelector('#g2nFx').getBoundingClientRect(); return [r.width, r.height] })()")
         EDGE = sorted(min(1, (((d['x'] / W0 - .5) / .5) ** 2 + ((d['y'] / H0 - .5) / .5) ** 2) ** .5 / 1.4142) for d in D) if D else [0]
-        check('13f many round lights (30 or more), thick toward the edges (the middle one is past 0.6 of the way out)', len(D) >= 30 and EDGE[len(EDGE) // 2] >= .6, (len(D), EDGE[len(EDGE) // 2]))
+        check('13f many round lights (30 or more), thick toward the edges (the middle one is past 0.7 of the way out)', len(D) >= 30 and EDGE[len(EDGE) // 2] >= .7, (len(D), EDGE[len(EDGE) // 2]))
         mv = max(min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5 for b in D2) for a in D) if D and D2 else 999
-        check('13g they drift slowly but visibly: between 2 and 25px in 3 seconds', 2 <= mv < 25, mv)
+        check('13g they move clearly but calmly: between 8 and 40px in 3 seconds', 8 <= mv < 40, mv)
         FR = lambda L, w, h: sorted((round(d['x'] / w, 1), round(d['y'] / h, 1)) for d in L)
         vp = pg.viewport_size
         await pg.set_viewport_size({'width': vp['width'], 'height': vp['height'] - 70}); await pg.wait_for_timeout(600)       # the phone's browser bar moving
         W1, H1 = await ev("(() => { const r = document.querySelector('#g2nFx').getBoundingClientRect(); return [r.width, r.height] })()")
         D3 = await ev("(() => document.querySelector('#g2nFx')._discs.map(d => ({x: d.x, y: d.y, r: d.r})))()")
-        same = sum(1 for a, b in zip(FR(D2, W0, H0), FR(D3, W1, H1)) if a == b)
+        A2 = [(d['x'] / W0, d['y'] / H0) for d in D2]; A3 = [(d['x'] / W1, d['y'] / H1) for d in D3]
+        same = sum(1 for b in A3 if min(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** .5 for a in A2) < .09)
         check('13h a resize from scrolling (browser bar) does not reshuffle the lights', len(D3) == len(D2) and same >= len(D2) * .8, (len(D2), len(D3), same))
         await pg.set_viewport_size(vp)
         await pg.evaluate("document.querySelector('#g2n').scrollIntoView({behavior: 'instant'})"); await pg.wait_for_timeout(300)

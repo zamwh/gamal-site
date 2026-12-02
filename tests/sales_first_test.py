@@ -79,5 +79,22 @@ r = SR.check_reply("حياك الله! عشان أرشح لك الأنسب، ك�
 check("13 guard: the question itself is fine, and the found pieces are not demanded", not r["problems"], r["problems"])
 r = SR.check_reply(SHOW, {"broad": False, "customer": "", "sources": [], "kinds": {c: "عقد" for c in real}, "found": real})
 check("14 guard: not broad -> pieces are fine", not any(k == "dump" for k, _ in r["problems"]), r["problems"])
+
+# small talk must not end the conversation
+DEAD = "الحمد لله، الله يديم عليك العافية."
+script["first"] = DEAD; script["second"] = "الحمد لله بخير، حياك الله. كيف أقدر أخدمك اليوم؟ تبغى قطعة للبس ولا للادخار؟"
+out = ask("s9", "كيفك")
+check("15 «كيفك» answered with only a pleasantry -> rewritten to also offer service", any(r for r, _ in calls) and SR.SERVE.search(SR.norm(out["text"])), (out["text"], calls))
+script["second"] = DEAD
+out = ask("s10", "الحمد لله بخير وانت")
+check("16 a model that keeps ending with a pleasantry still gets the serving question appended", SR.SERVE.search(SR.norm(out["text"])) and not cards(out), out["text"])
+script["first"] = "الله يعافيك، مع السلامة."
+out = ask("s11", "شكراً مع السلامة")
+check("17 a goodbye is left alone (no forced question)", not any(r for r, _ in calls), (calls, out["text"]))
+script["first"] = "هلا والله، كيف أقدر أخدمك اليوم؟ تبغى قطعة للبس ولا للادخار؟"
+out = ask("s12", "هلا")
+check("18 a greeting that already offers service is not rewritten", not any(r for r, _ in calls), (calls, out["text"]))
+r = SR.check_reply(DEAD, {"social": True, "customer": "", "sources": []})
+check("19 guard: pleasantry only = problem deadend (severe)", any(k == "deadend" for k, _ in r["problems"]) and r["severe"], r["problems"])
 print("%d/%d passed" % (sum(res), len(res)))
 sys.exit(0 if all(res) else 1)
