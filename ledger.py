@@ -1,0 +1,137 @@
+# -*- coding: utf-8 -*-
+"""Customer debts (credit sales) and the printed vouchers: a debt voucher when a sale is left partly unpaid,
+a receipt voucher when the customer pays some of it. The balance of a customer is always the sum of his lines."""
+from core import GoldError, new_id, now
+import ops
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS debts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, name TEXT, ts TEXT NOT NULL, kind TEXT NOT NULL,
+  amount REAL NOT NULL, invoice TEXT, voucher TEXT, note TEXT, user_id TEXT);
+CREATE INDEX IF NOT EXISTS debts_phone ON debts(phone);
+CREATE TABLE IF NOT EXISTS vouchers (
+  number TEXT PRIMARY KEY, kind TEXT NOT NULL, phone TEXT NOT NULL, name TEXT, amount REAL NOT NULL, balance_after REAL NOT NULL,
+  ts TEXT NOT NULL, invoice TEXT, note TEXT, user_id TEXT);
+"""
+KINDS = {"debt": "سند دين", "receipt": "سند قبض"}
+
+
+def ensure(s):
+    s.db.executescript(SCHEMA)
+
+
+def owed(s, phone):
+    r = s.one("SELECT COALESCE(SUM(amount),0) a FROM debts WHERE phone=?", (ops._norm_phone(phone),))
+    return round(r["a"], 2)
+
+
+def _number(s, kind):
+    pre = "DB" if kind == "debt" else "RC"
+    n = (s.one("SELECT COUNT(*) c FROM vouchers WHERE kind=?", (kind,)) or {"c": 0})["c"] + 1
+    while s.one("SELECT 1 FROM vouchers WHERE number=?", (f"{pre}-{n:05d}",)):
+        n += 1
+    return f"{pre}-{n:05d}"
+
+
+def _voucher(s, uid, kind, phone, name, amount, invoice=None, note=""):
+    bal = owed(s, phone)
+    num = _number(s, kind)
+    s.db.execute("INSERT INTO vouchers (number,kind,phone,name,amount,balance_after,ts,invoice,note,user_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                 (num, kind, phone, name, amount, bal, now(), invoice, (note or "")[:200], uid))
+    return num
+
+
+def credit_limit(s):
+    return float(s.setting("credit_limit", 0) or 0)           # 0 = no limit
+
+
+def add_sale_debt(s, uid, inv, paid_now):
+    """After a sale made on credit: what the customer did not pay now becomes his debt. Returns the voucher."""
+    phone = ops._norm_phone(inv.get("customer_phone"))
+    if len(phone) < 7:
+        raise GoldError("البيع الآجل يحتاج جوال العميل")
+    paid = float(paid_now or 0)
+    if paid < 0 or paid > inv["total"]:
+        raise GoldError("المبلغ المدفوع غير صحيح")
+    rest = round(inv["total"] - paid, 2)
+    if rest <= 0:
+        return None
+    lim = credit_limit(s)
+    if lim and owed(s, phone) + rest > lim:
+        raise GoldError(f"سقف الدين للعميل {lim:,.0f} ر.ي، وبهذه الفاتورة يتجاوزه")
+    name = (inv.get("customer_name") or "").strip()
+    ops.upsert_customer(s, name, phone)
+    s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,invoice,note,user_id) VALUES (?,?,?,?,?,?,?,?)",
+                 (phone, name, now(), "sale", rest, inv["number"], f"فاتورة {inv['number']} (المدفوع {paid:,.0f})", uid))
+    num = _voucher(s, uid, "debt", phone, name, rest, inv["number"], f"المتبقي على الفاتورة {inv['number']}")
+    s.db.execute("UPDATE debts SET voucher=? WHERE id=(SELECT MAX(id) FROM debts)", (num,))
+    s.log(uid, "debt_add", "invoice", inv["number"], {"phone": phone, "amount": rest})
+    s.db.commit()
+    return num
+
+
+def receive(s, uid, phone, amount, note=""):
+    s.require(uid, "owner", "manager", "seller", "accountant")
+    ph = ops._norm_phone(phone)
+    have = owed(s, ph)
+    try:
+        amt = round(float(amount), 2)
+    except (TypeError, ValueError):
+        raise GoldError("المبلغ غير صحيح")
+    if amt <= 0:
+        raise GoldError("اكتب مبلغ السداد")
+    if amt > have + 0.005:
+        raise GoldError(f"المبلغ أكبر من الدين الحالي ({have:,.0f} ر.ي)")
+    c = s.one("SELECT name FROM customers WHERE phone=?", (ph,)) or {}
+    s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,note,user_id) VALUES (?,?,?,?,?,?,?)",
+                 (ph, c.get("name") or "", now(), "payment", -amt, (note or "سداد")[:200], uid))
+    num = _voucher(s, uid, "receipt", ph, c.get("name") or "", amt, None, note or "سداد من الدين")
+    s.db.execute("UPDATE debts SET voucher=? WHERE id=(SELECT MAX(id) FROM debts)", (num,))
+    s.log(uid, "debt_payment", "customer", ph, {"amount": amt, "voucher": num})
+    s.db.commit()
+    return voucher(s, num)
+
+
+def void_invoice_debt(s, uid, number):
+    """A voided credit invoice: its unpaid part leaves the customer's debt."""
+    rows = s.q("SELECT * FROM debts WHERE invoice=? AND kind='sale'", (number,))
+    done = s.one("SELECT 1 FROM debts WHERE invoice=? AND kind='adjust'", (number,))
+    if done:
+        return
+    for r in rows:
+        s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,invoice,note,user_id) VALUES (?,?,?,?,?,?,?,?)",
+                     (r["phone"], r["name"], now(), "adjust", -r["amount"], number, f"إلغاء الفاتورة {number}", uid))
+    if rows:
+        s.db.commit()
+
+
+def voucher(s, number):
+    v = s.one("SELECT * FROM vouchers WHERE number=?", (str(number).strip().upper(),))
+    if not v:
+        raise GoldError("السند غير موجود")
+    u = s.one("SELECT name FROM users WHERE id=?", (v["user_id"],)) or {}
+    return dict(v, kind_label=KINDS.get(v["kind"], v["kind"]), user_name=u.get("name", ""), shop=s.setting("shop"),
+                words=__import__("core").amount_in_words(v["amount"]), demo=s.mode == "demo")
+
+
+def debtors(s, search=""):
+    rows = s.q("""SELECT phone, MAX(name) name, ROUND(SUM(amount),2) owed, MAX(ts) last FROM debts GROUP BY phone HAVING ABS(SUM(amount))>0.005
+                  ORDER BY owed DESC""")
+    q = (search or "").strip()
+    return [r for r in rows if not q or q in (r["name"] or "") or q in r["phone"]]
+
+
+def statement(s, phone):
+    ph = ops._norm_phone(phone)
+    rows = s.q("SELECT * FROM debts WHERE phone=? ORDER BY id", (ph,))
+    run = 0.0
+    for r in rows:
+        run = round(run + r["amount"], 2)
+        r["running"] = run
+    c = s.one("SELECT name FROM customers WHERE phone=?", (ph,)) or {}
+    return {"phone": ph, "name": c.get("name") or (rows[0]["name"] if rows else ""), "owed": run, "lines": rows[::-1], "shop": s.setting("shop")}
+
+
+def totals(s):
+    r = s.one("SELECT COALESCE(SUM(amount),0) a FROM debts") or {"a": 0}
+    return {"owed_total": round(r["a"], 2), "debtors": len(debtors(s))}

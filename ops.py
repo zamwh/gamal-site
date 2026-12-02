@@ -213,11 +213,12 @@ def customers(s, search=""):
         a["last"] = max(a["last"], r["last"] or "")
     out = []
     q = (search or "").strip()
+    owed = {r["phone"]: r["a"] for r in s.q("SELECT phone, ROUND(SUM(amount),2) a FROM debts GROUP BY phone")}
     for c in rows:
         a = agg.get(c["phone"], {"n": 0, "amount": 0, "last": ""})
         if q and q not in (c["name"] or "") and q not in c["phone"]:
             continue
-        out.append(dict(c, invoices=a["n"], amount=a["amount"], last=a["last"]))
+        out.append(dict(c, invoices=a["n"], amount=a["amount"], last=a["last"], owed=owed.get(c["phone"], 0)))
     return out
 
 

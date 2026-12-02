@@ -234,6 +234,8 @@ class Store:
         ops.ensure(self)
         import cards
         cards.ensure(self)
+        import ledger
+        ledger.ensure(self)
         if self.one("SELECT 1 FROM settings WHERE key='secret'") and self.setting("payments") is None:
             self._init_web_settings()
         self.db.commit()
@@ -742,6 +744,9 @@ class Store:
                            WHERE t.invoice=? AND t.kind='spend'""", (number,))
         if paid and paid["a"]:
             inv["card_paid"], inv["card_number"] = paid["a"], paid["n"]       # paid (partly) from a gift card
+        dr = self.one("SELECT COALESCE(SUM(amount),0) a, MAX(voucher) v FROM debts WHERE invoice=? AND kind='sale'", (number,))
+        if dr and dr["a"]:
+            inv["debt_rest"], inv["debt_voucher"] = dr["a"], dr["v"]           # sold on credit: this part was left as a debt
         return inv
 
     def list_invoices(self, kind=None, limit=200):
@@ -772,7 +777,9 @@ class Store:
         self.log(uid, "invoice_void", "invoice", inv["id"], {"number": number, "reason": reason})
         self.db.commit()
         import cards
-        cards.refund(self, uid, number, "إلغاء الفاتورة " + number)      # paid from a gift card: the money goes back to it
+        cards.refund(self, uid, number, "إلغاء الفاتورة " + number)
+        import ledger
+        ledger.void_invoice_debt(self, uid, number)      # paid from a gift card: the money goes back to it
 
     # ---- reservations
     def policy_text(self, kind="deposit"):

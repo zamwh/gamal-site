@@ -286,7 +286,7 @@ class Api:
             return name
         return self._run(f)
 
-    def print_silent(self, paper="a4"):
+    def print_silent(self, paper="a4", height_mm=0):
         """Print the invoice straight to the default printer, no dialog (Windows WebView2).
         Returns False when not possible here, and the screen falls back to the normal print window."""
         def f():
@@ -307,7 +307,11 @@ class Api:
                 ps = core2.Environment.CreatePrintSettings()
                 ps.ShouldPrintBackgrounds = True
                 ps.ShouldPrintHeaderAndFooter = False
-                if paper == "a5":
+                if paper == "th80":          # a thermal roll: 80 mm wide, as long as the content
+                    ps.PageWidth, ps.PageHeight = 80 / 25.4, max(60.0, float(height_mm or 0)) / 25.4
+                    ps.MarginTop = ps.MarginBottom = 0.04
+                    ps.MarginLeft = ps.MarginRight = 0.06
+                elif paper == "a5":
                     ps.PageWidth, ps.PageHeight = 5.83, 8.27
                 else:
                     ps.PageWidth, ps.PageHeight = 8.27, 11.69
@@ -415,7 +419,20 @@ class Api:
             pm = d.get("pay_method")
             if gift and gamt > 0 and pm in (None, "", "cash"):
                 pm = "gift"
+            credit = bool(d.get("credit"))
+            if credit:
+                import ledger, ops
+                if len(ops._norm_phone(d.get("customer_phone"))) < 7:
+                    raise GoldError("البيع الآجل يحتاج جوال العميل")
+                pm = pm or "credit"
             inv = s.create_sale(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), adj, reason, 0, pm)
+            if credit:
+                try:
+                    vno = ledger.add_sale_debt(s, uid, inv, d.get("paid_now") or 0)
+                except GoldError:
+                    s.void_invoice(uid, inv["number"], "تعذر تسجيل الدين")
+                    raise
+                inv = dict(inv, debt_voucher=vno, debt_balance=ledger.owed(s, d.get("customer_phone")))
             if gift and gamt > 0:
                 pay = min(gamt, float(inv["total"]))
                 bal = cards.spend(s, uid, gift, pay, inv["number"])
@@ -447,6 +464,23 @@ class Api:
 
     def card_adjust(self, raw, balance, note):
         return self._cards("adjust", raw, balance, note)
+
+    # ---- customer debts and vouchers
+    def debtors(self, search=""):
+        import ledger
+        return self._run(lambda: (self._need_login(), {"rows": ledger.debtors(self._s, search), "totals": ledger.totals(self._s)})[1])
+
+    def debt_statement(self, phone):
+        import ledger
+        return self._run(lambda: (self._need_login(), ledger.statement(self._s, phone))[1])
+
+    def debt_pay(self, phone, amount, note=""):
+        import ledger
+        return self._run(lambda: ledger.receive(self._s, self._need_login(), phone, amount, note))
+
+    def voucher(self, number):
+        import ledger
+        return self._run(lambda: (self._need_login(), ledger.voucher(self._s, number))[1])
 
     def create_purchase(self, d):
         return self._run(lambda: self._s.create_purchase(
