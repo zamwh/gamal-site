@@ -348,11 +348,11 @@
     var cnt = function (n) { return n + (n > 2 ? ' قطع' : n === 2 ? ' قطعتين' : ' قطعة') };
     var NAMES = { sets: 'الأطقم', necklaces: 'العقود', bracelets: 'الأساور', rings: 'الخواتم', earrings: 'الحلق', chains: 'السلاسل', belts: 'الأحزمة' };
     var ORDER = ['sets', 'necklaces', 'bracelets', 'chains', 'rings', 'earrings', 'belts'];
-    // only categories that really have pieces; every tile is a square showing the whole picture
-    var live = ORDER.filter(function (k) { return items(k).length });
+    // every section is always shown (owner, 2026-12-03), even before it has pieces; each tile is a square
+    var live = ORDER;
     row.innerHTML = live.map(function (k) {
       var its = items(k).filter(function (p) { return p.photo }), pic = catPic(k) || (its.filter(function (p) { return p.featured })[0] || its[0] || {}).photo || 'img/cat_' + k + '.webp';
-      return '<a class="g2q" href="#collection-cat-' + k + '" draggable="false"><span class="g2q-im"><img src="' + esc(pic) + '" alt="" loading="lazy" draggable="false"></span><span class="g2q-n"><b>' + NAMES[k] + '</b><small>' + cnt(items(k).length) + '</small></span></a>';
+      return '<a class="g2q" href="#collection-cat-' + k + '" draggable="false"><span class="g2q-im"><img src="' + esc(pic) + '" alt="" loading="lazy" draggable="false"></span><span class="g2q-n"><b>' + NAMES[k] + '</b><small>' + (items(k).length ? cnt(items(k).length) : '&nbsp;') + '</small></span></a>';
     }).join('') + (SITE.prices ? '<a class="g2q g2q-pound" href="#gold" draggable="false"><span class="g2q-im"><span><small>سعر الجنيه الذهب</small><b>' + moneyH(SITE.prices.pound.sell) + '</b></span></span><span class="g2q-n"><b>الجنيهات الذهب</b><small>السعر اليوم</small></span></a>' : '');
     if (!row._drag) {                       // grab and drag with the mouse (touch scrolls by itself)
       row._drag = 1; var x0 = null, s0 = 0, moved = false;
