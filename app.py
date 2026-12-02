@@ -341,13 +341,13 @@ class Api:
             import webview
             pick = self._pick_printer(str(printer or "").strip())
             if pick is None:
-                return False                 # only PDF «printers» here: the screen shows its own print window
+                return "no_printer"          # only PDF «printers» here: nothing real to print on
             printer_ = pick
             w = webview.windows[0]
             form = w.native
             wv = getattr(getattr(form, "browser", None), "webview", None)
             if wv is None or wv.CoreWebView2 is None:
-                return False
+                return "no_webview"
             from System import Action
             done = {"ok": False}
 
@@ -378,7 +378,7 @@ class Api:
             return done["ok"]
         r = self._run(f)
         if not r.get("ok"):
-            return {"ok": True, "data": False}       # never block a sale on printing
+            return {"ok": True, "data": "error"}     # never block a sale on printing
         return r
 
     def open_url(self, url):

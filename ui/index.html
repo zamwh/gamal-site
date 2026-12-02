@@ -1129,9 +1129,13 @@ async function lbTest(){lbSave();const rows=await api('list_pieces','available',
 const _dp=doPrint;doPrint=async function(){const f=$('print').firstElementChild,o=lbGet();
   if(f&&f.classList&&f.classList.contains('label')){const [w,h]=lbDims(o);let st=$('pgcss');if(!st){st=document.createElement('style');st.id='pgcss';document.head.appendChild(st)}
     st.textContent=`@media print{@page{size:${w}mm ${h}mm;margin:0}}`;
-    try{const r=await window.pywebview.api.print_silent('label',h,w,o.pr||'');if(r&&r.ok&&r.data)return true}catch(e){}window.print();return false}
-  const h=printHeightMm();pageCss(h);try{const r=await window.pywebview.api.print_silent(PRINT_SIZE,h,0,o.doc||'');if(r&&r.ok&&r.data)return true}catch(e){}window.print();return false};
+    return directPrint('label',h,w,o.pr||'')}
+  const h=printHeightMm();pageCss(h);return directPrint(PRINT_SIZE,h,0,o.doc||'')};
 
+function printFail(r){const m={no_printer:'ما لقيت طابعة حقيقية على الجهاز (فقط PDF). ثبّت تعريف الطابعة ثم أعد المحاولة.',no_webview:'تعذّر الوصول لمحرك الطباعة. أعد تشغيل البرنامج.',error:'تعذّرت الطباعة المباشرة. تأكد أن الطابعة شغّالة ومتصلة.'};
+  toast(m[r]||m.error,true)}
+async function directPrint(a,b,c,d){let r;try{const x=await window.pywebview.api.print_silent(a,b,c,d);r=x&&x.data}catch(e){window.print();return false}
+  if(r===true)return true;printFail(r===false?'error':r);return false}
 const _co=checkout;checkout=async function(){const had=CART.length;await _co();if(had&&!CART.length){setCust('','');shiftChip();bellCount()}};
 window.addEventListener('pywebviewready',boot);
 </script>

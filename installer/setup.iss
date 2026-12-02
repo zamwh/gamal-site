@@ -21,13 +21,18 @@ CloseApplications=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Desktop shortcut"; GroupDescription: "Shortcuts:"
+Name: "drivers"; Flags: checkedonce; Description: "Install printer, QR and NFC reader drivers"; GroupDescription: "Devices:"
 
 [Files]
 Source: "..\dist\GamalAlmshrqi\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+Source: "drivers\*"; DestDir: "{app}\drivers"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Tasks: drivers
+Source: "install_drivers.bat"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"
 Name: "{autodesktop}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""Start-Process -Verb RunAs -Wait -WindowStyle Hidden -FilePath '{app}\install_drivers.bat'"""; StatusMsg: "Installing device drivers..."; Flags: runhidden waituntilterminated; Tasks: drivers
 Filename: "{app}\GamalAlmshrqi.exe"; Description: "Run Gamal Almshrqi"; Flags: nowait postinstall skipifsilent
