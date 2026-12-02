@@ -55,17 +55,53 @@ def save_piece_photo(data_url, folder, logo_path=None, crop=None, enhance_it=Tru
     return save_image(im, folder, logo_path, crop, enhance_it)
 
 
-def save_image(im, folder, logo_path=None, crop=None, enhance_it=True):
+def save_image(im, folder, logo_path=None, crop=None, enhance_it=True, prefix="", quality=86, max_edge=None):
     if enhance_it:
         im = enhance(im)
     else:                                    # already processed at the branch: keep it as it is
         im = ImageOps.exif_transpose(im).convert("RGB")
-        if max(im.size) > MAX_EDGE:
-            im.thumbnail((MAX_EDGE, MAX_EDGE), Image.LANCZOS)
+        me = max_edge or MAX_EDGE
+        if max(im.size) > me:
+            im.thumbnail((me, me), Image.LANCZOS)
     if crop:
         im = im.crop(crop)
     im = watermark(im, logo_path)
-    name = f"{int(time.time())}_{secrets.token_hex(5)}.jpg"
+    name = f"{prefix}{int(time.time())}_{secrets.token_hex(5)}.jpg"
     os.makedirs(folder, exist_ok=True)
-    im.save(os.path.join(folder, name), "JPEG", quality=86, optimize=True, progressive=True)
+    im.save(os.path.join(folder, name), "JPEG", quality=quality, optimize=True, progressive=True)
     return name
+
+
+def compress_video(src, folder, max_sec=20):
+    """The shop's hero video: keeps the source's own frame rate and picture, no audio, small file that starts playing at once
+    (faststart). Returns (video file name, poster file name). The poster is a lit frame from the middle, not the dark first frame."""
+    import shutil
+    import subprocess
+    ff = shutil.which("ffmpeg")
+    os.makedirs(folder, exist_ok=True)
+    base = f"hv_{int(time.time())}_{secrets.token_hex(4)}"
+    if not ff:       # no video tool on this computer: an ordinary mp4 of a sensible size is kept exactly as it came (no poster)
+        head = open(src, "rb").read(12)
+        if head[4:8] == b"ftyp" and os.path.getsize(src) <= 15 * 1048576:
+            shutil.copyfile(src, os.path.join(folder, base + ".mp4"))
+            return base + ".mp4", ""
+        raise GoldError("ما لقيت أداة تصغير الفيديو على السيرفر. أرسل الفيديو بصيغة mp4 وبحجم أقل من 15 ميجا.")
+    out, poster = os.path.join(folder, base + ".mp4"), os.path.join(folder, base + ".jpg")
+    dur = 0.0
+    try:
+        pr = shutil.which("ffprobe")
+        if pr:
+            dur = float(subprocess.run([pr, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src],
+                                       capture_output=True, text=True, timeout=30).stdout.strip() or 0)
+    except Exception:
+        dur = 0.0
+    r = subprocess.run([ff, "-y", "-i", src, "-t", str(max_sec), "-an", "-vf", "scale='min(1080,iw)':-2:flags=lanczos",
+                        "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out],
+                       capture_output=True, timeout=600)
+    if r.returncode != 0 or not os.path.isfile(out):
+        raise GoldError("الفيديو ما اشتغل، جرّب تعيد إرساله")
+    at = max(0.0, min(dur, max_sec) * 0.62) if dur else 1.0
+    subprocess.run([ff, "-y", "-ss", "%.2f" % at, "-i", out, "-frames:v", "1", "-q:v", "3", poster], capture_output=True, timeout=60)
+    if not os.path.isfile(poster):
+        poster = ""
+    return base + ".mp4", (base + ".jpg") if poster else ""

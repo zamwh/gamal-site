@@ -142,6 +142,77 @@
     $$('#g2hDots [data-h]').forEach(function (b) { b.onclick = function () { g2Go(+b.dataset.h, true) } });
     g2Go(Math.min(G2H, Math.max(0, list.length - 1)));
   }
+  /* the hero film: muted, looping, plays only while it is on screen; pressing it opens its piece */
+  function renderHeroVideo() {
+    var hv = SITE.heroVideo, box = $('#g2hVid'), hero = $('#g2h'); if (!box || !hero) return;
+    if (!hv || !hv.src) { box.hidden = true; box.innerHTML = ''; box.dataset.src = ''; hero.classList.remove('has-vid'); return }
+    if (box.dataset.src !== hv.src) {
+      box.dataset.src = hv.src;
+      box.innerHTML = '<video muted loop playsinline webkit-playsinline preload="auto" disablepictureinpicture' + (hv.poster ? ' poster="' + esc(hv.poster) + '"' : '') + ' src="' + esc(hv.src) + '"></video>';
+      var v = box.firstChild; v.muted = true; v.defaultMuted = true;
+      if (!REDUCED && 'IntersectionObserver' in window) {
+        new IntersectionObserver(function (en) { en.forEach(function (x) { if (x.isIntersecting) { var p = v.play(); if (p && p.catch) p.catch(function () { }) } else v.pause() }) }, { threshold: .15 }).observe(box);
+      } else if (!REDUCED) { var q = v.play(); if (q && q.catch) q.catch(function () { }) }
+    }
+    hero.classList.add('has-vid'); box.hidden = false;
+    box.style.cursor = hv.code ? 'pointer' : 'default';
+    if (hv.code) { box.setAttribute('role', 'link'); box.tabIndex = 0; box.setAttribute('aria-label', 'شاهد القطعة') } else { box.removeAttribute('role'); box.removeAttribute('tabindex') }
+    box.onclick = function () { if (hv.code) location.hash = '#p-' + hv.code };
+    box.onkeydown = function (e) { if (hv.code && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = '#p-' + hv.code } };
+  }
+
+  /* new arrival: the owner's still photo (or the newest piece's), gold light and bokeh over it */
+  var g2nStop = null;
+  function renderArrival() {
+    var sec = $('#g2n'); if (!sec) return;
+    var ar = SITE.arrival || null, ps = SITE.pieces || [];
+    var piece = ar && ar.code ? ps.filter(function (p) { return p.code === ar.code })[0] : null;
+    if (!ar) { piece = ps.filter(function (p) { return p.photo }).sort(function (a, b) { return a.code < b.code ? 1 : -1 })[0] || null }
+    var photo = ar ? ar.photo : (piece && piece.photo);
+    if (!photo) { sec.hidden = true; return }
+    sec.hidden = false;
+    var img = $('#g2nImg'); if (img.getAttribute('src') !== photo) img.src = photo;
+    img.alt = piece ? piece.title : 'قطعة جديدة وصلت المحل';
+    var href = piece ? '#p-' + piece.code : '#collections';
+    $('#g2nPh').href = href; $('#g2nBtn').href = href;
+    $('#g2nT').innerHTML = piece ? esc(piece.title) : 'قطعة جديدة <em>وصلت المحل</em>';
+    $('#g2nD').textContent = piece ? (piece.description || '') : 'وصلتنا قطعة جديدة، تعال شوفها في المحل أو اسأل المستشار عنها.';
+    $('#g2nP').innerHTML = piece ? moneyH(piece.price) : '';
+    var ask = $('#g2nAsk'); ask.setAttribute('data-open-chat', piece ? 'أبغى أعرف أكثر عن ' + piece.title : '');
+    bindChatBtns($('#g2n'));
+    if (!g2nStop) g2nStop = bokeh($('#g2nFx'), sec);
+  }
+  /* soft gold bokeh: round blurred lights drifting slowly; paused when off screen or the page is hidden; one still frame if motion is reduced */
+  function bokeh(cv, host) {
+    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), dots = [], on = false, raf = 0, last = 0;
+    function size() { var r = cv.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0) }
+    function seed() {
+      dots = []; var n = W < 500 ? 16 : 24;
+      for (var i = 0; i < n; i++) dots.push({ x: Math.random(), y: Math.random(), r: 5 + Math.random() * 22, a: .06 + Math.random() * .22, vx: (Math.random() - .5) * .006, vy: -.004 - Math.random() * .008, ph: Math.random() * 6.28, sp: .4 + Math.random() * .9 })
+    }
+    function draw(t) {
+      ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
+      dots.forEach(function (d) {
+        var k = .55 + .45 * Math.sin(t / 1000 * d.sp + d.ph), x = d.x * W, y = d.y * H, r = d.r * (W / 520 + .5);
+        var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(255,226,150,' + (d.a * k) + ')'); g.addColorStop(.6, 'rgba(240,190,90,' + (d.a * k * .45) + ')'); g.addColorStop(1, 'rgba(240,190,90,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+      });
+    }
+    function tick(t) {
+      if (!on) return; raf = requestAnimationFrame(tick); if (t - last < 33) return; var dt = Math.min(.1, (t - last) / 1000); last = t;
+      dots.forEach(function (d) { d.x += d.vx * dt * 6; d.y += d.vy * dt * 6; if (d.y < -.1) { d.y = 1.1; d.x = Math.random() } if (d.x < -.1) d.x = 1.1; if (d.x > 1.1) d.x = -.1 });
+      draw(t);
+    }
+    function go() { if (on || REDUCED) return; on = true; last = 0; raf = requestAnimationFrame(tick) }
+    function stop() { on = false; cancelAnimationFrame(raf) }
+    size(); seed(); draw(0);
+    window.addEventListener('resize', function () { size(); seed(); if (!on) draw(0) });
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { en[0].isIntersecting && !document.hidden ? go() : stop() }, { threshold: .05 }).observe(host);
+    document.addEventListener('visibilitychange', function () { document.hidden ? stop() : go() });
+    return stop;
+  }
+
   function g2Go(n, byHand) {
     var ims = $$('#g2hIms img'); if (!ims.length) return;
     G2H = (n + ims.length) % ims.length;
@@ -156,7 +227,7 @@
     var hero = $('#g2h'), box = $('#g2hIms'); if (!hero || !box) return;
     var x0 = 0, y0 = 0, t0 = 0, dx = 0, lock = null, on = false, cur = null, nxt = null, step = 0;
     var rtl = function () { return document.documentElement.dir !== 'ltr' };
-    function start(x, y) { if ($$('#g2hIms img').length < 2) return; x0 = x; y0 = y; t0 = Date.now(); dx = 0; lock = null; on = true; cur = nxt = null }
+    function start(x, y) { if (hero.classList.contains('has-vid') || $$('#g2hIms img').length < 2) return; x0 = x; y0 = y; t0 = Date.now(); dx = 0; lock = null; on = true; cur = nxt = null }
     function move(x, y, e) {
       if (!on) return; dx = x - x0; var dy = y - y0;
       if (!lock) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (lock === 'x') clearTimeout(g2ht) }
@@ -615,7 +686,7 @@
     g.innerHTML = items.map(function (p) { return card(p) }).join('') || '<div class="empty" style="grid-column:1/-1">لا توجد قطع في هذه الفئة الآن.</div>';
     bindCards(g);
   }
-  function renderAll() { renderG2Hero(); renderShop(); renderCats(); renderCatTiles(); renderEd(); renderHsc(); renderTicker(); renderHomeCols(); renderNew(); renderSpot(); renderBranches(); saveList(); bindLinks(); bindChatBtns() }
+  function renderAll() { renderG2Hero(); renderHeroVideo(); renderArrival(); renderShop(); renderCats(); renderCatTiles(); renderEd(); renderHsc(); renderTicker(); renderHomeCols(); renderNew(); renderSpot(); renderBranches(); saveList(); bindLinks(); bindChatBtns() }
 
   /* ---------- checkout: terms first, accounts after, receipt, review ---------- */
   var CK = null;

@@ -185,12 +185,20 @@ def save_price(app, buy, sell):
 def hero_view(app):
     h = list(app.store.setting("hero", []) or [])
     h += [""] * (3 - len(h))
-    lines = ["🖼️ صور الواجهة (الثلاث اللي تتغير فوق في الموقع):"]
+    hv = app.store.setting("hero_video", None) or {}
+    ar = app.store.setting("arrival", None) or {}
+    lines = ["🖼️ واجهة الموقع:"]
+    lines.append("🎬 فيديو الواجهة: " + (("شغّال ✅" + (" · ينقل للقطعة " + hv["code"] if hv.get("code") else " · بدون قطعة")) if hv.get("file") else "ما فيه (تظهر الصور)"))
+    lines.append("✨ وصل حديثاً: " + (("صورة خاصة ✅" + (" · القطعة " + ar["code"] if ar.get("code") else "")) if ar.get("file") else "تلقائي (أحدث قطعة)"))
+    lines.append("\nالصور الثلاث اللي تتغير فوق (تظهر إذا ما فيه فيديو):")
     for i in range(3):
         lines.append(f"{i + 1}. " + ("صورة خاصة ✅" if h[i] else "من صور القطع (تلقائي)"))
-    lines.append("\nاضغط على رقم الصورة، وبعدها أرسل الصورة الجديدة.")
-    rows = [[{"text": f"🔁 الصورة {i + 1}", "callback_data": f"c:h{i + 1}"} for i in range(3)],
+    lines.append("\nاضغط الزر المطلوب، وبعدها أرسل الفيديو أو الصورة. الفيديو أرسله كـ «ملف» عشان تحافظ جودته.")
+    rows = [[{"text": "🎬 فيديو الواجهة", "callback_data": "c:hv"}, {"text": "✨ صورة وصل حديثاً", "callback_data": "c:ha"}],
+            [{"text": f"🔁 الصورة {i + 1}", "callback_data": f"c:h{i + 1}"} for i in range(3)],
             [{"text": "↩️ رجّعها كلها تلقائي", "callback_data": "c:h0"}]]
+    if hv.get("file"):
+        rows.insert(1, [{"text": "🔗 غيّر قطعة الفيديو", "callback_data": "c:hvl"}, {"text": "🗑️ شيل الفيديو", "callback_data": "c:hvx"}])
     return "\n".join(lines), _back(rows)
 
 
@@ -201,6 +209,53 @@ def set_hero(app, slot, name):
         h[slot] = name
         app.store.set_setting("hero", h[:3])
         app.store.db.commit()
+
+
+def _drop_old(app, base, keep):
+    """Delete the replaced files of a hero video (names start with hv_) so the media folder doesn't grow."""
+    try:
+        from web import media_dir
+        d = media_dir(app.store)
+        for n in os.listdir(d):
+            if n.startswith(base) and n not in keep:
+                os.remove(os.path.join(d, n))
+    except Exception:
+        pass
+
+
+def set_hero_video(app, file, poster):
+    with app.lock:
+        old = app.store.setting("hero_video", None) or {}
+        app.store.set_setting("hero_video", {"file": file, "poster": poster, "code": ""})
+        app.store.db.commit()
+    _drop_old(app, "hv_", {file, poster})
+
+
+def clear_hero_video(app):
+    with app.lock:
+        app.store.set_setting("hero_video", None)
+        app.store.db.commit()
+    _drop_old(app, "hv_", set())
+
+
+def set_arrival(app, name):
+    with app.lock:
+        app.store.set_setting("arrival", {"file": name, "code": ""})
+        app.store.db.commit()
+    _drop_old(app, "ar_", {name})
+
+
+def set_link(app, kind, code):
+    """Which piece opens when the hero video (kind "video") or the new-arrival photo ("arrival") is pressed."""
+    key = "hero_video" if kind == "video" else "arrival"
+    with app.lock:
+        cur = dict(app.store.setting(key, None) or {})
+        if not cur.get("file"):
+            return False
+        cur["code"] = code or ""
+        app.store.set_setting(key, cur)
+        app.store.db.commit()
+    return True
 
 
 def clean_domain(text):

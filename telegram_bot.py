@@ -30,6 +30,7 @@ class Bot(threading.Thread):
         self.vip_wait = {}      # staff chat id -> {"step": "name"|"phone", "name": ...} while a premium customer is added
         self.dom_wait = {}      # staff chat id -> time, after pressing «✏️ اكتب الدومين الجديد»
         self.hero_wait = {}     # staff chat id -> {"slot": 0..2} after pressing «الصورة N» in «صور الواجهة»
+        self.link_wait = {}     # staff chat id -> {"kind": "video"|"arrival"} while the piece code of a hero video / new-arrival photo is typed
         self._ch_last = 0       # last channel check
         self._pub = {}          # chat -> last time the "staff only" note went out
         self._admin_fail = {}   # user -> wrong /admin codes in the last hour
@@ -317,13 +318,33 @@ class Bot(threading.Thread):
             if text == "c:hero":
                 t, k = control.hero_view(app)
                 return self._edit(token, chat, mid, t, k)
+            if text == "c:hv":
+                self.hero_wait[chat] = {"kind": "video", "ts": time.time()}
+                return self._edit(token, chat, mid, "🎬 أرسل الحين فيديو الواجهة.\nالأفضل ترسله كـ «ملف» (File) عشان تبقى جودته كما هي، وبحجم أقل من 20 ميجا. الصوت يُحذف والفريمات تبقى كما هي.",
+                                  control._back([[{"text": "إلغاء", "callback_data": "c:hero"}]]))
+            if text == "c:ha":
+                self.hero_wait[chat] = {"kind": "arrival", "ts": time.time()}
+                return self._edit(token, chat, mid, "✨ أرسل الحين صورة «وصل حديثاً» (صورة واضحة للقطعة، الأفضل كـ «ملف» عشان تبقى جودتها).",
+                                  control._back([[{"text": "إلغاء", "callback_data": "c:hero"}]]))
+            if text == "c:hvl":
+                self.link_wait[chat] = {"kind": "video", "ts": time.time()}
+                return self._edit(token, chat, mid, "🔗 اكتب رمز القطعة اللي ينفتح عند الضغط على الفيديو (مثل D000123)، أو 0 عشان ما ينفتح شيء.",
+                                  control._back([[{"text": "إلغاء", "callback_data": "c:hero"}]]))
+            if text == "c:hvx":
+                control.clear_hero_video(app)
+                t, k = control.hero_view(app)
+                return self._edit(token, chat, mid, "✅ انشال الفيديو، رجعت صور الواجهة.\n\n" + t, k)
             if text in ("c:h1", "c:h2", "c:h3"):
-                self.hero_wait[chat] = {"slot": int(text[3]) - 1, "ts": time.time()}
+                self.hero_wait[chat] = {"kind": "slot", "slot": int(text[3]) - 1, "ts": time.time()}
                 return self._edit(token, chat, mid, f"🖼️ أرسل الحين الصورة {text[3]} (صورة عريضة وواضحة).",
                                   control._back([[{"text": "إلغاء", "callback_data": "c:hero"}]]))
             if text == "c:h0":
                 with app.lock:
                     app.store.set_setting("hero", [])
+                    app.store.db.commit()
+                control.clear_hero_video(app)
+                with app.lock:
+                    app.store.set_setting("arrival", None)
                     app.store.db.commit()
                 t, k = control.hero_view(app)
                 return self._edit(token, chat, mid, "✅ رجعت صور الواجهة تلقائي من صور القطع.\n\n" + t, k)
@@ -448,29 +469,116 @@ class Bot(threading.Thread):
         self.vip_wait[chat] = {"step": "name", "phone": ph, "ts": time.time()}
         return self.send(token, chat, f"📱 {ph}\nاكتب اسم العميل:", markup=cancel)
 
-    def _save_hero(self, token, chat, msg):
-        import control, media
-        from web import media_dir
-        w = self.hero_wait.get(chat) or {}
-        fid = msg["photo"][-1]["file_id"] if msg.get("photo") else (
-            msg["document"]["file_id"] if (msg.get("document") or {}).get("mime_type", "").startswith("image/") else None)
-        if not fid:
-            return self.send(token, chat, "أرسل صورة.")
+    TG_LIMIT = 20 * 1024 * 1024        # a bot can only download files up to 20 MB from Telegram
+
+    def _hero_file(self, token, msg, video):
+        """The file id and size the staff sent: a video (as video, animation or file) or an image (photo or file)."""
+        doc = msg.get("document") or {}
+        mime = doc.get("mime_type", "")
+        if video:
+            v = msg.get("video") or msg.get("animation") or (doc if mime.startswith("video/") else None)
+            return (v or {}).get("file_id"), (v or {}).get("file_size") or 0
+        if msg.get("photo"):
+            ph = msg["photo"][-1]
+            return ph["file_id"], ph.get("file_size") or 0
+        if mime.startswith("image/"):
+            return doc["file_id"], doc.get("file_size") or 0
+        return None, 0
+
+    def _download(self, token, fid, size):
+        """Telegram file -> bytes. Says plainly when the file is over the 20 MB limit instead of failing silently."""
+        if size and size > self.TG_LIMIT:
+            raise ValueError("الملف %.0f ميجا، وتيليجرام ما يسمح للبوت ينزل أكثر من 20 ميجا. صغّره وأرسله ثاني." % (size / 1048576))
         try:
             f = self.call(token, "getFile", {"file_id": fid})["result"]
-            raw = urllib.request.urlopen(f"https://api.telegram.org/file/bot{token}/{f['file_path']}", timeout=60).read()
-            from PIL import Image
-            import io
-            im = Image.open(io.BytesIO(raw))
-            im.load()
-            with self.app.lock:
-                name = media.save_image(im, media_dir(self.app.store), None, None, False)
-            control.set_hero(self.app, int(w.get("slot", 0)), name)
         except Exception as e:
-            return self.send(token, chat, f"ما انحفظت الصورة: {e}")
+            if "too big" in str(e).lower():
+                raise ValueError("الملف أكبر من 20 ميجا، وتيليجرام ما يسمح للبوت ينزله. صغّره وأرسله ثاني.")
+            raise
+        return urllib.request.urlopen(f"https://api.telegram.org/file/bot{token}/{f['file_path']}", timeout=120).read()
+
+    def _save_hero(self, token, chat, msg):
+        import control, media, io, tempfile
+        from web import media_dir
+        w = self.hero_wait.get(chat) or {}
+        kind = w.get("kind", "slot")
+        doc = msg.get("document") or {}
+        is_vid = bool(msg.get("video") or msg.get("animation") or doc.get("mime_type", "").startswith("video/"))
+        if kind == "video" and not is_vid:
+            return self.send(token, chat, "أرسل فيديو (الأفضل كـ «ملف»).")
+        if kind != "video" and is_vid:
+            return self.send(token, chat, "هذا فيديو. ارجع لـ «🖼️ صور الواجهة» واضغط «🎬 فيديو الواجهة» أول.")
+        fid, size = self._hero_file(token, msg, is_vid)
+        if not fid:
+            return self.send(token, chat, "أرسل " + ("الفيديو." if kind == "video" else "صورة."))
+        cap = (msg.get("caption") or "").strip()
+        try:
+            raw = self._download(token, fid, size)
+            if kind == "video":
+                self.send(token, chat, "⏳ وصل الفيديو، جاري تجهيزه للموقع (نص دقيقة تقريباً)...")
+                with tempfile.TemporaryDirectory() as td:
+                    src = os.path.join(td, "in.bin")
+                    open(src, "wb").write(raw)
+                    with self.app.lock:
+                        folder = media_dir(self.app.store)
+                    vname, pname = media.compress_video(src, folder)
+                control.set_hero_video(self.app, vname, pname)
+                done = "✅ فيديو الواجهة انحفظ (%.1f ميجا بعد التجهيز)." % (os.path.getsize(os.path.join(folder, vname)) / 1048576)
+                if not pname:
+                    done = "✅ فيديو الواجهة انحفظ كما هو (أداة التصغير مو موجودة على السيرفر، فما تصغّر)."
+            else:
+                from PIL import Image
+                im = Image.open(io.BytesIO(raw))
+                im.load()
+                if kind == "arrival":
+                    with self.app.lock:
+                        name = media.save_image(im, media_dir(self.app.store), None, None, False, prefix="ar_", quality=92, max_edge=2000)
+                    control.set_arrival(self.app, name)
+                    done = "✅ صورة «وصل حديثاً» تغيرت."
+                else:
+                    with self.app.lock:
+                        name = media.save_image(im, media_dir(self.app.store), None, None, False)
+                    control.set_hero(self.app, int(w.get("slot", 0)), name)
+                    done = f"✅ تغيرت الصورة {int(w.get('slot', 0)) + 1} في واجهة الموقع."
+        except ValueError as e:
+            return self.send(token, chat, str(e))
+        except Exception as e:
+            return self.send(token, chat, f"ما انحفظ: {e}")
         self.hero_wait.pop(chat, None)
+        if kind in ("video", "arrival"):
+            m = re.search(r"([A-Za-z]{1,3}\d{3,8})", cap)
+            if m and self._piece_ok(m.group(1).upper()):
+                control.set_link(self.app, kind, m.group(1).upper())
+                t, k = control.hero_view(self.app)
+                return self.send(token, chat, done + " وينفتح على القطعة " + m.group(1).upper() + ".\n\n" + t, markup=k)
+            self.link_wait[chat] = {"kind": kind, "ts": time.time()}
+            return self.send(token, chat, done + "\nاكتب رمز القطعة اللي ينفتح عند الضغط عليها (مثل D000123)، أو 0 لتخطي.",
+                             markup=control._back([[{"text": "تخطي", "callback_data": "c:hero"}]]))
         t, k = control.hero_view(self.app)
-        return self.send(token, chat, f"✅ تغيرت الصورة {int(w.get('slot', 0)) + 1} في واجهة الموقع.\n\n" + t, markup=k)
+        return self.send(token, chat, done + "\n\n" + t, markup=k)
+
+    def _piece_ok(self, code):
+        try:
+            with self.app.lock:
+                return bool(self.app.store.piece(code))
+        except Exception:
+            return False
+
+    def _save_hero_link(self, token, chat, text):
+        import control
+        w = self.link_wait.get(chat) or {}
+        t = text.strip()
+        if t == "0":
+            code = ""
+        else:
+            m = re.search(r"([A-Za-z]{1,3}\d{3,8})", t)
+            code = m.group(1).upper() if m else ""
+            if not code or not self._piece_ok(code):
+                return self.send(token, chat, "ما لقيت قطعة بهذا الرقم. اكتب رمزها مثل D000123، أو 0 لتخطي.")
+        self.link_wait.pop(chat, None)
+        control.set_link(self.app, w.get("kind", "video"), code)
+        t2, k = control.hero_view(self.app)
+        return self.send(token, chat, ("✅ ينفتح على القطعة " + code if code else "✅ بدون قطعة") + "\n\n" + t2, markup=k)
 
     def _control_cmd(self, token, chat, text):
         import control
@@ -934,8 +1042,11 @@ class Bot(threading.Thread):
             if role in dict(self.ROLES):
                 self.waiting[chat] = (code, role)
                 return self.send(token, chat, f"أرسل الحين {dict(self.ROLES)[role]} للقطعة {code}.")
-        if staff and (msg.get("photo") or msg.get("document")) and chat in self.hero_wait:
+        vid_in = bool(msg.get("video") or msg.get("animation") or (msg.get("document") or {}).get("mime_type", "").startswith("video/"))
+        if staff and (msg.get("photo") or msg.get("document") or vid_in) and chat in self.hero_wait:
             return self._save_hero(token, chat, msg)
+        if staff and vid_in:
+            return self.send(token, chat, "للفيديو: افتح «🖼️ صور الواجهة» من التحكم، واضغط «🎬 فيديو الواجهة»، وبعدها أرسله.")
         if staff and (msg.get("photo") or msg.get("document")):
             cap = (msg.get("caption") or "").strip()
             target = self.waiting.get(chat)
@@ -956,6 +1067,12 @@ class Bot(threading.Thread):
             return self._save_photo(token, chat, msg, target[0], target[1])
         if not chat or not text:
             return
+        if staff and chat in self.link_wait:
+            import staff_menu
+            if text.startswith("/") or re.match(r"^[a-z]{1,3}:", text) or staff_menu.section_name(text):
+                self.link_wait.pop(chat, None)
+            else:
+                return self._save_hero_link(token, chat, text)
         if staff and chat in self.dom_wait:
             import staff_menu
             if text.startswith("/") or re.match(r"^[a-z]{1,3}:", text) or staff_menu.section_name(text):

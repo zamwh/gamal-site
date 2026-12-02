@@ -31,7 +31,7 @@ MAX_SYNC = 12_000_000           # a branch sending new pieces with their three p
 MAX_VOICE = 1_500_000           # one recorded sentence (up to ~25 s) as base64 JSON
 STATIC = re.compile(r"/(img|fonts|js|css)/([A-Za-z0-9_.-]+\.(png|jpg|jpeg|webp|woff2|js|css|svg))")
 CTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "woff2": "font/woff2",
-          "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "svg": "image/svg+xml"}
+          "mp4": "video/mp4", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "svg": "image/svg+xml"}
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; "
        "base-uri 'self'; form-action 'self'; object-src 'none'")
@@ -136,7 +136,22 @@ class Server:
                            for p in s.list_pieces(status="available") if core.online_ok(s, p, bid)],
                 "policy": {"deposit": s.policy_text("deposit"), "full": s.policy_text("full")},
                 "ai": bool(ai.get("enabled") and ai.get("api_key")),
-                "hero": ["/media/" + n for n in (s.setting("hero", []) or []) if n][:3]}
+                "hero": ["/media/" + n for n in (s.setting("hero", []) or []) if n][:3],
+                "heroVideo": self._hero_video(s), "arrival": self._arrival(s)}
+
+    @staticmethod
+    def _hero_video(s):
+        hv = s.setting("hero_video", None) or {}
+        if not hv.get("file"):
+            return None
+        return {"src": "/media/" + hv["file"], "poster": ("/media/" + hv["poster"]) if hv.get("poster") else "", "code": hv.get("code") or ""}
+
+    @staticmethod
+    def _arrival(s):
+        ar = s.setting("arrival", None) or {}
+        if not ar.get("file"):
+            return None
+        return {"photo": "/media/" + ar["file"], "code": ar.get("code") or ""}
 
     def gallery(self, p):
         """A piece's photos for the swipe strip inside its card: the card photo first, then the close-up and the original."""
@@ -174,7 +189,7 @@ class Server:
             def _vip(self):     # behind the tunnel every visitor arrives from 127.0.0.1: use the address Cloudflare saw
                 return (self.headers.get("Cf-Connecting-Ip") or self._ip())[:60]
 
-            def _send(self, code, body, ctype="application/json; charset=utf-8", cache=None):
+            def _send(self, code, body, ctype="application/json; charset=utf-8", cache=None, extra=None):
                 if isinstance(body, (dict, list)):
                     body = json.dumps(body, ensure_ascii=False).encode()
                 elif isinstance(body, str):
@@ -191,6 +206,8 @@ class Server:
                 if self.headers.get("X-Forwarded-Proto") == "https":
                     self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
                 self.send_header("Cache-Control", cache or "no-store")
+                for k, v in (extra or {}).items():
+                    self.send_header(k, v)
                 if getattr(self, "_cookie", None):
                     self.send_header("Set-Cookie", self._cookie)
                     self._cookie = None
@@ -206,6 +223,30 @@ class Server:
                     return self._send(404, {"error": "not found"})
                 with open(path, "rb") as f:
                     return self._send(200, f.read(), ctype, cache)
+
+            def _video(self, path):
+                """A hero video with byte ranges: phones (iPhone above all) refuse to play a video unless the server answers Range."""
+                if not os.path.isfile(path):
+                    return self._send(404, {"error": "not found"})
+                size = os.path.getsize(path)
+                start, end, code = 0, size - 1, 200
+                m = re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())
+                if m and (m.group(1) or m.group(2)):
+                    if m.group(1):
+                        start, end = int(m.group(1)), (int(m.group(2)) if m.group(2) else size - 1)
+                    else:
+                        start, end = max(0, size - int(m.group(2))), size - 1
+                    end = min(end, size - 1)
+                    if start > end or start >= size:
+                        return self._send(416, b"", "video/mp4", extra={"Content-Range": "bytes */%d" % size})
+                    code = 206
+                with open(path, "rb") as f:
+                    f.seek(start)
+                    body = f.read(end - start + 1)
+                ex = {"Accept-Ranges": "bytes"}
+                if code == 206:
+                    ex["Content-Range"] = "bytes %d-%d/%d" % (start, end, size)
+                return self._send(code, body, "video/mp4", "public, max-age=3600", extra=ex)
 
             def do_HEAD(self):
                 self.do_GET()
@@ -248,10 +289,12 @@ class Server:
                         return self._send(429, {"error": "too many requests"})
                     if m:
                         return self._file(os.path.join(SITE_DIR, m.group(1), m.group(2)), CTYPES[m.group(3)])
-                    m = re.fullmatch(r"/media/([A-Za-z0-9_-]+\.(jpg|jpeg|png|webp))", path)
+                    m = re.fullmatch(r"/media/([A-Za-z0-9_-]+\.(jpg|jpeg|png|webp|mp4))", path)
                     if m:
                         with app.lock:
                             d = media_dir(app.store)
+                        if m.group(2) == "mp4":
+                            return self._video(os.path.join(d, m.group(1)))
                         return self._file(os.path.join(d, m.group(1)), CTYPES[m.group(2)], "public, max-age=600")
                     if path in ("/pos", "/pos/", "/pos/index.html"):
                         # the shop program's own screen: only for the computer it runs on
