@@ -317,6 +317,13 @@ class Server:
                         if m.group(2) == "mp4":
                             return self._video(os.path.join(d, m.group(1)))
                         return self._file(os.path.join(d, m.group(1)), CTYPES[m.group(2)], "public, max-age=600")
+                    m = re.fullmatch(r"/drivers/([a-z0-9_]{2,40})\.zip", path)   # the shop's driver library, for the branch programs
+                    if m:
+                        for d in (os.path.join(app.store.base_dir, "drivers"), os.path.join(BASE, "drivers_lib")):
+                            fp = os.path.join(d, m.group(1) + ".zip")
+                            if os.path.isfile(fp):
+                                return self._file(fp, "application/zip", "public, max-age=3600")
+                        return self._send(404, {"error": "not found"})
                     if path in ("/pos", "/pos/", "/pos/index.html"):
                         # the shop program's own screen: only for the computer it runs on
                         if self.client_address[0] not in ("127.0.0.1", "::1"):

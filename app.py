@@ -50,6 +50,13 @@ class App:
                 import sync_client
                 self._sync = sync_client.Worker(self)
                 self._sync.start()
+            if not getattr(self, "_dev", None) and sys.platform == "win32":   # printers / readers plugged in: found and set up by themselves
+                try:
+                    import devices
+                    self._dev = devices.Watcher(self)
+                    self._dev.start()
+                except Exception:
+                    self._dev = None
             try:
                 from core import refresh_demo_photos
                 refresh_demo_photos(self.store)
@@ -110,6 +117,36 @@ class Api:
                 return {"ok": True, "data": core.features(self._s)}
         except Exception:
             return {"ok": True, "data": {}}
+
+    # ---- devices: printers and readers found and set up by themselves (devices.py)
+    def devices_scan(self):
+        import devices
+        try:
+            devs, prns = devices.scan(), devices.printers()
+            cfg = self._s.setting("devices", {}) or {}
+            return {"ok": True, "data": {"devices": devs, "printers": prns, "plan": devices.plan(devs, prns), "auto": cfg.get("auto", True)}}
+        except Exception as e:
+            return {"ok": False, "error": "تعذّر فحص الأجهزة: " + str(e)[:120]}
+
+    def devices_install(self):
+        import devices, sync_client
+        try:
+            devs = devices.scan()
+            r = devices.install(devs, sync_client._cfg(self._s).get("url", ""))
+            r["plan"] = devices.plan(devices.scan(), devices.printers())
+            return {"ok": True, "data": r}
+        except Exception as e:
+            return {"ok": False, "error": "تعذّر تثبيت التعريف: " + str(e)[:160]}
+
+    def devices_events(self):
+        w = getattr(self._app, "_dev", None)
+        return {"ok": True, "data": w.take() if w else []}
+
+    def devices_auto(self, on):
+        def f():
+            c = dict(self._s.setting("devices", {}) or {}); c["auto"] = bool(on)
+            self._s.set_setting("devices", c); self._s.db.commit(); return c["auto"]
+        return self._run(f)
 
     def login_users(self):
         try:
@@ -395,8 +432,8 @@ class Api:
                 if paper == "label":         # one label: its own size, no margins
                     ps.PageWidth, ps.PageHeight = max(15.0, float(width_mm or 62)) / 25.4, max(10.0, float(height_mm or 14)) / 25.4
                     ps.MarginTop = ps.MarginBottom = ps.MarginLeft = ps.MarginRight = 0
-                elif paper == "th80":          # a thermal roll: 80 mm wide, as long as the content
-                    ps.PageWidth, ps.PageHeight = 80 / 25.4, max(60.0, float(height_mm or 0)) / 25.4
+                elif paper in ("th80", "th58"):   # a thermal roll: 80 or 58 mm wide, as long as the content
+                    ps.PageWidth, ps.PageHeight = (58 if paper == "th58" else 80) / 25.4, max(60.0, float(height_mm or 0)) / 25.4
                     ps.MarginTop = ps.MarginBottom = 0.04
                     ps.MarginLeft = ps.MarginRight = 0.06
                 elif paper == "a5":

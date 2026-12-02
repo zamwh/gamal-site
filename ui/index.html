@@ -157,6 +157,7 @@ html.dark .ln.op{background:rgba(255,255,255,.04)}
 }
 .inv{font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;color:#1a1408;direction:rtl;background:#fff;box-sizing:border-box;position:relative}
 .inv.th{width:72mm;font-size:11.5px;padding:1mm 0;line-height:1.55}
+.p58 .inv.th{width:50mm;font-size:10px}.p58 .inv.th .thqr{width:20mm}.p58 .inv.th .thlogo{height:11mm}
 .inv.th .thc{text-align:center}.inv.th .thlogo{height:14mm;display:block;margin:0 auto 2px}.inv.th .thn{display:block;font-size:1.25em}.inv.th .thno{direction:ltr;font-size:1.3em;font-weight:700}
 .inv.th .thsep{border-top:1px dashed #555;margin:5px 0}.inv.th .thr{display:flex;justify-content:space-between;gap:6px}.inv.th .thit{margin:3px 0}
 .inv.th .thtot{font-size:1.2em;font-weight:700;border-top:1px solid #000;border-bottom:1px solid #000;padding:3px 0;margin:4px 0}.inv.th .thw{color:#333;font-size:.9em;margin:2px 0}.inv.th .thqr{width:24mm;display:block;margin:4px auto 0}
@@ -470,12 +471,15 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
           </div>
           <div class="sp-p" data-p="invoice">
             <h2>تصميم الفاتورة والطباعة</h2><p class="mut sub">الفاتورة صفحة كاملة على طابعة المحل العادية.</p>
-            <div class="grid g2"><div><label>حجم الورق</label><select id="stPaper" onchange="PRINT_SIZE=this.value;try{localStorage.setItem('gm_paper',this.value)}catch(e){}"><option value="a4">A4</option><option value="a5">A5</option><option value="th80">حراري 80 مم (طابعة الإيصالات)</option></select></div>
+            <div class="grid g2"><div><label>حجم الورق</label><select id="stPaper" onchange="PRINT_SIZE=this.value;try{localStorage.setItem('gm_paper',this.value)}catch(e){}"><option value="a4">A4</option><option value="a5">A5</option><option value="th80">حراري 80 مم (طابعة الإيصالات)</option><option value="th58">حراري 58 مم (طابعة صغيرة)</option></select></div>
             <div><label>الطباعة بعد البيع</label><select id="stAuto" onchange="AUTO_PRINT=this.value==='1';try{localStorage.setItem('gm_autoprint',this.value)}catch(e){}"><option value="1">تلقائية بدون نافذة</option><option value="0">أطبع بنفسي</option></select></div></div>
             <p class="mut" style="font-size:13px;margin-top:12px">الطابعة المستخدمة هي الطابعة الافتراضية في ويندوز (الإعدادات ← الطابعات).</p>
           </div>
           <div class="sp-p" data-p="devices">
-            <h2>الأجهزة: قارئ QR والبطاقات وطابعة الملصقات</h2><p class="mut sub">القارئات تكتب لحالها مثل لوحة المفاتيح، فما تحتاج تعريف خاص. جرّب كل قارئ هنا.</p>
+            <h2>الأجهزة: الطابعات والقارئات</h2><p class="mut sub">وصّل الجهاز بالكمبيوتر والبرنامج يتعرّف عليه، يثبّت تعريفه لو يحتاج، ويضبط الطابعة والورق لحاله.</p>
+            <div class="row" style="flex-wrap:wrap;margin-bottom:8px"><button class="btn gold" onclick="devScan()">افحص الأجهزة الآن</button><button class="btn" id="devInst" onclick="devInstall()" style="display:none">ثبّت التعريفات الناقصة</button><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="devAuto" style="width:auto" onchange="api('devices_auto',this.checked)"> تثبيت وضبط تلقائي عند توصيل أي جهاز</label></div>
+            <table id="devT" style="margin-bottom:8px"></table><div id="devNote" class="mut" style="font-size:13px;margin-bottom:14px"></div>
+            <h3>جرّب القارئ</h3>
             <label>جرّب القارئ (اضغط داخل الخانة ثم امسح أو قرّب البطاقة)</label>
             <input id="rdT" placeholder="امسح باركود أو QR أو قرّب بطاقة NFC..." style="direction:ltr;text-align:right" onkeydown="if(event.key==='Enter'){event.preventDefault();readerTest()}">
             <div id="rdR" class="nt" style="margin-top:8px;display:none"></div>
@@ -1076,9 +1080,9 @@ const _api=api;api=async function(m,...a){if(m==='create_sale'&&CARD&&a[0]){cons
 const _ih2=invHTML;invHTML=function(inv){let h=_ih2(inv);return inv.card_paid?h.replace('<div class="igr">',`<div><span>مدفوع من بطاقة الهدية ${esc(inv.card_number||'')}</span><b>${fmt(inv.card_paid)}</b></div><div class="igr">`):h};
 
 /* ===== printing: the paper (A4, A5 or an 80 mm thermal roll) is chosen once in Settings, never at print time ===== */
-const TH=()=>PRINT_SIZE==='th80';
+const TH=()=>(document.documentElement.classList.toggle('p58',PRINT_SIZE==='th58'),PRINT_SIZE==='th80'||PRINT_SIZE==='th58');const THW=()=>PRINT_SIZE==='th58'?58:80;
 function pageCss(hmm){let st=$('pgcss');if(!st){st=document.createElement('style');st.id='pgcss';document.head.appendChild(st)}
-  st.textContent=TH()?`@media print{@page{size:80mm ${Math.max(60,Math.ceil(hmm||100))}mm;margin:1.5mm}}`:`@media print{@page{size:${PRINT_SIZE==='a5'?'A5':'A4'};margin:8mm}}`}
+  st.textContent=TH()?`@media print{@page{size:${THW()}mm ${Math.max(60,Math.ceil(hmm||100))}mm;margin:1.5mm}}`:`@media print{@page{size:${PRINT_SIZE==='a5'?'A5':'A4'};margin:8mm}}`}
 function printHeightMm(){const e=$('print');return TH()?Math.ceil(e.scrollHeight*25.4/96)+8:0}
 doPrint=async function(){const h=printHeightMm();pageCss(h);try{const ok=await window.pywebview.api.print_silent(PRINT_SIZE,h);if(ok&&ok.ok&&ok.data)return true}catch(e){}window.print();return false};
 const shopOf=o=>o.shop||{};
@@ -1138,14 +1142,14 @@ async function readerTest(){const raw=$('rdT').value.trim();if(!raw)return;$('rd
   box.innerHTML=`<div class="k">✓</div><div><b style="direction:ltr;display:inline-block">${esc(raw)}</b><small>${esc(what)}</small></div>`;$('rdT').focus()}
 function lbGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_label')||'{}')}catch(e){}return Object.assign({sz:'62x14',w:50,h:30,q:1,b:0,p:0,pr:'',doc:''},o)}
 function lbDims(o){o=o||lbGet();if(o.sz==='custom')return[Math.max(15,+o.w||50),Math.max(10,+o.h||30)];const a=o.sz.split('x');return[+a[0],+a[1]]}
-function lbSave(){const o={sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim()};
+function lbSave(){const o={szSet:1,sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim()};
   try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}$('lbCu').style.display=o.sz==='custom'?'':'none'}
 async function loadPrinters(){try{const r=await window.pywebview.api.list_printers();if(!r||!r.ok)return;const L=r.data||[],real=L.filter(x=>!x.virtual);
   $('prnList').innerHTML=real.map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('');
   const d=L.find(x=>x.default);let t=real.length?'طابعات مكتشفة: '+real.map(x=>x.name).join('، '):'ما لقيت طابعة حقيقية (فقط طابعات PDF).';
   if(d&&d.virtual)t+=' — تنبيه: الطابعة الافتراضية عندك «'+d.name+'» وهي ليست طابعة ورق. اختر الطابعة الحقيقية أعلاه، أو غيّر الافتراضية من ويندوز.';
   $('prnNote').textContent=t}catch(e){}}
-function lbLoad(){if(!$('lbSz'))return;loadPrinters();const o=lbGet();$('lbSz').value=o.sz;$('lbW').value=o.w;$('lbH').value=o.h;$('lbQ').checked=!!o.q;$('lbB').checked=!!o.b;$('lbPr').value=o.pr;$('lbDoc').value=o.doc;$('lbCu').style.display=o.sz==='custom'?'':'none'}
+function lbLoad(){if(!$('lbSz'))return;loadPrinters();if($('devT')&&!lbLoad._s){lbLoad._s=1;devScan()}const o=lbGet();$('lbSz').value=o.sz;$('lbW').value=o.w;$('lbH').value=o.h;$('lbQ').checked=!!o.q;$('lbB').checked=!!o.b;$('lbPr').value=o.pr;$('lbDoc').value=o.doc;$('lbCu').style.display=o.sz==='custom'?'':'none'}
 const _ls2=loadSettings;loadSettings=async function(){await _ls2();lbLoad()};
 function labelHTML(l,price){const o=lbGet(),[w,h]=lbDims(o),fs=Math.max(5.5,Math.min(9,h*.34)),qh=h-2,wide=w>=45;
   return `<div class="label" style="width:${w}mm;height:${h}mm;font-size:${fs}px;border:0;margin:0;padding:1mm;box-sizing:border-box;page-break-after:always;overflow:hidden">${o.q?`<img class="qr" src="${l.qr}" style="height:${qh}mm;width:${qh}mm">`:''}<div style="flex:1;min-width:0;line-height:1.25"><b>${esc(l.code)}</b> · ع${l.karat}<br>${l.weight} جم${wide?' · '+esc(l.type):''}${''}${o.b&&wide&&h>=22?`<br><img class="bc" src="${l.barcode}" style="height:${Math.min(8,h*.25)}mm;width:${Math.min(w*.5,34)}mm">`:''}${o.b&&wide&&h<22&&!o.q?`<br><img class="bc" src="${l.barcode}" style="height:5mm;width:24mm">`:''}</div></div>`}
@@ -1166,6 +1170,28 @@ function printFail(r){const m={no_printer:'ما لقيت طابعة حقيقية
   toast(m[r]||m.error,true)}
 async function directPrint(a,b,c,d){let r;try{const x=await window.pywebview.api.print_silent(a,b,c,d);r=x&&x.data}catch(e){window.print();return false}
   if(r===true)return true;printFail(r===false?'error':r);return false}
+/* ===== devices: found, driver installed and printing set up by themselves ===== */
+const DEVST=d=>d.ok?'<span class="pill available">جاهز</span>':d.needs_driver?'<span class="pill inactive">يحتاج تعريف</span>':'<span class="pill">جاهز (بدون تعريف)</span>';
+function devApply(pl,quiet){if(!pl)return [];const o=lbGet(),ch=[];
+  if(pl.doc&&o.doc!==pl.doc){o.doc=pl.doc;ch.push('طابعة الفواتير: '+pl.doc)}
+  if(pl.label&&o.pr!==pl.label){o.pr=pl.label;ch.push('طابعة الملصقات: '+pl.label)}
+  if(pl.label_size&&!o.szSet&&o.sz!==pl.label_size){o.sz=pl.label_size;ch.push('مقاس الملصق '+pl.label_size.replace('x','×')+' مم')}
+  try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}
+  if(pl.paper&&PRINT_SIZE!==pl.paper){PRINT_SIZE=pl.paper;try{localStorage.setItem('gm_paper',pl.paper)}catch(e){}ch.push('الورق: '+({a4:'A4',a5:'A5',th80:'حراري 80 مم',th58:'حراري 58 مم'}[pl.paper]))}
+  if(ch.length&&!quiet)toast('انضبطت الطباعة — '+ch.join(' · '));if(ch.length&&$('lbSz'))lbLoad();if($('stPaper'))$('stPaper').value=PRINT_SIZE;return ch}
+async function devScan(){$('devNote').textContent='جاري الفحص…';let d;try{d=await api('devices_scan')}catch(e){return}
+  $('devAuto').checked=!!d.auto;
+  $('devT').innerHTML='<tr><th>الجهاز</th><th>النوع</th><th>الحالة</th></tr>'+(d.devices.map(x=>`<tr><td>${esc(x.name)}<br><small class="mut" style="direction:ltr;display:inline-block">${esc(x.vid?x.vid+':'+x.pid:'')}</small></td><td>${esc(x.kind_ar)}</td><td>${DEVST(x)}</td></tr>`).join('')||'<tr><td colspan="3" class="mut">ما فيه طابعة أو قارئ موصول الآن. وصّل الجهاز واضغط افحص.</td></tr>');
+  const need=d.devices.filter(x=>x.needs_driver);$('devInst').style.display=need.length?'':'none';
+  const ch=devApply(d.plan,true);
+  $('devNote').textContent=(need.length?'فيه '+need.length+' جهاز يحتاج تعريف: اضغط «ثبّت التعريفات الناقصة» ووافق على رسالة ويندوز. ':'')+(ch.length?'انضبط: '+ch.join(' · '):(d.plan.doc?'الطباعة مضبوطة على '+d.plan.doc:''))}
+async function devInstall(){$('devNote').textContent='جاري تثبيت التعريف… وافق على رسالة ويندوز لو طلعت.';$('devInst').disabled=true;
+  try{const r=await api('devices_install');devApply(r.plan);
+    $('devNote').textContent=(r.done.length?'تثبّت: '+r.done.join('، ')+'. ':'')+(r.missing.length?'ما لقيت تعريف لـ: '+r.missing.join('، ')+' — أرسل اسمه لنا ونضيفه للمكتبة.':'')}finally{$('devInst').disabled=false;devScan()}}
+setInterval(async()=>{if(!USER)return;let ev=[];try{const r=await window.pywebview.api.devices_events();ev=(r&&r.data)||[]}catch(e){}
+  for(const e of ev){if(e.t==='new')toast('انوصل '+e.dev.kind_ar+': '+e.dev.name+(e.dev.needs_driver?' — جاري تثبيت تعريفه…':' — جاهز'));
+    if(e.t==='installed'){devApply(e.plan);if(e.res.missing&&e.res.missing.length)toast('ما لقيت تعريف لـ '+e.res.missing.join('، '),true)}
+    if($('v-set')&&$('v-set').classList.contains('on')&&SPANE==='devices')devScan()}},4000);
 const _co=checkout;checkout=async function(){const had=CART.length;await _co();if(had&&!CART.length){setCust('','');shiftChip();bellCount()}};
 window.addEventListener('pywebviewready',boot);
 </script>

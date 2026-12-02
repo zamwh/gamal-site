@@ -14,7 +14,7 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt pillow
       - name: Build exe
-        run: pyinstaller --noconfirm --windowed --name GamalAlmshrqi --icon assets\icon.ico --add-data "ui;ui" --add-data "site;site" --add-data "assets;assets" --add-data "skills;skills" --hidden-import web --hidden-import admin --hidden-import analytics --hidden-import pos_sync --hidden-import staff_agent --hidden-import telegram_bot app.py
+        run: pyinstaller --noconfirm --windowed --name GamalAlmshrqi --icon assets\icon.ico --add-data "ui;ui" --add-data "site;site" --add-data "assets;assets" --add-data "skills;skills" --hidden-import web --hidden-import admin --hidden-import analytics --hidden-import pos_sync --hidden-import staff_agent --hidden-import telegram_bot --hidden-import devices --hidden-import sync_client app.py
       - name: Build installer
         env:
           APP_VERSION: 1.0.${{ github.run_number }}
