@@ -182,26 +182,44 @@
     bindChatBtns($('#g2n'));
     if (!g2nStop) g2nStop = bokeh($('#g2nFx'), sec);
   }
-  /* soft gold bokeh: round blurred lights drifting slowly; paused when off screen or the page is hidden; one still frame if motion is reduced */
+  /* gold bokeh that comes out of the light's corner (upper left) and drifts down the beam, with soft rays: stronger near the corner, never
+     over the middle where the piece is (that area is erased every frame); no sideways sweep. Paused off screen; one still frame if motion is reduced */
   function bokeh(cv, host) {
-    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), dots = [], on = false, raf = 0, last = 0;
+    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), dots = [], on = false, raf = 0, last = 0, T0 = 0;
+    var DX = .62, DY = .72, DL = Math.sqrt(DX * DX + DY * DY); DX /= DL; DY /= DL;          // the beam's direction, from the corner to the lower right
+    var PX = -DY, PY = DX;                                                                  // across the beam
     function size() { var r = cv.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0) }
-    function seed() {
-      dots = []; var n = W < 500 ? 16 : 24;
-      for (var i = 0; i < n; i++) dots.push({ x: Math.random(), y: Math.random(), r: 5 + Math.random() * 22, a: .06 + Math.random() * .22, vx: (Math.random() - .5) * .006, vy: -.004 - Math.random() * .008, ph: Math.random() * 6.28, sp: .4 + Math.random() * .9 })
-    }
+    function seed() { dots = []; var n = W < 500 ? 22 : 30; for (var i = 0; i < n; i++) dots.push({ t: i / n, o: (Math.random() * 2 - 1), r: 7 + Math.random() * 27, a: .22 + Math.random() * .38, sp: .018 + Math.random() * .02, ph: Math.random() * 6.28 }) }
+    var ss = function (a, b, x) { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) };
     function draw(t) {
+      var ox = -.05 * W, oy = -.06 * H, len = Math.sqrt(W * W + H * H) * 1.05, sc = W / 520 + .55;
       ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
+      // soft rays from the corner: fixed in place, only breathing
+      for (var k = 0; k < 6; k++) {
+        var ang = Math.atan2(DY, DX) + (k - 2.5) * .085, cx = Math.cos(ang), cy = Math.sin(ang), wdt = (.05 + .03 * ((k * 7) % 3)) * W;
+        var br = .75 + .25 * Math.sin(t / 1000 * .5 + k * 1.3);
+        var g = ctx.createLinearGradient(ox, oy, ox + cx * len, oy + cy * len);
+        g.addColorStop(0, 'rgba(255,226,150,' + (.24 * br) + ')'); g.addColorStop(.45, 'rgba(250,205,110,' + (.09 * br) + ')'); g.addColorStop(1, 'rgba(250,205,110,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + cx * len - cy * wdt, oy + cy * len + cx * wdt); ctx.lineTo(ox + cx * len + cy * wdt, oy + cy * len - cx * wdt); ctx.closePath(); ctx.fill();
+      }
+      // the bokeh discs: born at the corner, growing and fading as they travel down the beam
       dots.forEach(function (d) {
-        var k = .55 + .45 * Math.sin(t / 1000 * d.sp + d.ph), x = d.x * W, y = d.y * H, r = d.r * (W / 520 + .5);
+        var u = d.t, env = ss(0, .1, u) * (1 - ss(.62, .95, u)), tw = .8 + .2 * Math.sin(t / 1000 * 1.1 + d.ph);
+        var along = u * len, spread = d.o * (.04 + .34 * u) * W;
+        var x = ox + DX * along + PX * spread, y = oy + DY * along + PY * spread, r = d.r * sc * (.55 + .95 * u), al = d.a * env * tw;
+        if (al < .004) return;
         var g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, 'rgba(255,226,150,' + (d.a * k) + ')'); g.addColorStop(.6, 'rgba(240,190,90,' + (d.a * k * .45) + ')'); g.addColorStop(1, 'rgba(240,190,90,0)');
+        g.addColorStop(0, 'rgba(255,230,160,' + (al * .55) + ')'); g.addColorStop(.7, 'rgba(250,208,120,' + (al * .7) + ')'); g.addColorStop(.93, 'rgba(255,226,150,' + al + ')'); g.addColorStop(1, 'rgba(250,200,100,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
       });
+      // keep the middle (the piece) clean: an oval is erased with a soft edge
+      ctx.globalCompositeOperation = 'destination-out'; ctx.save(); ctx.translate(W * .5, H * .53); ctx.scale(W * .43, H * .45);
+      var e = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); e.addColorStop(0, 'rgba(0,0,0,1)'); e.addColorStop(.72, 'rgba(0,0,0,1)'); e.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = e; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 6.2832); ctx.fill(); ctx.restore(); ctx.globalCompositeOperation = 'source-over';
     }
     function tick(t) {
       if (!on) return; raf = requestAnimationFrame(tick); if (t - last < 33) return; var dt = Math.min(.1, (t - last) / 1000); last = t;
-      dots.forEach(function (d) { d.x += d.vx * dt * 6; d.y += d.vy * dt * 6; if (d.y < -.1) { d.y = 1.1; d.x = Math.random() } if (d.x < -.1) d.x = 1.1; if (d.x > 1.1) d.x = -.1 });
+      dots.forEach(function (d) { d.t += d.sp * dt; if (d.t > 1) { d.t = 0; d.o = Math.random() * 2 - 1 } });
       draw(t);
     }
     function go() { if (on || REDUCED) return; on = true; last = 0; raf = requestAnimationFrame(tick) }

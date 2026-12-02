@@ -63,6 +63,13 @@ async def m():
         await pg.wait_for_timeout(1500)
         moved = await ev("(() => { const c = document.querySelector('#g2nFx'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.join('').length })()")
         check('13 the bokeh moves', a != moved)
+        check('13b there is no sideways light sweep any more', await ev("!document.querySelector('.g2n-sweep') && !document.getAnimations().some(x => /g2sw/.test(x.animationName || ''))"))
+        ZJS = '''(() => { const c = document.querySelector('#g2nFx'), W = c.width, H = c.height, ctx = c.getContext('2d');
+          const cnt = (x0, y0, x1, y1) => { const d = ctx.getImageData(Math.floor(x0 * W), Math.floor(y0 * H), Math.ceil((x1 - x0) * W), Math.ceil((y1 - y0) * H)).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 10) n++; return n / (d.length / 4) };
+          return { mid: cnt(.3, .3, .7, .75), corner: cnt(0, 0, .35, .35), far: cnt(.65, .65, 1, 1) } })()'''
+        zones = await ev(ZJS); await pg.wait_for_timeout(5000); zones2 = await ev(ZJS)
+        check('13c the middle (the piece) is kept clean of bokeh and light', zones['mid'] < .01 and zones2['mid'] < .01, (zones, zones2))
+        print(zones, zones2); check('13d the light and bokeh gather at the upper-left corner it comes from', zones['corner'] > .12 and zones2['corner'] > .12 and zones['corner'] > zones['far'] * 1.5, (zones, zones2))
         tp = await ev(RECT, '#g2nPh'); tt = await ev(RECT, '#g2nT')
         check('14 computer: photo and words side by side, no overflow', tp and tt and tp[2] <= tt[0] + 5 or tp[0] >= tt[2] - 5, (tp, tt))
         check('15 no script errors (computer)', not errs, errs)
