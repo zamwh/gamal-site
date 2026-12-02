@@ -706,6 +706,8 @@ class SalesAgent:
                 args = {k_: v_ for k_, v_ in args.items() if k_ != "kind"}
                 if ctx.get("state"):
                     ctx["state"]["request"]["category"] = None
+            if ctx.get("lighter_ref") and not (args.get("heavier_than_code") or args.get("lighter_than_code") or args.get("near_weight")):
+                args = dict(args, lighter_than_code=ctx["lighter_ref"])    # he asked for lighter: never heavier or the same again
             if ctx.get("heavier_ref") and not (args.get("heavier_than_code") or args.get("lighter_than_code") or args.get("near_weight")):
                 args = dict(args, heavier_than_code=ctx["heavier_ref"])    # he asked for heavier: never lighter or the same again
             out = self.search_products(args, ctx.get("state"), ctx.get("profile"), ctx.get("facts") or {},
@@ -1327,6 +1329,7 @@ class SalesAgent:
     def chat(self, session, message, visitor=None, picks=None):
         t0 = time.time()
         heavier_ref = None
+        lighter_ref = None
         message = (message or "").strip()[:600]
         session = re.sub(r"[^A-Za-z0-9_-]", "", session or "")[:40] or "anon"
         visitor = re.sub(r"[^A-Za-z0-9_-]", "", visitor or "")[:40] or None
@@ -1509,6 +1512,12 @@ class SalesAgent:
             if loop.get("left_turn") == st["turn"]:
                 mom += (f"\n\nيكمّل ميزانيته بعد اختياراته: الباقي منها {loop['budget_left']:,.0f} ريال يمني. استدعِ search_pieces "
                         "بنوع يكمّل اللي اختاره (مو نفس النوع)، والبحث يلتزم بالباقي تلقائياً. لا تعرض شي فوق الباقي.")
+            if st["shown"] and SR.LIGHTER.search(" " + t + " ") and not SR.HEAVIER.search(" " + t + " "):
+                lb_ = __import__("shopstate").last_batch(st)
+                lighter_ref = ref_code or (min(lb_, key=lambda e: e.get("weight") or 1e9)["code"] if lb_ else None)
+                if lighter_ref:
+                    mom += (f"\n\nطلب أخف: القياس على [[{lighter_ref}]]. استدعِ search_pieces وسيلتزم بالأخف منها فقط، واعرض أقرب قطعتين أخف. "
+                            "إذا ما ظهر شي، قل بصراحة إنها أخف قطعة متوفرة عندنا ولا تعرض أثقل.")
             if st["shown"] and SR.HEAVIER.search(" " + t + " "):      # "heavier": measured against what he means or the last batch
                 heavier_ref = ref_code or self._heaviest_last(st)
                 if heavier_ref:
@@ -1527,7 +1536,7 @@ class SalesAgent:
             cfg = dict(cfg, extra=dict(cfg.get("extra") or {}, tool_choice="none"))
         t_in = t_cached = t_out = 0
         ctx = {"msg": t, "said": norm(" ".join([h["content"] for h in hist if h["role"] == "user"])), "session": session, "visitor": visitor, "profile": prof, "facts": c["facts"], "shown": list(c["shown"]),
-               "state": st, "tool_texts": [], "heavier_ref": heavier_ref}
+               "state": st, "tool_texts": [], "heavier_ref": heavier_ref, "lighter_ref": lighter_ref}
         text = ""
         mind_out = None
         # the mind: one short call that understands the customer and plans the reply (skipped if the transport is replaced, as in tests)

@@ -103,9 +103,9 @@ def resolve_ref(state, text):
         if first_ever and "طقم" in t:
             pool = [e for e in pool if "طقم" in norm(e.get("kind") or "") + norm(e.get("title") or "")] or pool
         return pool[i]["code"] if i < len(pool) else None
-    m = re.search(r"(?:^|\s)(?:(?:ب?ال)(اخف|اثقل|ارخص|اغلي|اغلى|اغلا)|(اخف|اثقل|ارخص|اغلي|اغلى|اغلا)\s+(?:منها|منهم|وحده))(?:\s|$)", t)
+    m = re.search(r"(?:^|\s)(?:(?:ب?ال)(اخف|اثقل|ارخص|اغلي|اغلى|اغلا))(?:\s|$)", t)
     if m and len(batch) >= 2:
-        w = m.group(1) or m.group(2)
+        w = m.group(1)
         key, fn = (("weight", min) if w == "اخف" else ("weight", max) if w == "اثقل" else ("price", min) if w == "ارخص" else ("price", max))
         pool = [e for e in batch if e.get(key) is not None]
         if pool:
