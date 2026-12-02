@@ -232,6 +232,8 @@ class Store:
         self._one_shop()
         import ops
         ops.ensure(self)
+        import cards
+        cards.ensure(self)
         if self.one("SELECT 1 FROM settings WHERE key='secret'") and self.setting("payments") is None:
             self._init_web_settings()
         self.db.commit()
@@ -765,6 +767,8 @@ class Store:
                         (reason, uid, inv["id"]))
         self.log(uid, "invoice_void", "invoice", inv["id"], {"number": number, "reason": reason})
         self.db.commit()
+        import cards
+        cards.refund(self, uid, number, "إلغاء الفاتورة " + number)      # paid from a gift card: the money goes back to it
 
     # ---- reservations
     def policy_text(self, kind="deposit"):

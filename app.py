@@ -397,9 +397,56 @@ class Api:
 
     # ---- invoices
     def create_sale(self, d):
-        return self._run(lambda: self._s.create_sale(
-            self._need_login(), d["items"], d.get("customer_name", ""), d.get("customer_phone", ""),
-            d.get("adjust_amount", 0), d.get("adjust_reason", ""), 0, d.get("pay_method")))
+        def f():
+            import cards
+            uid, s = self._need_login(), self._s
+            adj, reason = float(d.get("adjust_amount") or 0), d.get("adjust_reason", "")
+            vip, gift = (d.get("vip_card") or "").strip(), (d.get("gift_card") or "").strip()
+            gamt = float(d.get("gift_amount") or 0)
+            if vip:                                   # a VIP card takes at most its percentage off the making
+                c, cap = cards.vip_cap(s, vip, d["items"])
+                disc = round(-adj, 2) if adj < 0 else 0
+                if adj > 0 or disc > cap + 1:
+                    raise GoldError("خصم VIP أكبر من المسموح لهذه البطاقة")
+                if disc:
+                    reason = f"خصم بطاقة VIP {c['number']} ({c['discount_pct']:g}%)"
+            if gift and gamt > 0:
+                cards.check_spend(s, gift, gamt)
+            pm = d.get("pay_method")
+            if gift and gamt > 0 and pm in (None, "", "cash"):
+                pm = "gift"
+            inv = s.create_sale(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), adj, reason, 0, pm)
+            if gift and gamt > 0:
+                pay = min(gamt, float(inv["total"]))
+                bal = cards.spend(s, uid, gift, pay, inv["number"])
+                inv = dict(inv, card_paid=pay, card_balance=bal, card_number=cards.find(s, gift)["number"])
+            return inv
+        return self._run(f)
+
+    # ---- NFC cards (VIP and gift)
+    def _cards(self, fn, *a):
+        import cards
+        return self._run(lambda: getattr(cards, fn)(self._s, self._need_login(), *a))
+
+    def cards_list(self, search="", kind=""):
+        import cards
+        return self._run(lambda: (self._need_login(), cards.listing(self._s, search, kind))[1])
+
+    def card_lookup(self, raw):
+        import cards
+        return self._run(lambda: (self._need_login(), cards.lookup(self._s, raw))[1])
+
+    def card_issue(self, d):
+        return self._cards("issue", d)
+
+    def card_topup(self, raw, amount, note=""):
+        return self._cards("topup", raw, amount, note)
+
+    def card_status(self, raw, status):
+        return self._cards("set_status", raw, status)
+
+    def card_adjust(self, raw, balance, note):
+        return self._cards("adjust", raw, balance, note)
 
     def create_purchase(self, d):
         return self._run(lambda: self._s.create_purchase(

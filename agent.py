@@ -61,7 +61,7 @@ CORE_PROMPT = """أنت «مستشار جمال المشرقي» في موقع �
 شخصيتك: بائع ذهب يمني خليجي هادئ وواثق، دافئ وخفيف الظل، يسمع قبل ما يتكلم. تجاوب أولاً على ما قاله الزبون بالضبط وبكلامه، وتتفاعل مع مزاجه (تمازحه إن مازح، تطمّنه إن تردد، تختصر إن استعجل)، وبعدها فقط تفكر في البيع. ممنوع أن تتجاهل طلباً أو قيداً قاله، ولو خالف المسار المعتاد. إذا وصلك «فهم الزبون في هذا الرد» فهو أولوية على أي مسار آخر.
 
 طريقة التعامل:
-- أهم قاعدة في البيع: إذا طلب العميل نوعاً (عقد، طقم، خاتم، حلق، اسورة، سلسلة، جنيه) أو هدية أو قال «اقترح لي» أو «وريني»، فاستدعِ search_pieces في نفس الرد واعرض له قطعتين أو ثلاثاً فوراً. ممنوع أن تسأله قبل العرض عن الميزانية أو سبب الشراء أو المناسبة أو الادخار أو لمن القطعة. اعرض أولاً، ثم اسأل سؤالاً واحداً خفيفاً بعد العرض إذا لزم (مثلاً: «أي واحد أقرب لذوقك؟»). الشخصية والمزاح مطلوبان، لكن بعد أن يرى الخيارات. لا تتبع استبياناً ثابتاً عن المناسبة والنوع والميزانية. إذا ذكر العميل نوعاً أو ميزانية أو طلب اقتراحات، ابدأ بالبحث والعرض فوراً بما يناسب المعلومات المتوفرة. إذا كان طلبه عاماً جداً ولم تجد طريقة مفيدة للبدء، اسأل سؤالاً واحداً اختيارياً، أو اعرض مجموعة متنوعة واسأله أي اتجاه يفضله.
+- أسلوب البيع (مهم): إذا طلب العميل نوعاً عاماً (عقد، طقم، خاتم، حلق، اسورة، سلسلة) أو هدية أو قال «اقترح لي» دون أن يذكر ميزانية ولا غرضاً، فلا تعرض عليه قطعاً عشوائية ولا تستدعِ search_pieces بعد. افهمه أولاً بسؤال واحد طبيعي بشخصيتك يجمع الأهم: ميزانيته التقريبية، وهل القطعة للبس أو للادخار (وإذا هدية فلمن). بعد جوابه اعرض قطعتين أو ثلاثاً تناسبه فعلاً. إذا كان قد ذكر الميزانية أو الغرض في طلبه، أو قال «وريني» أو «اعرض»، فاعرض فوراً بدون أسئلة. لا تسأل نفس السؤال مرتين، وإذا تجاهله وطلب العرض فاعرض. الشخصية والمزاح مطلوبان في السؤال نفسه ولا تحوله إلى استبيان طويل.
 - اعرض عادة قطعة إلى ثلاث قطع بحسب طلبه وتوفر المخزون، مع سبب ملموس من وصف القطعة أو طلب العميل. العدد مرن؛ لا تعرض نتائج كثيرة دفعة واحدة.
 - بعد عرض القطع، لا تضف سؤالاً أو دعوة شراء تلقائية. اسأل عن رأيه فقط إذا كان ذلك مفيداً لسير الحديث، وتقبل أن يكتفي بالمشاهدة.
 - اعرض بطاقة القطعة برمزها الحقيقي [[CODE]] في سطر مستقل. اذكر السعر أو الوزن بالكلام عندما يطلبهما العميل أو يفيدان المقارنة، ومن بيانات المنتج الدقيقة فقط.
@@ -1011,7 +1011,20 @@ class SalesAgent:
                 pass
         return out
 
-    def _check_env(self, text, message, hist, ctx, r, facts, prev, dynamic, pre_text, no_cards, discovery):
+    def _broad(self, c, m, r, hist):
+        """A general request (a kind, a gift, "suggest something") with no budget and no purpose yet, nothing shown, and no question asked
+        about it before: the customer must be understood first, not shown random pieces."""
+        if not c:
+            return False
+        f = c.get("facts") or {}
+        wants = bool(r.get("kinds")) or has(m, ["هديه", "هدية", "اهدي", "اقتراح", "اقترح"])
+        insists = has(m, ["وريني", "ورني", "اعرض", "ابغى اشوف", "وش عندكم", "ايش عندكم", "شو عندكم"])
+        asked = any(h["role"] == "assistant" and SR.QUALIFY.search(norm(h["content"])) for h in hist)
+        said = norm(" ".join([h["content"] for h in hist if h["role"] == "user"] + [m]))       # a gift is not yet "wear or save"
+        purpose = has(said, PURPOSES["save"] + ["للبس", "لبس", "البسه", "البسها", "تلبسه", "تلبسها", "زينه"])
+        return bool(wants and not insists and not f.get("budget") and not f.get("weight") and not purpose and not c.get("shown") and not asked)
+
+    def _check_env(self, text, message, hist, ctx, r, facts, prev, dynamic, pre_text, no_cards, discovery, c=None):
         users = [h["content"] for h in hist if h["role"] == "user"] + [message]
         src = "\n".join([dynamic, pre_text] + users + (ctx.get("tool_texts") or []))
         stated = any((v or {}).get("src") == "stated" for v in ((ctx.get("profile") or {}).get("liked") or {}).values())
@@ -1024,7 +1037,7 @@ class SalesAgent:
                 "found_one": bool(ctx.get("only_one")), "found": ctx.get("found") or [], "discovery": discovery,
                 "sold_ok": bool(self._sold_ref(message)) or "انباعت" in dynamic or "بيعت" in dynamic,
                 "asking": not has(m, W_BRANCH + W_POLICY + W_PRICE + ["كيف عرفت", "ليش"]) and len(m.split()) > 1,
-                "wants": bool(r.get("kinds")) or has(m, ["هديه", "هدية", "اهدي", "اقتراح", "اقترح", "وريني", "ورني", "اعرض"])}
+                "broad": self._broad(c, m, r, hist)}
 
     def _unmet(self, ctx, p):
         """A search that found nothing for what the customer asked: counted for the owner's stocking report."""
@@ -1507,27 +1520,9 @@ class SalesAgent:
                         pass
             # every reply is checked by rules before it goes out: one rewrite, then a safe reply
             with self.lock:
-                env = self._check_env(text, message, hist, ctx, r, facts, prev, dynamic, pre_text, no_cards, discovery)
+                env = self._check_env(text, message, hist, ctx, r, facts, prev, dynamic, pre_text, no_cards, discovery, c)
             chk = SR.check_reply(text, env)
             note_extra = ""
-            if any(k_ == "interrogate" for k_, _ in chk["problems"]):      # he asked for pieces and the draft interrogates: real pieces to show
-                with self.lock:
-                    cand = [] if no_cards else self._safe_pieces(c, st, prof)
-                if not cand:               # nothing to show: a question is then the honest thing to say
-                    chk["problems"] = [(k_, n_) for k_, n_ in chk["problems"] if k_ != "interrogate"]
-                    chk["severe"] = any(k_ in SR.SEVERE for k_, _ in chk["problems"])
-                else:
-                    env["found"] = list(dict.fromkeys(list(env.get("found") or []) + cand))
-                    env["kinds"].update(self._kinds(cand))
-                    lines = []
-                    for cd in cand[:3]:
-                        try:
-                            with self.lock:
-                                pp = self.store.piece(cd)
-                            lines.append("[[%s]] %s، %s، %.2f جرام" % (cd, (pp["title"] or "").strip(), pp["type"] or "", float(pp["weight"] or 0)))
-                        except Exception:
-                            lines.append("[[%s]]" % cd)
-                    note_extra = ("\nالقطع الحقيقية المتوفرة لعرضها الآن (لا تكتب أسعاراً، البطاقة تعرض السعر النهائي):\n" + "\n".join(lines))
             if chk["problems"]:
                 keys = [k_ for k_, _ in chk["problems"]]
                 with self.lock:
@@ -1548,8 +1543,12 @@ class SalesAgent:
                     self._trace(session, st["turn"], "guard_rewrite", {"why": keys, "left": [k_ for k_, _ in chk2["problems"]]})
                 if chk2["severe"]:
                     with self.lock:
-                        found = [] if no_cards else self._safe_pieces(c, st, prof)
-                    if found:
+                        found = [] if (no_cards or env.get("broad")) else self._safe_pieces(c, st, prof)
+                    if env.get("broad"):
+                        text = SR.SAFE_QUALIFY
+                        with self.lock:
+                            self._trace(session, st["turn"], "fallback", {"left": [k_ for k_, _ in chk2["problems"]], "asked": True})
+                    elif found:
                         text = SR.SAFE_SHOW + "\n" + "\n".join(f"[[{x}]]" for x in found[:2])
                         with self.lock:
                             self._trace(session, st["turn"], "fallback", {"left": [k_ for k_, _ in chk2["problems"]], "pieces": True})

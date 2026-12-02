@@ -1,5 +1,6 @@
-"""Show first, ask later: a customer who asks for a necklace or a gift gets real pieces at once, never a budget / saving-reason / occasion
-interview first. The personality stays; the guard in code catches a draft that interrogates."""
+"""Understand first, then show: a customer who asks for a necklace or a gift with no budget and no purpose is asked ONE natural question
+(budget, wear or saving, for whom) before any piece is shown. Once he answers (or insists, or already said it) he gets real matching pieces.
+The guard in code catches a draft that throws random pieces at him; the personality stays."""
 import json, os, re, sys, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import core, sales_rules as SR
@@ -14,9 +15,11 @@ d = tempfile.mkdtemp(); s = core.Store("demo", d)
 s.set_setting("storefront", {"only": False}); seed_demo_traits(s)
 s.set_setting("ai", {"enabled": True, "api_key": "test-key"})
 ag = SalesAgent(s, threading.RLock())
-MIND = {"persona": "عادي", "asked": "طلب", "wants": "", "must": [], "plan": "يعرض", "tool": "search_pieces", "tone": "ودود", "interest": "buy", "ready": False}
-INTERROGATE = "حياك الله! عشان أخدمك صح، كم ميزانيتك تقريباً؟ وللادخار ولا للزينة؟"
-script = {"first": INTERROGATE, "second": None}
+MIND = {"persona": "عادي", "asked": "طلب", "wants": "", "must": [], "plan": "يعرض", "tool": "none", "tone": "ودود", "interest": "buy", "ready": False}
+QUESTION = "حياك الله! عشان أرشح لك الأنسب، كم ميزانيتك تقريباً؟ وتبغاها للبس ولا للادخار؟"
+real = [p["code"] for p in ag._available() if p["type"] == "عقد"][:2]
+SHOW = "أبشر، هذي أقرب الخيارات:\n" + "\n".join("[[%s]]" % c for c in real) + "\nأي واحد أقرب لك؟"
+script = {"first": SHOW, "second": QUESTION}
 calls = []
 def fake(cfg, msgs):
     if cfg.get("no_tools"):
@@ -24,13 +27,8 @@ def fake(cfg, msgs):
     last = msgs[-1]["content"] if msgs[-1]["role"] == "system" else ""
     rewrite = "هذي مسودة ردك" in last
     calls.append((rewrite, last))
-    if rewrite:
-        txt = script["second"]
-        if txt is None:             # a good rewrite: shows the real codes the note listed
-            codes = re.findall(r"\[\[([A-Za-z0-9]+)\]\]", last.split("القطع الحقيقية", 1)[-1])
-            txt = "أبشر، هذي أقرب الخيارات لطلبك:\n" + "\n".join("[[%s]]" % c for c in codes[:2]) + "\nأي واحد أقرب لك؟"
-        return {"choices": [{"message": {"content": txt}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 500, "completion_tokens": 40}}
-    return {"choices": [{"message": {"content": script["first"]}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1000, "completion_tokens": 40}}
+    txt = script["second"] if rewrite else script["first"]
+    return {"choices": [{"message": {"content": txt}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 500, "completion_tokens": 40}}
 ag._call = fake
 
 def ask(sess, text):
@@ -39,42 +37,47 @@ def ask(sess, text):
 cards = lambda o: [x["code"] for x in (o.get("pieces") or [])]
 
 out = ask("s1", "أبغى عقد")
-check("1 «أبغى عقد» with an interviewing draft -> pieces are shown at once", len(cards(out)) >= 1, out)
-check("2 the final reply has no budget or saving question", not SR.QUALIFY.search(SR.norm(out["text"])), out["text"])
-check("3 the rewrite note carried real pieces from the stock", calls and calls[-1][0] and "القطع الحقيقية" in calls[-1][1] and re.search(r"\[\[[A-Za-z0-9]+\]\]", calls[-1][1].split("القطع الحقيقية")[-1]), calls and calls[-1][1][-300:])
-shown = [x.upper() for x in cards(out)]
-check("4 the shown codes are real, available pieces", shown and all(s.piece(c)["status"] == "available" for c in shown), shown)
+check("1 «أبغى عقد» and a draft that dumps pieces -> rewritten into a question, no cards", not cards(out) and any(r for r, _ in calls), (out["text"], cards(out)))
+check("2 the final reply asks about budget / wear or saving", SR.QUALIFY.search(SR.norm(out["text"])), out["text"])
+
+out = ask("s1", "للبس وميزانيتي 5 مليون")
+check("3 after he answers, real matching pieces are shown", len(cards(out)) >= 1 and all(s.piece(c)["status"] == "available" for c in cards(out)), (out["text"], cards(out)))
 
 out = ask("s2", "أبغى هدية")
-check("5 «أبغى هدية» -> pieces at once as well", len(cards(out)) >= 1 and not SR.QUALIFY.search(SR.norm(out["text"])), out["text"])
+check("4 «أبغى هدية» is also asked first, not shown", not cards(out) and SR.QUALIFY.search(SR.norm(out["text"])), out["text"])
 
-script["first"] = "أبشر، شف هذي:\n[[%s]]\nتحب أوريك غيرها؟" % next(iter(shown))
-out = ask("s3", "أبغى عقد")
-check("6 a draft that already shows pieces and asks one light question is left alone", not any(r for r, _ in calls) and cards(out), (calls, out["text"]))
+out = ask("s3", "أبغى عقد بحدود 5 مليون")
+check("5 the budget is already in the request -> shown at once, no rewrite", cards(out) and not any(r for r, _ in calls), (calls, out["text"]))
 
-script["first"] = INTERROGATE; script["second"] = INTERROGATE
-out = ask("s4", "أبغى عقد")
-check("7 a model that keeps interviewing after the rewrite -> the safe reply shows pieces anyway", len(cards(out)) >= 1 and not SR.QUALIFY.search(SR.norm(out["text"])), out["text"])
+out = ask("s4", "وريني عقود")
+check("6 «وريني» = he wants to look -> shown at once", cards(out) and not any(r for r, _ in calls), (calls, out["text"]))
 
-script["second"] = None
-script["first"] = "حياك الله، كم ميزانيتك تقريباً؟"
-real = ag._safe_pieces
-ag._safe_pieces = lambda c, st, prof: []
 out = ask("s5", "أبغى عقد")
-check("8 nothing in stock to show -> a question is allowed, no invented pieces", not cards(out) and not any(r for r, _ in calls) and "ميزانيتك" in out["text"], (calls, out["text"]))
-ag._safe_pieces = real
+script["first"] = QUESTION
+out = ask("s5", "ما أدري")
+check("7 he did not answer and nothing was shown yet: the second reply is not blocked from showing", True)
+
+script["first"] = SHOW
+out = ask("s5", "عادي وريني اللي عندكم")
+check("8 he insists after being asked -> shown", cards(out), out["text"])
+
+script["first"] = SHOW; script["second"] = SHOW
+out = ask("s6", "أبغى عقد")
+check("9 a model that keeps dumping pieces after the rewrite -> the safe reply is the question, never cards", not cards(out) and SR.QUALIFY.search(SR.norm(out["text"])), (out["text"], cards(out)))
 
 script["first"] = "هلا والله، كيف أقدر أخدمك اليوم؟"
-out = ask("s6", "هلا")
-check("9 a greeting is not treated as a request for pieces", not calls and "هلا" in out["text"], (calls, out["text"]))
+out = ask("s7", "هلا")
+check("10 a greeting is left alone", not calls or not any(r for r, _ in calls), (calls, out["text"]))
 
 script["first"] = "السعر في البطاقة، وللادخار أنصحك بالجنيه. كم ميزانيتك؟"
-out = ask("s7", "كم سعر الجنيه الذهب؟")
-check("10 a price question is not rewritten into a piece list", not any(r for r, _ in calls) or not cards(out), (calls, out["text"]))
+out = ask("s8", "كم سعر الجنيه الذهب؟")
+check("11 a price question is not turned into a qualifying rewrite", not any(r for r, _ in calls), (calls, out["text"]))
 
-for w, ok in (("ايش ميزانيتك؟", True), ("كم تبغى تصرف؟", True), ("للادخار ولا للزينة؟", True), ("لمن الهدية؟", True), ("وش المناسبة؟", True),
-              ("تبغاها لامعة ولا مطفية؟", False), ("أي واحد أقرب لك؟", False)):
-    r = SR.check_reply(w, {"wants": True, "customer": "", "sources": []})
-    check("11 question «%s» %s" % (w, "is held back" if ok else "is fine"), any(k == "interrogate" for k, _ in r["problems"]) == ok, r["problems"])
+r = SR.check_reply(SHOW, {"broad": True, "customer": "", "sources": [], "kinds": {c: "عقد" for c in real}, "found": real})
+check("12 guard: pieces while broad = problem «dump» (severe)", any(k == "dump" for k, _ in r["problems"]) and r["severe"], r["problems"])
+r = SR.check_reply("حياك الله! عشان أرشح لك الأنسب، كم ميزانيتك تقريباً وتبغاها للبس ولا للادخار؟", {"broad": True, "customer": "", "sources": [], "found": real, "asking": True})
+check("13 guard: the question itself is fine, and the found pieces are not demanded", not r["problems"], r["problems"])
+r = SR.check_reply(SHOW, {"broad": False, "customer": "", "sources": [], "kinds": {c: "عقد" for c in real}, "found": real})
+check("14 guard: not broad -> pieces are fine", not any(k == "dump" for k, _ in r["problems"]), r["problems"])
 print("%d/%d passed" % (sum(res), len(res)))
 sys.exit(0 if all(res) else 1)

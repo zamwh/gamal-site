@@ -171,7 +171,7 @@ M = Model({"tools": [("search_pieces", {"kind": "طقم", "occasion": "عرس", 
           lambda msgs: {"content": f"هذي خيارات للعرس، سعرها 1,234,567 ريال:\n[[{S0}]]\nشغله ناعم."},
           lambda msgs: {"content": f"هذي خيارات للعرس:\n[[{S0}]]\nشغله ناعم ومتدرج. أي وحدة أقرب لك؟"})
 ag._call_any = M
-out = ag.chat("t3", "أبغى طقم للعرس", visitor="v3")
+out = ag.chat("t3", "أبغى طقم للعرس بحدود 6 مليون", visitor="v3")
 tool_msg = next(m for m in M.seen[1] if m["role"] == "tool")
 check("4f the search result carries its instruction (just in time)", "instructions" in json.loads(tool_msg["content"]), tool_msg["content"][:200])
 check("4g an invented price is rewritten before the customer sees it", "1,234,567" not in out["text"] and out["pieces"] and len(M.seen) == 3, out)
@@ -182,7 +182,7 @@ M = Model({"tools": [("search_pieces", {"kind": "طقم", "count": 2})]},
           {"content": f"آخر قطعة عندنا بـ 999,999 ريال، الحق عليها!\n[[{S0}]]"},
           {"content": f"آخر قطعة بـ 999,999، احجزها بعربون!\n[[{S0}]]"})
 ag._call_any = M
-out = ag.chat("t4", "عندكم أطقم؟", visitor="v4")
+out = ag.chat("t4", "عندكم أطقم بحدود 6 مليون؟", visitor="v4")
 check("4i still wrong after one rewrite -> a safe reply with the real pieces", out["text"].startswith(SR.SAFE_SHOW.split("\n")[0]) and out["pieces"]
       and "999" not in out["text"], out)
 check("4j the safe reply is recorded", "fallback" in [r_["tool"] for r_ in s.q("SELECT tool FROM ai_trace WHERE session='t4'")])
