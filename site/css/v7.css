@@ -243,3 +243,25 @@ html.day .vd-end{color:#c24f3c;background:rgba(194,79,60,.08);border-color:rgba(
   .g2r-n b{font-size:17px}
   .g2r-a{display:none}
 }
+
+/* ---- شريط سعر الذهب الثابت أعلى الموقع، مع سهم منحنٍ خفيف يبيّن الارتفاع أو النزول عن السعر السابق */
+:root{--pb:34px}
+.pbar{position:fixed;top:0;left:0;right:0;height:var(--pb);z-index:60;display:flex;align-items:center;justify-content:center;gap:clamp(14px,3.2vw,40px);
+  font-size:13px;color:#e9dcc0;background:linear-gradient(180deg,#14100a,#1b150c);border-bottom:1px solid rgba(214,168,78,.22);white-space:nowrap;overflow:hidden;padding:0 12px}
+.pbar[hidden]{display:none}
+.pbar .pi{display:inline-flex;align-items:center;gap:8px}
+.pbar .pi>span:first-child{color:#bfae88;font-size:12px}
+.pbar b{font-weight:700;color:#f6e2b0;font-feature-settings:"tnum"}
+.pbar .cur{margin-inline-start:4px;font-size:11px;color:#bfae88;font-weight:500}
+.pbar .dl{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;color:#8f866f}
+.pbar .dl svg{width:17px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.92}
+.pbar .dl.up{color:#7fcf9a}.pbar .dl.dn{color:#ee8f86}.pbar .dl.dn svg{transform:scaleY(-1)}
+.pbar .dl.up svg,.pbar .dl.dn svg{animation:pbf 3.4s ease-in-out infinite}
+@keyframes pbf{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+.pbar .dl.dn svg{animation-name:pbd}@keyframes pbd{0%,100%{transform:scaleY(-1) translateY(0)}50%{transform:scaleY(-1) translateY(-1.5px)}}
+.pbar .sep{width:1px;height:14px;background:rgba(214,168,78,.25)}
+.hdr{top:var(--pb)}
+.pd{padding-top:150px}.lux{padding-top:140px}
+@media(max-width:760px){.pbar{font-size:12px;gap:12px}.pbar .pi>span:first-child{display:none}.pbar .dl{font-size:11px}.pd{padding-top:120px}.phead{padding-top:140px}}
+@media(max-width:380px){.pbar .pi:nth-of-type(2) .dl{display:none}}
+@media(prefers-reduced-motion:reduce){.pbar .dl svg{animation:none!important}}

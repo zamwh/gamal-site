@@ -129,8 +129,20 @@
     inp.addEventListener('input', function () { PC.qty = inp.value; pcUpdate(root); if (!calcSent && inp.value) { calcSent = true; T('calc_use') } });
     pcUpdate(root);
   }
+  function pbDelta(ch) {
+    if (!ch) return '<span class="dl" title="لا تغيير عن السعر السابق"><svg viewBox="0 0 18 14"><path d="M2 8c4-1 9-1 14 0"/></svg></span>';
+    var up = ch > 0;
+    return '<span class="dl ' + (up ? 'up' : 'dn') + '" title="' + (up ? 'ارتفع' : 'نزل') + ' عن السعر السابق"><svg viewBox="0 0 18 14"><path d="M2 12c5 0 9-3 12-9"/><path d="M9.6 3.6L14.2 3l.5 4.6"/></svg><span class="num">' + fmt(conv(Math.abs(ch))) + '</span></span>';
+  }
+  function renderBar() {
+    var bar = $('#pbar'), p = SITE.prices; if (!bar || !p) return;
+    bar.innerHTML = '<span class="pi"><span>ذهب عيار 21</span><b>' + moneyH(p.k21.sell) + '</b>' + pbDelta(p.k21.chg) + '</span><span class="sep"></span>' +
+      '<span class="pi"><span>الجنيه الذهب</span><b>' + moneyH(p.pound.sell) + '</b>' + pbDelta(p.pound.chg) + '</span>';
+    bar.hidden = false;
+  }
   function renderTicker() {
     var p = SITE.prices; if (!p) return;
+    renderBar();
     if ($('#hp21')) { $('#hp21').innerHTML = moneyH(p.k21.sell); $('#hpP').innerHTML = moneyH(p.pound.sell) }
     [['#priceHome', 'H'], ['#priceGold', 'G']].forEach(function (x) { var root = $(x[0]); if (!root) return; root.innerHTML = priceCardHTML(x[1]); bindPriceCard(root); spark($('.spark', root)) });
     if (p.updated && $('#upd2')) {   // prices are set by the shop by hand: say when, and say plainly if they are not from today
