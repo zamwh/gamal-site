@@ -93,6 +93,23 @@ class Bot(threading.Thread):
                 print("telegram notify:", e, flush=True)
         threading.Thread(target=go, daemon=True).start()
 
+    def _file_notice(self):
+        """A one-time message to the owner: whatever NOTIFY.txt (next to this file) says, sent once per change."""
+        import hashlib
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "NOTIFY.txt")
+        if not os.path.exists(path):
+            return
+        raw = open(path, "rb").read()
+        sha = hashlib.sha1(raw).hexdigest()
+        with self.app.lock:
+            if self.app.store.setting("notice_sha", "") == sha:
+                return
+        text = raw.decode("utf-8", "ignore").strip()
+        if text and self.notify_update(text):
+            with self.app.lock:
+                self.app.store.set_setting("notice_sha", sha)
+                self.app.store.db.commit()
+
     def notify_update(self, text):
         """Send a confirmed GitHub pull report; return True if Telegram accepts it."""
         try:
@@ -1017,6 +1034,10 @@ class Bot(threading.Thread):
                     self._channel_tick(token)
                 except Exception as e:
                     print("channel tick:", e, flush=True)
+                try:
+                    self._file_notice()
+                except Exception as e:
+                    print("file notice:", e, flush=True)
             except urllib.error.HTTPError as e:
                 self.status = f"error {e.code}"
                 self.username = ""
