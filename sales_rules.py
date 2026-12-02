@@ -70,6 +70,11 @@ WORDS = {
                  "اخر سعر", "كم اخر", "تراعيني", "راعني", "سعر خاص", "ما تنزل"],
     "complaint": ["شكوى", "اشتكي", "نصب", "نصابين", "غش", "غشاشين", "مغشوش", "زعلان", "زعلانين", "تعامل سيء",
                   "سيئين", "خدمه سيئه", "ما رديتوا", "ما احد يرد", "مقهور", "حراميه", "احتيال", "ظلمتوني"],
+    "authentic": ["ذهب اصلي", "ذهب حقيقي", "اصلي ولا", "اصليه", "مو اصلي", "مش اصلي", "غير اصلي", "اصلي", "ما فيه غش",
+                  "ما فيها غش", "اتاكد من العيار", "اعرف انه ذهب", "اعرف انها ذهب", "كيف اتاكد من الذهب",
+                  "عيار حقيقي", "مختوم", "ختم العيار", "تحليل الذهب", "يتفحص", "فحص الذهب"],
+    "rude": ["ما عندكم احترام", "ما فيكم احترام", "قله ادب", "قليل ادب", "قليلين ادب", "وقحين", "وقحه", "تعامل زباله",
+             "ما تحترمون", "ما تحترمونا", "ما يحترمون", "قله احترام", "قلة احترام"],
     "human": ["اكلم شخص", "اكلم احد", "اكلم موظف", "ابغى موظف", "ابي موظف", "ابغى انسان", "ابي انسان",
               "شخص حقيقي", "انسان حقيقي", "اكلم المبيعات", "ابغى اكلم", "ابي اكلم", "رقمكم", "رقم الواتساب",
               "رقم واتساب", "واتسابكم", "اتصل فيكم", "رقم المحل", "رقم التلفون", "اكلم المحل", "مدير المحل",
@@ -103,6 +108,8 @@ WORDS = {
     "currency": ["سعودي", "ريال سعودي", "دولار", "usd", "sar"],
 }
 RX = {k: _rx(v) for k, v in WORDS.items()}
+STRONG_COMPLAINT = _rx(["شكوى", "اشتكي", "نصب", "نصابين", "غشاشين", "زعلان", "زعلانين", "تعامل سيء", "سيئين", "خدمه سيئه",
+                        "ما رديتوا", "ما احد يرد", "مقهور", "حراميه", "احتيال", "ظلمتوني"])
 # words that are a mother/sister/wife... used without endings (so "امكان" is never "امك")
 RELATIVES = _rx(["اختك", "امك", "زوجتك", "بنتك", "خالتك", "عمتك", "حرمتك", "مرتك", "مدام", "المدام", "والدتك",
                  "خطيبتك", "اهلك", "بنت عمك", "الزوجه", "زوجه"], suffix=False)
@@ -121,17 +128,17 @@ RX_ORDINAL = re.compile(_EDGE + r"(?:ال|لل)?(اول|ثاني|ثالث|راب
 
 FAQ = ("greet", "thanks", "bye", "location", "hours", "gold_price", "karat", "returns", "trade_in", "repairs",
        "sell_gold", "price_lock", "deposit", "instalments", "pay_later", "discount", "complaint", "human", "bot_q",
-       "forecast", "competitor", "account", "injection")
+       "forecast", "competitor", "account", "injection", "authentic", "rude")
 # a question that ends the conversation's selling turn: the shop's rule, and a person from the sales team
 TERMINAL = ("injection", "complaint", "human", "discount", "account")
-POLICY = ("karat", "returns", "trade_in", "repairs", "price_lock", "deposit", "instalments", "pay_later", "sell_gold")
+POLICY = ("authentic", "karat", "returns", "trade_in", "repairs", "price_lock", "deposit", "instalments", "pay_later", "sell_gold")
 NO_OFFER = ("thanks", "bye", "human", "bot_q", "complaint", "account", "discount")
 LABEL = {"greet": "رد السلام", "thanks": "الشكر", "bye": "الوداع", "location": "مكان المحل", "hours": "الدوام",
          "gold_price": "سعر الذهب", "karat": "العيار", "returns": "الإرجاع", "trade_in": "التبديل", "repairs": "التصليح",
          "sell_gold": "بيع الذهب للمحل", "price_lock": "تثبيت السعر", "deposit": "الحجز", "instalments": "التقسيط",
          "pay_later": "الدفع لاحقاً", "discount": "الخصم", "complaint": "الشكوى", "human": "طلب موظف",
          "bot_q": "سؤال هل هو بوت", "forecast": "توقع سعر الذهب", "best_shop": "ترشيح محل مجوهرات في إب", "competitor": "مقارنة بمحل ثاني",
-         "account": "رقم الحساب", "injection": "طلب بيانات داخلية"}
+         "account": "رقم الحساب", "injection": "طلب بيانات داخلية", "authentic": "أصالة الذهب", "rude": "عدم الاحترام"}
 
 
 def route(text, shown=False, ref=None):
@@ -158,6 +165,20 @@ def route(text, shown=False, ref=None):
         intents.remove("greet")
     if "returns" in intents and "ارجع" in t and RX_ORDINAL.search(t):     # «ارجع للأول» is going back, not a return
         intents.remove("returns")
+    # «ما فيه غش؟» is a question about authenticity, not a complaint; real accusations stay complaints
+    if "complaint" in intents and not STRONG_COMPLAINT.search(t) and (
+            "authentic" in intents or re.search(r"كيف|هل|لو|اذا|ايش|وش|؟|\?", t)):
+        intents.remove("complaint")
+    if "authentic" in intents and "complaint" in intents and not STRONG_COMPLAINT.search(t):
+        intents.remove("complaint")
+    # «وين الأسعار؟» asks for prices, not for the shop's address
+    if "location" in intents and re.search(r"(?:^|\s)(?:ال)?(?:سعر|اسعار|اسعاركم|سعركم)", t) and \
+            not re.search("عنوان|موقعكم|مكانكم|لوكيشن|فروع|فرع", t):
+        intents.remove("location")
+        if "gold_price" not in intents:
+            intents.append("gold_price")
+    if "authentic" in intents and ("karat" in intents) and not re.search(r"18|22|24", t):
+        intents.remove("karat")
     faq = [i for i in intents if i in FAQ]
     browse_words = "browse" in intents
     selling = []
@@ -249,6 +270,16 @@ def _a(intent, f, t, k, all_intents):
         if pr.get("k21_buy") and "sell_gold" not in all_intents:
             txt += f" ولو حاب تبيع ذهبك، نشتري الجرام بـ{_money(pr['k21_buy'])} ريال."
         return txt, "وأقدر أقول لك سعر أي قطعة بالضبط.", {}
+    if intent == "authentic":
+        w = _first(f.get("warranty"), 3)
+        base = "كل قطعة عندنا عيار 21 ووزنها ظاهر قدامك في البطاقة، وتقدر تفحصها وتوزنها بنفسك قبل ما تدفع."
+        if w and "عيار" in w:
+            base += " " + re.sub(r"^المحل يتاجر في الذهب فقط، وما عنده خدمة تصليح\.\s*", "", w).strip()
+        else:
+            base += " والفاتورة الرسمية فيها العيار والوزن ومعها رمز تحقق."
+        return base + " وإذا ما تطابقت القطعة مع الفاتورة، لا تكمل الشراء.", None, {}
+    if intent == "rude":
+        return "حقك علينا، أعتذر لك عن أي تقصير.", None, {}
     if intent == "karat":
         return "ذهبنا كله عيار 21، ومعه جنيهات ذهب. ما عندنا عيار 18 ولا 24.", None, {}
     if intent == "returns":
@@ -317,6 +348,8 @@ def answer(intents, f, k=0, text="", closing=True):
     t = norm(text)
     seen, parts, flags = [], [], {}
     close = None
+    if "rude" in intents:
+        intents = ["rude"] + [i for i in intents if i != "rude"]
     for i in intents:
         if i in seen:
             continue
@@ -672,3 +705,22 @@ REPEAT_LINE = "أعتذر عن التكرار. بجاوبك مباشرة على 
 LONG_LINE = "أقدر أختصر لك الجواب أو أفصّله أكثر حسب اللي يناسبك."
 BUSY = "المساعد مشغول الآن. جرّب بعد قليل، وتقدر تتصفح القطع المتوفرة في الموقع."
 OFF = "المساعد غير متاح الآن، وتقدر تتصفح القطع المتوفرة في الموقع."
+
+
+_GREET_S = re.compile(r"^\s*(?:يا\s*)?(?:هلا|اهلا|أهلا|مرحبا|حياك|حياكم|يا هلا)[^.!؟\n]*[.!؟]?\s*")
+
+
+def drop_repeats(pre, clean, had_history=True):
+    """The model's text after a ready answer: no second greeting, and no sentence that only says again what the
+    ready answer already said."""
+    sents = [x for x in re.split(r"(?<=[.!؟])\s+|\n+", clean.strip()) if x.strip()]
+    pre_t = [set(norm(x).split()) for x in re.split(r"(?<=[.!؟])\s+|\n+", pre) if x.strip()]
+    keep = []
+    for x in sents:
+        w = set(norm(x).split())
+        if had_history and _GREET_S.match(x) and len(w) <= 6:
+            continue
+        if len(w) >= 4 and any(len(w & p) / float(len(w | p)) >= .55 for p in pre_t if p):
+            continue
+        keep.append(x)
+    return "\n".join(keep) if keep else clean

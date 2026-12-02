@@ -1,0 +1,23 @@
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sales_rules as S
+F = {"name": "x", "address": "إب", "hours": "9", "prices": {"k21_sell": 52000}, "price_today": True,
+     "warranty": "المحل يتاجر في الذهب فقط، وما عنده خدمة تصليح. الضمان هو عيار 21 ووزن القطعة المكتوبين في الفاتورة الرسمية، ومعها رمز تحقق."}
+n = ok = 0
+def check(name, c, info=""):
+    global n, ok
+    n += 1; ok += bool(c); print(("PASS " if c else "FAIL ") + name, "" if c else info)
+r = S.route("كيف أعرف إنه ذهب أصلي وما فيه غش؟")
+check("1 authenticity question is not a complaint", "complaint" not in r["faq"] and "authentic" in r["faq"], r)
+t = S.answer(r["faq"], F, 0, "x")[0]
+check("2 it explains karat, weight, invoice, verification, no apology/handoff", "رمز تحقق" in t and "آسفين" not in t, t)
+check("3 «وين الأسعار؟» gives the price, not the address", S.route("وين الأسعار؟")["faq"] == ["gold_price"])
+r = S.route("يا ولد وين الأسعار؟ ما عندكم احترام"); t = S.answer(r["faq"], F, 0, "x")[0]
+check("4 rude + price: apology first, then the price", t.startswith("حقك علينا") and "52,000" in t, t)
+check("5 a real accusation is still a complaint", S.route("هذا غش ونصابين")["faq"] == ["complaint"])
+check("6 «وين المحل» is still the address", S.route("وين المحل")["faq"] == ["location"])
+check("7 «لو كان مو أصلي وش يصير؟» is authenticity", S.route("الحلق هذا لو كان مو أصلي وش يصير؟")["faq"] == ["authentic"])
+pre = "ما نسوي تبديل ذهب بذهب. وإذا حاب تبيع ذهبك، المحل يشتريه بسعر شراء اليوم بعد الفحص والوزن قدامك."
+out = S.drop_repeats(pre, "يا هلا يا غالي. إذا ذهبك عيار 21 سعر الشراء 50,000 ريال. وإذا حاب تبيع ذهبك، المحل يشتريه بسعر شراء اليوم بعد الفحص والوزن قدامك. كم عيار ذهبك؟", True)
+check("8 after a ready answer: no second greeting and no repeated sentence", "يا هلا" not in out and out.count("يشتريه") == 0 and "كم عيار" in out, out)
+print("SUMMARY", ok, "/", n)
