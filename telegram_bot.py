@@ -508,9 +508,11 @@ class Bot(threading.Thread):
                 with app.lock:
                     n = 0
                     core.reset_demo_items(app.store)
+                    app.store.set_setting("demo_reset_n", int(app.store.setting("demo_reset_n", 0) or 0) + 1)
+                    app.store.db.commit()
                     n = len(app.store.q("SELECT 1 FROM pieces WHERE status='available' AND show_online=1"))
                 return self._edit(token, chat, mid, "✅ رجعت القطع التجريبية (%d قطعة معروضة في الموقع). الموقع يتحدّث خلال دقيقة.\n"
-                                  "ملاحظة: فواتير التجربة اللي في برنامج الكاشير نفسه تنمسح من هناك بزر «إرجاع القطع التجريبية» في البرنامج." % n, control._back())
+                                  "برنامج الكاشير على اللابتوب يرجّعها عنده مع أول مزامنة (يلزم يكون شغّال ومتصل)." % n, control._back())
             if text == "c:rsy":
                 self._edit(token, chat, mid, "🔄 جاري إعادة التشغيل... اضغط «🩺 حالة النظام» بعد دقيقة.", control._back())
                 control.restart_later()

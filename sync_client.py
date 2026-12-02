@@ -368,6 +368,22 @@ def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
         c["price_pending"] = False
     if body.get("reset_demo"):
         c["reset_server"] = False
+    if "demo_reset" in res:                 # «reset the demo pieces» pressed in Telegram: this computer puts its demo pieces back too
+        try:
+            n = int(res.get("demo_reset") or 0)
+            seen = c.get("demo_reset_seen")
+            if seen is None:
+                c["demo_reset_seen"] = n         # first contact: adopt the server's number, nothing is reset
+            elif n > int(seen):
+                c["demo_reset_seen"] = n
+                if s.mode == "demo":
+                    import core
+                    core.reset_demo_items(s)
+                    for k in ("sent_pieces", "sent_invoices", "server_codes", "conflicts", "sent_voids", "trial_invoices", "settled"):
+                        c[k] = []
+                    c["sent_media"] = {}; c["sent_refs"] = {}; c["pulled_n"] = 0
+        except Exception as e:
+            print("demo reset from server:", e, flush=True)
     if isinstance(res.get("holds"), dict):
         _apply_holds(s, res["holds"], res.get("stock", []))
     if isinstance(res.get("features_off"), list):          # the switches set from Telegram reach this computer
