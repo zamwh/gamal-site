@@ -8,7 +8,7 @@ ROOT = '/home/claude/gamal_pos'; DATA = '/tmp/tst/data_tone'; PORT = 8100
 shutil.rmtree(DATA, ignore_errors=True); os.makedirs(DATA)
 s = core.Store('demo', DATA); mdir = os.path.join(DATA, 'media', 'demo'); os.makedirs(mdir, exist_ok=True)
 clip = '/tmp/tst/tone.mp4'; os.makedirs('/tmp/tst', exist_ok=True)
-subprocess.run(['ffmpeg', '-y', '-f', 'lavfi', '-i', 'color=c=0xac875c:size=720x1280:rate=24:duration=2', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-crf', '10',
+subprocess.run(['ffmpeg', '-y', '-f', 'lavfi', '-i', 'color=c=0xac875c:size=720x1280:rate=24:duration=10', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-crf', '10',
                 '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', clip], capture_output=True, check=True)
 vname, pname = media.compress_video(clip, mdir)
 s.set_setting('hero_video', {'file': vname, 'poster': pname, 'code': ''}); s.db.commit()
