@@ -65,6 +65,11 @@ def sync(store, data):
     applied, conflicts, pieces_in = [], [], []
     # new pieces entered at the branch: the server becomes their home, so the website and every branch see them
     import media, os
+    if data.get("reset_demo") and store.mode == "demo":        # the branch reset its demo items: the website's demo pieces go back too
+        try:
+            core.reset_demo_items(store)
+        except Exception as e:
+            print("reset_demo_items:", e, flush=True)
     for np in (data.get("pieces") or [])[:100]:
         code = str(np.get("code", "")).strip().upper()
         if not code or store.one("SELECT 1 FROM pieces WHERE code=?", (code,)):
@@ -137,7 +142,10 @@ def sync(store, data):
                          pound_buy=pr.get("pound_buy") or None)
     stock = [{"code": p["code"], "status": p["status"], "type": p["type"], "weight": p["weight"], "karat": p["karat"],
               "branch_id": p["branch_id"], "title": (p["title"] if "title" in p.keys() else None) or p["type"],
-              "media": core.piece_roles(p)}
+              "media": core.piece_roles(p),
+              "full": {"making_mode": p["making_mode"], "making_value": p["making_value"], "category": p["category"],
+                       "show_online": bool(p["show_online"]), "style": p.get("style") or "", "occasion": p.get("occasion") or "",
+                       "description": p.get("description") or "", "own_title": p.get("title") or ""}}
              for p in store.list_pieces() if p["status"] in ("available", "reserved")]
     cur = store.current_prices() or {}
     return {"ok": True, "branch_id": branch_id, "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,

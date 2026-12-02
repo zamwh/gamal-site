@@ -8,7 +8,7 @@ import base64
 import hashlib
 import hmac
 import core
-import json
+import json, datetime as dt
 import os
 import re
 import secrets
@@ -134,10 +134,28 @@ class Server:
                 "branches": self.shops(),
                 "pieces": [dict(self.app.agent._public(p, p["price"]), gallery=self.gallery(p))
                            for p in s.list_pieces(status="available") if core.online_ok(s, p, bid)],
+                "soldout": self.soldout(s, bid),
                 "policy": {"deposit": s.policy_text("deposit"), "full": s.policy_text("full")},
                 "ai": bool(ai.get("enabled") and ai.get("api_key")),
                 "hero": ["/media/" + n for n in (s.setting("hero", []) or []) if n][:3],
                 "heroVideo": self._hero_video(s), "arrival": self._arrival(s)}
+
+    def soldout(self, s, bid=False):
+        """Pieces that just sold: they stay on the page greyed out as «نفذ من المخزون», so visitors see the stock is moving."""
+        days = int(s.setting("soldout_days", 21) or 0)
+        if days <= 0:
+            return []
+        since = (dt.datetime.now() - dt.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        rows = s.q("SELECT * FROM pieces WHERE status='sold' AND show_online=1 AND category!='clean_scrap' AND updated_at>=? ORDER BY updated_at DESC LIMIT 12", (since,))
+        out = []
+        for p in rows:
+            if not core.online_ok(s, p, bid):
+                continue
+            try:
+                out.append(dict(self.app.agent._public(p), gallery=self.gallery(p)))
+            except Exception:
+                pass
+        return out
 
     @staticmethod
     def _hero_video(s):
@@ -351,7 +369,8 @@ class Server:
                             rows = app.store.q("SELECT code, status FROM pieces WHERE show_online=1 AND status IN ('available','reserved')"
                                                + (" AND branch_id=?" if bid else ""), (bid,) if bid else ())
                             v = app.store.one("SELECT COALESCE(MAX(updated_at),'') AS v, COUNT(*) AS n FROM pieces")
-                        return self._send(200, {"v": f"{v['v']}|{v['n']}", "available": [r["code"] for r in rows if r["status"] == "available"],
+                            sold = [x["code"] for x in server.soldout(app.store, bid)]
+                        return self._send(200, {"v": f"{v['v']}|{v['n']}", "sold": sold, "available": [r["code"] for r in rows if r["status"] == "available"],
                                                 "reserved": [r["code"] for r in rows if r["status"] == "reserved"]})
                     m = re.fullmatch(r"/api/piece/([A-Za-z0-9]{1,20})", path)
                     if m:

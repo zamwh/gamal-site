@@ -155,6 +155,16 @@ class Api:
             return True
         return self._run(f)
 
+    def reset_demo_items(self):
+        """Back to the demo items (here and on the website); users, prices and the website link stay."""
+        def f():
+            u = self._s.require(self._need_login(), "owner")
+            core.reset_demo_items(self._s)
+            import sync_client
+            sync_client.after_demo_reset(self._s)
+            return True
+        return self._run(f)
+
     # ---- prices / branches
     def set_prices(self, p):
         def f():
@@ -601,8 +611,15 @@ class Api:
     # ---- users / settings
     def users(self):
         return self._run(lambda: (self._s.require(self._need_login(), "owner"), self._s.q(
-            "SELECT u.id,u.username,u.name,u.role,u.active,b.name AS branch_name FROM users u "
-            "LEFT JOIN branches b ON b.id=u.branch_id ORDER BY u.created_at"))[1])
+            "SELECT u.id,u.username,u.name,u.role,u.active,u.branch_id,b.name AS branch_name FROM users u "
+            "LEFT JOIN branches b ON b.id=u.branch_id WHERE u.active IN (0,1) ORDER BY u.created_at"))[1])
+
+    def update_my_account(self, d):
+        return self._run(lambda: self._s.update_my_account(self._need_login(), d.get("current_password"), d.get("name"), d.get("username"), d.get("new_password")))
+
+    def owner_update_user(self, d):
+        return self._run(lambda: self._s.owner_update_user(self._need_login(), d["id"], d.get("name"), d.get("username"), d.get("new_password"), d.get("role"),
+                                                           d["branch_id"] if "branch_id" in d else "__keep__", d.get("active"), bool(d.get("delete"))))
 
     def create_user(self, d):
         return self._run(lambda: (self._s.require(self._need_login(), "owner"), self._s.create_user(

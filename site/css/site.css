@@ -959,3 +959,9 @@ html[dir=ltr] .i.ar{transform:scaleX(-1)}
 @media (hover:none){.card .ph .nv{display:none}.card:hover .ph .dots{bottom:12px}}
 .rail .card .ph .sw{overflow:hidden}
 .rail .card .ph .dots,.rail .card .ph .nv{display:none}
+
+/* sold pieces stay visible, greyed out */
+.card.soldout .ph img{filter:grayscale(1) brightness(.85);opacity:.7}
+.card.soldout .bd h3,.card.soldout .bd .m,.card.soldout .bd .pr{opacity:.55}
+.card.soldout .tag.so{background:#2a2a2a;color:#e8e2d4;border:1px solid rgba(255,255,255,.18)}
+.card.soldout .fav{display:none}

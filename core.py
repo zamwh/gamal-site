@@ -276,6 +276,74 @@ class Store:
         self.db.commit()
         return uid
 
+    def update_my_account(self, uid, current_password, name=None, username=None, new_password=None):
+        """Anyone (the owner too) changes only his own name / username / password, after confirming his current password."""
+        u = self.one("SELECT * FROM users WHERE id=? AND active=1", (uid,))
+        if not u or not hmac.compare_digest(u["pw_hash"], _hash_pw(current_password or "", u["salt"])):
+            raise GoldError("كلمة السر الحالية غير صحيحة")
+        sets, args = [], []
+        if name is not None and name.strip():
+            sets.append("name=?"); args.append(name.strip())
+        if username is not None and username.strip() and username.strip() != u["username"]:
+            sets.append("username=?"); args.append(username.strip())
+        if new_password:
+            if len(new_password) < 6:
+                raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
+            salt = secrets.token_hex(16)
+            sets += ["salt=?", "pw_hash=?"]; args += [salt, _hash_pw(new_password, salt)]
+        if not sets:
+            raise GoldError("ما غيّرت شيء")
+        try:
+            self.db.execute("UPDATE users SET " + ",".join(sets) + " WHERE id=?", args + [uid])
+        except sqlite3.IntegrityError:
+            raise GoldError("اسم المستخدم موجود مسبقاً")
+        self.log(uid, "account_update", "user", uid, {"password": bool(new_password), "username": username})
+        self.db.commit()
+        return True
+
+    def owner_update_user(self, by, target_id, name=None, username=None, new_password=None, role=None, branch_id="__keep__", active=None, delete=False):
+        """Owner only: change, stop (active=0, 1 = resume) or delete (hidden for good, history kept) any other user."""
+        self.require(by, "owner")
+        t = self.one("SELECT * FROM users WHERE id=? AND active IN (0,1)", (target_id,))
+        if not t:
+            raise GoldError("المستخدم غير موجود")
+        if target_id == by:
+            raise GoldError("حسابك أنت تغيّره من «حسابي»")
+        sets, args = [], []
+        if delete:
+            sets.append("active=2")
+        else:
+            if name is not None and name.strip():
+                sets.append("name=?"); args.append(name.strip())
+            if username is not None and username.strip() and username.strip() != t["username"]:
+                sets.append("username=?"); args.append(username.strip())
+            if new_password:
+                if len(new_password) < 6:
+                    raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
+                salt = secrets.token_hex(16)
+                sets += ["salt=?", "pw_hash=?"]; args += [salt, _hash_pw(new_password, salt)]
+            if role is not None and role != t["role"]:
+                if role not in ROLES:
+                    raise GoldError("رتبة غير معروفة")
+                sets.append("role=?"); args.append(role)
+            if branch_id != "__keep__":
+                sets.append("branch_id=?"); args.append(branch_id or None)
+            if active is not None:
+                sets.append("active=?"); args.append(1 if active else 0)
+        if not sets:
+            raise GoldError("ما غيّرت شيء")
+        if (delete or active == 0 or (role is not None and role != "owner")) and t["role"] == "owner":
+            others = self.one("SELECT COUNT(*) n FROM users WHERE role='owner' AND active=1 AND id!=?", (target_id,))["n"]
+            if not others:
+                raise GoldError("لازم يبقى صاحب محل واحد على الأقل")
+        try:
+            self.db.execute("UPDATE users SET " + ",".join(sets) + " WHERE id=?", args + [target_id])
+        except sqlite3.IntegrityError:
+            raise GoldError("اسم المستخدم موجود مسبقاً")
+        self.log(by, "user_delete" if delete else "user_update", "user", target_id, {"username": t["username"]})
+        self.db.commit()
+        return True
+
     def login(self, username, password):
         u = self.one("SELECT * FROM users WHERE username=? AND active=1", (username.strip(),))
         if not u or not hmac.compare_digest(u["pw_hash"], _hash_pw(password, u["salt"])):
@@ -1043,7 +1111,7 @@ def seed_demo(s):
         s._quiet = False
 
 
-def _seed_demo_pieces(s, owner, ids):
+def _seed_demo_pieces(s, owner, ids, coded=False):
     # demo pieces use the shop's real photos (assets/demo), copied into the demo media folder
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "demo")
     dst = os.path.join(s.base_dir, "media", s.mode)
@@ -1062,13 +1130,13 @@ def _seed_demo_pieces(s, owner, ids):
         ("flower", "طقم الوردة الطويل مع الحزام", "طقم", 120.0, 3000, "فخم", "عرس", 2,
          "عقد طويل بوردة وشراشيب، حزام بطبقات، وحلق."),
     ]
-    for photo, title, typ, w, mk, style, occ, b, desc in demo:
+    for n_, (photo, title, typ, w, mk, style, occ, b, desc) in enumerate(demo, 1):
         photos = []
         if os.path.exists(os.path.join(src, photo + ".jpg")):
             shutil.copyfile(os.path.join(src, photo + ".jpg"), os.path.join(dst, "demo_" + photo + ".jpg"))
             photos = ["demo_" + photo + ".jpg"]
         s.add_piece(owner, typ, 21, w, "gram", mk, ids[b], title=title, photos=photos, style=style, occasion=occ,
-                    description=desc)
+                    description=desc, code=(f"D{n_:06d}" if coded else None))
 
 
 def _seed_demo(s):
@@ -1095,6 +1163,35 @@ def _seed_demo(s):
     s.create_purchase(owner, [{"type": "كسر", "karat": 21, "weight": 6.2, "as_scrap": True}],
                       "بائع تجريبي", "770000098", "بطاقة شخصية")
     s.db.commit()
+
+
+def reset_demo_items(s):
+    """Demo mode only: put the demo pieces back as they were at the start (same codes D000001…), wiping demo sales and
+    reservations. Users, prices, settings and the website link stay."""
+    if s.mode != "demo":
+        raise GoldError("هذا الخيار للأغراض التجريبية في وضع التجربة فقط")
+    owner = s.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1")
+    ids = [b["id"] for b in s.q("SELECT id FROM branches ORDER BY rowid")]
+    if not owner or not ids:
+        raise GoldError("لا يوجد مالك أو فرع")
+    ids = (ids * 3)[:3]
+    for t in ("reservations", "invoice_items", "invoices", "scrap_lots", "pieces"):
+        try:
+            s.db.execute(f"DELETE FROM {t}")
+        except Exception:
+            pass
+    for k in ("piece_seq", "invoice_seq", "res_seq"):
+        s.set_setting(k, 0)
+    s._quiet = True
+    try:
+        _seed_demo_pieces(s, owner["id"], ids, coded=True)
+        s.add_piece(owner["id"], "أسورة مستعملة نظيفة", 21, 9.6, "fixed", 0, ids[0], category="clean_scrap",
+                    cost_per_gram=49500, notes="كسر نظيف (تجريبي)", show_online=False, code="D000008")
+    finally:
+        s._quiet = False
+    s.set_setting("piece_interest", {})
+    s.db.commit()
+    return True
 
 
 def clean_old_demo(s):

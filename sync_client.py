@@ -45,7 +45,7 @@ def status(s):
     c = _cfg(s)
     return {"linked": bool(c.get("url") and c.get("key")), "url": c.get("url", ""), "prefix": c.get("prefix", ""),
             "last_ok": c.get("last_ok"), "last_error": c.get("last_error"), "queued_sales": len(_pending_sales(s, c)),
-            "queued_pieces": len(_pending_pieces(s, c)), "conflicts": c.get("conflicts", [])[-20:]}
+            "queued_pieces": len(_pending_pieces(s, c)), "pulled": c.get("pulled_n", 0), "conflicts": c.get("conflicts", [])[-20:]}
 
 
 def _pending_sales(s, c):
@@ -214,6 +214,8 @@ def _round(s, c, snap, timeout, L):
         body["media_updates"] = [dict({"code": p["code"], "showcase": _show(p)},
                                       **({"media": _media(s, p)} if (sigs0.get(p["code"]) if isinstance(sigs0.get(p["code"]), dict) else {}).get("ph") != _ph_sig(p) else {}))
                                  for p in upd]
+    if c.get("reset_server"):
+        body["reset_demo"] = True
     if c.get("price_pending") and pr:
         body["price"] = {k: pr.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy")}
     try:
@@ -236,6 +238,31 @@ def _round(s, c, snap, timeout, L):
     return out
 
 
+def _pull_new_pieces(s, c, stock):
+    """Insert the server's pieces that are missing here (same code, same data; the photos follow in _pull_photos)."""
+    owner = s.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1")
+    br = s.one("SELECT id FROM branches ORDER BY rowid LIMIT 1")
+    if not owner or not br:
+        return []
+    done = []
+    for x in stock:
+        code = str(x.get("code") or "").strip().upper()
+        f = x.get("full")
+        if not code or not isinstance(f, dict) or s.one("SELECT 1 FROM pieces WHERE code=?", (code,)):
+            continue
+        try:
+            s.add_piece(owner["id"], x["type"], x["karat"], x["weight"], f.get("making_mode", "gram"), f.get("making_value", 0), br["id"],
+                        f.get("category", "new"), None, "", bool(f.get("show_online", True)), str(f.get("own_title") or "")[:80], [],
+                        str(f.get("style") or "")[:20], str(f.get("occasion") or "")[:20], str(f.get("description") or "")[:400], code=code)
+            if x.get("status") == "reserved":
+                s.db.execute("UPDATE pieces SET status='reserved' WHERE code=?", (code,))
+            done.append(code)
+        except Exception as e:
+            print("pull piece", code, e, flush=True)
+    s.db.commit()
+    return done
+
+
 def _apply(s, c, body, res, sales, pieces, upd, pr):
     """The answer is in: write it down (short; the lock is held)."""
     c = _cfg(s)
@@ -252,6 +279,16 @@ def _apply(s, c, body, res, sales, pieces, upd, pr):
         c["conflicts"] = (c.get("conflicts", []) + res["conflicts"])[-100:]
     if "price" in body:
         c["price_pending"] = False
+    if body.get("reset_demo"):
+        c["reset_server"] = False
+    # pieces the website has but this computer doesn't: they come down, so the system and the site hold the same stock
+    try:
+        pulled = _pull_new_pieces(s, c, res.get("stock", []))
+        if pulled:
+            c["sent_pieces"] = list(set(c.get("sent_pieces", [])) | set(pulled))[-20000:]
+            c["pulled_n"] = int(c.get("pulled_n", 0)) + len(pulled)
+    except Exception as e:
+        print("pull pieces:", e, flush=True)
     # the shop-wide stock: anything this branch still shows as available but the server no longer offers was sold elsewhere
     live = {x["code"] for x in res.get("stock", [])}
     c["server_codes"] = sorted(live)[-20000:]
@@ -288,3 +325,12 @@ class Worker(threading.Thread):
             except Exception:
                 pass
             time.sleep(self.every)
+
+
+def after_demo_reset(s):
+    """The demo items were reset here: forget what was sent, and tell the website to reset its demo pieces too."""
+    c = _cfg(s)
+    c["sent_pieces"] = []; c["sent_media"] = {}; c["sent_invoices"] = []; c["server_codes"] = []
+    if c.get("url") and c.get("key"):
+        c["reset_server"] = True
+    _save(s, c)

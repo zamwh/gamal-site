@@ -425,8 +425,8 @@
     var strip = g.length ? '<div class="sw' + (multi ? ' multi' : '') + '">' + g.map(function (u) { return '<img loading="lazy" draggable="false" src="' + esc(u) + '" alt="' + esc(p.title) + '">' }).join('') + '</div>' : '';
     if (multi) strip += '<div class="dots">' + g.map(function (u, i) { return '<i' + (i ? '' : ' class="on"') + '></i>' }).join('') + '</div>' +
       '<button class="nv pv" dir="ltr" data-nv="-1" aria-label="الصورة السابقة">›</button><button class="nv nx" dir="ltr" data-nv="1" aria-label="الصورة التالية">‹</button>';
-    return '<article class="card ' + (extra || '') + '" data-code="' + esc(p.code) + '"><div class="ph">' + strip +
-      '<span class="tag">' + p.karat + 'K</span>' + (p.status === 'reserved' ? '<span class="tag l">محجوزة</span>' : p.is_new ? '<span class="tag l nw">وصل حديثاً</span>' : '') +
+    return '<article class="card ' + (p.status === 'sold' ? 'soldout ' : '') + (extra || '') + '" data-code="' + esc(p.code) + '"><div class="ph">' + strip +
+      '<span class="tag">' + p.karat + 'K</span>' + (p.status === 'sold' ? '<span class="tag l so">نفذ من المخزون</span>' : p.status === 'reserved' ? '<span class="tag l">محجوزة</span>' : p.is_new ? '<span class="tag l nw">وصل حديثاً</span>' : '') +
       '<button class="fav' + (fav ? ' on' : '') + '" data-fav="' + esc(p.code) + '" aria-label="اختياراتي"><svg class="i"><use href="#s-heart"/></svg></button><span class="qv">شاهد القطعة</span></div>' +
       '<div class="bd"><h3>' + esc(p.title) + '</h3><div class="m"><span class="num">' + p.weight.toFixed(2) + '</span> جم · عيار 21</div><div class="pr">' + moneyH(p.price) + '</div></div></article>';
   }
@@ -510,6 +510,8 @@
     $('#fltCnt').textContent = nf; $('#fltCnt').classList.toggle('hidden', !nf);
     var so = $('#sort').value; items = items.slice().sort(function (a, b) { return so === 'pa' ? a.price - b.price : so === 'pd' ? b.price - a.price : so === 'wa' ? a.weight - b.weight : so === 'wd' ? b.weight - a.weight : (a.code < b.code ? 1 : -1) });
     var t = term.trim(); if (t) items = items.filter(function (p) { return (p.title + ' ' + p.kind + ' ' + (p.style || '') + ' ' + (p.occasion || '')).indexOf(t) >= 0 });
+    var so2 = (SITE.soldout || []).filter(function (p) { return (!curCol || curCol.f(p)) && (!t || (p.title + ' ' + p.kind).indexOf(t) >= 0) });
+    if (PB === 'all') items = items.concat(so2);
     $('#grid').innerHTML = items.length ? items.map(function (p, i) { return card(p, 'rv' + (i % 4 ? ' d' + (i % 4) : '')) }).join('') : '<div class="empty" style="grid-column:1/-1">ما لقينا قطع بهذا البحث. اسأل المستشار يساعدك.</div>';
     bindCards($('#grid')); reveal();
   }
@@ -528,7 +530,7 @@
       $('#pieceWrap').innerHTML = '<div class="pd"><div class="gal"><div class="main" id="gm" data-role="' + esc(gal[0] ? gal[0].role : '') + '"><img src="' + esc(photos[0] || '') + '" alt="' + esc(p.title) + '">' + (gal.length > 1 ? '<span class="gcnt" id="gcnt">1 / ' + gal.length + '</span>' : '') + '</div>' +
         (photos.length > 1 ? '<div class="th">' + gal.map(function (g, i) { return '<button' + (i ? '' : ' class="on"') + ' data-ph="' + esc(g.url) + '" data-i="' + i + '"><img src="' + esc(g.url) + '" alt="">' + (RL[g.role] ? '<small>' + RL[g.role] + '</small>' : '') + '</button>' }).join('') + '</div>' : '') + '</div>' +
         '<div class="pi"><div class="crumbs"><a href="#home">الرئيسية</a><span>/</span><a href="#collections">المجموعات</a><span>/</span><span>' + esc(p.kind) + '</span></div>' +
-        '<h1>' + esc(p.title) + '</h1>' + (p.status === 'reserved' ? '<span class="avail" style="color:var(--warn)"><i></i>محجوزة حالياً</span>' : '<span class="avail"><i></i>متوفرة · ' + ((SITE.branches || []).length === 1 ? 'تستلمها من المحل' : 'تستلمها من الفرع اللي يريحك') + '</span>') +
+        '<h1>' + esc(p.title) + '</h1>' + (p.status === 'sold' ? '<span class="avail" style="color:var(--mut,#999)"><i></i>نفذ من المخزون · عليها طلب</span>' : p.status === 'reserved' ? '<span class="avail" style="color:var(--warn)"><i></i>محجوزة حالياً</span>' : '<span class="avail"><i></i>متوفرة · ' + ((SITE.branches || []).length === 1 ? 'تستلمها من المحل' : 'تستلمها من الفرع اللي يريحك') + '</span>') +
         '<div class="specs"><div><small>الوزن</small><b class="num">' + p.weight.toFixed(2) + '</b> جم</div><div><small>العيار</small><b class="num">21K</b></div><div><small>رقم القطعة</small><b class="num">' + esc(p.code) + '</b></div></div>' +
         (p.description ? '<p class="desc">' + esc(p.description) + '</p>' : '') +
         '<div class="price">' + moneyH(p.price) + '</div><div class="pnote">' + (CUR === 'YER' ? 'تقريباً ' + esc(money(p.price, 'USD')) + ' · ' + esc(money(p.price, 'SAR')) : esc(money(p.price, 'YER'))) + '</div><div class="pnote2">على سعر ذهب اليوم، والسعر النهائي بسعر يوم الشراء</div>' +
@@ -560,7 +562,7 @@
       bindChatBtns($('#pieceWrap')); var sg = $('#simGrid'); if (sg) bindCards(sg);
     }
     draw(base);
-    if (ONLINE) fetch('/api/piece/' + encodeURIComponent(code)).then(function (r) { return r.ok ? r.json() : null }).then(function (d) { if (!d || d.code !== openCode) return; if (d.status === 'sold' || d.status === 'hidden' || d.status === 'inactive') { $('#pieceWrap').innerHTML = '<div class="empty" style="margin:160px 0">هذه القطعة بيعت أو لم تعد متاحة. <a class="link" href="#collections">شاهد القطع المتوفرة</a></div>'; return } draw(Object.assign({}, base, d)) }).catch(function () { });
+    if (ONLINE) fetch('/api/piece/' + encodeURIComponent(code)).then(function (r) { return r.ok ? r.json() : null }).then(function (d) { if (!d || d.code !== openCode) return; if (d.status === 'hidden' || d.status === 'inactive' || (d.status === 'sold' && !(BY[code] && BY[code].status === 'sold'))) { $('#pieceWrap').innerHTML = '<div class="empty" style="margin:160px 0">هذه القطعة بيعت أو لم تعد متاحة. <a class="link" href="#collections">شاهد القطع المتوفرة</a></div>'; return } draw(Object.assign({}, base, d)) }).catch(function () { });
   }
 
   /* ---------- bride builder ---------- */
@@ -1511,9 +1513,11 @@
       if (!d || d.v === AV) return; var first = !AV; AV = d.v;
       var live = {}; d.available.forEach(function (c) { live[c] = 'available' }); d.reserved.forEach(function (c) { live[c] = 'reserved' });
       var before = SITE.pieces.length, changed = false;
-      SITE.pieces = SITE.pieces.filter(function (p) { if (!live[p.code]) { changed = true; return false } if (p.status !== live[p.code]) { p.status = live[p.code]; changed = true } return true });
+      var soldNow = {}; (d.sold || []).forEach(function (c) { soldNow[c] = 1 }); SITE.soldout = SITE.soldout || [];
+      SITE.pieces = SITE.pieces.filter(function (p) { if (!live[p.code]) { changed = true; if (soldNow[p.code]) { p.status = 'sold'; SITE.soldout.unshift(p) } return false } if (p.status !== live[p.code]) { p.status = live[p.code]; changed = true } return true });
+      var haveSo = {}; SITE.soldout.forEach(function (p) { haveSo[p.code] = 1 }); if ((d.sold || []).some(function (c) { return !haveSo[c] })) { changed = true; fetch('/api/site', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null }).then(function (x) { if (x && x.soldout) { SITE.soldout = x.soldout; BY = {}; SITE.soldout.forEach(function (p) { BY[p.code] = p }); SITE.pieces.forEach(function (p) { BY[p.code] = p }); renderAll(); if (ROUTE === 'collections') route() } }).catch(function () { }) }
       if (first && !changed) return;
-      BY = {}; SITE.pieces.forEach(function (p) { BY[p.code] = p });
+      BY = {}; (SITE.soldout || []).forEach(function (p) { BY[p.code] = p }); SITE.pieces.forEach(function (p) { BY[p.code] = p });
       if (changed) { renderAll(); if (ROUTE === 'collections' || ROUTE === 'piece' || ROUTE === 'bride') route() }
     }).catch(function () { /* offline for a moment: keep what we have, try again next round */ });
   }
@@ -1523,7 +1527,7 @@
 
   /* ---------- boot ---------- */
   function boot() {
-    BY = {}; SITE.pieces.forEach(function (p) { BY[p.code] = p });
+    BY = {}; (SITE.soldout || []).forEach(function (p) { BY[p.code] = p }); SITE.pieces.forEach(function (p) { BY[p.code] = p });
     $$('#cur button').forEach(function (b) { b.classList.toggle('on', b.dataset.c === CUR) });
     renderHero(); renderAll();
     // the one piece that may fill the whole screen: the flower set with the belt, in the middle of the page

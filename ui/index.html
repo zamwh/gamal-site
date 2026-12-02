@@ -498,9 +498,12 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
             <div class="pills"><span id="lkDay" onclick="setTheme('light')">نهاري</span><span id="lkNight" onclick="setTheme('dark')">ليلي</span></div>
           </div>
           <div class="sp-p" data-p="users">
-            <h2>المستخدمين</h2><p class="mut sub">كل عملية تنسجل باسم الموظف.</p>
+            <h2>حسابي</h2><p class="mut sub">كل واحد يغيّر حسابه هو فقط. اكتب كلمة سرك الحالية للتأكيد.</p>
+            <div class="grid g2"><input id="myN" placeholder="الاسم"><input id="myU" placeholder="اسم المستخدم"><input id="myNP" type="password" placeholder="كلمة سر جديدة (اتركها فاضية إن ما تبي تغيّرها)" autocomplete="new-password"><input id="myCP" type="password" placeholder="كلمة سرك الحالية" autocomplete="off"></div>
+            <div style="margin-top:8px"><button class="btn gold" onclick="saveMe()">حفظ حسابي</button></div>
+            <div id="usersAdmin" style="margin-top:22px"><h2>المستخدمين</h2><p class="mut sub">كل عملية تنسجل باسم الموظف. صاحب المحل فقط يعدّل أو يوقف أو يحذف.</p>
             <table id="usersT"></table>
-            <div class="grid g2" style="margin-top:8px"><input id="nuN" placeholder="الاسم"><input id="nuU" placeholder="اسم المستخدم"><input id="nuP" type="password" placeholder="كلمة السر"><select id="nuR"><option value="seller">بائع</option><option value="manager">مدير فرع</option><option value="accountant">محاسب</option></select><select id="nuB"></select><button class="btn gold" onclick="addUser()">إضافة</button></div>
+            <div class="grid g2" style="margin-top:8px"><input id="nuN" placeholder="الاسم"><input id="nuU" placeholder="اسم المستخدم"><input id="nuP" type="password" placeholder="كلمة السر"><select id="nuR"><option value="seller">بائع</option><option value="manager">مدير فرع</option><option value="accountant">محاسب</option></select><select id="nuB"></select><button class="btn gold" onclick="addUser()">إضافة</button></div></div>
           </div>
           <div class="sp-p" data-p="site">
             <h2>الموقع والعرض</h2><p class="mut sub">وصل حديثاً، والمميزة، ورابط الموقع.</p>
@@ -537,7 +540,7 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
           </div>
           <div class="sp-p" data-p="backup">
             <h2>النسخ الاحتياطي</h2><p class="mut sub">نسخة تلقائية كل يوم، وتقدر تاخذ نسخة الحين.</p>
-            <div class="row" style="flex-wrap:wrap"><button class="btn gold" onclick="backup()">نسخة احتياطية الآن</button><button class="btn red" id="resetBtn" onclick="resetDemo()">إعادة ضبط التجربة</button><button class="btn" onclick="toggleMode(true)" id="switchBtn"></button></div>
+            <div class="row" style="flex-wrap:wrap"><button class="btn gold" onclick="backup()">نسخة احتياطية الآن</button><button class="btn" id="resetItemsBtn" onclick="resetDemoItems()">إعادة الأغراض التجريبية</button><button class="btn red" id="resetBtn" onclick="resetDemo()">إعادة ضبط التجربة</button><button class="btn" onclick="toggleMode(true)" id="switchBtn"></button></div>
           </div>
           <div class="sp-p" data-p="about">
             <h2>حول البرنامج</h2>
@@ -842,12 +845,24 @@ async function loadSettings(){loadSync();const s=await api('get_settings');INFO=
   const r=s.reservation;$('rH').value=r.hours;$('rD').value=r.deposit_pct;$('rF').value=r.free_cancel_hours;$('rN').value=r.noshow_deduct_pct;$('rM').value=r.noshow_min;$('rR').value=r.refund_days;
   $('pw').value=s.pound_weight;api('showcase_settings').then(c=>{$('nwD').value=c.new_days}).catch(()=>{});$('mm').value=s.min_scrap_margin;
   $('aiOn').checked=!!s.ai.enabled;$('aiKey').value=s.ai.api_key||'';$('aiModel').value=s.ai.model||'gpt-5-mini';$('aiCap').value=s.ai.monthly_cap_usd??1;$('aiCost').textContent='المصروف هذا الشهر: $'+Number(s.ai_month_cost||0).toFixed(4);
-  $('resetBtn').style.display=INFO.mode==='demo'?'':'none';$('switchBtn').textContent=INFO.mode==='demo'?'الانتقال للوضع الحقيقي':'الانتقال لوضع التجربة';
-  const u=await api('users');$('usersT').innerHTML='<tr><th>الاسم</th><th>المستخدم</th><th>الرتبة</th><th>الفرع</th></tr>'+u.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.username)}</td><td>${RL[x.role]}</td><td>${esc(x.branch_name||'الكل')}</td></tr>`).join('')}
+  $('resetBtn').style.display=INFO.mode==='demo'?'':'none';$('resetItemsBtn').style.display=INFO.mode==='demo'&&USER.role==='owner'?'':'none';$('switchBtn').textContent=INFO.mode==='demo'?'الانتقال للوضع الحقيقي':'الانتقال لوضع التجربة';
+  $('myN').value=USER.name||'';$('myU').value=USER.username||'';$('myCP').value='';$('myNP').value='';
+  $('usersAdmin').style.display=USER.role==='owner'?'':'none';
+  if(USER.role!=='owner')return;
+  const u=await api('users');window._USERS=u;$('usersT').innerHTML='<tr><th>الاسم</th><th>المستخدم</th><th>الرتبة</th><th>الفرع</th><th>الحالة</th><th></th></tr>'+u.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.username)}</td><td>${RL[x.role]}</td><td>${esc(x.branch_name||'الكل')}</td><td>${x.active?'<span class="pill available">شغّال</span>':'<span class="pill inactive">موقوف</span>'}</td><td>${x.id===USER.id?'<span class="mut">أنت</span>':`<button class="btn sm" onclick="editUser('${x.id}')">تعديل</button> <button class="btn sm" onclick="stopUser('${x.id}',${x.active?0:1})">${x.active?'إيقاف':'تشغيل'}</button> <button class="btn sm red" onclick="delUser('${x.id}')">حذف</button>`}</td></tr>`).join('')}
+async function saveMe(){const cp=$('myCP').value;if(!cp)return toast('اكتب كلمة سرك الحالية',true);
+  await api('update_my_account',{current_password:cp,name:$('myN').value,username:$('myU').value.trim(),new_password:$('myNP').value});
+  USER=Object.assign({},USER,{name:$('myN').value,username:$('myU').value.trim()});$('myCP').value='';$('myNP').value='';toast('تم حفظ حسابك');try{shopHeader()}catch(e){}}
+function editUser(id){const x=(window._USERS||[]).find(u=>u.id===id);if(!x)return;
+  modal(`<h2>تعديل ${esc(x.name)}</h2><div class="grid g2"><div><label>الاسم</label><input id="euN" value="${esc(x.name)}"></div><div><label>اسم المستخدم</label><input id="euU" value="${esc(x.username)}"></div><div><label>كلمة سر جديدة (اختياري)</label><input id="euP" type="password" autocomplete="new-password"></div><div><label>الرتبة</label><select id="euR">${['seller','manager','accountant','owner'].map(r=>`<option value="${r}" ${r===x.role?'selected':''}>${RL[r]}</option>`).join('')}</select></div></div><div class="row" style="margin-top:12px"><button class="btn gold" onclick="saveUser('${id}')">حفظ</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`)}
+async function saveUser(id){await api('owner_update_user',{id,name:$('euN').value,username:$('euU').value.trim(),new_password:$('euP').value,role:$('euR').value});closeModal();toast('تم التعديل');loadSettings()}
+async function stopUser(id,a){await api('owner_update_user',{id,active:a});toast(a?'تم التشغيل':'تم الإيقاف');loadSettings()}
+async function delUser(id){if(!confirm('حذف هذا المستخدم نهائياً من القائمة؟ فواتيره القديمة تبقى محفوظة.'))return;await api('owner_update_user',{id,delete:true});toast('تم الحذف');loadSettings()}
 async function saveSettings(){try{await api('showcase_settings',{new_days:+$('nwD').value||0})}catch(e){}await api('save_settings',{shop:{phone:$('shPhone').value,address:$('shAddr').value},reservation:{hours:$('rH').value,deposit_pct:$('rD').value,free_cancel_hours:$('rF').value,noshow_deduct_pct:$('rN').value,noshow_min:$('rM').value,refund_days:$('rR').value},pound_weight:$('pw').value,min_scrap_margin:$('mm').value});toast('تم الحفظ')}
 async function saveAI(){await api('save_settings',{ai:{enabled:$('aiOn').checked,api_key:$('aiKey').value,model:$('aiModel').value.trim(),monthly_cap_usd:+$('aiCap').value}});toast('تم حفظ إعدادات المساعد');loadSettings()}
 async function addUser(){await api('create_user',{name:$('nuN').value,username:$('nuU').value,password:$('nuP').value,role:$('nuR').value,branch_id:$('nuB').value});['nuN','nuU','nuP'].forEach(i=>$(i).value='');toast('تمت الإضافة');loadSettings()}
 async function backup(){const p=await api('backup_now');toast('تم الحفظ: '+p)}
+async function resetDemoItems(){if(!confirm('إرجاع القطع التجريبية كما كانت (هنا وفي الموقع)؟ فواتير وحجوزات التجربة تُمسح. المستخدمون والأسعار والربط يبقون.'))return;await api('reset_demo_items');toast('رجعت الأغراض التجريبية، والموقع يتحدّث خلال دقيقة');loadPieces&&loadPieces();loadSettings()}
 async function resetDemo(){if(!confirm('مسح كل بيانات التجربة وإرجاعها لحالتها الأولى؟ البيانات الحقيقية لن تتأثر.'))return;await api('reset_demo');location.reload()}
 function modal(h){$('modal').innerHTML=h;$('mbg').style.display='flex'}
 function closeModal(){$('mbg').style.display='none'}
