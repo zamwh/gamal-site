@@ -337,6 +337,7 @@
   })();
 
   /* ---------- home categories: two large tiles from the shop's own pieces, then the rest ---------- */
+  function catPic(k) { return (SITE.catImgs || {})[k] || '' }
   function renderCatTiles() {
     var big = $('#g2cBig'), sm = $('#g2cSm'); if (!big || !sm) return;
     var col = function (k) { return COLS.filter(function (c) { return c.key === 'cat-' + k })[0] };
@@ -351,12 +352,13 @@
     big.className = 'g2c-big n' + top.length;
     big.innerHTML = top.map(function (k) {
       var its = items(k).filter(function (p) { return p.photo }), pic = (its.filter(function (p) { return p.featured })[0] || its[0] || {}).photo || 'img/cat_' + k + '.webp';
+      pic = catPic(k) || pic;
       var sub = NAMES[k][1] || cnt(items(k).length);
       return '<a class="g2t g2t-b" href="#collection-cat-' + k + '"><img src="' + esc(pic) + '" alt="" loading="lazy"><span class="g2t-tx"><span><b>' + NAMES[k][0] + '</b><small>' + sub + '</small></span>' + go + '</span></a>';
     }).join('');
     var rest = live.filter(function (k) { return top.indexOf(k) < 0 });
     sm.innerHTML = rest.map(function (k) {
-      var its = items(k).filter(function (p) { return p.photo }), pic = (its[0] || {}).photo || 'img/cat_' + k + '.webp';
+      var its = items(k).filter(function (p) { return p.photo }), pic = catPic(k) || (its[0] || {}).photo || 'img/cat_' + k + '.webp';
       return '<a class="g2r" href="#collection-cat-' + k + '"><span class="g2r-n"><b>' + NAMES[k][0] + '</b><small>' + cnt(items(k).length) + '</small></span><span class="g2r-pv" aria-hidden="true"><img src="' + esc(pic) + '" alt="" loading="lazy"></span><svg class="i ar g2r-a"><use href="#s-arr"/></svg></a>';
     }).join('') + (SITE.prices ? '<a class="g2r g2r-pound" href="#gold"><span class="g2r-n"><b>الجنيهات الذهب</b><small>' + moneyH(SITE.prices.pound.sell) + '</small></span><svg class="i ar g2r-a"><use href="#s-arr"/></svg></a>' : '');
     sm.classList.toggle('empty', !sm.children.length);
@@ -411,7 +413,7 @@
     var r = $('#catRow'); if (!r) return;
     r.innerHTML = CATS.map(function (c) {
       var n = colItems(COLS.filter(function (x) { return x.key === 'cat-' + c[0] })[0]).length;
-      return '<a href="#collection-cat-' + c[0] + '" data-img="img/cat_' + c[0] + '.webp"><b>' + c[1] + '</b><small>' + (n ? n + (n > 2 ? ' قطع' : n === 2 ? ' قطعتين' : ' قطعة') : 'قريباً') + '</small></a>';
+      return '<a href="#collection-cat-' + c[0] + '" data-img="' + esc(catPic(c[0]) || 'img/cat_' + c[0] + '.webp') + '"><b>' + c[1] + '</b><small>' + (n ? n + (n > 2 ? ' قطع' : n === 2 ? ' قطعتين' : ' قطعة') : 'قريباً') + '</small></a>';
     }).join('');
     $$('a', r).forEach(function (a) {
       a.addEventListener('mouseenter', function () { var im = $('#catPv'); im.src = a.dataset.img; im.classList.add('on') });

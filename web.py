@@ -146,7 +146,8 @@ class Server:
                 "policy": {"deposit": s.policy_text("deposit"), "full": s.policy_text("full")},
                 "ai": bool(ai.get("enabled") and ai.get("api_key")),
                 "hero": ["/media/" + n for n in (s.setting("hero", []) or []) if n][:3],
-                "heroVideo": self._hero_video(s), "arrival": self._arrival(s)}
+                "heroVideo": self._hero_video(s), "arrival": self._arrival(s),
+                "catImgs": {k: "/media/" + n for k, n in (s.setting("cat_imgs", {}) or {}).items() if n}}
 
     def live_pieces(self, s, bid=False):
         """Pieces on offer, plus the ones under a website order: those stay on the page marked «محجوزة»."""

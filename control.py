@@ -14,7 +14,7 @@ START = time.time()
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 OPTIONS = [("🩺 حالة النظام", "c:st"), ("🤖 وكيل الزبائن", "c:ai"), ("🎙️ الصوت للزبائن", "c:vo"),
-           ("📞 المكالمات", "c:ph"), ("💬 الواتساب", "c:wa"), ("💰 تحديث سعر الذهب", "c:pr"), ("🖼️ صور الواجهة", "c:hero"), ("⭐ العملاء المميزين", "c:vip"),
+           ("📞 المكالمات", "c:ph"), ("💬 الواتساب", "c:wa"), ("💰 تحديث سعر الذهب", "c:pr"), ("🖼️ صور الواجهة", "c:hero"), ("🗂️ صور الأقسام", "c:cats"), ("⭐ العملاء المميزين", "c:vip"),
            ("📣 اتصل بالمميزين", "c:call"), ("🌐 الدومين", "c:dm"), ("💾 نسخة احتياطية", "c:bk"), ("🔄 إعادة تشغيل", "c:rs"),
            ("🧩 الميزات", "c:ft"), ("📘 الأوامر", "c:help")]
 INTRO = "⚙️ التحكم: كل شي في النظام من هنا. اختر من تحت."
@@ -217,6 +217,58 @@ def hero_view(app):
     if hv.get("file"):
         rows.insert(1, [{"text": "🔗 غيّر قطعة الفيديو", "callback_data": "c:hvl"}, {"text": "🗑️ شيل الفيديو", "callback_data": "c:hvx"}])
     return "\n".join(lines), _back(rows)
+
+
+def cats_view(app):
+    """Section pictures of the site (the home tiles and the sections panel): which are the shop's own and which are the default."""
+    import cat_prompts as cp
+    cur = app.store.setting("cat_imgs", None) or {}
+    lines = ["🗂️ صور الأقسام في الموقع:"]
+    for k, n, site in cp.KINDS:
+        if site:
+            lines.append("• %s: %s" % (n, "صورة خاصة ✅" if cur.get(k) else "الافتراضية"))
+    lines.append("\nاضغط القسم وأرسل صورته (الأفضل طولية 3:4، وكـ «ملف» عشان تبقى جودتها).\nأو اضغط «📋 برومتات الصور» وتطلع لك البرومتات جاهزة للنسخ.")
+    sites = [(k, n) for k, n, site in cp.KINDS if site]
+    rows = [[{"text": "📋 برومتات الصور", "callback_data": "c:cpm"}]]
+    for i in range(0, len(sites), 3):
+        rows.append([{"text": "🔁 " + n, "callback_data": "c:cp:" + k} for k, n in sites[i:i + 3]])
+    rows.append([{"text": "↩️ رجّعها كلها افتراضية", "callback_data": "c:cp0"}])
+    return "\n".join(lines), _back(rows)
+
+
+def prompts_view():
+    import cat_prompts as cp
+    rows = []
+    for i in range(0, len(cp.KINDS), 3):
+        rows.append([{"text": n, "callback_data": "c:pm:" + k} for k, n, _ in cp.KINDS[i:i + 3]])
+    rows.append([{"text": "📤 أرسل الكل", "callback_data": "c:pm:all"}])
+    rows.append([{"text": "↩️ صور الأقسام", "callback_data": "c:cats"}])
+    return ("📋 برومتات صور الأقسام: اضغط النوع وتجيك رسالة فيها البرومت، اضغط عليه مرة وينسخ.\n"
+            "في فلو: ارفع صورة الموديل وصورة القطعة مع البرومت. غيّر لون الحجاب أو اللبس أو الشخصية من عندك وانسخ نفس البرومت."), {"inline_keyboard": rows}
+
+
+def set_cat(app, key, name):
+    with app.lock:
+        cur = dict(app.store.setting("cat_imgs", None) or {})
+        old = cur.get(key)
+        cur[key] = name
+        app.store.set_setting("cat_imgs", cur)
+        app.store.db.commit()
+    if old and old != name:
+        try:
+            from web import media_dir
+            os.remove(os.path.join(media_dir(app.store), old))
+        except Exception:
+            pass
+
+
+def clear_cats(app, key=None):
+    with app.lock:
+        cur = dict(app.store.setting("cat_imgs", None) or {})
+        for k in ([key] if key else list(cur)):
+            cur.pop(k, None)
+        app.store.set_setting("cat_imgs", cur)
+        app.store.db.commit()
 
 
 def set_hero(app, slot, name):

@@ -374,6 +374,35 @@ class Bot(threading.Thread):
             if text == "c:hero":
                 t, k = control.hero_view(app)
                 return self._edit(token, chat, mid, t, k)
+            if text == "c:cats":
+                with app.lock:
+                    t, k = control.cats_view(app)
+                return self._edit(token, chat, mid, t, k)
+            if text == "c:cpm":
+                t, k = control.prompts_view()
+                return self._edit(token, chat, mid, t, k)
+            if text.startswith("c:pm:"):
+                import cat_prompts as cp
+                key = text[5:]
+                keys = [k for k, _, _ in cp.KINDS] if key == "all" else ([key] if key in cp.NAME else [])
+                for k in keys:
+                    body = cp.prompt(k).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    try:
+                        self.call(token, "sendMessage", {"chat_id": chat, "parse_mode": "HTML", "disable_web_page_preview": True,
+                                                         "text": "📋 " + cp.NAME[k] + "\n<pre>" + body + "</pre>"})
+                    except Exception as e:
+                        print("telegram prompt:", e, flush=True)
+                return
+            if text.startswith("c:cp:") and text[5:] in __import__("cat_prompts").SITE_KEYS:
+                import cat_prompts as cp
+                self.hero_wait[chat] = {"kind": "cat", "cat": text[5:], "ts": time.time()}
+                return self._edit(token, chat, mid, "🗂️ أرسل الحين صورة قسم «%s» (الأفضل طولية 3:4، وكـ «ملف» عشان تبقى جودتها)." % cp.NAME[text[5:]],
+                                  control._back([[{"text": "إلغاء", "callback_data": "c:cats"}]]))
+            if text == "c:cp0":
+                control.clear_cats(app)
+                with app.lock:
+                    t, k = control.cats_view(app)
+                return self._edit(token, chat, mid, "✅ رجعت صور الأقسام للافتراضية.\n\n" + t, k)
             if text == "c:hv":
                 self.hero_wait[chat] = {"kind": "video", "ts": time.time()}
                 return self._edit(token, chat, mid, "🎬 أرسل الحين فيديو الواجهة.\nالأفضل ترسله كـ «ملف» (File) عشان تبقى جودته كما هي، وبحجم أقل من 20 ميجا. الصوت يُحذف والفريمات تبقى كما هي.",
@@ -560,6 +589,8 @@ class Bot(threading.Thread):
         kind = w.get("kind", "slot")
         doc = msg.get("document") or {}
         is_vid = bool(msg.get("video") or msg.get("animation") or doc.get("mime_type", "").startswith("video/"))
+        if kind == "cat" and is_vid:
+            return self.send(token, chat, "هذا فيديو. أرسل صورة للقسم.")
         if kind == "video" and not is_vid:
             return self.send(token, chat, "أرسل فيديو (الأفضل كـ «ملف»).")
         if kind != "video" and is_vid:
@@ -589,7 +620,7 @@ class Bot(threading.Thread):
                     from PIL import Image
                 except ImportError:
                     Image = None
-                pre = "ar_" if kind == "arrival" else ""
+                pre = "ar_" if kind == "arrival" else ("ct_" if kind == "cat" else "")
                 if Image is None:        # no Pillow on this server: the photo is kept exactly as it came
                     with self.app.lock:
                         name = media.save_raw_image(raw, media_dir(self.app.store), pre)
@@ -598,7 +629,16 @@ class Bot(threading.Thread):
                     im.load()
                     with self.app.lock:
                         name = (media.save_image(im, media_dir(self.app.store), None, None, False, prefix="ar_", quality=92, max_edge=2000)
-                                if kind == "arrival" else media.save_image(im, media_dir(self.app.store), None, None, False))
+                                if kind == "arrival" else
+                                media.save_image(im, media_dir(self.app.store), None, None, False, prefix="ct_", quality=92, max_edge=1600)
+                                if kind == "cat" else media.save_image(im, media_dir(self.app.store), None, None, False))
+                if kind == "cat":
+                    import cat_prompts as cp
+                    control.set_cat(self.app, w.get("cat", ""), name)
+                    self.hero_wait.pop(chat, None)
+                    with self.app.lock:
+                        t, k = control.cats_view(self.app)
+                    return self.send(token, chat, "✅ تغيرت صورة قسم «%s» في الموقع.\n\n" % cp.NAME.get(w.get("cat"), "") + t, markup=k)
                 if kind == "arrival":
                     control.set_arrival(self.app, name)
                     done = "✅ صورة «وصل حديثاً» تغيرت."
