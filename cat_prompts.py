@@ -43,23 +43,33 @@ _NEG = ("NEGATIVE: no text, no watermark, no logo, no visible face, no eyes, no 
 
 # the shot of each kind of piece (the model, her dress and her hijab come from the model image)
 _SHOT = {
-    "necklaces": "SHOT: chest-level crop of the closed black dress under the hijab. The necklace lies on the dress in the exact centre, "
-                 "front view, symmetrical, its full length visible from the neck line to the lowest pendant or tassel. Fingertips of both "
-                 "hands may lift the chain lightly at both sides.",
-    "sets": "SHOT: upper-body crop from the hijab edge down to the waist, a slight three-quarter turn, the whole set worn together and "
-            "visible: necklace on the dress, both earrings, and the bracelet or ring if the set has them. Each piece is complete and sharp.",
-    "earrings": "SHOT: tight three-quarter side view of one ear area, the earring hanging free in the centre-right of the frame, the hijab "
-                "drawn tight and clean around the ear so the earlobe and the earring are fully clear. Face cropped out.",
-    "rings": "SHOT: close-up of one hand resting softly on the black dress at the waist, the ring on the finger in the exact centre of the "
-             "frame, fingers long and relaxed, the black fabric blurred behind.",
-    "bracelets": "SHOT: close-up of a forearm and wrist resting on the lap, a closed black sleeve ending just above the wrist, the bracelet "
-                 "on the wrist sharp in the exact centre of the frame, the dress blurred behind.",
-    "chains": "SHOT: chest-level crop of the closed black dress under the hijab, the fine chain lying on the dress with every link visible "
-              "and sharp, the pendant (if any) in the exact centre; fingertips may touch the chain lightly.",
-    "belts": "SHOT: waist-level crop from under the chest to the hips on the closed black dress, standing straight, hands resting at the "
-             "sides out of the way, the belt worn at the waist, centred, its full width and every detail sharp.",
-    "gloves": "SHOT: close-up of the back of one hand held softly in front of the black dress, the gold hand piece (kaff) worn on the back of "
-              "the hand and wrist in the exact centre of the frame, fingers relaxed and slightly apart, black sleeve blurred behind.",
+    "necklaces": "SHOT AND POSE: chest-level crop of the closed black dress under the hijab. The model lifts the necklace delicately with the "
+                 "fingertips of both hands at the two sides of the chain, at the height of her collarbone, elbows relaxed, as if she is "
+                 "showing it with pride; the necklace hangs in the exact centre, front view, symmetrical, its full length visible down to "
+                 "the lowest pendant or tassel. Her fingers touch only the chain's outer edge and never cover the design.",
+    "sets": "SHOT AND POSE: upper-body crop from the hijab edge down to the waist, a graceful slight three-quarter turn of the shoulders, the head "
+            "tilted gently away so the face stays out of the frame. One hand rests lightly on the chest beside the necklace, fingers open and "
+            "clear of it, as if presenting it. The whole set is worn and visible: necklace, both earrings, and the bracelet or ring if the "
+            "set has them. Each piece is complete and sharp.",
+    "earrings": "SHOT AND POSE: tight three-quarter side view of the ear area, the model turns her head softly away from the camera and lifts "
+                "her chin a little, one hand gently touching the edge of the hijab behind the ear with the fingertips, the earring hanging "
+                "free in the centre-right of the frame. The hijab is drawn tight and clean around the ear so the earlobe and the earring "
+                "are fully clear. Face cropped out.",
+    "rings": "SHOT AND POSE: close-up of one elegant hand raised in front of the black dress at chest height, the back of the hand toward the "
+             "camera, the ring finger slightly extended and the other fingers softly curled, the wrist turned a little as if admiring the "
+             "ring. The ring is in the exact centre of the frame; the black fabric is blurred behind.",
+    "bracelets": "SHOT AND POSE: close-up of a forearm and wrist lifted in front of the chest, the other hand lightly adjusting the bracelet from the "
+                 "side without covering it, a closed black sleeve ending just above the wrist. The bracelet on the wrist is sharp in the "
+                 "exact centre of the frame, the dress blurred behind.",
+    "chains": "SHOT AND POSE: chest-level crop of the closed black dress under the hijab, one hand lifting the fine chain slightly with two "
+              "fingertips at one side so it falls in a soft curve, every link visible and sharp, the pendant (if any) hanging free in the "
+              "exact centre. The fingers never cover the pendant.",
+    "belts": "SHOT AND POSE: waist-level crop from under the chest to the hips on the closed black dress, the model standing in an elegant "
+             "poised stance with one hand resting lightly on the hip beside the belt (never on it) and the other hand relaxed at her side, "
+             "the belt at the waist, centred, its full width and every detail sharp.",
+    "gloves": "SHOT AND POSE: close-up of the back of one hand raised softly in front of the black dress, the fingers gracefully spread and "
+              "slightly arched as if reaching, the wrist turned a little toward the light, the gold hand piece (kaff) worn on the back of "
+              "the hand and wrist in the exact centre of the frame, black sleeve blurred behind.",
 }
 
 
