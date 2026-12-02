@@ -130,6 +130,22 @@ def run(mode, port):
         time.sleep(1)
         # 14 alive
         c, _ = call('/api/avail'); check(f'[{mode}] 14 the server is still alive after all of it', c in (200, 429) and srv.poll() is None, c)
+        # 16 many customers and the owner at the same moment: every page, the dashboard and the shop's sync in parallel
+        import threading as _th
+        keys = json.loads(call('/api/admin/pos_keys', auth=True)[1] or b'[]')
+        k1 = keys[0]['key'] if isinstance(keys, list) and keys else ''
+        codes, errs16 = [], []
+        def hit(i):
+            paths = [('/api/site', None, False), ('/api/avail', None, False), ('/api/admin/stock', None, True), ('/api/admin/analytics', None, True),
+                     ('/api/admin/requests', None, True), ('/api/admin/settings', None, True), ('/api/pos/sync', {'key': k1, 'sales': []}, False),
+                     ('/api/chat', {'message': 'عندكم أطقم؟', 'session': f's{i}'}, False), ('/api/admin/chats', None, True), ('/', None, False)]
+            for pth, d, au in paths[i % 5:] + paths[:i % 5]:
+                c, b = call(pth, d, auth=au); codes.append(c)
+                if c >= 500 or c == -1: errs16.append((pth, c, b[:80]))
+        ths = [_th.Thread(target=hit, args=(i,)) for i in range(24)]
+        [x.start() for x in ths]; [x.join(60) for x in ths]
+        check(f'[{mode}] 16 24 visitors + the owner + the shop sync at the same moment: no 500, no crash', not errs16 and srv.poll() is None, errs16[:4])
+        time.sleep(1)
         log = open(f'/tmp/tst/sweep_{mode}.log', errors='ignore').read()
         check(f'[{mode}] 15 no Python traceback in the server log', 'Traceback' not in log, log[log.find('Traceback'):][:500])
     finally:

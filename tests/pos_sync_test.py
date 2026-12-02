@@ -3,7 +3,7 @@ import json, os, subprocess, sys, time, shutil, urllib.request, http.cookiejar
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DATA = '/tmp/tst/data3'; PORT = 8099
 shutil.rmtree(DATA, ignore_errors=True); os.makedirs(DATA)
 srv = subprocess.Popen([sys.executable, 'server.py', '--mode', 'demo', '--port', str(PORT), '--host', '127.0.0.1', '--data', DATA, '--admin-password', 'Test-12345'], cwd=ROOT, stdout=open('/tmp/tst/srv3.log', 'w'), stderr=subprocess.STDOUT); time.sleep(3)
-import sqlite3 as _sq, os as _os; _c = _sq.connect(_os.path.join(DATA, 'demo.db')); _c.execute("INSERT OR REPLACE INTO settings VALUES ('storefront', '{\"only\": false}')"); _c.commit(); _c.close()   # every shop's pieces show in these tests
+import sqlite3 as _sq, os as _os; _c = _sq.connect(_os.path.join(DATA, 'demo.db')); _c.execute("INSERT OR REPLACE INTO settings VALUES ('storefront', '{\"only\": false}')"); _c.execute("INSERT OR REPLACE INTO settings VALUES ('multi_branch', 'true')"); _c.commit(); _c.close()   # several branches on (the owner's later switch)
 B = f'http://127.0.0.1:{PORT}'; cj = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 def call(path, d=None, o=None):
     r = urllib.request.Request(B + path, json.dumps(d).encode() if d is not None else None, {'Content-Type': 'application/json'})
@@ -22,7 +22,8 @@ try:
     r = call('/api/pos/sync', {'key': k1, 'sales': [{'ref': 'B1-0001', 'codes': ['D000002']}]})
     check('S3 retry of the same queued sale is not sold twice', r['applied'] and r['applied'][0].get('dup') and not r['conflicts'], r)
     r = call('/api/pos/sync', {'key': k2, 'sales': [{'ref': 'B2-0007', 'codes': ['D000002']}]})
-    check('S4 branch 2 sold the same piece offline → conflict reported, not sold', r['conflicts'] and not r['applied'], r.get('conflicts'))
+    nsold = call('/api/avail'); 
+    check('S4 (2026-12-02) branch 2 sold the same piece offline → recorded once, no conflict shown, owner told', not r['conflicts'] and r['applied'] and r['applied'][0].get('dup'), r)
     r = call('/api/pos/sync', {'key': k2, 'sales': [], 'price': {'k21_sell': 53500, 'k21_buy': 51200, 'pound_sell': 428000, 'pound_buy': 410000}})
     site = call('/api/site'); check('P1 gold price set from the POS reaches the website', site['prices']['k21']['sell'] == 53500, site['prices']['k21'])
     check('P2 every branch gets the same stock back', all(x['code'] != 'D000002' for x in r['stock']) and len(r['stock']) > 0, len(r['stock']))

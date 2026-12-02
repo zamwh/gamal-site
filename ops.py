@@ -128,7 +128,7 @@ def on_sale(s, inv):
         grams = sum(float(i["weight"]) for i in inv.get("items", []))
         lines = "\n".join(f"• {i['description']}{' (' + i['code'] + ')' if i.get('code') else ''} — {float(i['weight']):.2f} جم — {i['line_total']:,.0f}"
                           for i in inv.get("items", []))
-        notify(s, "sale", f"بيع جديد: {inv['total']:,.0f} ريال — {inv.get('branch_name') or ''}",
+        notify(s, "sale", f"بيع جديد: {inv['total']:,.0f} ريال" + (f" — {inv.get('branch_name')}" if len(s.branches()) > 1 and inv.get('branch_name') else ""),
                f"فاتورة {inv['number']} · {grams:.2f} جم · البائع {inv.get('user_name') or ''}\n{lines}", inv["number"])
         c = restock_cfg(s)
         g = grams_since(s, c["since"])
@@ -381,7 +381,7 @@ def shifts(s, limit=60):
 def stocktake_start(s, uid, branch_id=None):
     s.require(uid, "owner", "manager")
     if s.one("SELECT 1 FROM stocktakes WHERE status='open' AND COALESCE(branch_id,'')=?", (branch_id or "",)):
-        raise GoldError("فيه جرد مفتوح لهذا الفرع")
+        raise GoldError("فيه جرد مفتوح")
     tid = new_id()
     s.db.execute("INSERT INTO stocktakes (id,branch_id,user_id,started_at) VALUES (?,?,?,?)", (tid, branch_id or None, uid, now()))
     s.log(uid, "stocktake_start", "stocktake", tid, {"branch": branch_id})
@@ -414,7 +414,7 @@ def stocktake_get(s, tid):
         if c not in exp:
             p = s.one("SELECT p.code, p.status, b.name AS branch_name FROM pieces p JOIN branches b ON b.id=p.branch_id WHERE code=?", (c,))
             extra.append({"code": c, "why": ("مسجلة " + {"sold": "مباعة", "inactive": "موقوفة"}.get(p["status"], p["status"]) +
-                                             f" — {p['branch_name']}") if p else "غير مسجلة في النظام"})
+                                             (f" — {p['branch_name']}" if len(s.branches()) > 1 else "")) if p else "غير مسجلة في النظام"})
     missing = [dict(exp[c]) for c in exp if c not in scanned]
     t.update({"scanned": scanned, "expected_n": len(exp), "found_n": len(found),
               "expected_g": round(sum(v["weight"] for v in exp.values()), 2),
@@ -450,7 +450,7 @@ def stocktake_close(s, uid, tid):
     s.db.execute("UPDATE stocktakes SET status='closed', closed_at=?, result=? WHERE id=?", (now(), json.dumps(res, ensure_ascii=False), tid))
     s.log(uid, "stocktake_close", "stocktake", tid, {"missing": len(res["missing"]), "extra": len(res["extra"])})
     s.db.commit()
-    notify(s, "stocktake", f"انتهى جرد {t.get('branch_name') or 'كل الفروع'}",
+    notify(s, "stocktake", ("انتهى الجرد" if len(s.branches()) <= 1 else f"انتهى جرد {t.get('branch_name') or 'كل الفروع'}"),
            f"المتوقع {res['expected_n']} قطعة ({res['expected_g']} جم) · الموجود {res['found_n']} · ناقص {len(res['missing'])} · زائد {len(res['extra'])}")
     return stocktake_get(s, tid)
 

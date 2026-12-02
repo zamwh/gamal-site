@@ -26,8 +26,9 @@ def configure(s, url, key, prefix):
     if key.strip() and key.strip() != c.get("key"):
         # first link (or a new branch key): sales made before it were trials on this computer; they never reach
         # the website, so a test sale can't sell a real piece. Pieces still go (see _pending_pieces).
-        c["sent_invoices"] = list(set(c.get("sent_invoices", [])) |
-                                  {r["number"] for r in s.q("SELECT number FROM invoices WHERE kind='sale'")})[-5000:]
+        trial = s.q("SELECT id, number FROM invoices WHERE kind='sale'")
+        c["sent_invoices"] = list(set(c.get("sent_invoices", [])) | {r["id"] for r in trial})[-5000:]
+        c["trial_invoices"] = list(set(c.get("trial_invoices", [])) | {r["id"] for r in trial})[-5000:]
         c["server_codes"] = []
     c.update({"url": url.rstrip("/"), "key": key.strip(), "prefix": prefix.strip().upper()})
     _save(s, c)
@@ -45,14 +46,41 @@ def status(s):
     c = _cfg(s)
     return {"linked": bool(c.get("url") and c.get("key")), "url": c.get("url", ""), "prefix": c.get("prefix", ""),
             "last_ok": c.get("last_ok"), "last_error": c.get("last_error"), "queued_sales": len(_pending_sales(s, c)),
-            "queued_pieces": len(_pending_pieces(s, c)), "pulled": c.get("pulled_n", 0), "server_n": c.get("server_n"), "conflicts": c.get("conflicts", [])[-20:]}
+            "queued_pieces": len(_pending_pieces(s, c)), "pulled": c.get("pulled_n", 0), "server_n": c.get("server_n"), "conflicts": []}
+
+
+def _is_sent(c, r, sent=None):
+    sent = sent if sent is not None else set(c.get("sent_invoices", []))
+    return r["id"] in sent or (r["number"] in sent and not c.get("ids_v2_after_reset"))
 
 
 def _pending_sales(s, c):
     sent = set(c.get("sent_invoices", []))
-    rows = s.q("""SELECT i.number, i.customer_name, i.customer_phone FROM invoices i
-                  WHERE i.kind='sale' AND COALESCE(i.status,'')!='void' ORDER BY i.created_at""")
-    return [r for r in rows if r["number"] not in sent]
+    rows = s.q("""SELECT i.id, i.number, i.customer_name, i.customer_phone, i.adjust_amount, i.adjust_reason, i.deposit
+                  FROM invoices i WHERE i.kind='sale' AND COALESCE(i.status,'')!='void' ORDER BY i.created_at""")
+    return [r for r in rows if not _is_sent(c, r, sent)]
+
+
+def _ref(c, r):
+    """The sale's name on the server. Older sales went as «A-DS000001»; numbers start again after a reset or a new
+    install, so every new sale carries its own id too and can never be taken for an old one."""
+    old = (c.get("sent_refs") or {}).get(r["id"])
+    return old or f"{c.get('prefix') or ''}-{r['number']}-{r['id'][:10]}"
+
+
+def _pending_voids(s, c):
+    """Sales the server recorded that were cancelled here afterwards: the server cancels its copy too (the piece is back on sale)."""
+    sent, done = set(c.get("sent_invoices", [])), set(c.get("sent_voids", []))
+    trial = set(c.get("trial_invoices", []))
+    rows = s.q("SELECT id, number, void_reason FROM invoices WHERE kind='sale' AND status='void'")
+    out = []
+    for r in rows:
+        if r["id"] in done or r["id"] in trial or not _is_sent(c, r, sent):
+            continue
+        refs = c.get("sent_refs") or {}
+        codes = [x["code"] for x in s.q("SELECT p.code FROM invoice_items ii JOIN pieces p ON p.id=ii.piece_id WHERE ii.invoice_id=?", (r["id"],))]
+        out.append({"ref": refs.get(r["id"]) or f"{c.get('prefix') or ''}-{r['number']}", "reason": r["void_reason"] or "", "codes": codes, "_id": r["id"]})
+    return out
 
 
 def _pending_pieces(s, c):
@@ -187,8 +215,12 @@ def _snapshot(s, c):
         if waiting & set(codes):            # a piece of this sale is not on the server yet: send it first, the sale next round
             need += [x for x in codes if x in waiting]
             continue
-        sales.append({"ref": (c.get("prefix") or "") + "-" + inv["number"], "codes": codes,
-                      "customer": inv["customer_name"] or "", "phone": inv["customer_phone"] or "", "_n": inv["number"]})
+        lines = s.q("""SELECT p.code, ii.gram_price, ii.making FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                        JOIN pieces p ON p.id=ii.piece_id WHERE i.id=?""", (inv["id"],))
+        sales.append({"ref": _ref(c, inv), "codes": codes,
+                      "items": [{"code": l["code"], "gram_price": l["gram_price"], "making_total": l["making"]} for l in lines],
+                      "adjust": inv["adjust_amount"] or 0, "adjust_reason": inv["adjust_reason"] or "", "deposit": inv["deposit"] or 0,
+                      "customer": inv["customer_name"] or "", "phone": inv["customer_phone"] or "", "_n": inv["id"]})
     pieces, nph = [], 0
     for p in sorted(pend, key=lambda p: p["code"] not in need):       # photos are heavy: about four per round
         k = max(1, sum(1 for v in __import__("core").piece_roles(p).values() if v))
@@ -196,7 +228,7 @@ def _snapshot(s, c):
             break
         pieces.append(dict(p)); nph += k
     upd = [dict(p) for p in _pending_media(s, c)[:2]] if len(pieces) < 2 else []
-    return {"sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices()}
+    return {"sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices(), "voids": _pending_voids(s, c)[:50]}
 
 
 def _round(s, c, snap, timeout, L):
@@ -214,6 +246,8 @@ def _round(s, c, snap, timeout, L):
         body["media_updates"] = [dict({"code": p["code"], "showcase": _show(p)},
                                       **({"media": _media(s, p)} if (sigs0.get(p["code"]) if isinstance(sigs0.get(p["code"]), dict) else {}).get("ph") != _ph_sig(p) else {}))
                                  for p in upd]
+    if snap.get("voids"):
+        body["voids"] = [{k: v for k, v in x.items() if k != "_id"} for x in snap["voids"]]
     if c.get("reset_server"):
         body["reset_demo"] = True
     if c.get("price_pending") and pr:
@@ -228,7 +262,7 @@ def _round(s, c, snap, timeout, L):
             c["last_error"] = f"{time.strftime('%H:%M')} — {str(e)[:120]}"; _save(s, c)
         return {"offline": True, "error": str(e)}
     with L:
-        out = _apply(s, c, body, res, sales, pieces, upd, pr)
+        out = _apply(s, c, body, res, sales, pieces, upd, pr, snap.get("voids") or [])
         stock = res.get("stock", [])
         c = _cfg(s)
     try:
@@ -241,7 +275,7 @@ def _round(s, c, snap, timeout, L):
 def _pull_new_pieces(s, c, stock):
     """Insert the server's pieces that are missing here (same code, same data; the photos follow in _pull_photos)."""
     owner = s.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1")
-    br = s.one("SELECT id FROM branches ORDER BY rowid LIMIT 1")
+    br = {"id": s.main_branch_id()} if s.main_branch_id() else None
     if not owner or not br:
         return []
     done = []
@@ -253,7 +287,11 @@ def _pull_new_pieces(s, c, stock):
         have = s.one("SELECT id, status FROM pieces WHERE code=?", (code,))
         if have:
             # trial mode: the website is the truth for stock; a piece sold here in a trial that never reached the site comes back
-            if s.mode == "demo" and have["status"] in ("sold", "inactive", "transfer") and x.get("status") in ("available", "reserved"):
+            trial = set(c.get("trial_invoices", []))
+            live_sale = [r["id"] for r in s.q("""SELECT i.id FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                                                  WHERE ii.piece_id=? AND i.kind='sale' AND COALESCE(i.status,'')!='void'""", (have["id"],))]
+            if (s.mode == "demo" and have["status"] in ("sold", "inactive", "transfer") and x.get("status") in ("available", "reserved")
+                    and all(i in trial for i in live_sale)):
                 s.db.execute("UPDATE pieces SET status=? WHERE id=?", (x["status"], have["id"]))
                 done.append(code)
             continue
@@ -300,20 +338,27 @@ def _apply_holds(s, holds, stock):
     s.db.commit()
 
 
-def _apply(s, c, body, res, sales, pieces, upd, pr):
+def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
     """The answer is in: write it down (short; the lock is held)."""
     c = _cfg(s)
     done_refs = {a["ref"] for a in res.get("applied", [])} | {x["ref"] for x in res.get("conflicts", [])}
     c["sent_invoices"] = list(set(c.get("sent_invoices", [])) | {x["_n"] for x in sales if x["ref"] in done_refs})[-5000:]
-    c["sent_pieces"] = list(set(c.get("sent_pieces", [])) | {x["code"] for x in res.get("pieces", []) if x.get("ok") or x.get("dup")})[-20000:]
+    refs = dict(c.get("sent_refs") or {})
+    refs.update({x["_n"]: x["ref"] for x in sales if x["ref"] in done_refs})
+    c["sent_refs"] = dict(list(refs.items())[-5000:])
+    vdone = set(res.get("voids_done") or [])
+    if "voids_done" in res:
+        c["sent_voids"] = list(set(c.get("sent_voids", [])) | {v["_id"] for v in voids if v["ref"] in vdone})[-5000:]
+    c["sent_pieces"] = list(set(c.get("sent_pieces", [])) | {x["code"] for x in res.get("pieces", []) if x.get("ok") or x.get("dup") or x.get("error")})[-20000:]   # refused: the owner was told; never stuck «waiting»
     sigs = c.get("sent_media", {})
     byc = {p["code"]: p for p in pieces + upd}
     for x in res.get("pieces", []) + res.get("media", []):
         if (x.get("ok") or x.get("dup")) and x.get("code") in byc:
             sigs[x["code"]] = _media_sig(byc[x["code"]])
     c["sent_media"] = sigs
-    if res.get("conflicts"):
-        c["conflicts"] = (c.get("conflicts", []) + res["conflicts"])[-100:]
+    if res.get("conflicts"):                     # an old server may still answer this; it is written down, never shown to the cashier
+        c["settled"] = (c.get("settled", []) + res["conflicts"])[-100:]
+    c["conflicts"] = []
     if "price" in body:
         c["price_pending"] = False
     if body.get("reset_demo"):
@@ -335,8 +380,10 @@ def _apply(s, c, body, res, sales, pieces, upd, pr):
     live = {x["code"] for x in res.get("stock", [])}
     c["server_codes"] = sorted(live)[-20000:]
     known = set(c["sent_pieces"]) | {x["code"] for x in res.get("stock", [])}
+    freed = {r["code"] for v in _pending_voids(s, c) for r in s.q("""SELECT p.code FROM invoice_items ii JOIN pieces p ON p.id=ii.piece_id
+                                                                    WHERE ii.invoice_id=?""", (v["_id"],))}
     for p in s.q("SELECT code FROM pieces WHERE status IN ('available','reserved')"):
-        if p["code"] in known and p["code"] not in live:
+        if p["code"] in known and p["code"] not in live and p["code"] not in freed:
             core.mark_sold_elsewhere(s, p["code"])
     sp = res.get("prices") or {}
     if sp.get("k21_sell") and not c.get("price_pending") and (not pr or pr.get("k21_sell") != sp["k21_sell"] or pr.get("k21_buy") != sp["k21_buy"]):
@@ -373,6 +420,7 @@ def after_demo_reset(s):
     """The demo items were reset here: forget what was sent, and tell the website to reset its demo pieces too."""
     c = _cfg(s)
     c["sent_pieces"] = []; c["sent_media"] = {}; c["sent_invoices"] = []; c["server_codes"] = []; c["conflicts"] = []; c["pulled_n"] = 0
+    c["sent_refs"] = {}; c["sent_voids"] = []; c["trial_invoices"] = []; c["settled"] = []; c["ids_v2_after_reset"] = True
     if c.get("url") and c.get("key"):
         c["reset_server"] = True
     _save(s, c)

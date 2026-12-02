@@ -56,7 +56,7 @@ async def crawl(b, B, tag, view):
         await pg.wait_for_timeout(1100); shown += 1
         txt = await pg.inner_text('#mp')
         if len(txt.strip()) < 8: badtxt.append((t, 'empty'))
-        for w in ('undefined', 'NaN', '[object'):
+        for w in ('undefined', 'NaN', '[object', 'الفرع', 'فروع', 'فرع '):
             if w in txt: badtxt.append((t, w))
         sw = await pg.evaluate("document.documentElement.scrollWidth")
         if sw > (390 if view == 'phone' else 1440) + 2: overflow.append((t, sw))
@@ -73,7 +73,7 @@ async def crawl(b, B, tag, view):
             except Exception as e: errs.append(f'{t} btn {i}: {str(e)[:70]}')
         await pg.evaluate(f"document.querySelector('aside [data-t=\"{t}\"]').click()"); await pg.wait_for_timeout(300)
     check(f'{tag} {view} B1 all {shown} tabs open and show content', shown >= 8 and not [x for x in badtxt if x[1] == 'empty'], badtxt[:4])
-    check(f'{tag} {view} B2 no "undefined / NaN / [object]" on any tab', not [x for x in badtxt if x[1] != 'empty'], badtxt[:4])
+    check(f'{tag} {view} B2 no "undefined / NaN / [object]" and no word about branches on any tab', not [x for x in badtxt if x[1] != 'empty'], badtxt[:4])
     check(f'{tag} {view} B3 no sideways scroll on any tab', not overflow, overflow[:4])
     check(f'{tag} {view} B4 every button pressed: no script error, no failed request, no 4xx/5xx', not errs and not fails and not bad, (errs[:3], fails[:2], bad[:3]))
     await pg.locator('#out').click(); await pg.wait_for_timeout(800)

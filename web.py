@@ -67,7 +67,10 @@ class Server:
         self.port = port
         self.rate = {}
         self.rate_lock = threading.Lock()
-        self.httpd = ThreadingHTTPServer((host, port), self._handler())
+        class _Srv(ThreadingHTTPServer):
+            request_queue_size = 256         # many visitors at once (a TikTok post): queue them, never reset the connection
+            daemon_threads = True
+        self.httpd = _Srv((host, port), self._handler())
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
     def start(self):
@@ -368,7 +371,9 @@ class Server:
                                 return self._send(404, {"error": "not found"})
                             return self._file(fp, CTYPES[fp.rsplit(".", 1)[1]], "private, no-store")
                         q = {k: v[0] for k, v in urllib.parse.parse_qs(u_q).items()}
-                        return self._send(200, admin.get(app, u, path, q))
+                        with app.lock:                  # one database connection: never two requests in it at once
+                            out = admin.get(app, u, path, q)
+                        return self._send(200, out)
                     if path == "/api/voice/status":     # may this visitor talk to the voice salesman now?
                         v = getattr(app, "voice", None)
                         if not v:
@@ -475,7 +480,9 @@ class Server:
                         u = admin.user_for(app, self.headers.get("Cookie"))
                         if not u:
                             return self._send(401, {"error": "سجّل الدخول"})
-                        return self._send(200, admin.post(app, u, path, data))
+                        with app.lock:
+                            out = admin.post(app, u, path, data)
+                        return self._send(200, out)
                     if path == "/api/ev":
                         if server.limited(ip, "ev"):
                             return self._send(204, b"")

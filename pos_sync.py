@@ -34,17 +34,19 @@ def _branch_for(store, key):
     for bid, k in (store.setting("pos_keys", {}) or {}).items():
         if key and hmac.compare_digest(str(k), str(key)):
             return bid
-    raise GoldError("مفتاح الفرع غير صحيح")
+    raise GoldError("مفتاح الربط غير صحيح")
 
 
 def _branch_user(store, branch_id):
     """A dedicated system seller per branch, so every synced sale is traceable to its branch."""
     name = f"pos_branch_{branch_id}"
-    u = store.one("SELECT id FROM users WHERE username=?", (name,))
+    u = store.one("SELECT id, name FROM users WHERE username=?", (name,))
     if u:
+        if "فرع" in (u["name"] or "") and len(store.branches()) <= 1:      # one shop: no branch in the name on invoices
+            store.db.execute("UPDATE users SET name='برنامج المحل' WHERE id=?", (u["id"],)); store.db.commit()
         return u["id"]
     owner = store.one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")["id"]
-    store.create_user(name, f"برنامج المحل — فرع {branch_id}", "seller", secrets.token_urlsafe(18), branch_id, by=owner)
+    store.create_user(name, "برنامج المحل" if len(store.branches()) <= 1 else f"برنامج المحل — فرع {branch_id}", "seller", secrets.token_urlsafe(18), branch_id, by=owner)
     return store.one("SELECT id FROM users WHERE username=?", (name,))["id"]
 
 
@@ -57,6 +59,129 @@ def _apply_show(store, code, sh, keep_new=False):
     store.db.execute("UPDATE pieces SET new_until=?, featured=?, featured_until=? WHERE code=?",
                      (nu, 1 if sh.get("featured") else 0, d(sh.get("featured_until")), code))
     store.db.commit()
+
+
+def _refs_table(store):
+    store.db.execute("CREATE TABLE IF NOT EXISTS pos_refs (ref TEXT PRIMARY KEY, invoice TEXT, branch TEXT, ts TEXT)")
+
+
+def _invoice_codes(store, number):
+    return {r["code"] for r in store.q("""SELECT p.code FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                                           JOIN pieces p ON p.id=ii.piece_id WHERE i.number=?""", (number,))}
+
+
+def _server_invoice(store, ref, codes):
+    """The server's invoice for a sale the shop sent earlier, or None. Old refs («A-DS000001») were reused after a reset or a new
+    install, so an old match counts only when that invoice still exists and holds the same pieces."""
+    _refs_table(store)
+    row = store.one("SELECT invoice FROM pos_refs WHERE ref=?", (ref,))
+    cands = [row["invoice"]] if row and row["invoice"] else []
+    for a in store.q("SELECT details FROM audit WHERE action='pos_sale' AND details LIKE ? ORDER BY id DESC LIMIT 5", (f'%"ref": "{ref}"%',)):
+        try:
+            cands.append(__import__("json").loads(a["details"]).get("invoice"))
+        except Exception:
+            pass
+    for num in cands:
+        if num and store.one("SELECT 1 FROM invoices WHERE number=?", (num,)) and set(codes) <= _invoice_codes(store, num):
+            return num
+    return None
+
+
+def _known_sale(store, ref, codes):
+    return _server_invoice(store, ref, codes) is not None
+
+
+def _owner(store):
+    return store.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1")["id"]
+
+
+def _tell_owner(store, title, body=""):
+    try:
+        import ops
+        ops.notify(store, "sync", title, body)
+    except Exception as e:
+        print("sync notice:", e, flush=True)
+
+
+def _apply_voids(store, uid, voids):
+    """A sale cancelled in the shop after it reached the server: the server cancels its copy and the piece is on sale again."""
+    done = []
+    for v in voids[:50]:
+        ref = str(v.get("ref", ""))[:60]
+        codes = [str(c).strip().upper() for c in (v.get("codes") or [])][:30]
+        try:
+            num = _server_invoice(store, ref, codes) if codes else None
+            if num:
+                inv = store.invoice(num)
+                if inv["status"] != "void":
+                    store.void_invoice(_owner(store), num, (str(v.get("reason") or "").strip() or "إلغاء من برنامج المحل")[:200])
+        except Exception as e:
+            print("pos void:", ref, e, flush=True)
+        done.append(ref)                  # found or not, the shop stops sending it
+    return done
+
+
+def _settle_sale(store, uid, branch_id, ref, codes, s):
+    """A sale made in the shop has already happened: the piece left the counter. The server records it, whatever its own state
+    says, and anything that needs the owner (a website order on the same piece, a sale entered twice) goes to him on Telegram.
+    The cashier never sees a conflict."""
+    import json as _json
+    notes, sell = [], []
+    lines = {str(i.get("code", "")).strip().upper(): i for i in (s.get("items") or []) if isinstance(i, dict)}
+    for code in codes:
+        p = store.one("SELECT * FROM pieces WHERE code=?", (code,))
+        if not p:
+            notes.append(f"{code}: غير موجودة على الموقع")
+            continue
+        if p["status"] == "sold":
+            prev = store.one("""SELECT i.number, i.user_id FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                                WHERE ii.piece_id=? AND i.kind='sale' AND COALESCE(i.status,'ok')!='void' ORDER BY i.created_at DESC""", (p["id"],))
+            if prev and prev["user_id"] != uid:
+                _tell_owner(store, f"القطعة {code} انباعت في المحل، وكانت مسجلة مبيوعة قبلها ({prev['number']})",
+                            "سُجّلت مرة واحدة فقط. راجع الفاتورة الثانية إذا كانت بالغلط.")
+            continue                                    # the same sale again (renumbered or retried): nothing more to do
+        res = store.one("SELECT * FROM reservations WHERE piece_id=? AND status IN ('pending','active') ORDER BY created_at DESC", (p["id"],))
+        if res and res["status"] == "pending":         # a website order still waiting for its transfer check: the shop sold it first
+            store.db.execute("UPDATE reservations SET status='cancelled', closed_at=?, close_note=? WHERE id=?",
+                             (core.now(), "انباعت في المحل قبل تأكيد التحويل", res["id"]))
+            store.db.execute("UPDATE pieces SET status='available', updated_at=? WHERE id=?", (core.now(), p["id"]))
+            _tell_owner(store, f"انباعت {p['title'] or p['type']} ({code}) في المحل، وكان عليها طلب من الموقع {res['grp'] or res['number']}",
+                        f"تواصل مع {res['customer_name']} {res['customer_phone']} وأرجع له مبلغ التحويل إذا وصل.")
+        elif res and float(s.get("deposit") or 0) + 1 < float(res["deposit"] or 0):
+            _tell_owner(store, f"انباعت {code} في المحل وعليها عربون مدفوع من الموقع {res['grp'] or res['number']}",
+                        f"الفاتورة في المحل ما خصمت العربون ({float(res['deposit'] or 0):,.0f}). راجع الزبون {res['customer_name']} {res['customer_phone']}.")
+        elif p["status"] not in ("available", "reserved"):     # hidden / in transfer / repair here: it was in the shop's hand
+            store.db.execute("UPDATE pieces SET status='available', updated_at=? WHERE id=?", (core.now(), p["id"]))
+        sell.append(code)
+    if not sell:
+        if notes:
+            store.log(uid, "pos_settled", "piece", None, {"ref": ref, "notes": notes})
+            store.db.commit()
+        return {"dup": True, "notes": notes}
+    items = []
+    for code in sell:
+        it = {"code": code}
+        ln = lines.get(code) or {}
+        if ln.get("gram_price"):
+            it["gram_price"] = float(ln["gram_price"])
+        if ln.get("making_total") is not None:
+            it["making_total"] = float(ln["making_total"])
+        items.append(it)
+    try:
+        inv = store.create_sale(uid, items, str(s.get("customer", ""))[:80], str(s.get("phone", ""))[:20],
+                                float(s.get("adjust") or 0), str(s.get("adjust_reason") or "")[:120] or ("من برنامج المحل" if s.get("adjust") else ""),
+                                float(s.get("deposit") or 0), synced=True)
+    except GoldError as e:                            # should not happen; the owner hears of it, the shop does not
+        store.db.rollback()
+        store.log(uid, "pos_unsettled", "piece", None, {"ref": ref, "codes": sell, "error": str(e)})
+        store.db.commit()
+        _tell_owner(store, "بيع من المحل ما انسجّل على الموقع", f"{', '.join(sell)}: {e}")
+        return {"dup": True, "notes": notes + [str(e)]}
+    store.log(uid, "pos_sale", "invoice", None, {"ref": ref, "invoice": inv["number"], "codes": codes})
+    _refs_table(store)
+    store.db.execute("INSERT OR REPLACE INTO pos_refs VALUES (?,?,?,?)", (ref, inv["number"], branch_id, core.now()))
+    store.db.commit()
+    return {"invoice": inv["number"], "notes": notes}
 
 
 def sync(store, data):
@@ -101,6 +226,7 @@ def sync(store, data):
             pieces_in.append({"code": code, "ok": True})
         except Exception as e:
             pieces_in.append({"code": code, "error": str(e)[:120]})
+            _tell_owner(store, f"القطعة {code} من برنامج المحل ما انضافت للموقع", str(e)[:200])
     media_out = []
     owner_id = store.one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")["id"]
     for mu in (data.get("media_updates") or [])[:10]:
@@ -119,25 +245,18 @@ def sync(store, data):
             media_out.append({"code": code, "ok": True})
         except Exception as e:
             media_out.append({"code": code, "error": str(e)[:120]})
+    voids_done = _apply_voids(store, uid, data.get("voids") or [])
     for s in (data.get("sales") or [])[:200]:
-        ref = str(s.get("ref", ""))[:40]
+        ref = str(s.get("ref", ""))[:60]
         codes = [str(c).strip().upper() for c in (s.get("codes") or [])][:30]
         if not codes:
             continue
         # idempotent: a retried sync must not sell twice
-        if ref and store.one("SELECT 1 FROM audit WHERE action='pos_sale' AND details LIKE ?", (f'%"ref": "{ref}"%',)):
+        if ref and _known_sale(store, ref, codes):
             applied.append({"ref": ref, "dup": True})
             continue
-        try:
-            inv = store.create_sale(uid, [{"code": c} for c in codes], str(s.get("customer", ""))[:80],
-                                    str(s.get("phone", ""))[:20])
-            store.log(uid, "pos_sale", "invoice", None, {"ref": ref, "invoice": inv["number"], "codes": codes})
-            store.db.commit()
-            applied.append({"ref": ref, "invoice": inv["number"]})
-        except GoldError as e:
-            store.log(uid, "pos_conflict", "piece", None, {"ref": ref, "codes": codes, "error": str(e)})
-            store.db.commit()
-            conflicts.append({"ref": ref, "codes": codes, "error": str(e)})
+        r = _settle_sale(store, uid, branch_id, ref, codes, s)
+        applied.append(dict(r, ref=ref))
     pr = data.get("price")
     if pr and pr.get("k21_sell") and pr.get("k21_buy"):
         owner = store.one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")["id"]
@@ -152,5 +271,5 @@ def sync(store, data):
                        "description": p.get("description") or "", "own_title": p.get("title") or ""}}
              for p in store.list_pieces() if p["status"] in ("available", "reserved")]
     cur = store.current_prices() or {}
-    return {"ok": True, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
+    return {"ok": True, "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
             "prices": {k: cur.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy", "created_at")}}

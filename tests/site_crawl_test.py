@@ -8,7 +8,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 os.makedirs('/tmp/tst', exist_ok=True)
 res = []
 def check(n, ok, i=''): res.append(bool(ok)); print(('PASS ' if ok else 'FAIL ') + n, '' if ok else str(i)[:400])
-BAD_TEXT = ('undefined', 'NaN', '[object', 'null ', ' null', 'None')
+BAD_TEXT = ('undefined', 'NaN', '[object', 'null ', ' null', 'None', 'الفرع', 'فروع', 'فرع ')
 VIEWS = {'phone': dict(viewport={'width': 360, 'height': 740}, is_mobile=True, has_touch=True),
          'tablet': dict(viewport={'width': 768, 'height': 1024}, has_touch=True),
          'desktop': dict(viewport={'width': 1440, 'height': 900})}

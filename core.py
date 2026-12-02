@@ -185,6 +185,7 @@ class Store:
             self._init_settings()
             if mode == "demo":
                 seed_demo(self)
+        self._one_branch()
 
     # ---- helpers
     def q(self, sql, args=()):
@@ -448,6 +449,47 @@ class Store:
             self.log(None, "one_shop", "branch", gate["id"], {"moved": [[m["code"], m["branch_id"]] for m in moved]})
         self.set_setting("single_shop_v1", "done")
 
+    def main_branch_id(self):
+        """The shop's one branch: the one customers see (next to Jarraan's main gate), else the first."""
+        bid = self.setting("single_branch")
+        if bid and self.one("SELECT 1 FROM branches WHERE id=?", (bid,)):
+            return bid
+        try:
+            sf = storefront(self).get("branch_id")
+        except Exception:
+            sf = None
+        if sf and self.one("SELECT 1 FROM branches WHERE id=?", (sf,)):
+            return sf
+        r = self.one("SELECT id FROM branches ORDER BY rowid LIMIT 1")
+        return r["id"] if r else None
+
+    def _one_branch(self):
+        """Owner, 2026-12-02: one branch everywhere until he says otherwise (setting "multi_branch" brings the others back; they are
+        kept in the database, hidden). Every start: the one branch is fixed, and every piece and user belongs to it."""
+        if self.setting("multi_branch"):
+            return
+        main = self.main_branch_id()
+        if not main:
+            return
+        changed = 0
+        if self.setting("single_branch") != main:
+            self.set_setting("single_branch", main)
+            changed += 1
+        nm = (self.one("SELECT name FROM branches WHERE id=?", (main,)) or {}).get("name") or ""
+        if nm.strip() in ("الفرع الأول", "الفرع الثاني", "الفرع الثالث", "الفرع الرئيسي", ""):       # no branch numbers anywhere
+            changed += self.db.execute("UPDATE branches SET name=? WHERE id=?", (self.SHOP_NAME, main)).rowcount
+        changed += self.db.execute("UPDATE pieces SET branch_id=? WHERE branch_id<>?", (main, main)).rowcount
+        changed += self.db.execute("UPDATE users SET branch_id=? WHERE branch_id IS NOT NULL AND branch_id<>?", (main, main)).rowcount
+        try:
+            st = dict(self.setting("storefront", {}) or {})
+            if st.get("branch_id") and st["branch_id"] != main:
+                st["branch_id"] = main; self.set_setting("storefront", st)
+        except Exception:
+            pass
+        changed += self.db.execute("UPDATE users SET name='المدير (تجريبي)' WHERE name='مدير الفرع (تجريبي)'").rowcount
+        if changed:
+            self.db.commit()
+
     def one_shop(self):
         """The one shop when the system runs as a single shop, else None."""
         bid = self.setting("single_branch")
@@ -455,7 +497,7 @@ class Store:
 
     def branches(self):
         rows = self.q("SELECT * FROM branches ORDER BY rowid")
-        bid = self.setting("single_branch")
+        bid = None if self.setting("multi_branch") else self.setting("single_branch")
         if bid and any(r["id"] == bid for r in rows):
             rows = [r for r in rows if r["id"] == bid]
         order = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس"]
@@ -668,7 +710,9 @@ class Store:
         return inv
 
     def _create_sale(self, uid, items, customer_name="", customer_phone="", adjust_amount=0,
-                    adjust_reason="", deposit=0, pay_method=None):
+                    adjust_reason="", deposit=0, pay_method=None, synced=False):
+        """synced: a sale already made in the shop program, sent by its sync. It happened: its own prices, making and deposit are
+        recorded as they were (the shop already applied the rules and the manager's approvals)."""
         """items: [{"code": str, "gram_price": optional, "making": optional lower making}]
            or a piece sold by weight that was never registered: {"weighed": {"type","weight","karat","making_mode","making_value","note"}}"""
         u = self.user(uid)
@@ -720,24 +764,34 @@ class Store:
                 raise GoldError(f"القطعة {p['code']} غير متاحة للبيع ({p['status']})")
             if res:
                 reserved_numbers.append(res["number"])
-                auto_deposit += res["deposit"]
+                auto_deposit += 0 if synced else res["deposit"]
             # one shop now: pieces entered under another branch's name must not block a sale; the invoice takes the first piece's branch
             branch_id = branch_id or p["branch_id"]
-            base = self.gram_price(p["karat"], "sell")
             override = item.get("gram_price")
+            try:
+                base = self.gram_price(p["karat"], "sell")
+            except GoldError:
+                if not (synced and override):
+                    raise
+                base = float(override)
             gp = float(override) if override not in (None, "") else base
-            if res and res["kind"] == "full":   # paid in full by transfer: price locked at transfer time
+            if synced and item.get("making_total") is not None:     # the shop's making, as charged
+                mt = max(0.0, float(item["making_total"]))
+                item["making"] = mt / max(p["weight"], 0.001) if p["making_mode"] == "gram" else mt
+            if res and res["kind"] == "full" and not (synced and override):   # paid in full by transfer: price locked at transfer time
                 making = p["making_value"] * p["weight"] if p["making_mode"] == "gram" else p["making_value"]
                 gp = (res["quoted_price"] - making) / p["weight"]
                 base = gp
             if gp <= 0:
                 raise GoldError("سعر الجرام غير صحيح")
-            if p["category"] == "clean_scrap" and p["cost_per_gram"] is not None and not (res and res["kind"] == "full"):
+            if p["category"] == "clean_scrap" and p["cost_per_gram"] is not None and not (res and res["kind"] == "full") and not synced:
                 floor = p["cost_per_gram"] + min_margin
                 if gp < floor and u["role"] != "owner":
                     raise GoldError(f"سعر الجرام للقطعة {p['code']} أقل من الحد الأدنى المسموح")
             mk = item.get("making")
-            if mk not in (None, ""):
+            if mk not in (None, "") and synced:
+                mk = max(0.0, float(mk))
+            elif mk not in (None, ""):
                 mk = float(mk)
                 if mk < 0 or mk > p["making_value"]:
                     raise GoldError("المصنعية لا تزيد عن الأصلية ولا تقل عن صفر")
@@ -750,7 +804,9 @@ class Store:
             subtotal += price["total"]
         deposit = float(deposit or 0) + auto_deposit
         total = round(subtotal + adjust_amount - deposit)
-        if total < 0:
+        if total < 0 and synced:
+            total = 0
+        elif total < 0:
             raise GoldError("الإجمالي لا يمكن أن يكون بالسالب")
         inv_id, ts = new_id(), now()
         number = self._next_invoice_no("sale")
@@ -1302,7 +1358,7 @@ def _seed_demo(s):
         ids.append(bid)
     s.db.commit()
     owner = s.create_user("owner", "صاحب المحل (تجريبي)", "owner", "123456")
-    s.create_user("manager", "مدير الفرع (تجريبي)", "manager", "123456", ids[0], by=owner)
+    s.create_user("manager", "المدير (تجريبي)", "manager", "123456", ids[0], by=owner)
     s.create_user("seller", "بائع (تجريبي)", "seller", "123456", ids[0], by=owner)
     s.create_user("accountant", "المحاسب (تجريبي)", "accountant", "123456", None, by=owner)
     s.set_prices(owner, 51500, 49500, usd_rate=535, sar_rate=140)
@@ -1326,7 +1382,7 @@ def reset_demo_items(s):
     ids = [b["id"] for b in s.q("SELECT id FROM branches ORDER BY rowid")]
     if not owner or not ids:
         raise GoldError("لا يوجد مالك أو فرع")
-    ids = (ids * 3)[:3]
+    ids = (ids * 3)[:3] if s.setting("multi_branch") else [s.main_branch_id()] * 3
     for t in ("reservations", "invoice_items", "invoices", "scrap_lots", "pieces"):
         try:
             s.db.execute(f"DELETE FROM {t}")
@@ -1402,7 +1458,7 @@ def refresh_demo_photos(s):
     return n
 
 
-def mark_sold_elsewhere(s, code, where="فرع آخر أو الموقع"):
+def mark_sold_elsewhere(s, code, where="الموقع"):
     """Server says this piece is no longer available: close it here too, so this branch can never sell it."""
     p = s.one("SELECT id, status FROM pieces WHERE code=?", (code,))
     if not p or p["status"] not in ("available", "reserved"):

@@ -1,10 +1,10 @@
-"""Two branch POS databases (offline-capable) + the server. Real HTTP, real sales, real conflicts."""
+"""(Kept for when the owner switches branches back on: setting multi_branch.) Two branch POS databases (offline-capable) + the server. Real HTTP, real sales, real conflicts."""
 import json, os, subprocess, sys, time, shutil, urllib.request, http.cookiejar, base64, io
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import core, sync_client
 T = '/tmp/tst/br'; shutil.rmtree(T, ignore_errors=True); os.makedirs(T + '/srv'); PORT = 8101
 srv = subprocess.Popen([sys.executable, 'server.py', '--mode', 'demo', '--port', str(PORT), '--host', '127.0.0.1', '--data', T + '/srv', '--admin-password', 'Test-12345'], cwd=ROOT, stdout=open(T + '/srv.log', 'w'), stderr=subprocess.STDOUT); time.sleep(3)
-import sqlite3 as _sq, os as _os; _c = _sq.connect(_os.path.join(T + '/srv', 'demo.db')); _c.execute("INSERT OR REPLACE INTO settings VALUES ('storefront', '{\"only\": false}')"); _c.commit(); _c.close()   # every shop's pieces show in these tests
+import sqlite3 as _sq, os as _os; _c = _sq.connect(_os.path.join(T + '/srv', 'demo.db')); _c.execute("INSERT OR REPLACE INTO settings VALUES ('storefront', '{\"only\": false}')"); _c.execute("INSERT OR REPLACE INTO settings VALUES ('multi_branch', 'true')"); _c.commit(); _c.close()   # several branches on (the owner's later switch)
 B = f'http://127.0.0.1:{PORT}'; cj = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 def call(path, d=None, o=None):
     r = urllib.request.Request(B + path, json.dumps(d).encode() if d is not None else None, {'Content-Type': 'application/json'})
@@ -57,7 +57,8 @@ try:
     call('/api/admin/sell', {'code': p2['code']}, op)
     sync_client.configure(A, 'http://127.0.0.1:9', keys[0]['key'], 'A'); A.create_sale(aid, [{'code': p2['code']}], 'زبون ثاني')
     sync_client.configure(A, B, keys[0]['key'], 'A'); r = sync_client.run_once(A)
-    check('10 same piece sold in two places while offline → conflict reported to the branch, never sold twice', r.get('conflicts') and sync_client.status(A)['conflicts'], r.get('conflicts'))
+    check('10 (2026-12-02) same piece sold in two places while offline → never sold twice, nothing shown to the shop as a conflict',
+          r.get('ok') and not r.get('conflicts') and not sync_client.status(A)['conflicts'], r)
 finally:
     srv.terminate()
 print('SUMMARY', sum(1 for r in res if r[1]), '/', len(res))

@@ -166,12 +166,13 @@ class Api:
                 raise GoldError("الإعداد الأول متاح مرة واحدة فقط في الوضع الحقيقي")
             names = [b for b in branches if b.get("name", "").strip()]
             if not names:
-                raise GoldError("أضف فرعاً واحداً على الأقل")
+                raise GoldError("اكتب عنوان المحل")
             for b in names:
                 s.db.execute("INSERT INTO branches VALUES (?,?,?,?,?)",
                              (core.new_id(), b["name"].strip(), b.get("address", ""), b.get("phone", ""), ""))
             s.db.commit()
             s.create_user(username, owner_name, "owner", password)
+            s._one_branch()
             return True
         return self._run(f)
 

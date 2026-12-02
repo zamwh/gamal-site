@@ -101,7 +101,7 @@ def get(app, u, path, q):
             return [dict(k, letter=chr(65 + i), shown=(k["branch_id"] == bid) if bid else True)
                     for i, k in enumerate(pos_sync.keys(s, u["id"]))]
     if path == "/api/admin/me":
-        return {"name": u["name"], "role": u["role"], "mode": s.mode}
+        return {"name": u["name"], "role": u["role"], "mode": s.mode, "multi": len(s.branches()) > 1}
     if path == "/api/admin/analytics":
         if u["role"] not in ("owner", "manager"):
             raise GoldError("غير مصرح")

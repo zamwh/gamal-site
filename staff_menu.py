@@ -144,7 +144,7 @@ def latest_pieces(app):
     for p in rows:
         r = core.piece_roles(p)
         n = sum(1 for k in core.PHOTO_ROLES if r.get(k))
-        out.append(f"{p['code']} · {p['title'] or p['type']} · {_g(p['weight'])} جم · {p['branch']} · {ST.get(p['status'], p['status'])}"
+        out.append(f"{p['code']} · {p['title'] or p['type']} · {_g(p['weight'])} جم · " + (f"{p['branch']} · " if len(app.store.branches()) > 1 else "") + f"{ST.get(p['status'], p['status'])}"
                    f" · {'بدون صور' if not n else 'الصور كاملة' if n == 3 else f'{n} من 3 صور'}"
                    + ("" if p["show_online"] else " · مخفية من الموقع"))
     return "\n".join(out)
@@ -195,7 +195,7 @@ def sales(app, a, b, title):
            f"{_inv(r['invoices'])} · الذهب المباع {_g(r['grams'])} جرام"]
     if float(r.get("making_discount") or 0):
         out.append(f"خصم المصنعية: {_n(r['making_discount'])} ريال")
-    if r.get("by_branch"):
+    if r.get("by_branch") and len(app.store.branches()) > 1:
         out += ["", "حسب الفرع:"] + [f"{x['branch']}: {_n(x['total'])} ريال · {_inv(x['invoices'])}" for x in _by_branch(app, r["by_branch"])]
     if a != b and 1 < len(r.get("by_day") or []) <= 7:
         out += ["", "حسب اليوم:"] + [f"{_day(x['day'])}: {_n(x['total'])} ريال · {_inv(x['invoices'])}" for x in r["by_day"]]
@@ -217,7 +217,8 @@ def stock(app):
     out = ["المخزون الحالي", f"المتاح: {_pcs(ta['n'])} · {_g(ta['g'])} جرام",
            f"المحجوز: {r.get('reserved', 0)} · المعروض في الموقع: {r.get('online', 0)}"]
     out += ["", "حسب النوع:"] + [f"{x['kind']}: {_pcs(x['pieces'])} · {_g(x['grams'])} جم" for x in r.get("by_kind") or []]
-    out += ["", "حسب الفرع:"] + [f"{x['branch']}: {_pcs(x['pieces'])} · {_g(x['grams'])} جم" for x in _by_branch(app, r.get("by_branch"))]
+    if len(app.store.branches()) > 1:
+        out += ["", "حسب الفرع:"] + [f"{x['branch']}: {_pcs(x['pieces'])} · {_g(x['grams'])} جم" for x in _by_branch(app, r.get("by_branch"))]
     return "\n".join(out)
 
 
@@ -226,7 +227,7 @@ def last_invoices(app):
                           WHERE i.kind='sale' AND i.status='ok' ORDER BY i.created_at DESC, i.rowid DESC LIMIT 8""")
     if not rows:
         return "آخر الفواتير\nما فيه فواتير."
-    return "\n".join(["آخر الفواتير"] + [f"{r['number']} · {_n(r['total'])} ريال · {r['branch']} · {_when(r['created_at'])}" for r in rows])
+    return "\n".join(["آخر الفواتير"] + [f"{r['number']} · {_n(r['total'])} ريال · " + (f"{r['branch']} · " if len(app.store.branches()) > 1 else "") + f"{_when(r['created_at'])}" for r in rows])
 
 
 def reservations(app):

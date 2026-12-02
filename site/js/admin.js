@@ -11,7 +11,7 @@
     return fetch(p, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' } : { credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (d) { if (r.status === 401) { loginView(); throw d } if (!r.ok) throw d; return d }) });
   }
-  var ME = null, TAB = 'stock', RANGE = 7;
+  var ME = null, TAB = 'stock', RANGE = 7, MULTI = false;   /* one branch (2026-12-02): no branch column or choice */
   function iso(d) { return d.toISOString().slice(0, 10) }
   function range() { var b = new Date(), a = new Date(); a.setDate(b.getDate() - (RANGE - 1)); return 'a=' + iso(a) + '&b=' + iso(b) }
 
@@ -81,8 +81,8 @@
       mp.innerHTML = head('المخزون والبيع') + '<div class="sub" style="margin:-6px 0 16px">نفس مخزون المحل. القطعة اللي تُباع هنا تختفي من الموقع خلال ثوانٍ، ولا يقدر أحد يحجزها.</div>' +
         (nNeed ? '<div class="box" style="border-color:rgba(217,184,114,.5);margin-bottom:14px"><b>' + nNeed + ' قطعة بانتظار الصور</b><div class="sub" style="margin:4px 0 0">اضغط "الصور" وصوّر من الجوال مباشرة. أو من التليجرام: أزرار الصور تحت تنبيه القطعة الجديدة، أو /photos</div></div>' : '') +
         '<div class="box"><div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap"><input class="inp" id="stq" placeholder="ابحث برقم القطعة أو نوعها" value="' + esc(STQ) + '" style="flex:1;min-width:180px"><button class="btn g" id="addP">+ قطعة جديدة</button></div>' +
-        '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="tbl"><thead><tr><th></th><th>القطعة</th><th>الوزن</th><th>الفرع</th><th>الحالة</th><th>السعر الآن</th><th>الاهتمام</th><th></th></tr></thead><tbody>' +
-        (rows.length ? rows.map(function (r) { var s = STN[r.status] || [r.status, '']; return '<tr><td class="thc">' + (r.thumb ? '<img src="' + esc(r.thumb) + '" alt="">' : '') + '</td><td>' + esc(r.title) + ' <span class="sub" style="margin:0">' + esc(r.code) + '</span>' + phState(r.photos) + '</td><td class="n">' + Number(r.weight).toFixed(2) + '</td><td>' + esc(r.branch) + '</td><td><span class="tag ' + s[1] + '">' + s[0] + '</span>' + (r.online ? '' : ' <span class="sub" style="margin:0">مخفية من الموقع</span>') + '</td><td class="n">' + (r.price ? fmt(r.price) : '—') + '</td><td class="intr">' + (r.views || r.saves ? '<b>' + fmt(r.views || 0) + '</b> شافها<br><b>' + fmt(r.saves || 0) + '</b> حفظها' : '<span class="sub" style="margin:0">—</span>') + '</td><td>' +
+        '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="tbl"><thead><tr><th></th><th>القطعة</th><th>الوزن</th>' + (MULTI ? '<th>الفرع</th>' : '') + '<th>الحالة</th><th>السعر الآن</th><th>الاهتمام</th><th></th></tr></thead><tbody>' +
+        (rows.length ? rows.map(function (r) { var s = STN[r.status] || [r.status, '']; return '<tr><td class="thc">' + (r.thumb ? '<img src="' + esc(r.thumb) + '" alt="">' : '') + '</td><td>' + esc(r.title) + ' <span class="sub" style="margin:0">' + esc(r.code) + '</span>' + phState(r.photos) + '</td><td class="n">' + Number(r.weight).toFixed(2) + '</td>' + (MULTI ? '<td>' + esc(r.branch) + '</td>' : '') + '<td><span class="tag ' + s[1] + '">' + s[0] + '</span>' + (r.online ? '' : ' <span class="sub" style="margin:0">مخفية من الموقع</span>') + '</td><td class="n">' + (r.price ? fmt(r.price) : '—') + '</td><td class="intr">' + (r.views || r.saves ? '<b>' + fmt(r.views || 0) + '</b> شافها<br><b>' + fmt(r.saves || 0) + '</b> حفظها' : '<span class="sub" style="margin:0">—</span>') + '</td><td>' +
           '<button class="btn s" data-ph="' + esc(r.code) + '">الصور</button> ' + (r.status === 'available' || r.status === 'reserved' ? '<button class="btn s g" data-sell="' + esc(r.code) + '">تسجيل بيع</button> ' : '') +
           (r.status === 'available' ? '<button class="btn s" data-st="inactive" data-c="' + esc(r.code) + '">إيقاف</button>' : r.status === 'inactive' ? '<button class="btn s" data-st="available" data-c="' + esc(r.code) + '">تفعيل</button>' : '') + '</td></tr>' }).join('') : '<tr><td colspan="8" class="sub">لا توجد قطع</td></tr>') + '</tbody></table></div></div>';
       var t; $('#stq').oninput = function (e) { clearTimeout(t); t = setTimeout(function () { STQ = e.target.value; load() }, 400) };
@@ -149,7 +149,7 @@
         '<div class="fld"><span>النوع</span><div class="kpills" id="kp">' + KINDS.map(function (k, i) { return '<button type="button" class="' + (i ? '' : 'on') + '">' + k + '</button>' }).join('') + '</div><input class="inp" id="nk" placeholder="نوع ثاني؟ اكتبه هنا" style="margin-top:8px"></div>' +
         '<label class="fld"><span>اسم القطعة في الموقع</span><input class="inp" id="nt" placeholder="مثل: حزام الورد العريض"></label>' +
         '<div class="g2f"><label class="fld"><span>الوزن (جرام)</span><input class="inp" id="nw" type="number" step="0.001" inputmode="decimal"></label>' +
-        '<label class="fld"><span>الفرع</span><select class="inp" id="nb">' + brs.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>' }).join('') + '</select></label>' +
+        '<label class="fld"' + (MULTI ? '' : ' style="display:none"') + '><span>الفرع</span><select class="inp" id="nb">' + brs.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>' }).join('') + '</select></label>' +
         '<label class="fld"><span>المصنعية</span><select class="inp" id="nm"><option value="gram">على الجرام</option><option value="fixed">مبلغ ثابت</option></select></label>' +
         '<label class="fld"><span>قيمة المصنعية</span><input class="inp" id="nv" type="number" inputmode="numeric"></label></div>' +
         '<label class="fld"><span>المناسبة (اختياري)</span><select class="inp" id="no"><option value="">—</option><option>عرس</option><option>خطوبة</option><option>هدية</option><option>يومي</option></select></label>' +
@@ -192,7 +192,7 @@
       });
     }).catch(err(mp));
   }
-  var EV = { page_view: 'دخل الموقع', piece_view: 'شاهد قطعة', search: 'بحث', filter: 'فلتر', collection_open: 'فتح مجموعة', calc_use: 'استخدم الحاسبة', bride_open: 'فتح باقة العروس', shortlist_add: 'أضاف لاختياراتي', shortlist_remove: 'حذف من اختياراتي', checkout_start: 'بدأ حجز/شراء', terms_accept: 'وافق على الشروط', request_submit: 'أرسل طلب', checkout_abandon: 'انسحب قبل الإرسال', whatsapp_click: 'ضغط واتساب', social_click: 'ضغط سوشال', branch_map: 'فتح خريطة فرع', ai_open: 'فتح المساعد', ai_message: 'راسل المساعد', ai_card_shown: 'المساعد عرض قطعة', ai_card_click: 'ضغط بطاقة من المساعد', ai_detail_open: 'فتح تفاصيل من المساعد', ai_suggest_click: 'ضغط اقتراح', ai_handoff_click: 'تواصل مع صاحب المحل', ai_add_shortlist: 'أضاف من المساعد', ai_close: 'أغلق المساعد' };
+  var EV = { page_view: 'دخل الموقع', piece_view: 'شاهد قطعة', search: 'بحث', filter: 'فلتر', collection_open: 'فتح مجموعة', calc_use: 'استخدم الحاسبة', bride_open: 'فتح باقة العروس', shortlist_add: 'أضاف لاختياراتي', shortlist_remove: 'حذف من اختياراتي', checkout_start: 'بدأ حجز/شراء', terms_accept: 'وافق على الشروط', request_submit: 'أرسل طلب', checkout_abandon: 'انسحب قبل الإرسال', whatsapp_click: 'ضغط واتساب', social_click: 'ضغط سوشال', branch_map: 'فتح خريطة المحل', ai_open: 'فتح المساعد', ai_message: 'راسل المساعد', ai_card_shown: 'المساعد عرض قطعة', ai_card_click: 'ضغط بطاقة من المساعد', ai_detail_open: 'فتح تفاصيل من المساعد', ai_suggest_click: 'ضغط اقتراح', ai_handoff_click: 'تواصل مع صاحب المحل', ai_add_shortlist: 'أضاف من المساعد', ai_close: 'أغلق المساعد' };
   function products(mp) {
     api('/api/admin/analytics?s=products&' + range()).then(function (rows) {
       rows.sort(function (a, b) { return b.views - a.views });
@@ -321,7 +321,7 @@
         '<div class="g2"><div class="box"><h3>روابط التواصل</h3>' + f('l_tiktok', 'تيك توك', L.tiktok, 'text') + f('l_instagram', 'إنستغرام', L.instagram, 'text') + f('l_facebook', 'فيسبوك', L.facebook, 'text') + f('l_whatsapp', 'رقم واتساب (مع رمز الدولة)', L.whatsapp, 'text') + '<button class="btn g full" id="svL">حفظ الروابط</button></div>' +
         '<div class="box"><h3>حسابات التحويل</h3><div class="sub">تظهر للعميل فقط بعد موافقته على الشروط</div><div id="accs">' + (d.payments || []).map(acc).join('') + '</div><button class="btn s" id="addAcc">+ حساب</button> <button class="btn g s" id="svPay">حفظ الحسابات</button></div></div>' +
         '<div class="g2"><div class="box"><h3>سياسات المحل للمستشار الذكي</h3><div class="sub">يقرأها المستشار ويجاوب منها الزبون. اتركها فاضية إذا ما عندكم سياسة، وسيقول للزبون إن فريق المبيعات يوضحها.</div>' +
-        ta('returns', 'الإرجاع والاستبدال', (d.policy || {}).returns) + ta('warranty', 'الضمان', (d.policy || {}).warranty) + ta('branches_near', 'معالم قرب كل فرع (مثلاً: فرع جرعان قريب من ...)', (d.policy || {}).branches_near) + ta('hours', 'أوقات الدوام', (d.policy || {}).hours) + ta('custom_orders', 'التفصيل حسب الطلب (تسوونه أو لا)', (d.policy || {}).custom_orders) + ta('pounds', 'بيع الجنيهات والسبائك (من الفرع فقط؟ متوفرة؟)', (d.policy || {}).pounds) + ta('other', 'معلومات أخرى يعرفها المستشار', (d.policy || {}).other) +
+        ta('returns', 'الإرجاع والاستبدال', (d.policy || {}).returns) + ta('warranty', 'الضمان', (d.policy || {}).warranty) + ta('branches_near', 'معالم قرب المحل (مثلاً: قريب من ...)', (d.policy || {}).branches_near) + ta('hours', 'أوقات الدوام', (d.policy || {}).hours) + ta('custom_orders', 'التفصيل حسب الطلب (تسوونه أو لا)', (d.policy || {}).custom_orders) + ta('pounds', 'بيع الجنيهات والسبائك (من المحل فقط؟ متوفرة؟)', (d.policy || {}).pounds) + ta('other', 'معلومات أخرى يعرفها المستشار', (d.policy || {}).other) +
         '<button class="btn g full" id="svPol">حفظ السياسات</button></div>' +
         '<div class="box"><h3>بوت التليجرام</h3><div class="sub">البوت للإدارة فقط: تنبيهات البيع والحجوزات، وصور القطع، والوكيل الداخلي. اربط حسابك بإرسال: /admin ' + esc((d.telegram || {}).link_code || '') + ' للبوت. والزبائن يتابعون القناة، وما يكلمون البوت.</div>' +
         f('tg_token', 'رمز البوت من BotFather', (d.telegram || {}).token, 'text') +
@@ -329,7 +329,7 @@
         '<div class="sub">الحالة: ' + esc((d.telegram || {}).status || '') + ((d.telegram || {}).username ? ' · @' + esc(d.telegram.username) : '') + ' · حسابات مربوطة: ' + ((d.telegram || {}).staff || 0) + '</div>' +
         chBox((d.telegram || {}).channel || {}, (d.telegram || {}).username) +
         '<button class="btn g full" id="svTg">حفظ</button></div></div>' +
-        '<div class="g2"><div class="box"><h3>ربط برنامج المحل</h3><div class="sub">في برنامج المحل: الإعدادات، ثم «الفروع والربط». الصق رمز الفرع واضغط «ربط». بعدها أي قطعة تنضاف في البرنامج تنزل في الموقع، والبوت يطلب صورها.</div><div id="posKeys" class="sub">جاري التحميل…</div></div></div>';
+        '<div class="g2"><div class="box"><h3>ربط برنامج المحل</h3><div class="sub">في برنامج المحل: الإعدادات، ثم «الربط بالموقع». الصق رمز الربط واضغط «ربط». بعدها أي قطعة تنضاف في البرنامج تنزل في الموقع، والبوت يطلب صورها.</div><div id="posKeys" class="sub">جاري التحميل…</div></div></div>';
       api('/api/admin/pos_keys').then(function (ks) {
         var one = ks.filter(function (k) { return k.shown }).length === 1;
         $('#posKeys').innerHTML = ks.filter(function (k) { return k.shown }).map(function (k) {
@@ -386,6 +386,6 @@
     function acc(a) { return '<div class="acc2" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px"><input class="inp" data-n placeholder="البنك/المحفظة" value="' + esc(a.name || '') + '"><input class="inp" data-h2 placeholder="اسم صاحب الحساب" value="' + esc(a.holder || '') + '"><input class="inp num" data-a placeholder="رقم الحساب" value="' + esc(a.account || '') + '"></div>' }
   }
   function err(mp) { return function (e) { if (e && e.error) mp.innerHTML = '<div class="empty">' + esc(e.error) + '</div>' } }
-  function boot() { api('/api/admin/me').then(function (me) { ME = me; if (me.role === 'accountant') TAB = 'requests'; shell(); load() }).catch(function () { }) }
+  function boot() { api('/api/admin/me').then(function (me) { ME = me; MULTI = !!me.multi; if (me.role === 'accountant') TAB = 'requests'; shell(); load() }).catch(function () { }) }
   boot();
 })();

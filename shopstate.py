@@ -150,7 +150,7 @@ def summary(state):
     """Short text for the model: the request so far and every piece shown, numbered in order."""
     r = state["request"]
     names = {"category": "النوع", "occasion": "المناسبة", "budget": "الميزانية", "currency": "العملة",
-             "weight_max": "أقصى وزن", "branch": "فرع الاستلام", "pay_method": "طريقة الشراء", "intent": "النية"}
+             "weight_max": "أقصى وزن", "branch": "مكان الاستلام", "pay_method": "طريقة الشراء", "intent": "النية"}
     req = [f"{names[k]}: {r[k]:,}" if isinstance(r.get(k), (int, float)) else f"{names[k]}: {r[k]}"
            for k in names if r.get(k) not in (None, "")]
     if r.get("excluded"):

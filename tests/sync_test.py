@@ -36,7 +36,7 @@ try:
     pos = subprocess.run([sys.executable, '-c', f'''
 import sys; sys.path.insert(0, "{ROOT}"); import core
 s = core.Store("demo", "{DATA}")
-b2 = [b for b in s.branches()][1]["id"]
+b2 = s.branches()[0]["id"]   # one branch since 2026-12-02: a second process on the same database
 owner = s.one("SELECT id FROM users WHERE username='owner'")["id"]
 u = s.create_user("seller2", "بائع الفرع الثاني", "seller", "Seller-12345", b2, by=owner)
 uid = s.one("SELECT id FROM users WHERE username='seller2'")["id"]

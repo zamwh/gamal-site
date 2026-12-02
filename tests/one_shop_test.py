@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import core
 s = core.Store("demo", tempfile.mkdtemp())
 owner = s.login("owner", "123456")["id"]
-brs = s.branches()
+brs = s.q("SELECT id FROM branches ORDER BY rowid")   # the hidden branches too: old pieces may carry them
 a = s.add_piece(owner, "حلق", 21, 5.0, "gram", 3000, brs[0]["id"], title="أ", photos=[])["code"]
 b = s.add_piece(owner, "خاتم", 21, 4.0, "gram", 3000, brs[1]["id"], title="ب", photos=[])["code"]
 s.db.commit()

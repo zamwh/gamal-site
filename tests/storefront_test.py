@@ -12,8 +12,8 @@ def check(name, ok, info=""):
 d = tempfile.mkdtemp(); s = core.Store("demo", d)
 owner = s.login("owner", "123456")["id"]
 s.set_prices(owner, 60000, 58000)
-gate = next(b for b in s.branches() if "البوابة" in b["address"])
-other = next(b for b in s.branches() if b["id"] != gate["id"])
+gate = next(b for b in s.q("SELECT * FROM branches") if "البوابة" in b["address"])
+other = next(b for b in s.q("SELECT * FROM branches") if b["id"] != gate["id"])   # a hidden branch (one branch on show since 2026-12-02)
 g = s.add_piece(owner, "خاتم", 21, 3.3, "gram", 2500, gate["id"], title="خاتم البوابة", media={"orig": "x.jpg"})
 o = s.add_piece(owner, "خاتم", 21, 3.4, "gram", 2500, other["id"], title="خاتم محل ثاني", media={"orig": "y.jpg"})
 

@@ -129,6 +129,7 @@ try:
     check('9  the call is written down: done, talk time, cost (whole minute + OpenAI), both sides\' words',
           ok and row["talk_s"] >= 2 and abs(row["cost"] - (0.144 + 0.0)) < 0.05 and "العميل: وعليكم السلام، الحمد لله" in (row["transcript"] or "")
           and "المستشار: معك المستشار الآلي" in (row["transcript"] or ""), dict(row))
+    wait(lambda: bool(notes), 4)          # the card is sent from the call's own thread, a moment after the row is written
     check('10 the owner gets a short card (who, result, time, cost), not the whole conversation', notes and "محمد" in notes[-1]
           and "مكالمة عميل مميز" in notes[-1] and "وعليكم السلام" not in notes[-1], notes[-1:])
 
