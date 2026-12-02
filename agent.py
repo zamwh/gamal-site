@@ -1702,6 +1702,8 @@ class SalesAgent:
             clean = re.sub(r"[ \t]{2,}", " ", clean)
             clean = re.sub(r" +([،.؛:؟])", r"\1", clean)
             clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
+            if hist:
+                clean = SR.strip_lead_greet(clean)
             if pre_text:
                 clean = SR.drop_repeats(pre_text, clean, bool(hist))
                 clean = (pre_text + "\n\n" + clean).strip()

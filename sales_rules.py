@@ -733,3 +733,12 @@ def drop_repeats(pre, clean, had_history=True):
             continue
         keep.append(x)
     return "\n".join(keep) if keep else clean
+
+
+_LEAD_GREET = re.compile(r"^\s*(?:يا\s+)?(?:هلا والله|هلا|اهلا وسهلا|أهلاً وسهلاً|أهلا|يا هلا فيك|يا هلا|حياك الله|مرحبا)\s*[،,.!]*\s*(?:يا\s+\S+\s*[،,.!]+\s*)?")
+
+
+def strip_lead_greet(text):
+    """A second «هلا والله» in the middle of a conversation is dropped from the start of the model's reply."""
+    out = _LEAD_GREET.sub("", text or "", count=1).lstrip()
+    return out if len(out) >= 12 else text

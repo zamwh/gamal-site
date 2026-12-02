@@ -22,4 +22,5 @@ out = S.drop_repeats(pre, "يا هلا يا غالي. إذا ذهبك عيار 2
 check("8 after a ready answer: no second greeting and no repeated sentence", "يا هلا" not in out and out.count("يشتريه") == 0 and "كم عيار" in out, out)
 r = S.route("ما أثق في الأسعار، كيف أتأكد؟")
 check("9 doubt about prices is answered from the shop's rule, not as selling gold", r["faq"] == ["price_doubt"] and "سعر يوم الشراء" in S.answer(r["faq"], F, 0, "x")[0], r)
+check("10 no second greeting at the start of a mid-conversation reply", S.strip_lead_greet("هلا والله، لعرس وبحدود مليونين لقيت لك هذا الطقم") .startswith("لعرس") and S.strip_lead_greet("هلا") == "هلا")
 print("SUMMARY", ok, "/", n)
