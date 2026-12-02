@@ -478,11 +478,11 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
             <div id="rdR" class="nt" style="margin-top:8px;display:none"></div>
             <h3 style="margin-top:18px">ملصق القطعة وطابعة الملصقات</h3>
             <div class="grid g2"><div><label>مقاس الملصق</label><select id="lbSz" onchange="lbSave()"><option value="62x14">62×14 مم (ملصق خاتم/ذهب طويل)</option><option value="50x30">50×30 مم</option><option value="40x30">40×30 مم</option><option value="30x20">30×20 مم</option><option value="custom">مقاس آخر...</option></select></div>
-            <div><label>اسم طابعة الملصقات (فاضي = الطابعة الافتراضية)</label><input id="lbPr" onchange="lbSave()" placeholder="مثل: Xprinter XP-365B"></div></div>
+            <div><label>اسم طابعة الملصقات (فاضي = الطابعة الافتراضية)</label><input id="lbPr" list="prnList" onchange="lbSave()" placeholder="اختر من القائمة أو اكتب الاسم"><datalist id="prnList"></datalist></div></div>
             <div class="grid g2" id="lbCu" style="display:none"><div><label>العرض (مم)</label><input id="lbW" type="number" value="50" onchange="lbSave()"></div><div><label>الارتفاع (مم)</label><input id="lbH" type="number" value="30" onchange="lbSave()"></div></div>
             <div class="row" style="margin-top:10px"><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbQ" checked style="width:auto" onchange="lbSave()"> رمز QR</label><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbB" style="width:auto" onchange="lbSave()"> باركود</label></div>
             <div class="row" style="margin-top:12px"><button class="btn" onclick="lbTest()">طباعة ملصق تجريبي</button></div>
-            <label style="margin-top:14px">اسم طابعة الفواتير والإيصالات (فاضي = الطابعة الافتراضية)</label><input id="lbDoc" onchange="lbSave()" placeholder="مثل: POS-80">
+            <label style="margin-top:14px">اسم طابعة الفواتير والإيصالات (فاضي = الطابعة الافتراضية)</label><input id="lbDoc" list="prnList" onchange="lbSave()" placeholder="اختر من القائمة أو اكتب الاسم"><div id="prnNote" class="mut sub" style="margin-top:6px"></div>
           </div>
           <div class="sp-p" data-p="ai">
             <h2>الذكاء الاصطناعي</h2><p class="mut sub">مساعد الموقع والوكيل الداخلي.</p>
@@ -1110,7 +1110,12 @@ function lbGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_label')||'{}
 function lbDims(o){o=o||lbGet();if(o.sz==='custom')return[Math.max(15,+o.w||50),Math.max(10,+o.h||30)];const a=o.sz.split('x');return[+a[0],+a[1]]}
 function lbSave(){const o={sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim()};
   try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}$('lbCu').style.display=o.sz==='custom'?'':'none'}
-function lbLoad(){if(!$('lbSz'))return;const o=lbGet();$('lbSz').value=o.sz;$('lbW').value=o.w;$('lbH').value=o.h;$('lbQ').checked=!!o.q;$('lbB').checked=!!o.b;$('lbPr').value=o.pr;$('lbDoc').value=o.doc;$('lbCu').style.display=o.sz==='custom'?'':'none'}
+async function loadPrinters(){try{const r=await window.pywebview.api.list_printers();if(!r||!r.ok)return;const L=r.data||[],real=L.filter(x=>!x.virtual);
+  $('prnList').innerHTML=real.map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('');
+  const d=L.find(x=>x.default);let t=real.length?'طابعات مكتشفة: '+real.map(x=>x.name).join('، '):'ما لقيت طابعة حقيقية (فقط طابعات PDF).';
+  if(d&&d.virtual)t+=' — تنبيه: الطابعة الافتراضية عندك «'+d.name+'» وهي ليست طابعة ورق. اختر الطابعة الحقيقية أعلاه، أو غيّر الافتراضية من ويندوز.';
+  $('prnNote').textContent=t}catch(e){}}
+function lbLoad(){if(!$('lbSz'))return;loadPrinters();const o=lbGet();$('lbSz').value=o.sz;$('lbW').value=o.w;$('lbH').value=o.h;$('lbQ').checked=!!o.q;$('lbB').checked=!!o.b;$('lbPr').value=o.pr;$('lbDoc').value=o.doc;$('lbCu').style.display=o.sz==='custom'?'':'none'}
 const _ls2=loadSettings;loadSettings=async function(){await _ls2();lbLoad()};
 function labelHTML(l,price){const o=lbGet(),[w,h]=lbDims(o),fs=Math.max(5.5,Math.min(9,h*.34)),qh=h-2,wide=w>=45;
   return `<div class="label" style="width:${w}mm;height:${h}mm;font-size:${fs}px;border:0;margin:0;padding:1mm;box-sizing:border-box;page-break-after:always;overflow:hidden">${o.q?`<img class="qr" src="${l.qr}" style="height:${qh}mm;width:${qh}mm">`:''}<div style="flex:1;min-width:0;line-height:1.25"><b>${esc(l.code)}</b> · ع${l.karat}<br>${l.weight} جم${wide?' · '+esc(l.type):''}${''}${o.b&&wide&&h>=22?`<br><img class="bc" src="${l.barcode}" style="height:${Math.min(8,h*.25)}mm;width:${Math.min(w*.5,34)}mm">`:''}${o.b&&wide&&h<22&&!o.q?`<br><img class="bc" src="${l.barcode}" style="height:5mm;width:24mm">`:''}</div></div>`}

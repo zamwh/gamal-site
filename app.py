@@ -291,6 +291,46 @@ class Api:
             return name
         return self._run(f)
 
+    _VIRTUAL = ("pdf", "xps", "onenote", "fax", "anydesk", "send to", "snagit", "document writer", "cutepdf", "primopdf")
+    _prn_cache = (0, [])
+
+    def _printers(self):
+        """[{name, default}] of the printers Windows knows (cached a minute); [] elsewhere or on error."""
+        if sys.platform != "win32":
+            return []
+        import time as _t, subprocess, json as _j
+        at, cached = Api._prn_cache
+        if _t.time() - at < 60 and cached:
+            return cached
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                  "Get-CimInstance Win32_Printer | Select-Object Name,Default | ConvertTo-Json -Compress"],
+                                 capture_output=True, text=True, timeout=12, creationflags=0x08000000).stdout.strip()
+            d = _j.loads(out) if out else []
+            d = d if isinstance(d, list) else [d]
+            lst = [{"name": x.get("Name") or "", "default": bool(x.get("Default")),
+                    "virtual": any(v in (x.get("Name") or "").lower() for v in Api._VIRTUAL)} for x in d if x.get("Name")]
+            Api._prn_cache = (_t.time(), lst)
+            return lst
+        except Exception:
+            return []
+
+    def list_printers(self):
+        return self._run(lambda: (self._need_login(), self._printers())[1])
+
+    def _pick_printer(self, wanted):
+        """The named printer; or the default one, but never a PDF/XPS/fax «printer» (those open Adobe's dialog): then the first real one."""
+        if wanted:
+            return wanted
+        lst = self._printers()
+        if not lst:
+            return ""                        # could not list printers: the default, as before
+        dflt = next((x for x in lst if x["default"]), None)
+        if dflt and not dflt["virtual"]:
+            return ""                        # the default is a real printer: leave it
+        real = [x for x in lst if not x["virtual"]]
+        return real[0]["name"] if real else None     # None = no real printer at all
+
     def print_silent(self, paper="a4", height_mm=0, width_mm=0, printer=""):
         """Print the invoice straight to the default printer, no dialog (Windows WebView2).
         Returns False when not possible here, and the screen falls back to the normal print window."""
@@ -299,6 +339,10 @@ class Api:
             if sys.platform != "win32":
                 return False
             import webview
+            pick = self._pick_printer(str(printer or "").strip())
+            if pick is None:
+                return False                 # only PDF «printers» here: the screen shows its own print window
+            printer_ = pick
             w = webview.windows[0]
             form = w.native
             wv = getattr(getattr(form, "browser", None), "webview", None)
@@ -312,9 +356,9 @@ class Api:
                 ps = core2.Environment.CreatePrintSettings()
                 ps.ShouldPrintBackgrounds = True
                 ps.ShouldPrintHeaderAndFooter = False
-                if printer:
+                if printer_:
                     try:
-                        ps.PrinterName = str(printer)          # a named printer (the label printer); empty = the default one
+                        ps.PrinterName = str(printer_)          # a named printer (the label printer); empty = the default one
                     except Exception:
                         pass
                 if paper == "label":         # one label: its own size, no margins
