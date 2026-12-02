@@ -30,6 +30,7 @@ for k, n, _ in cp.KINDS:
     t = m[0]['text'] if m else ''
     check('4 ' + k + ' prompt sent as a copyable block', len(m) == 1 and m[0].get('parse_mode') == 'HTML' and t.count('<pre>') == 1 and 'MODEL image' in t and 'NEGATIVE' in t and len(t) < 4000, t[:80])
 c = press('c:pm:all'); check('5 «send all» sends 8 messages', len([1 for me, x in c if me == 'sendMessage']) == 8, len(c))
+check('6d every prompt forces a square 1:1 output', all('perfectly SQUARE' in cp.prompt(k) and 'Not portrait' in cp.prompt(k) for k, _, _ in cp.KINDS))
 check('6c every prompt forbids stretching and joining pieces', all('NEVER STRETCHED' in cp.prompt(k) and 'never connect an earring' in cp.prompt(k) for k, _, _ in cp.KINDS))
 check('6b every prompt gives the model a pose that presents the piece', all('POSE' in cp.prompt(k) for k, _, _ in cp.KINDS))
 check('6 every prompt carries the fidelity rule, the closed-dress framing and the site palette, and no hijab styling', all('ABSOLUTE RULE' in cp.prompt(k) and 'no visible face' in cp.prompt(k) and 'warm black-brown' in cp.prompt(k) and 'NOTHING COVERS THE PIECE' in cp.prompt(k) and 'no hijab over the jewelry' in cp.prompt(k) and 'wrapped' not in cp.prompt(k) and 'beige' not in cp.prompt(k) for k, _, _ in cp.KINDS))
