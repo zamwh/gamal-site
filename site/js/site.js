@@ -428,7 +428,26 @@
   function closeCats() { $('#catp').classList.remove('open'); unlockPage() }
   $$('[data-cats]').forEach(function (b) { b.addEventListener('click', openCats) });
   $('#catX').onclick = closeCats; $('#catp').addEventListener('click', function (e) { if (e.target.id === 'catp') closeCats() });
-  addEventListener('keydown', function (e) { if (e.key === 'Escape') closeCats() });
+  /* Esc يقفل أي نافذة مفتوحة بالترتيب، وEnter يعتمد الزر الرئيسي في النافذة أو القائمة */
+  addEventListener('keydown', function (e) {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    var modalOpen = $('#modal').classList.contains('open'), drawerOpen = $('#drawer').classList.contains('open');
+    if (e.key === 'Escape') {
+      if (modalOpen) return closeModal();
+      if (drawerOpen) return closeDrawer();
+      if ($('#catp').classList.contains('open')) return closeCats();
+      if ($('#fltp') && $('#fltp').classList.contains('open')) return closeFlt();
+      if (chatEl && chatEl.classList.contains('open')) return $('#chatX').click();
+      if (/^#p-/.test(location.hash)) { if (history.length > 1) history.back(); else location.hash = '#collections' }
+      return;
+    }
+    if (e.key === 'Enter' && (modalOpen || drawerOpen)) {
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A' || tag === 'SELECT' || (t && t.form)) return;
+      var b = $((modalOpen ? '#modal' : '#drawer') + ' .btn.g:not([disabled])');
+      if (b) { e.preventDefault(); b.click() }
+    }
+  });
   function colItems(c) { return SITE.pieces.filter(c.f) }
   function renderHomeCols() {
     if (!$('#homeCols')) return;

@@ -1313,6 +1313,17 @@ function q(){if(!raf)raf=requestAnimationFrame(refresh)}
 new MutationObserver(q).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
 addEventListener('resize',q);document.fonts&&document.fonts.ready.then(q);q();
 })();
+/* Esc يقفل النافذة المفتوحة، Enter يعتمد الزر الرئيسي فيها */
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey)return;
+  const open=$('mbg').style.display==='flex',a=document.activeElement,t=a&&a.tagName;
+  if(e.key==='Escape'){
+    if(open){e.preventDefault();window._payOpen=false;closeModal();return}
+    const sc=$('scan');if(sc&&sc.value&&$('v-sale').classList.contains('on')){e.preventDefault();sc.value='';renderGrid();sc.focus()}
+    return}
+  if(e.key==='Enter'&&open){
+    if(t==='TEXTAREA'||t==='BUTTON'||t==='SELECT'||t==='A')return;
+    const b=$('modal').querySelector('.btn.gold:not([disabled])');if(b){e.preventDefault();b.click()}}});
 </script>
 </body>
 </html>
