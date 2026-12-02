@@ -580,6 +580,13 @@ class Bot(threading.Thread):
         except Exception as e:
             return self.send(token, chat, f"ما انحفظ: {e}")
         self.hero_wait.pop(chat, None)
+        try:                      # a caption written with the photo tells the assistant what is in it
+            note = re.sub(r"[A-Za-z]{1,3}\d{3,8}", "", cap).strip(" -:،.\n")
+            if note:
+                key = "arrival" if kind == "arrival" else ("video" if kind == "video" else f"h{int(w.get('slot', 0)) + 1}")
+                self.app.agent.set_front_note(key, note, "staff")
+        except Exception:
+            pass
         if kind in ("video", "arrival"):
             m = re.search(r"([A-Za-z]{1,3}\d{3,8})", cap)
             if m and self._piece_ok(m.group(1).upper()):

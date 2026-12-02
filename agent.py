@@ -1822,6 +1822,12 @@ class SalesAgent:
         f = c["facts"]
         known = "، ".join(f"{k}: {v}" for k, v in f.items()) or "لا شيء بعد"
         parts.append(f"## ما نعرفه عن الزبون (من النظام)\n{known}\nالمرحلة: {stage}")
+        try:
+            fb = self.front_block()
+            if fb:
+                parts.append(fb)
+        except Exception:
+            pass
         st = c.get("state")
         if st:
             summ = shopstate.summary(st)
@@ -1970,6 +1976,104 @@ class SalesAgent:
                     "شراشيب، ورود، تخريم] بما يظهر فعلاً فقط؛ character (تراثي|كلاسيكي|عصري)؛ note = جملة واحدة قصيرة "
                     "تصف كيف بُنيت القطعة (وش في الوسط، الأطراف، التكرار)؛ title_en = اسم إنجليزي قصير راقٍ للقطعة "
                     "(3 إلى 6 كلمات، بدون كلمة gold). لا تخمّن شيئاً لا يظهر في الصورة.")
+
+    FRONT_PROMPT = ("صف باختصار ما يظهر فعلاً في هذه الصورة من واجهة موقع محل ذهب: نوع القطع، عددها تقريباً، وضعيتها (على عارضة أو يد أو "
+                    "مجسم أو خلفية)، الألوان والجو العام، وأي نص ظاهر. جملتان إلى ثلاث بالعربية، بدون تسويق ولا مبالغة، ولا تخمّن شيئاً لا يظهر.")
+
+    def _front_items(self):
+        """What the visitor sees on the home page right now: [(key, label, file, linked code)]. The video is read from its poster frame."""
+        s = self.store
+        out = []
+        for i, n in enumerate((s.setting("hero", []) or [])[:3]):
+            if n:
+                out.append((f"h{i + 1}", f"صورة الواجهة {i + 1}", n, ""))
+        hv = s.setting("hero_video", None) or {}
+        if hv.get("file"):
+            out.append(("video", "فيديو الواجهة", hv.get("poster") or "", hv.get("code") or ""))
+        ar = s.setting("arrival", None) or {}
+        if ar.get("file"):
+            out.append(("arrival", "صورة «وصل حديثاً»", ar["file"], ar.get("code") or ""))
+        return out
+
+    def set_front_note(self, key, text, src="staff", file=""):
+        """A note the staff wrote about one of the front pictures (it wins over the machine's description)."""
+        with self.lock:
+            notes = dict(self.store.setting("front_notes", {}) or {})
+            if text:
+                notes[key] = {"f": file, "t": str(text)[:400], "src": src}
+            else:
+                notes.pop(key, None)
+            self.store.set_setting("front_notes", notes)
+            self.store.db.commit()
+
+    def describe_front(self):
+        """Reads each front picture once (and again when it is replaced). Returns how many were described."""
+        with self.lock:
+            cfg = self.cfg()
+        if not (cfg.get("enabled") and cfg.get("api_key")):
+            return 0
+        import base64
+        n = 0
+        with self.lock:
+            items = self._front_items()
+            notes = dict(self.store.setting("front_notes", {}) or {})
+        for key, label, f, code in items:
+            cur = notes.get(key) or {}
+            if not f or (cur.get("f") == f and cur.get("t")) or cur.get("src") == "staff":
+                continue
+            try:
+                from PIL import Image
+                path = os.path.join(self.store.base_dir, "media", self.store.mode, f)
+                im = Image.open(path)
+                im.thumbnail((768, 768))
+                b = io.BytesIO()
+                im.convert("RGB").save(b, "JPEG", quality=82)
+                url = "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+                msgs = [{"role": "system", "content": self.FRONT_PROMPT},
+                        {"role": "user", "content": [{"type": "text", "text": label},
+                                                     {"type": "image_url", "image_url": {"url": url, "detail": "low"}}]}]
+                txt = None
+                for m in [cfg["model"], "gpt-4.1-mini", "gpt-4o-mini"]:
+                    try:
+                        payload = {"model": m, "messages": msgs, "max_completion_tokens": 300}
+                        req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=json.dumps(payload).encode(),
+                                                     headers={"Authorization": "Bearer " + cfg["api_key"], "Content-Type": "application/json"})
+                        with urllib.request.urlopen(req, timeout=60) as r:
+                            txt = json.loads(r.read().decode())["choices"][0]["message"]["content"]
+                        break
+                    except Exception:
+                        continue
+                if txt and txt.strip():
+                    self.set_front_note(key, txt.strip(), "vision", f)
+                    n += 1
+            except Exception:
+                continue
+        return n
+
+    def front_block(self):
+        """For the assistant: what is on the home page (hero pictures, hero video, new-arrival photo) and which piece each opens."""
+        s = self.store
+        items = self._front_items()
+        if not items:
+            return ""
+        notes = s.setting("front_notes", {}) or {}
+        lines = []
+        for key, label, f, code in items:
+            nt = notes.get(key) or {}
+            txt = nt.get("t") if (nt.get("f") == f or nt.get("src") == "staff") else ""
+            line = f"- {label}: " + (txt or "لم يُوصف بعد")
+            if key == "video" and not txt:
+                line = f"- {label}: فيديو للمحل (لا أعرف تفاصيله)"
+            if code:
+                try:
+                    p = s.piece(code)
+                except Exception:
+                    p = None
+                if p:
+                    line += f" | تفتح على القطعة [[{p['code']}]] ({p['title'] or p['type']}، {p['weight']:g} جم)"
+            lines.append(line)
+        return ("## واجهة الموقع الآن (اللي يشوفه الزبون في الصفحة الرئيسية)\n" + "\n".join(lines) +
+                "\nإذا سأل الزبون عما يشوفه في الصورة أو الفيديو أو «وصل حديثاً»، أجبه من هذا الوصف فقط، وإذا في قطعة مربوطة اعرضها له. لا تخترع تفاصيل غير مكتوبة.")
 
     def tag_traits(self, limit=6):
         """Reads the look of untagged pieces from their photo, once per piece. Returns how many were tagged."""

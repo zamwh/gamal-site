@@ -70,6 +70,9 @@ def main():
                 n = app.agent.tag_traits(6)
                 if n:
                     print(f"read the look of {n} pieces", flush=True)
+                m = app.agent.describe_front()
+                if m:
+                    print(f"described {m} front pictures", flush=True)
             except Exception as e:
                 print("tagger:", e, flush=True)
             time.sleep(600)

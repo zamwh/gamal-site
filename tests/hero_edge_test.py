@@ -25,7 +25,7 @@ async def m():
         for W, H in ((1440, 900), (1920, 1080), (1280, 720)):
             pg = await (await b.new_context(viewport={'width': W, 'height': H})).new_page()
             await pg.goto(f'http://127.0.0.1:{PORT}/?nosplash=1'); await pg.wait_for_timeout(2500)
-            await pg.add_style_tag(content='.g2h-in,.g2h-fade,.g2h:before{display:none!important}')   # look at the film box alone on the page
+            await pg.add_style_tag(content='.g2h-in,.g2h-fade,.g2h:before,.hdr,.pbar{display:none!important}')   # look at the film box alone on the page
             await pg.wait_for_timeout(300)
             r = await pg.evaluate("(() => { const r = document.querySelector('#g2hVid').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] })()")
             im = Image.open(io.BytesIO(await pg.screenshot())).convert('RGB')

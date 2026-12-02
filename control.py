@@ -226,6 +226,26 @@ def set_hero(app, slot, name):
         h[slot] = name
         app.store.set_setting("hero", h[:3])
         app.store.db.commit()
+    _forget_note(app, f"h{slot + 1}")
+    _kick(app)
+
+
+def _forget_note(app, key):
+    try:
+        app.agent.set_front_note(key, "")
+    except Exception:
+        pass
+
+
+def _kick(app):
+    """After the front pictures change, let the assistant read them now instead of waiting for the next round."""
+    import threading
+    def hero_front_read():
+        try:
+            app.agent.describe_front()
+        except Exception:
+            pass
+    threading.Thread(target=hero_front_read, daemon=True).start()
 
 
 def _drop_old(app, base, keep):
@@ -246,12 +266,15 @@ def set_hero_video(app, file, poster):
         app.store.set_setting("hero_video", {"file": file, "poster": poster, "code": ""})
         app.store.db.commit()
     _drop_old(app, "hv_", {file, poster})
+    _forget_note(app, "video")
+    _kick(app)
 
 
 def clear_hero_video(app):
     with app.lock:
         app.store.set_setting("hero_video", None)
         app.store.db.commit()
+    _forget_note(app, "video")
     _drop_old(app, "hv_", set())
 
 
@@ -260,6 +283,8 @@ def set_arrival(app, name):
         app.store.set_setting("arrival", {"file": name, "code": ""})
         app.store.db.commit()
     _drop_old(app, "ar_", {name})
+    _forget_note(app, "arrival")
+    _kick(app)
 
 
 def set_link(app, kind, code):
