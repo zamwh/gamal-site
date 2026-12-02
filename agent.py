@@ -13,6 +13,7 @@ Cost controls: rule-based stage detection + canned answers (no API call), 1–2 
 summary + last 4 messages instead of the whole chat, short replies, daily/monthly USD caps, per-session limit,
 and real token/cost logging per request.
 """
+import copy
 import datetime as dt
 import io
 import json
@@ -1478,6 +1479,22 @@ class SalesAgent:
             bridal = c["facts"].get("occasion") in ("عرس", "خطوبة")
             mom, discovery = SR.moment(r, known, bool(st["shown"]), ref_code, pre, self._sold_ref(message), bridal,
                                        "browse_strong" in r["selling"], repeat, no_cards)
+            try:
+                _m = norm(message)
+                if re.search(r"ادخار|ادخر|استثمار", _m) and not SR.route(_m)["kinds"] and not ref_code and not st["shown"]:
+                    # a saver: the ingots and gold pounds in stock under his budget come first, named by the system
+                    bud = c["facts"].get("budget") or st["request"].get("budget")
+                    sv = []
+                    for kk in ("سبيكة", "جنيه"):
+                        ex = self.search_products(dict({"kind": kk, "count": 2}, **({"max_price": bud} if bud else {})),
+                                                  copy.deepcopy(st), prof, c["facts"], exclude_shown=False)
+                        sv += [i["code"] for i in (ex.get("items") or []) if i["code"] not in sv]
+                    if sv:
+                        mom = (mom + "\n\n" if mom else "## الآن (من النظام، لهذا الرد بالذات)\n") + \
+                              "- الزبون للادخار والمتوفر ضمن ميزانيته من السبائك والجنيهات: " + "، ".join(f"[[{x}]]" for x in sv[:2]) + \
+                              ". اعرضها أولاً (استدعِ search_pieces بنوع سبيكة أو جنيه) وقل بجملة إنها أقرب لقيمة الذهب، ولا تقل إنها غير متوفرة."
+            except Exception:
+                pass
             if loop.get("left_turn") == st["turn"]:
                 mom += (f"\n\nيكمّل ميزانيته بعد اختياراته: الباقي منها {loop['budget_left']:,.0f} ريال يمني. استدعِ search_pieces "
                         "بنوع يكمّل اللي اختاره (مو نفس النوع)، والبحث يلتزم بالباقي تلقائياً. لا تعرض شي فوق الباقي.")
