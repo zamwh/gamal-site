@@ -27,7 +27,7 @@ _FRAME = ("FRAMING: a tight crop where the model's dress and hijab are closed an
 
 _WORN = ("WORN NATURALLY, NEVER STRETCHED: the piece is worn exactly as in real life and keeps its own natural size, shape, length and hang, "
          "lying or hanging by its own weight. Hands only touch it lightly and briefly for show; they never hold it up, pull it, lift it away from "
-         "the body, stretch it, straighten it or bend it. Nothing is lengthened, widened or reshaped to show more detail. ONLY the piece in the "
+         "the body, stretch it, straighten it or bend it. ONLY the piece in the "
          "photo is worn: never add a chain, cord, wire or link between pieces, never connect an earring to a necklace or to anything, and "
          "never add a necklace, earrings, ring, bracelet or any other jewelry that is not in the piece photo.")
 
@@ -50,8 +50,8 @@ _SHOT = {
     "necklaces": "SHOT AND POSE: the crop starts at her jawline (the line of the jaw up to the ear edge shows, nothing above it) and ends at the chest, "
                  "the closed black dress under the hijab. The necklace is worn naturally on the neckline and chest exactly as it lies in real "
                  "life. With one hand only, from the left side, she touches the side of the necklace very lightly with the fingertips, "
-                 "relaxed, the head turned slightly so the jawline is displayed. The necklace is in the "
-                 "centre, symmetrical, its full length visible down to the lowest pendant or tassel, nothing pulled or lifted.",
+                 "relaxed, the head turned slightly so the jawline is displayed. The necklace is centred, symmetrical, "
+                 "fully visible down to the lowest pendant or tassel.",
     "sets": "SHOT AND POSE: upper-body crop from the jawline (the jaw line up to the ear shows, nothing above it) down to the waist, a graceful slight "
             "three-quarter turn of the shoulders. One hand touches the edge of the necklace very lightly from the left side, without holding "
             "or moving it. The whole set is worn naturally and visible exactly as in the photo: the necklace on the chest and each earring "
