@@ -529,17 +529,24 @@ class Bot(threading.Thread):
                 if not pname:
                     done = "✅ فيديو الواجهة انحفظ كما هو (أداة التصغير مو موجودة على السيرفر، فما تصغّر)."
             else:
-                from PIL import Image
-                im = Image.open(io.BytesIO(raw))
-                im.load()
-                if kind == "arrival":
+                try:
+                    from PIL import Image
+                except ImportError:
+                    Image = None
+                pre = "ar_" if kind == "arrival" else ""
+                if Image is None:        # no Pillow on this server: the photo is kept exactly as it came
                     with self.app.lock:
-                        name = media.save_image(im, media_dir(self.app.store), None, None, False, prefix="ar_", quality=92, max_edge=2000)
+                        name = media.save_raw_image(raw, media_dir(self.app.store), pre)
+                else:
+                    im = Image.open(io.BytesIO(raw))
+                    im.load()
+                    with self.app.lock:
+                        name = (media.save_image(im, media_dir(self.app.store), None, None, False, prefix="ar_", quality=92, max_edge=2000)
+                                if kind == "arrival" else media.save_image(im, media_dir(self.app.store), None, None, False))
+                if kind == "arrival":
                     control.set_arrival(self.app, name)
                     done = "✅ صورة «وصل حديثاً» تغيرت."
                 else:
-                    with self.app.lock:
-                        name = media.save_image(im, media_dir(self.app.store), None, None, False)
                     control.set_hero(self.app, int(w.get("slot", 0)), name)
                     done = f"✅ تغيرت الصورة {int(w.get('slot', 0)) + 1} في واجهة الموقع."
         except ValueError as e:

@@ -7,7 +7,10 @@ import re
 import secrets
 import time
 
-from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+try:
+    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+except ImportError:       # a server without Pillow still serves films and keeps photos as they came
+    Image = ImageEnhance = ImageFilter = ImageOps = None
 
 from core import GoldError
 
@@ -105,3 +108,17 @@ def compress_video(src, folder, max_sec=20):
     if not os.path.isfile(poster):
         poster = ""
     return base + ".mp4", (base + ".jpg") if poster else ""
+
+
+def save_raw_image(raw, folder, prefix=""):
+    """No Pillow here: keep a JPEG/PNG/WebP exactly as it came (checked by its first bytes) under a new name."""
+    ext = "jpg" if raw[:3] == b"\xff\xd8\xff" else "png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "webp" if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP" else None
+    if not ext:
+        raise GoldError("الصورة لازم تكون JPG أو PNG")
+    if len(raw) > 15_000_000:
+        raise GoldError("الصورة كبيرة جداً")
+    os.makedirs(folder, exist_ok=True)
+    name = f"{prefix}{int(time.time())}_{secrets.token_hex(5)}.{ext}"
+    with open(os.path.join(folder, name), "wb") as f:
+        f.write(raw)
+    return name
