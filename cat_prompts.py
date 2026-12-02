@@ -9,18 +9,17 @@ KINDS = [("necklaces", "العقود", True), ("sets", "الأطقم", True), ("
 NAME = {k: n for k, n, _ in KINDS}
 SITE_KEYS = [k for k, _, s in KINDS if s]
 
-_HEAD = ("Vertical 3:4 luxury jewelry category photograph for a gold shop website. Photorealistic high-end editorial jewelry photography. "
-         "Two attached references: (1) the MODEL image: keep her exactly as in it, same black dress and same dark brown hijab, nothing "
-         "changed in her clothing or colours; (2) the PIECE photo: the jewelry to show.")
+_HEAD = ("Vertical 3:4 luxury jewelry category photograph for a gold shop website. Photorealistic editorial jewelry photography. Two attached "
+         "references: (1) the MODEL image: keep her exactly as in it, same black dress and dark brown hijab, nothing changed; (2) the PIECE "
+         "photo: the jewelry to show.")
 
 _FIDELITY = ("PIECE FIDELITY, ABSOLUTE RULE: the jewelry must be an exact copy of the piece photo. Keep every detail identical: overall shape and "
              "proportions, the exact pattern, every link, bead, plate, stone, engraving, cut-out and edge, the number and the spacing of "
              "all the elements, the pendant and the tassels or drops, the surface texture (polished, matte, granulated, hammered), the "
-             "clasp and the thickness. Do not redesign, simplify, smooth, repeat, add, remove, merge or rearrange anything. Do not invent "
-             "stones or patterns. Do not change the size relative to the body. The metal is the same warm yellow gold as in the photo, "
+             "clasp and the thickness. Do not redesign, simplify, smooth, repeat, add, remove, merge or rearrange anything, do not invent "
+             "stones or patterns. The metal is the same warm yellow gold as in the photo, "
              "with its true colour and real reflections, neither orange nor pale. The piece is razor sharp, fully in focus and fully "
-             "visible, never hidden, overlapped or shadowed by hair, fabric or fingers. If any detail is unclear, copy it from the "
-             "photo rather than guessing.")
+             "visible, never hidden, overlapped or shadowed by hair, fabric or fingers. If unsure, copy from the photo, never guess.")
 
 _FRAME = ("FRAMING: a tight crop where the model's dress and hijab are closed and cover her fully; no bare neck, no chest and no skin shows except "
           "what the piece needs. Her face is not the subject: it is cropped out, and where the shot says so only the jawline up to the ear "
@@ -34,24 +33,24 @@ _WORN = ("WORN NATURALLY, NEVER STRETCHED: the piece is worn exactly as in real 
 
 _CLEAR = ("NOTHING COVERS THE PIECE, EXPLICIT COMMAND: the hijab, its ends and folds, the sleeves, the dress, hair and fingers must stay completely "
           "away from the jewelry. No fabric passes over, under or in front of any part of it, no fold falls on it, no shadow darkens it. "
-          "The hijab is pinned tight and held close to the body in a clean structured style with firm edges, so no loose end hangs "
-          "or drifts over the piece. Every part of the piece, from edge to edge, is visible.")
+          "The hijab is pinned tight and held close to the body with firm edges, so no loose end hangs over the piece. "
+          "Every part of the piece is visible from edge to edge.")
 
 _STYLE = ("LIGHT AND COLOUR (the site's palette): deep warm black-brown studio background, almost black, with a very soft warm gradient; the black dress "
           "and the dark brown hijab melt into it; one large soft key light from the side-front that makes the gold glow with rich "
-          "specular highlights and fine texture, a thin warm rim light on the fabric edge, quiet deep shadows. Luxurious, calm, modern, "
-          "gold-and-black campaign look. Real fabric and skin texture, natural manicure where a hand shows.")
+          "specular highlights and fine texture, a thin warm rim light on the fabric edge, quiet deep shadows. Luxurious gold-and-black campaign look, "
+          "real fabric and skin texture, natural manicure where a hand shows.")
 
 _NEG = ("NEGATIVE: no text, no watermark, no logo, no visible face, no eyes, no bare neck, no bare chest, no cleavage, no extra jewelry, no "
-        "second piece, no changed or invented jewelry design, no blurry or melted details, no extra or missing fingers, no distorted "
-        "hands, no bright or pastel background, no fabric covering the jewelry, no hijab over the jewelry, no hijab ends falling on the piece, no sleeve over the piece.")
+        "second piece, no changed or invented jewelry design, no melted details, no extra or missing fingers, no distorted "
+        "hands, no bright background, no fabric covering the jewelry, no hijab over the jewelry, no hijab ends falling on the piece, no sleeve over the piece.")
 
 # the shot of each kind of piece (the model, her dress and her hijab come from the model image)
 _SHOT = {
     "necklaces": "SHOT AND POSE: the crop starts at her jawline (the line of the jaw up to the ear edge shows, nothing above it) and ends at the chest, "
                  "the closed black dress under the hijab. The necklace is worn naturally on the neckline and chest exactly as it lies in real "
-                 "life. With one hand only, from the left side, she touches the side of the necklace very lightly with the fingertips, in a "
-                 "relaxed showing gesture, the elbow soft, the head turned slightly so the jawline is displayed. The necklace is in the "
+                 "life. With one hand only, from the left side, she touches the side of the necklace very lightly with the fingertips, "
+                 "relaxed, the head turned slightly so the jawline is displayed. The necklace is in the "
                  "centre, symmetrical, its full length visible down to the lowest pendant or tassel, nothing pulled or lifted.",
     "sets": "SHOT AND POSE: upper-body crop from the jawline (the jaw line up to the ear shows, nothing above it) down to the waist, a graceful slight "
             "three-quarter turn of the shoulders. One hand touches the edge of the necklace very lightly from the left side, without holding "
@@ -61,7 +60,7 @@ _SHOT = {
                 "softly away from the camera and lifts her chin a little, one hand lightly touching the hijab edge near the ear without "
                 "touching the earring. The earring hangs freely by its own weight from the earlobe in the centre-right of the frame, "
                 "exactly as in the photo. The earring is alone: no chain, no necklace, no cord attached to it or hanging from it. The "
-                "hijab is drawn tight around the ear so the earlobe and the earring are fully clear.",
+                "hijab is tight around the ear, leaving the earlobe clear.",
     "rings": "SHOT AND POSE: close-up of one elegant hand raised in front of the black dress at chest height, the back of the hand toward the "
              "camera, the ring finger slightly extended and the other fingers softly curled, the wrist turned a little as if admiring the "
              "ring. The ring is in the exact centre of the frame; the black fabric is blurred behind.",
