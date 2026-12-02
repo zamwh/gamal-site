@@ -22,10 +22,15 @@ _FIDELITY = ("PIECE FIDELITY, ABSOLUTE RULE: the jewelry must be an exact copy o
              "visible, never hidden, overlapped or shadowed by hair, fabric or fingers. If any detail is unclear, copy it from the "
              "photo rather than guessing.")
 
-_FRAME = ("FRAMING: a tight crop where the model's dress and hijab are closed and cover her fully; no neck, no chest and no skin shows except "
-          "what the piece needs. Her face is not the subject and does not appear: it is cropped out so it feels like a slightly "
-          "off-centre accidental frame of a professional shoot, at most a sliver of the chin or cheek edge at the very border of the "
-          "frame, never eyes, never a full face.")
+_FRAME = ("FRAMING: a tight crop where the model's dress and hijab are closed and cover her fully; no bare neck, no chest and no skin shows except "
+          "what the piece needs. Her face is not the subject: it is cropped out, and where the shot says so only the jawline up to the ear "
+          "edge shows, never the eyes, nose or mouth, never a full face. It feels like a professional shoot framed on the jewelry.")
+
+_WORN = ("WORN NATURALLY, NEVER STRETCHED: the piece is worn exactly as in real life and keeps its own natural size, shape, length and hang, "
+         "lying or hanging by its own weight. Hands only touch it lightly and briefly for show; they never hold it up, pull it, lift it away from "
+         "the body, stretch it, straighten it or bend it. Nothing is lengthened, widened or reshaped to show more detail. ONLY the piece in the "
+         "photo is worn: never add a chain, cord, wire or link between pieces, never connect an earring to a necklace or to anything, and "
+         "never add a necklace, earrings, ring, bracelet or any other jewelry that is not in the piece photo.")
 
 _CLEAR = ("NOTHING COVERS THE PIECE, EXPLICIT COMMAND: the hijab, its ends and folds, the sleeves, the dress, hair and fingers must stay completely "
           "away from the jewelry. No fabric passes over, under or in front of any part of it, no fold falls on it, no shadow darkens it. "
@@ -43,27 +48,30 @@ _NEG = ("NEGATIVE: no text, no watermark, no logo, no visible face, no eyes, no 
 
 # the shot of each kind of piece (the model, her dress and her hijab come from the model image)
 _SHOT = {
-    "necklaces": "SHOT AND POSE: chest-level crop of the closed black dress under the hijab. The model lifts the necklace delicately with the "
-                 "fingertips of both hands at the two sides of the chain, at the height of her collarbone, elbows relaxed, as if she is "
-                 "showing it with pride; the necklace hangs in the exact centre, front view, symmetrical, its full length visible down to "
-                 "the lowest pendant or tassel. Her fingers touch only the chain's outer edge and never cover the design.",
-    "sets": "SHOT AND POSE: upper-body crop from the hijab edge down to the waist, a graceful slight three-quarter turn of the shoulders, the head "
-            "tilted gently away so the face stays out of the frame. One hand rests lightly on the chest beside the necklace, fingers open and "
-            "clear of it, as if presenting it. The whole set is worn and visible: necklace, both earrings, and the bracelet or ring if the "
-            "set has them. Each piece is complete and sharp.",
-    "earrings": "SHOT AND POSE: tight three-quarter side view of the ear area, the model turns her head softly away from the camera and lifts "
-                "her chin a little, one hand gently touching the edge of the hijab behind the ear with the fingertips, the earring hanging "
-                "free in the centre-right of the frame. The hijab is drawn tight and clean around the ear so the earlobe and the earring "
-                "are fully clear. Face cropped out.",
+    "necklaces": "SHOT AND POSE: the crop starts at her jawline (the line of the jaw up to the ear edge shows, nothing above it) and ends at the chest, "
+                 "the closed black dress under the hijab. The necklace is worn naturally on the neckline and chest exactly as it lies in real "
+                 "life. With one hand only, from the left side, she touches the side of the necklace very lightly with the fingertips, in a "
+                 "relaxed showing gesture, the elbow soft, the head turned slightly so the jawline is displayed. The necklace is in the "
+                 "centre, symmetrical, its full length visible down to the lowest pendant or tassel, nothing pulled or lifted.",
+    "sets": "SHOT AND POSE: upper-body crop from the jawline (the jaw line up to the ear shows, nothing above it) down to the waist, a graceful slight "
+            "three-quarter turn of the shoulders. One hand touches the edge of the necklace very lightly from the left side, without holding "
+            "or moving it. The whole set is worn naturally and visible exactly as in the photo: the necklace on the chest and each earring "
+            "on its ear, separate from each other, never joined by any chain, and the bracelet or ring only if the set has them.",
+    "earrings": "SHOT AND POSE: tight three-quarter side view from the jawline up to the ear (the jaw line and the ear show, no eyes), the model turns her head "
+                "softly away from the camera and lifts her chin a little, one hand lightly touching the hijab edge near the ear without "
+                "touching the earring. The earring hangs freely by its own weight from the earlobe in the centre-right of the frame, "
+                "exactly as in the photo. The earring is alone: no chain, no necklace, no cord attached to it or hanging from it. The "
+                "hijab is drawn tight around the ear so the earlobe and the earring are fully clear.",
     "rings": "SHOT AND POSE: close-up of one elegant hand raised in front of the black dress at chest height, the back of the hand toward the "
              "camera, the ring finger slightly extended and the other fingers softly curled, the wrist turned a little as if admiring the "
              "ring. The ring is in the exact centre of the frame; the black fabric is blurred behind.",
     "bracelets": "SHOT AND POSE: close-up of a forearm and wrist lifted in front of the chest, the other hand lightly adjusting the bracelet from the "
                  "side without covering it, a closed black sleeve ending just above the wrist. The bracelet on the wrist is sharp in the "
                  "exact centre of the frame, the dress blurred behind.",
-    "chains": "SHOT AND POSE: chest-level crop of the closed black dress under the hijab, one hand lifting the fine chain slightly with two "
-              "fingertips at one side so it falls in a soft curve, every link visible and sharp, the pendant (if any) hanging free in the "
-              "exact centre. The fingers never cover the pendant.",
+    "chains": "SHOT AND POSE: the crop starts at her jawline (jaw line up to the ear edge, nothing above) and ends at the chest, the closed black dress "
+              "under the hijab. The chain is worn naturally and lies on the dress as in real life, every link visible and sharp, the pendant "
+              "(if any) hanging in the exact centre. One hand touches the chain very lightly from the left side without lifting or pulling "
+              "it, the head turned slightly so the jawline shows.",
     "belts": "SHOT AND POSE: waist-level crop from under the chest to the hips on the closed black dress, the model standing in an elegant "
              "poised stance with one hand resting lightly on the hip beside the belt (never on it) and the other hand relaxed at her side, "
              "the belt at the waist, centred, its full width and every detail sharp.",
@@ -77,4 +85,4 @@ def prompt(key):
     """The full copy-paste prompt for one kind of piece."""
     if key not in _SHOT:
         return ""
-    return "\n\n".join([_HEAD, _SHOT[key], _FRAME, _CLEAR, _FIDELITY, _STYLE, _NEG])
+    return "\n\n".join([_HEAD, _SHOT[key], _FRAME, _WORN, _CLEAR, _FIDELITY, _STYLE, _NEG])
