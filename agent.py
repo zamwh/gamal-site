@@ -699,6 +699,12 @@ class SalesAgent:
                 if (ctx.get("state") or {}).get("loop", {}).get("left_turn") == (ctx.get("state") or {}).get("turn") else None
             if left is not None and (not args.get("max_price") or float(args["max_price"]) > left):
                 args = dict(args, max_price=left, _strict_budget=True)  # completing the basket: never exceed the remaining amount
+            _m = norm(ctx.get("msg") or "")
+            if re.search(r"ادخار|ادخر|استثمار", _m) and not SR.route(_m)["kinds"] and (args.get("kind") or (ctx.get("state") or {}).get("request", {}).get("category")):
+                # a new aim («أبغى أدخر») with no kind named: the kind he asked for earlier is not his request now
+                args = {k_: v_ for k_, v_ in args.items() if k_ != "kind"}
+                if ctx.get("state"):
+                    ctx["state"]["request"]["category"] = None
             if ctx.get("heavier_ref") and not (args.get("heavier_than_code") or args.get("lighter_than_code") or args.get("near_weight")):
                 args = dict(args, heavier_than_code=ctx["heavier_ref"])    # he asked for heavier: never lighter or the same again
             out = self.search_products(args, ctx.get("state"), ctx.get("profile"), ctx.get("facts") or {},
