@@ -274,7 +274,7 @@ html.day .vd-end{color:#c24f3c;background:rgba(194,79,60,.08);border-color:rgba(
 .g2q{flex:none;width:min(64vw,260px);scroll-snap-align:start;display:block;text-decoration:none;color:var(--ink)}
 @media (min-width:900px){.g2q{width:calc((100% - 36px)/4)}}
 .g2q-im{display:block;position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#0c0a08;border:1px solid rgba(217,184,114,.18)}
-.g2q-im img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;transition:transform 1s var(--out)}
+.g2q-im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform 1s var(--out)}
 @media (hover:hover){.g2q:hover .g2q-im img{transform:scale(1.03)}}
 .g2q-n{display:block;padding:10px 4px 2px}
 .g2q-n b{display:block;font-weight:400;font-size:17px;letter-spacing:.01em}

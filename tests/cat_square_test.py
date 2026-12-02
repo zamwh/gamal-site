@@ -23,7 +23,7 @@ async def main():
                   const im=[...document.querySelectorAll('#g2s .g2q-im img')].map(i=>getComputedStyle(i).objectFit);const row=document.querySelector('#g2s');
                   return {t,im,sw:row.scrollWidth,cw:row.clientWidth,page:document.documentElement.scrollWidth,pw:document.documentElement.clientWidth,ox:getComputedStyle(row).overflowX}})()""")
                 check(name + ' 1 tiles are squares', r['t'] and all(abs(w - h) <= 1 for w, h in r['t']), r['t'])
-                check(name + ' 2 the picture is shown whole (contain)', r['im'] and all(o == 'contain' for o in r['im']), r['im'])
+                check(name + ' 2 the picture is fills the square (cover)', r['im'] and all(o == 'cover' for o in r['im']), r['im'])
                 check(name + ' 3 the row scrolls sideways, the page does not', r['ox'] in ('auto', 'scroll') and r['page'] <= r['pw'] + 1, r)
                 if r['sw'] > r['cw'] + 4:
                     before = await pg.evaluate("document.querySelector('#g2s').scrollLeft")
