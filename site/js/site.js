@@ -5,6 +5,17 @@
   window.addEventListener('error', hideSplash); setTimeout(hideSplash, 3500);
   var $ = function (s, r) { return (r || document).querySelector(s) }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)) };
   var ONLINE = location.protocol.indexOf('http') === 0;
+  /* opening or refreshing always lands at the very top of the home page: the browser must not restore an old scroll position,
+     and a leftover address like #collections (the all-pieces page) is dropped. Only a link to one piece (QR, shared) is kept. */
+  (function () {
+    try { history.scrollRestoration = 'manual' } catch (e) { }
+    var deep = /^\/p\/[A-Za-z0-9]+/.test(location.pathname) || /^#p-/.test(location.hash);
+    if (!deep && location.hash) { try { history.replaceState(null, '', location.pathname + location.search) } catch (e) { } }
+    if (deep) return;
+    var moved = false, top = function () { if (!moved) window.scrollTo({ top: 0, left: 0, behavior: 'instant' }) };
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (ev) { window.addEventListener(ev, function () { moved = true }, { passive: true, once: true }) });
+    top(); window.addEventListener('load', top); [300, 900, 1800].forEach(function (ms) { setTimeout(top, ms) });
+  })();
   // each opened page = a fresh conversation, so the assistant never answers old, invisible messages
   var CHAT_ID = ((window.T && window.T.session) || 's') + '-' + Math.random().toString(36).slice(2, 7);
   var T = window.T || function () { };
@@ -182,61 +193,70 @@
     bindChatBtns($('#g2n'));
     if (!g2nStop) g2nStop = bokeh($('#g2nFx'), sec);
   }
-  /* a soft golden haze from the light's corner (upper left) and many slow hexagon bokeh pieces thick toward the screen's edges: no rays, no lines, nothing sweeping.
-     The middle (the piece) is erased every frame so nothing covers its details. Paused off screen; one still frame if motion is reduced */
+  /* a soft golden haze from the light's corner and many round bokeh lights, thick toward the screen's edges, very slow and barely moving.
+     Everything is drawn once into small sprites and only blitted each frame, so it stays smooth on a phone; the layout is kept when the
+     page is scrolled or the browser bar changes size (no re-shuffling); the middle (the piece) is erased every frame so nothing covers
+     its details. Paused off screen; one still frame if motion is reduced */
   function bokeh(cv, host) {
-    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), dots = [], on = false, raf = 0, last = 0;
+    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), dots = [], on = false, vis = true, raf = 0, SW = 0;
     var DX = .62, DY = .72, DL = Math.sqrt(DX * DX + DY * DY); DX /= DL; DY /= DL;          // from the corner toward the lower right
-    var PX = -DY, PY = DX, REACH = .56;                                                      // across the beam; how far down the beam the discs go (the near half only)
-    function size() { var r = cv.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0) }
-    function seed() {            // many hexagons, thick toward the screen's edges, none in the middle
-      dots = []; var n = W < 500 ? 26 : 42, tries = 0;
+    var ss = function (a, b, x) { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) };
+    var disc = document.createElement('canvas'), haze = document.createElement('canvas'), keep = document.createElement('canvas');
+    (function () {                                                    // one round light: soft inside, a little brighter at its rim
+      disc.width = disc.height = 128; var c = disc.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 62);
+      g.addColorStop(0, 'rgba(255,230,160,.45)'); g.addColorStop(.7, 'rgba(250,208,120,.65)'); g.addColorStop(.9, 'rgba(255,226,150,1)'); g.addColorStop(1, 'rgba(250,200,100,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(64, 64, 62, 0, 6.2832); c.fill();
+      keep.width = keep.height = 128; var k = keep.getContext('2d'), e = k.createRadialGradient(64, 64, 0, 64, 64, 64);
+      e.addColorStop(0, 'rgba(0,0,0,1)'); e.addColorStop(.72, 'rgba(0,0,0,1)'); e.addColorStop(1, 'rgba(0,0,0,0)'); k.fillStyle = e; k.fillRect(0, 0, 128, 128);
+    })();
+    function glow(c, x, y, rx, ry, ang, a0, a1) {         // one soft oval of light: bright at its centre, gone smoothly at its edge
+      c.save(); c.translate(x, y); c.rotate(ang); c.scale(rx, ry);
+      var g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, 'rgba(255,224,150,' + a0 + ')'); g.addColorStop(.45, 'rgba(248,204,112,' + a1 + ')'); g.addColorStop(1, 'rgba(248,200,100,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, 6.2832); c.fill(); c.restore();
+    }
+    function paintHaze() {
+      haze.width = Math.ceil(W); haze.height = Math.ceil(H); var c = haze.getContext('2d'), ox = -.05 * W, oy = -.06 * H, len = Math.sqrt(W * W + H * H), ang = Math.atan2(DY, DX), PX = -DY, PY = DX;
+      c.globalCompositeOperation = 'lighter';
+      glow(c, ox, oy, W * .62, W * .62, 0, .34, .12);                                                // the light itself, hazy
+      glow(c, ox + DX * len * .22, oy + DY * len * .22, len * .46, W * .2, ang, .15, .05);           // a wide, faint fog drifting down the beam
+      glow(c, ox + DX * len * .12 + PX * W * .1, oy + DY * len * .12 + PY * W * .1, len * .3, W * .1, ang, .1, .03);
+    }
+    function size() {
+      var r = cv.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
+      if (Math.abs(w - W) < 1 && Math.abs(h - H) < 1) return false;
+      W = w; H = h; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); paintHaze(); return true;
+    }
+    function seed() {            // many lights, thick toward the screen's edges, none in the middle (positions are fractions of the screen)
+      dots = []; var n = W < 500 ? 26 : 42, tries = 0; SW = W;
       while (dots.length < n && tries++ < 4000) {
         var nx = Math.random(), ny = Math.random(), e = Math.sqrt(Math.pow((nx - .5) / .5, 2) + Math.pow((ny - .5) / .5, 2)) / 1.4142;
         if (Math.random() > ss(.38, .9, e)) continue;                                      // the nearer the middle, the less likely
-        dots.push({ nx: nx, ny: ny, r: 10 + Math.random() * 34, a: .12 + Math.random() * .2, rot: Math.random() * 1.0472, w: .05 + Math.random() * .06,
-                    ph: Math.random() * 6.28, ph2: Math.random() * 6.28, am: 3 + Math.random() * 5 });
+        dots.push({ nx: nx, ny: ny, r: 10 + Math.random() * 34, a: .12 + Math.random() * .2, w: .05 + Math.random() * .06, ph: Math.random() * 6.28, ph2: Math.random() * 6.28, am: 3 + Math.random() * 5 });
       }
     }
-    var ss = function (a, b, x) { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) };
-    function glow(x, y, rx, ry, ang, a0, a1) {         // one soft oval of light: bright at its centre, gone smoothly at its edge
-      ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(rx, ry);
-      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-      g.addColorStop(0, 'rgba(255,224,150,' + a0 + ')'); g.addColorStop(.45, 'rgba(248,204,112,' + a1 + ')'); g.addColorStop(1, 'rgba(248,200,100,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 6.2832); ctx.fill(); ctx.restore();
-    }
     function draw(t) {
-      var ox = -.05 * W, oy = -.06 * H, len = Math.sqrt(W * W + H * H), sc = W / 520 + .55, ang = Math.atan2(DY, DX), br = .88 + .12 * Math.sin(t / 1000 * .35);
-      ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
-      glow(ox, oy, W * .62, W * .62, 0, .34 * br, .12 * br);                                              // the light itself, hazy
-      glow(ox + DX * len * .22, oy + DY * len * .22, len * .46, W * .2, ang, .15 * br, .05 * br);          // a wide, faint fog drifting down the beam
-      glow(ox + DX * len * .12 + PX * W * .1, oy + DY * len * .12 + PY * W * .1, len * .3, W * .1, ang, .1 * br, .03 * br);
-      var drawn = [], hs = Math.min(1.7, W / 700 + .5); cv._discs = drawn;
+      var len = Math.sqrt(W * W + H * H), hs = Math.min(1.7, W / 700 + .5), br = .9 + .1 * Math.sin(t / 1000 * .35), drawn = [];
+      ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = br; ctx.drawImage(haze, 0, 0, W, H);
       dots.forEach(function (d) {
         var x = d.nx * W + d.am * Math.sin(t / 1000 * d.w + d.ph), y = d.ny * H + d.am * Math.cos(t / 1000 * d.w * .8 + d.ph2), r = d.r * hs;
         var near = 1 - Math.min(1, Math.sqrt(x * x + y * y) / (len * .9));                        // a little brighter toward the light's corner
-        var al = d.a * (.55 + .6 * near) * (.9 + .1 * Math.sin(t / 1000 * d.w * 1.7 + d.ph2));
-        drawn.push({ x: x, y: y, r: r, hex: 1 });
-        var g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, 'rgba(255,230,160,' + (al * .45) + ')'); g.addColorStop(.7, 'rgba(250,208,120,' + (al * .65) + ')'); g.addColorStop(1, 'rgba(255,224,146,' + al + ')');
-        ctx.fillStyle = g; ctx.beginPath();
-        for (var k = 0; k < 6; k++) { var q = d.rot + k * 1.0472; ctx[k ? 'lineTo' : 'moveTo'](x + r * Math.cos(q), y + r * Math.sin(q)) }
-        ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = Math.min(1, d.a * (.55 + .6 * near) * (.9 + .1 * Math.sin(t / 1000 * d.w * 1.7 + d.ph2)));
+        ctx.drawImage(disc, x - r, y - r, r * 2, r * 2); drawn.push({ x: x, y: y, r: r });
       });
-      // keep the middle (the piece) clean: an oval is erased with a soft edge
-      ctx.globalCompositeOperation = 'destination-out'; ctx.save(); ctx.translate(W * .5, H * .53); ctx.scale(W * .43, H * .45);
-      var e = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); e.addColorStop(0, 'rgba(0,0,0,1)'); e.addColorStop(.72, 'rgba(0,0,0,1)'); e.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = e; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 6.2832); ctx.fill(); ctx.restore(); ctx.globalCompositeOperation = 'source-over';
+      cv._discs = drawn; ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(keep, W * .5 - W * .43, H * .53 - H * .45, W * .86, H * .9); ctx.globalCompositeOperation = 'source-over';
     }
-    function tick(t) {
-      if (!on) return; raf = requestAnimationFrame(tick); if (t - last < 40) return; last = t;
-      draw(t);
-    }
-    function go() { if (on || REDUCED) return; on = true; last = 0; raf = requestAnimationFrame(tick) }
+    function tick(t) { if (!on) return; raf = requestAnimationFrame(tick); draw(t) }
+    function go() { if (on || REDUCED || !vis || document.hidden) return; on = true; raf = requestAnimationFrame(tick) }
     function stop() { on = false; cancelAnimationFrame(raf) }
     size(); seed(); draw(0);
-    window.addEventListener('resize', function () { size(); seed(); if (!on) draw(0) });
-    if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { en[0].isIntersecting && !document.hidden ? go() : stop() }, { threshold: .05 }).observe(host);
+    window.addEventListener('resize', function () {            // scrolling on a phone resizes the page (the browser bar): keep the same lights, only a real width change reshuffles
+      if (size()) { if (Math.abs(W - SW) > 60) seed(); if (!on) draw(performance.now()) }
+    });
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { vis = en[en.length - 1].isIntersecting; vis ? go() : stop() }, { threshold: 0 }).observe(host);
+    else go();
     document.addEventListener('visibilitychange', function () { document.hidden ? stop() : go() });
     return stop;
   }

@@ -80,9 +80,26 @@ async def m():
         big = sorted(d['r'] for d in D)[len(D) // 2] if D else 0
         W0, H0 = await ev("(() => { const r = document.querySelector('#g2nFx').getBoundingClientRect(); return [r.width, r.height] })()")
         EDGE = sorted(min(1, (((d['x'] / W0 - .5) / .5) ** 2 + ((d['y'] / H0 - .5) / .5) ** 2) ** .5 / 1.4142) for d in D) if D else [0]
-        check('13f many hexagons (30 or more), thick toward the edges (the middle one is past 0.6 of the way out)', len(D) >= 30 and EDGE[len(EDGE) // 2] >= .6, (len(D), EDGE[len(EDGE) // 2]))
+        check('13f many round lights (30 or more), thick toward the edges (the middle one is past 0.6 of the way out)', len(D) >= 30 and EDGE[len(EDGE) // 2] >= .6, (len(D), EDGE[len(EDGE) // 2]))
         mv = max(min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5 for b in D2) for a in D) if D and D2 else 999
         check('13g they barely move: under 6px in 3 seconds', mv < 6, mv)
+        FR = lambda L, w, h: sorted((round(d['x'] / w, 1), round(d['y'] / h, 1)) for d in L)
+        vp = pg.viewport_size
+        await pg.set_viewport_size({'width': vp['width'], 'height': vp['height'] - 70}); await pg.wait_for_timeout(600)       # the phone's browser bar moving
+        W1, H1 = await ev("(() => { const r = document.querySelector('#g2nFx').getBoundingClientRect(); return [r.width, r.height] })()")
+        D3 = await ev("(() => document.querySelector('#g2nFx')._discs.map(d => ({x: d.x, y: d.y, r: d.r})))()")
+        same = sum(1 for a, b in zip(FR(D2, W0, H0), FR(D3, W1, H1)) if a == b)
+        check('13h a resize from scrolling (browser bar) does not reshuffle the lights', len(D3) == len(D2) and same >= len(D2) * .8, (len(D2), len(D3), same))
+        await pg.set_viewport_size(vp)
+        await pg.evaluate("document.querySelector('#g2n').scrollIntoView({behavior: 'instant'})"); await pg.wait_for_timeout(300)
+        await pg.evaluate("window.scrollTo({top: 0, behavior: 'instant'})"); await pg.wait_for_timeout(1200)
+        await pg.evaluate("document.querySelector('#g2n').scrollIntoView({behavior: 'instant'})"); await pg.wait_for_timeout(500)
+        PA = await ev("(() => { const c = document.querySelector('#g2nFx'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.join('').length })()")
+        await pg.wait_for_timeout(2500)
+        PB = await ev("(() => { const c = document.querySelector('#g2nFx'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.join('').length })()")
+        T1 = await ev("(() => document.querySelector('#g2nFx')._discs.map(d => d.x + ',' + d.y).join('|'))()"); await pg.wait_for_timeout(1500)
+        T2 = await ev("(() => document.querySelector('#g2nFx')._discs.map(d => d.x + ',' + d.y).join('|'))()")
+        check('13i after scrolling away and back it keeps moving (does not freeze)', T1 != T2, (T1[:60], T2[:60]))
         check('13c the middle (the piece) is kept clean of bokeh and light', zones['mid'] < .01 and zones2['mid'] < .01, (zones, zones2))
         print(zones, zones2); check('13d the haze is strongest at the light corner, the edges carry the hexagons, the middle stays empty', zones['corner'] > .12 and zones2['corner'] > .12 and zones['mid'] < .01 and zones['far'] > zones['mid'], (zones, zones2))
         tp = await ev(RECT, '#g2nPh'); tt = await ev(RECT, '#g2nT')

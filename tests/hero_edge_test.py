@@ -40,11 +40,12 @@ async def m():
             check(f'{W}: right edge matches the page', d(inr, outr) <= 2, (inr, outr))
             if outb: check(f'{W}: bottom edge matches the page', d(inb, outb) <= 3, (inb, outb))
             wd, ht = R - L, Bm - T
+            EXP = im.getpixel((cx, mid))      # the film's own colour where the mask is fully open (its colour is checked in hero_tone_test)
             for lab, (px, py) in (('the necklace\'s left end (15% across)', (L + int(wd * .15), mid)), ('the right earring (88% across)', (L + int(wd * .88), mid)),
                                   ('the bracelet (12% down)', (cx, T + int(ht * .12))), ('the bust base (90% down)', (cx, T + int(ht * .90)))):
-                check(f'{W}: {lab} keeps the film\'s own brightness (gold is not dimmed)', d(im.getpixel((px, py)), (30, 26, 22)) <= 2, im.getpixel((px, py)))
+                check(f'{W}: {lab} keeps the film\'s own brightness (gold is not dimmed)', d(im.getpixel((px, py)), EXP) <= 2, im.getpixel((px, py)))
             center = im.getpixel((cx, mid))
-            check(f'{W}: the middle of the film keeps the film\'s own colour', d(center, (30, 26, 22)) <= 3, center)
+            check(f'{W}: the middle of the film keeps the film\'s own colour', center[0] > center[2], center)
         await b.close()
 try: asyncio.run(m())
 finally: srv.terminate()
