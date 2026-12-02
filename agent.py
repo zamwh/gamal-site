@@ -411,8 +411,8 @@ class SalesAgent:
         if has(t, W_SETS):
             f["wants_set"] = True
         m = re.search(r"(\d+(?:\.\d+)?)\s*(جرام|جم|غرام)", t)
-        if m and 0.5 <= float(m.group(1)) <= 1000:
-            f["weight"] = float(m.group(1))
+        if m and 0.5 <= float(m.group(1)) <= 1000 and not has(t, ["ذهبي", "ذهب قديم", "ذهبي القديم", "عندي ذهب", "ابيع", "ابدل", "تبديل", "اشتري مني", "تشترون"]):
+            f["weight"] = float(m.group(1))             # «عندي ذهب قديم 20 جرام» is HIS gold, not the weight he wants to buy
         return f
 
     def classify(self, c, t):

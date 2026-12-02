@@ -191,7 +191,7 @@ def price_breakdown(store, codes, currency=None):
             out.append({"code": code, "error": "ما فيه قطعة بهذا الرمز"})
             continue
         pp = store.piece_price(p)
-        row = {"code": p["code"], "title": p["title"] if "title" in p.keys() else p["type"], "karat": p["karat"],
+        row = {"code": p["code"], "title": (p["title"] if "title" in p.keys() else None) or p["type"], "karat": p["karat"],
                "weight_g": p["weight"], "gold_price_per_g": pp["gram_price"], "gold_value": pp["gold"],
                "making_total": pp["making"],
                "making_rule": (f"{p['making_value']:,.0f} للجرام" if p["making_mode"] == "gram" else f"{p['making_value']:,.0f} للقطعة"),

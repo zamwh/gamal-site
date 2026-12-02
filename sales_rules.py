@@ -170,8 +170,12 @@ def route(text, shown=False, ref=None):
         intents.remove("returns")
     # «ما فيه غش؟» is a question about authenticity, not a complaint; real accusations stay complaints
     if "complaint" in intents and not STRONG_COMPLAINT.search(t) and (
-            "authentic" in intents or re.search(r"كيف|هل|لو|اذا|ايش|وش|؟|\?", t)):
+            "authentic" in intents or re.search(r"(?:^|\s)(?:كيف|هل|لو|اذا|ايش|وش)(?:\s|$)|؟|\?", t)):
         intents.remove("complaint")
+    if "complaint" in intents and not STRONG_COMPLAINT.search(t) and not re.search(r"اشتريت|اخذت|اخذنا|استلمت|رجعت", t):
+        intents.remove("complaint")          # «عندكم غش» / «قالوا غش» is doubt about the gold: answer it, don't apologise and hand over
+        if "authentic" not in intents:
+            intents.append("authentic")
     if "authentic" in intents and "complaint" in intents and not STRONG_COMPLAINT.search(t):
         intents.remove("complaint")
     # «وين الأسعار؟» asks for prices, not for the shop's address
@@ -725,11 +729,19 @@ def drop_repeats(pre, clean, had_history=True):
     sents = [x for x in re.split(r"(?<=[.!؟])\s+|\n+", clean.strip()) if x.strip()]
     pre_t = [set(norm(x).split()) for x in re.split(r"(?<=[.!؟])\s+|\n+", pre) if x.strip()]
     keep = []
+    pt = re.findall(r"\w+", norm(pre))
+    pre_grams = {" ".join(pt[i:i + 3]) for i in range(len(pt) - 2)}
     for x in sents:
         w = set(norm(x).split())
         if had_history and _GREET_S.match(x) and len(w) <= 6:
             continue
         if len(w) >= 4 and any(len(w & p) / float(len(w | p)) >= .55 for p in pre_t if p):
+            continue
+        toks = re.findall(r"\w+", norm(x))
+        grams = {" ".join(toks[i:i + 3]) for i in range(len(toks) - 2)}
+        if grams & pre_grams:
+            continue
+        if len(toks) <= 2 and pre:
             continue
         keep.append(x)
     return "\n".join(keep) if keep else clean
