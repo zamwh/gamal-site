@@ -550,10 +550,10 @@ class Bot(threading.Thread):
                                   "فواتير وحجوزات التجربة تنمسح. المستخدمون والأسعار والإعدادات والقناة والروابط تبقى.",
                                   control._back([[{"text": "نعم، أرجعها", "callback_data": "c:rdy"}]]))
             if text == "c:rdy":
-                import core
+                import core as _core
                 with app.lock:
                     n = 0
-                    core.reset_demo_items(app.store)
+                    _core.reset_demo_items(app.store)
                     app.store.set_setting("demo_reset_n", int(app.store.setting("demo_reset_n", 0) or 0) + 1)
                     app.store.db.commit()
                     n = len(app.store.q("SELECT 1 FROM pieces WHERE status='available' AND show_online=1"))

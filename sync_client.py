@@ -377,8 +377,8 @@ def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
             elif n > int(seen):
                 c["demo_reset_seen"] = n
                 if s.mode == "demo":
-                    import core
-                    core.reset_demo_items(s)
+                    import core as _core
+                    _core.reset_demo_items(s)
                     for k in ("sent_pieces", "sent_invoices", "server_codes", "conflicts", "sent_voids", "trial_invoices", "settled"):
                         c[k] = []
                     c["sent_media"] = {}; c["sent_refs"] = {}; c["pulled_n"] = 0
