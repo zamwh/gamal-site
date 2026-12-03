@@ -215,7 +215,7 @@ def save_price(app, buy, sell, pound_buy=None, pound_sell=None):
         app.store.db.commit()
         p = app.store.current_prices()
     return ("✅ تحدّث السعر:\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}{}\n"
-            "الموقع وبرنامج المحل والوكيل والمكالمات يستخدمونه الحين.").format(
+            "الموقع وبرنامج المحل والوكيل والمكالمات يستخدمونه الحين، وينشر في القناة تلقائياً.").format(
         buy, sell, p["pound_buy"], p["pound_sell"], "" if pound_buy else " (محسوب: جرام × 8)")
 
 

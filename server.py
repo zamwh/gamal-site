@@ -93,6 +93,7 @@ def main():
     dues.start(app)                     # debt reminders: WhatsApp the day before, Telegram call list on the day
     app.store.notify_cb = app.bot.notify        # every sale, reservation and restock reminder reaches the owner on Telegram
     app.store.piece_cb = app.bot.piece_alert     # a new piece asks for its photos, sent straight from the phone
+    app.store.price_cb = app.bot.price_posted    # every new gold price is posted in the shop's channel
     app.store.sold_cb = app.bot.channel_sold     # a sold piece's post in the shop's channel becomes "تم البيع"
     app.agent.notify = app.bot.notify            # complaints from customers and the assistant's spending cap reach the owner
     while True:

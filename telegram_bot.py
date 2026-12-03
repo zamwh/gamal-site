@@ -370,7 +370,7 @@ class Bot(threading.Thread):
                 w = self.price_wait.pop(chat, None) or {}
                 if w.get("step") != "pbuy":
                     return self._edit(token, chat, mid, "انتهت جلسة السعر. اضغط «💰 تحديث سعر الذهب» من جديد.", control._back())
-                return self._edit(token, chat, mid, control.save_price(app, w["buy"], w["sell"]), control._back([[{"text": "📣 انشر السعر في القناة", "callback_data": "c:prp"}]]))
+                return self._edit(token, chat, mid, control.save_price(app, w["buy"], w["sell"]), control._back())
             if text == "c:prp":
                 return self._edit(token, chat, mid, self._post_price(token), control._back())
             if text == "c:prx":
@@ -694,7 +694,7 @@ class Bot(threading.Thread):
             return self.send(token, chat, "بيع الجنيه ({:,.0f}) أقل من الشراء ({:,.0f}). اكتب سعر بيع الجنيه مرة ثانية:".format(v, pb))
         self.price_wait.pop(chat, None)
         try:
-            return self.send(token, chat, control.save_price(self.app, w["buy"], w["sell"], pb, v), markup={"inline_keyboard": [[{"text": "📣 انشر السعر في القناة", "callback_data": "c:prp"}]]})
+            return self.send(token, chat, control.save_price(self.app, w["buy"], w["sell"], pb, v))
         except Exception as e:
             return self.send(token, chat, f"ما انحفظ السعر: {e}")
 
@@ -968,6 +968,29 @@ class Bot(threading.Thread):
     def _site(app):
         """The website address for the channel's buttons: the last real one the site was opened on."""
         return (app.store.setting("public_url", "") or "").rstrip("/")
+
+    def price_posted(self, row):
+        """Called after every new price (store.price_cb), from Telegram, the admin or a branch: posted in the channel in the background,
+        once per distinct price (the same numbers again within 6 hours are not posted twice)."""
+        key = [row.get(k) for k in ("k21_buy", "k21_sell", "pound_buy", "pound_sell")]
+
+        def go():
+            try:
+                with self.app.lock:
+                    c = cfg(self.app.store)
+                    last = self.app.store.setting("price_post_last", {}) or {}
+                token = (c.get("token") or "").strip()
+                if not token or not c.get("enabled", True):
+                    return
+                if last.get("key") == key and time.time() - last.get("ts", 0) < 6 * 3600:
+                    return
+                out = self._post_price(token)
+                if "✅" in out:
+                    with self.app.lock:
+                        self.app.store.set_setting("price_post_last", {"key": key, "ts": time.time()})
+            except Exception as e:
+                print("price post:", e, flush=True)
+        threading.Thread(target=go, daemon=True).start()
 
     def _post_price(self, token):
         """The gold price in the shop's channel, with a photo of a recently added piece. Returns a line for the owner."""

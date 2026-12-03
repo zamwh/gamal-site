@@ -233,7 +233,7 @@ def repair(app, name):
                     nb.offset = b.offset
                     nb.start()
                     app.bot = nb
-                    app.store.notify_cb, app.store.piece_cb, app.store.sold_cb = nb.notify, nb.piece_alert, nb.channel_sold
+                    app.store.notify_cb, app.store.piece_cb, app.store.sold_cb, app.store.price_cb = nb.notify, nb.piece_alert, nb.channel_sold, nb.price_posted
                     app.agent.notify = nb.notify
                     return "أعدت تشغيل بوت تليجرام"
                 b.username = ""
@@ -324,12 +324,12 @@ def tick(app, t=None, notify=None):
     if stuck:                       # a check that stays bad after the repairs: the smart technician looks into it (at most 5 a day)
         try:
             import tech
-            tech.auto_stuck(app, stuck, owner_card)
+            tech.auto_stuck(app, stuck, lambda t, b=None: owner_card(t, b, app))
         except Exception as e:
             report("tech auto", e)
     try:
         import tech
-        tech.auto_scan(app, owner_card)
+        tech.auto_scan(app, lambda t, b=None: owner_card(t, b, app))
     except Exception as e:
         report("tech scan", e)
     # the morning pulse: «all fine» once a day at 9, so silence means the guard itself is down
@@ -373,6 +373,8 @@ def daily_backup(app):
 def owner_card(text, buttons=None, app=None):
     """A message with buttons to the owner's chat only."""
     app = app or _APP
+    if app is None:
+        return
     b = getattr(app, "bot", None)
     with app.lock:
         c = app.store.setting("telegram", {}) or {}

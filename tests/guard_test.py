@@ -1,7 +1,8 @@
 """The guard: finds a stale backup / dead bot / failing agent / silent POS, repairs what it can, alerts once per problem, says when fixed, pulses every morning."""
 import os, sys, tempfile, threading, time, json, http.server, datetime as dt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
-import core, guard, telegram_bot
+import core, guard, telegram_bot, tech
+tech.ask_model = lambda a, m: '{"diagnosis": "x", "confident": false, "action": "none"}'
 from agent import SalesAgent
 from analytics import Analytics
 res = []

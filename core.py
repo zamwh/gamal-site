@@ -420,6 +420,12 @@ class Store:
                          row["usd_rate"], row["sar_rate"], uid, now()))
         self.log(uid, "prices_set", "prices", pid, row)
         self.db.commit()
+        cb = getattr(self, "price_cb", None)            # the server posts every new price in the shop's Telegram channel
+        if cb:
+            try:
+                cb(row)
+            except Exception as e:
+                print("price_cb:", e, flush=True)
         return self.current_prices()
 
     def gram_price(self, karat, side="sell"):
