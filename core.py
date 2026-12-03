@@ -239,6 +239,9 @@ class Store:
         ledger.ensure(self)
         if self.one("SELECT 1 FROM settings WHERE key='secret'") and self.setting("payments") is None:
             self._init_web_settings()
+        if self.setting("reservation") is None:          # a brand-new live database has none: the site must still open (it answered 500 before)
+            self.set_setting("reservation", {"hours": 24, "deposit_pct": 10, "free_cancel_hours": 2,
+                                             "noshow_deduct_pct": 10, "noshow_min": 0, "refund_days": 3})
         self.db.commit()
 
     def _init_web_settings(self):
