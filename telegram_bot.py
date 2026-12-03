@@ -370,7 +370,9 @@ class Bot(threading.Thread):
                 w = self.price_wait.pop(chat, None) or {}
                 if w.get("step") != "pbuy":
                     return self._edit(token, chat, mid, "انتهت جلسة السعر. اضغط «💰 تحديث سعر الذهب» من جديد.", control._back())
-                return self._edit(token, chat, mid, control.save_price(app, w["buy"], w["sell"]), control._back())
+                return self._edit(token, chat, mid, control.save_price(app, w["buy"], w["sell"]), control._back([[{"text": "📣 انشر السعر في القناة", "callback_data": "c:prp"}]]))
+            if text == "c:prp":
+                return self._edit(token, chat, mid, self._post_price(token), control._back())
             if text == "c:prx":
                 self.price_wait.pop(chat, None)
                 return self._edit(token, chat, mid, "انلغى تحديث السعر.", control._back())
@@ -692,7 +694,7 @@ class Bot(threading.Thread):
             return self.send(token, chat, "بيع الجنيه ({:,.0f}) أقل من الشراء ({:,.0f}). اكتب سعر بيع الجنيه مرة ثانية:".format(v, pb))
         self.price_wait.pop(chat, None)
         try:
-            return self.send(token, chat, control.save_price(self.app, w["buy"], w["sell"], pb, v))
+            return self.send(token, chat, control.save_price(self.app, w["buy"], w["sell"], pb, v), markup={"inline_keyboard": [[{"text": "📣 انشر السعر في القناة", "callback_data": "c:prp"}]]})
         except Exception as e:
             return self.send(token, chat, f"ما انحفظ السعر: {e}")
 
@@ -966,6 +968,27 @@ class Bot(threading.Thread):
     def _site(app):
         """The website address for the channel's buttons: the last real one the site was opened on."""
         return (app.store.setting("public_url", "") or "").rstrip("/")
+
+    def _post_price(self, token):
+        """The gold price in the shop's channel, with a photo of a recently added piece. Returns a line for the owner."""
+        import tg_channel
+        with self.app.lock:
+            s = self.app.store
+            ch = tg_channel.get(s)
+            if not s.current_prices():
+                return "ما فيه سعر مسجل."
+            cap = tg_channel.price_caption(s)
+            photo = tg_channel.price_photo(s)
+        if not ch.get("id"):
+            return "القناة غير مربوطة بالبوت."
+        try:
+            if photo:
+                self.upload(token, "sendPhoto", {"chat_id": ch["id"], "caption": cap}, {"photo": photo})
+            else:
+                self.call(token, "sendMessage", {"chat_id": ch["id"], "text": cap})
+            return "📣 نشرت السعر في القناة ✅"
+        except Exception as e:
+            return "ما قدرت أنشر في القناة: %s" % str(e)[:150]
 
     def _post_piece(self, token, code):
         import tg_channel

@@ -328,3 +328,37 @@ def stale_buttons(store, base, limit=3):
             if len(out) >= limit:
                 break
     return out
+
+
+# ---------- the gold price post: a different greeting each time, by the time of day in Yemen, with a photo of a recent piece
+MORNING = ["صباحكم خير وعافيه ✨", "صباح الذهب والبركة ☀️", "صباحكم نور وسرور 🌤️", "يسعد صباحكم يا أهل الذوق ✨",
+           "صباح الخير من جمال المشرقي ☀️", "صباحكم ذهب ورزق واسع 🌿", "أسعد الله صباحكم بكل خير ✨"]
+NOON = ["طاب يومكم بكل خير 🌤️", "يومكم سعيد ومليان بركة ✨", "نهاركم ذهب وخير 🌿", "أطيب التحيات لكم من جمال المشرقي ✨"]
+EVENING = ["مساكم خير وعافيه 🌙", "مساء الذهب والأناقة ✨", "مساكم نور وسرور 🌙", "أسعد الله مساكم بكل خير ✨",
+           "مساء الخير من جمال المشرقي 🌙", "مساكم فرح وذوق رفيع ✨", "طابت ليلتكم يا أهل الذوق 🌙"]
+CLOSERS = ["", "ننتظركم في المحل ✨", "أهلاً بكم في أي وقت 🤍", "تشكيلاتنا الجديدة بانتظاركم ✨", "زورونا وشوفوا الجديد 🤍"]
+
+
+def price_caption(store, now=None, rnd=None):
+    import random as _r
+    import datetime as _dt
+    rnd = rnd or _r
+    h = (_dt.datetime.utcfromtimestamp(now or time.time()) + _dt.timedelta(hours=3)).hour
+    greet = rnd.choice(MORNING if 4 <= h < 12 else NOON if 12 <= h < 16 else EVENING)
+    p = store.current_prices()
+    f = lambda v: "{:,.0f}".format(float(v))
+    lines = [greet, "", "سعر جرام الذهب اليوم", "نشتري " + f(p["k21_buy"]), "نبيع " + f(p["k21_sell"]) + " وأكثر حسب النوعية والمصنعية", "",
+             "سعر الجنيهات الذهب اليوم", "نشتري " + f(p["pound_buy"]), "نبيع " + f(p["pound_sell"])]
+    c = rnd.choice(CLOSERS)
+    if c:
+        lines += ["", c]
+    lines += ["", "#جمال_المشرقي"]
+    return "\n".join(lines)
+
+
+def price_photo(store, rnd=None):
+    """A random photo among the most recently added pieces still for sale."""
+    import random as _r
+    rows = store.q("SELECT * FROM pieces WHERE status='available' AND category!='clean_scrap' ORDER BY created_at DESC LIMIT 12")
+    paths = [x for x in (main_photo(store, dict(r)) for r in rows) if x]
+    return (rnd or _r).choice(paths) if paths else None
