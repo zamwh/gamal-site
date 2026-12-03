@@ -22,6 +22,7 @@ RING = collections.deque(maxlen=200)       # the last errors: {ts, where, type, 
 BEATS = {}                                  # name -> last time that background loop turned
 AGENT = {"ok": 0.0, "fails": 0}
 _lock = threading.Lock()
+_APP = None
 
 
 def now():
@@ -309,8 +310,28 @@ def tick(app, t=None, notify=None):
             app.store.set_setting("guard_url", url)
         if seen:
             msgs.append("🔗 رابط الموقع تغيّر. الرابط الجديد:\n" + url)
+    try:
+        import tech
+        tech.watch_tick(app, res, notify)
+        n = tech.pending_notice()
+        if n:
+            msgs.append(n)
+    except Exception as e:
+        report("tech watch", e)
     if msgs:
         notify("🩺 الحارس:\n" + "\n".join(msgs))
+    stuck = [r for r in res if not r["ok"] and st.get(r["key"], {}).get("bad", 0) >= 3 and r["key"] in ("site", "telegram", "agent", "threads", "db")]
+    if stuck:                       # a check that stays bad after the repairs: the smart technician looks into it (at most 5 a day)
+        try:
+            import tech
+            tech.auto_stuck(app, stuck, owner_card)
+        except Exception as e:
+            report("tech auto", e)
+    try:
+        import tech
+        tech.auto_scan(app, owner_card)
+    except Exception as e:
+        report("tech scan", e)
     # the morning pulse: «all fine» once a day at 9, so silence means the guard itself is down
     lt = local(t)
     with app.lock:
@@ -325,6 +346,8 @@ def tick(app, t=None, notify=None):
 
 
 def start(app):
+    global _APP
+    _APP = app
     install_hooks()
 
     def loop():
@@ -345,3 +368,14 @@ def daily_backup(app):
         last = app.store.setting("last_backup_date")
     if last != local().date().isoformat():
         backup_job(app)
+
+
+def owner_card(text, buttons=None, app=None):
+    """A message with buttons to the owner's chat only."""
+    app = app or _APP
+    b = getattr(app, "bot", None)
+    with app.lock:
+        c = app.store.setting("telegram", {}) or {}
+    chats = list((c.get("staff") or {}).keys())[:1]
+    if b is not None and c.get("token") and chats:
+        b.send(c["token"], chats[0], text, markup={"inline_keyboard": buttons} if buttons else None)

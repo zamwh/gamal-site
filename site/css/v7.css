@@ -50,6 +50,7 @@ html.day #modeBtn .mi-moon{display:block}
 .g2pc-sell b{font-weight:200;font-size:clamp(40px,7vw,54px);line-height:1.1;color:var(--ink)}
 .g2pc-buy{display:flex;align-items:baseline;gap:6px;padding-bottom:6px;font-size:12.5px;color:var(--mut)}
 .g2pc-buy b{font-weight:300;font-size:19px;color:var(--ink)}
+.g2pc-nt{margin:8px 0 0;font-size:12px;color:var(--mut);opacity:.85}
 .g2pc-pd{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:14px 4px 0;font-size:13px;color:var(--mut)}
 .g2pc-pv{display:inline-flex;align-items:center;gap:6px}
 .g2pc-pv .num{color:var(--ink)}

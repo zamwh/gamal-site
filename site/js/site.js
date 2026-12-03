@@ -93,7 +93,8 @@
       (when ? '<span class="g2pc-up"><span>' + (fresh ? 'آخر تحديث' : 'آخر سعر سجّله المحل') + '</span><br>' + esc(when) + '</span>' : '') + '</div>' +
       '<div class="g2pc-g"><div class="g2pc-r1"><span>جرام عيار 21</span>' + (k.chg ? '<span class="g2pc-chg' + (k.chg < 0 ? ' dn' : '') + '">' + (k.chg > 0 ? '▲ ' : '▼ ') + n(Math.abs(k.chg)) + '</span>' : '') + '</div>' +
       '<div class="g2pc-r2"><div class="g2pc-sell"><span>بيع</span><b class="num">' + fmt(conv(k.sell)) + '</b><span>' + curLbl() + '</span></div>' +
-      '<div class="g2pc-buy"><span>شراء</span><b class="num">' + fmt(conv(k.buy)) + '</b></div></div></div>' +
+      '<div class="g2pc-buy"><span>شراء</span><b class="num">' + fmt(conv(k.buy)) + '</b></div></div>' +
+      '<p class="g2pc-nt">سعر البيع وأكثر حسب النوعية والمصنعية</p></div>' +
       '<div class="g2pc-pd"><span>الجنيه الذهب</span><span class="g2pc-pv"><span>بيع</span>' + n(pd.sell) + '<i></i><span>شراء</span>' + n(pd.buy) + '</span></div>' +
       '<div class="g2-tabs" role="tablist" aria-label="أدوات السعر"><button type="button" role="tab" data-tab="calc">بكم ذهبك اليوم؟</button><button type="button" role="tab" data-tab="hist">سجل الأسعار</button></div>' +
       '<div class="g2-pan" data-pan="calc" role="tabpanel"><div class="g2-units"><button type="button" data-u="g">بالجرام</button><button type="button" data-u="p">بالجنيه</button></div>' +

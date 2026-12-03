@@ -27,6 +27,7 @@ class Bot(threading.Thread):
         self.last_ok = 0.0
         self.username = ""
         self.waiting = {}       # staff chat id -> (piece code, photo role) after pressing a photo button
+        self.tech_wait = {}     # owner chat id -> time, while the owner types a problem or a request for the smart technician
         self.price_wait = {}    # staff chat id -> {"step": "buy"|"sell", "buy": n} while the gold price is typed in two messages
         self.vip_wait = {}      # staff chat id -> {"step": "name"|"phone", "name": ...} while a premium customer is added
         self.dom_wait = {}      # staff chat id -> time, after pressing «✏️ اكتب الدومين الجديد»
@@ -279,7 +280,7 @@ class Bot(threading.Thread):
         if text.startswith("o:"):
             self._officials(token, chat, uid, text, mid)
             return True
-        if text.startswith("c:"):
+        if text.startswith(("c:", "t:")):
             self._control(token, chat, uid, text, mid)
             return True
         sec = staff_menu.section_name(text)
@@ -331,6 +332,8 @@ class Bot(threading.Thread):
         try:
             if text == "c:menu":
                 return self._edit(token, chat, mid, control.INTRO, control.kb(app))
+            if text.startswith("t:") or text in ("c:tk", "c:tka", "c:tkl", "c:tkr", "c:tkry"):
+                return self._tech_cb(token, chat, mid, text)
             if text.startswith("c:g:"):
                 t, k = control.group_view(text[4:])
                 return self._edit(token, chat, mid, t, k)
@@ -594,6 +597,70 @@ class Bot(threading.Thread):
             print("control:", text, e, flush=True)
             return self._edit(token, chat, mid, f"صار خطأ: {e}", control._back())
         return None
+
+    # ---------- the smart technician (tech.py): only the owner (the first linked official) may use it
+    def _is_owner(self, chat):
+        with self.app.lock:
+            staff = list((cfg(self.app.store).get("staff") or {}).keys())
+        return bool(staff) and str(chat) == str(staff[0])
+
+    def _tech_ask(self, token, chat, text):
+        import tech
+        self.send(token, chat, "🧰 استلمت. أفحص النظام وأقرأ الكود… (دقيقة أو دقيقتين)")
+
+        def card(t, b=None):
+            self.send(token, chat, t, markup={"inline_keyboard": b} if b else None)
+        threading.Thread(target=tech.run_and_send, args=(self.app, "طلب المالك: " + text[:1500], card), daemon=True).start()
+
+    def _tech_cb(self, token, chat, mid, text):
+        import tech, control, guard
+        back = control._back
+        if not self._is_owner(chat):
+            return self._edit(token, chat, mid, "الفني الذكي للمالك فقط.", back())
+        if text == "c:tk":
+            last = tech.last_applied()
+            t = ("🧰 الفني الذكي\nيشخّص أي مشكلة ويقترح حلها بالعربي البسيط. المشاكل الجاهزة يحلها الحارس، وتعديل الكود لا يتم إلا بزرك "
+                 "بعد اختبارات على نسخة جانبية، ويرجع تلقائياً لو ساء النظام.\n\n" + ("آخر تعديل مطبّق: " + last["summary"] if last else "ما فيه تعديلات مطبّقة."))
+            return self._edit(token, chat, mid, t, back([[{"text": "✍️ اشرح مشكلة أو اطلب تعديل", "callback_data": "c:tka"}],
+                                                          [{"text": "📋 آخر التعديلات", "callback_data": "c:tkl"}],
+                                                          [{"text": "↩️ تراجع عن آخر تعديل", "callback_data": "c:tkr"}]]))
+        if text == "c:tka":
+            self.tech_wait[chat] = time.time()
+            return self._edit(token, chat, mid, "اكتب الحين المشكلة أو التعديل المطلوب بكلامك العادي (مثلاً: «الوكيل ما يرد على الواتساب» أو «أضف كذا»).",
+                              back([[{"text": "إلغاء", "callback_data": "c:tk"}]]))
+        if text == "c:tkl":
+            ps = tech._patches()[-8:]
+            names = {"proposed": "مقترح", "watch": "قيد المراقبة", "applied": "مطبّق", "rolled_back": "مُرجَّع", "rejected": "مرفوض", "obsolete": "قديم"}
+            t = "📋 آخر التعديلات:\n" + ("\n".join("• %s — %s" % (p["summary"], names.get(p["status"], p["status"])) for p in reversed(ps)) if ps else "ما فيه.")
+            return self._edit(token, chat, mid, t, back([[{"text": "↩️ الفني الذكي", "callback_data": "c:tk"}]]))
+        if text == "c:tkr":
+            last = tech.last_applied()
+            if not last:
+                return self._edit(token, chat, mid, "ما فيه تعديل مطبّق أتراجع عنه.", back([[{"text": "↩️ الفني الذكي", "callback_data": "c:tk"}]]))
+            return self._edit(token, chat, mid, "أتراجع عن «%s» وأعيد تشغيل السيرفر؟" % last["summary"],
+                              back([[{"text": "نعم، تراجع", "callback_data": "c:tkry"}], [{"text": "لا", "callback_data": "c:tk"}]]))
+        if text == "c:tkry":
+            last = tech.last_applied()
+            ok = bool(last) and tech.rollback(last["id"])
+            return self._edit(token, chat, mid, "↩️ رجّعت التعديل وأعدت التشغيل." if ok else "ما قدرت أرجّعه.", back())
+        kind, _, arg = text[2:].partition(":")
+        if kind == "no":
+            return self._edit(token, chat, mid, "تجاهلت الاقتراح. ما غيّرت شي.", back())
+        if kind == "df":
+            return self._edit(token, chat, mid, tech.diff_text(arg), back([[{"text": "✅ طبّق التعديل", "callback_data": "t:ap:" + arg}], [{"text": "❌ تجاهل", "callback_data": "t:no:" + arg}]]))
+        if kind == "pb":
+            if arg not in tech.PLAYBOOKS:
+                return self._edit(token, chat, mid, "حل غير معروف.", back())
+            return self._edit(token, chat, mid, "🔧 " + (guard.repair(self.app, arg) or "ما قدرت أنفذه."), back())
+        if kind == "ap":
+            self._edit(token, chat, mid, "⏳ أتحقق من التعديل على نسخة جانبية قبل التطبيق…", None)
+
+            def go():
+                ok, line = tech.apply_patch(self.app, arg)
+                self.send(token, chat, ("✅ " if ok else "⚠️ ") + line)
+            threading.Thread(target=go, daemon=True).start()
+            return None
+        return self._edit(token, chat, mid, "أمر غير معروف.", back())
 
     def _price_step(self, token, chat, text):
         """The gold price in two messages: first the buying price, then the selling price."""
@@ -1331,6 +1398,12 @@ class Bot(threading.Thread):
                 self.vip_wait.pop(chat, None) if text not in ("c:va", "c:vy", "c:vr") else None
             else:
                 return self._vip_step(token, chat, text)
+        if staff and chat in self.tech_wait:
+            if text.startswith("/") or re.match(r"^[a-z]{1,3}:", text):
+                self.tech_wait.pop(chat, None)
+            else:
+                self.tech_wait.pop(chat, None)
+                return self._tech_ask(token, chat, text)
         if staff and chat in self.price_wait:
             import staff_menu
             if text.startswith("/") or re.match(r"^[a-z]{1,3}:", text) or staff_menu.section_name(text):

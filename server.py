@@ -11,6 +11,8 @@ import os
 import threading
 import time
 
+import tech
+tech.boot()             # first of all: puts the smart technician's applied patches back on the files, or undoes one that crash-loops
 import core
 from agent import SalesAgent
 from analytics import Analytics
