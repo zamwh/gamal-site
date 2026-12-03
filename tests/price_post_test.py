@@ -31,12 +31,17 @@ post = [x for mth, x in calls if mth in ('sendPhoto', 'sendMessage') and x.get('
 check('6 posted to the channel', post and 'نشتري 57,500' in (post[0].get('caption') or post[0].get('text') or ''), calls)
 check('7 the owner is told', any('نشرت السعر' in (x.get('text') or '') for _, x in calls))
 import time
-s.price_cb = bot.price_posted; calls.clear()
-s.set_prices(own, 61000, 58000, pound_sell=470000, pound_buy=464000); time.sleep(1)
 ch = lambda: [x for mth, x in calls if mth in ('sendPhoto', 'sendMessage') and x.get('chat_id') == -100]
+def wait(n):
+    end = time.time() + 6
+    while len(ch()) < n and time.time() < end: time.sleep(0.1)
+    time.sleep(0.3)
+s.price_cb = bot.price_posted; calls.clear()
+s.set_prices(own, 61000, 58000, pound_sell=470000, pound_buy=464000); wait(1)
+
 check('8 a new price is posted by itself', len(ch()) == 1 and 'نشتري 58,000' in (ch()[0].get('caption') or ch()[0].get('text')), calls)
-s.set_prices(own, 61000, 58000, pound_sell=470000, pound_buy=464000); time.sleep(1)
+s.set_prices(own, 61000, 58000, pound_sell=470000, pound_buy=464000); wait(1)
 check('9 the same numbers again are not posted twice', len(ch()) == 1)
-s.set_prices(own, 61500, 58000, pound_sell=470000, pound_buy=464000); time.sleep(1)
+s.set_prices(own, 61500, 58000, pound_sell=470000, pound_buy=464000); wait(2)
 check('10 a changed price is posted again', len(ch()) == 2)
 sys.exit(0 if all(res) else 1)

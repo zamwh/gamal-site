@@ -48,6 +48,7 @@ def main():
     ap.add_argument("--port", type=int, default=8095)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--admin-password", default="", help="sets the password of every staff account")
+    ap.add_argument("--smoke", action="store_true", help="only the website (no Telegram, no background jobs): used to test an update before it goes live")
     ap.add_argument("--data", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
     a = ap.parse_args()
     os.makedirs(a.data, exist_ok=True)
@@ -67,6 +68,9 @@ def main():
     srv = Server(app, a.port, a.host)
     srv.start()
     print(f"site: http://{a.host}:{a.port}/   admin: /admin   mode: {a.mode}", flush=True)
+    if a.smoke:
+        while True:
+            time.sleep(3600)
 
     def tagger():                       # reads the look of new pieces from their photo, a few at a time
         time.sleep(20)
@@ -89,6 +93,19 @@ def main():
     import update_notifier
     update_notifier.start(app)
     import dues
+    def releases():                     # every change to the shop program's files becomes a numbered release the branches download
+        time.sleep(30)
+        import pos_release
+        while True:
+            guard.beat("releases")
+            try:
+                r = pos_release.refresh(app.store.base_dir)
+                if r:
+                    print("pos release r%d" % r, flush=True)
+            except Exception as e:
+                guard.report("pos release", e)
+            time.sleep(60)
+    threading.Thread(target=releases, daemon=True, name="releases").start()
     guard.start(app)                    # the guard: checks everything every 5 minutes, repairs, tells the owner
     dues.start(app)                     # debt reminders: WhatsApp the day before, Telegram call list on the day
     app.store.notify_cb = app.bot.notify        # every sale, reservation and restock reminder reaches the owner on Telegram

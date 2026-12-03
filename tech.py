@@ -25,7 +25,7 @@ import urllib.request
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data")
 WATCH_SECONDS = 600
-MAX_FILES, MAX_LINES, MIN_OLD = 4, 120, 12
+MAX_FILES, MAX_LINES, MIN_OLD = 8, 400, 12
 MODEL = "gpt-6.1-sol"
 FORBIDDEN_FILES = {"tech.py", "guard.py", "server.py"}                      # the safety net is never edited by what it protects
 FORBIDDEN_PARTS = ("data/", "backups/", "tests/", ".git/", "installer/", "drivers_lib/")
@@ -85,6 +85,11 @@ def apply_edits(files, base=None, dry=False):
     plan = []
     for f in files:
         p = _full(f["path"], base)
+        if f.get("create") is not None:                       # a new file
+            if os.path.exists(p) and _read(p) != f["create"]:
+                return False, "الملف الجديد موجود من قبل: " + f["path"]
+            plan.append((p, f["create"]))
+            continue
         if not os.path.exists(p):
             return False, "الملف غير موجود: " + f["path"]
         text = _read(p)
@@ -97,6 +102,7 @@ def apply_edits(files, base=None, dry=False):
         plan.append((p, text))
     if not dry:
         for p, text in plan:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
             _write(p, text)
     return True, ""
 
@@ -104,6 +110,10 @@ def apply_edits(files, base=None, dry=False):
 def revert_edits(files, base=None):
     for f in files:
         p = _full(f["path"], base)
+        if f.get("create") is not None:
+            if os.path.exists(p):
+                os.remove(p)
+            continue
         if not os.path.exists(p):
             continue
         text = _read(p)
@@ -167,6 +177,16 @@ def check_patch(files):
         if not path.endswith(ALLOWED_EXT):
             return "نوع ملف غير مسموح: " + path
         f["path"] = path
+        if f.get("create") is not None:
+            if not isinstance(f["create"], str) or not f["create"].strip():
+                return "ملف جديد فاضي: " + path
+            if os.path.exists(_full(path)):
+                return "الملف موجود، عدّله بدل ما تنشئه: " + path
+            low = f["create"].lower()
+            if "drop table" in low or "delete from" in low:
+                return "الملف الجديد يحذف بيانات"
+            lines += f["create"].count("\n") + 1
+            continue
         if not isinstance(f.get("edits"), list) or not f["edits"]:
             return "ملف بدون تعديلات: " + path
         for e in f["edits"]:
@@ -351,8 +371,9 @@ SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي لل
 قواعد صارمة لا تُكسر:
 1. اقرأ الأدلة قبل أي استنتاج. إذا الدليل لا يكفي لتعرف السبب بيقين، قل ذلك بوضوح ولا تخمّن، واجعل action = "none".
 2. لا تخترع ملفات ولا دوال. لا تعدّل إلا بعد أن ترى نص الملف فعلاً (اطلبه بـ need_files).
-3. أصغر تعديل ممكن، في أقل عدد ملفات (الحد 4 ملفات و120 سطراً). تعديل واحد متماسك لمشكلة واحدة. لا تعيد ترتيب الكود ولا تحسّن أشياء لم تُطلب.
-4. كل edit له old وnew: old نص منسوخ حرفياً من الملف (بنفس المسافات) ويظهر مرة واحدة فقط في الملف، وطوله 12 حرفاً على الأقل. لا تستخدم "..." ولا اختصارات.
+3. نفّذ المطلوب كاملاً بأصغر تغيير يحققه (الحد 8 ملفات و400 سطر). لمشكلة: أصلح السبب فقط. لميزة جديدة يطلبها المالك: نفّذها كاملة ومتسقة مع أسلوب الكود الموجود (نفس الدوال المساعدة، نفس شكل الأزرار والنصوص العربية). لا تعيد ترتيب الكود ولا تحسّن أشياء لم تُطلب.
+4. تعديل ملف موجود: {"path": ..., "edits": [{"old": ..., "new": ...}]} حيث old نص منسوخ حرفياً من الملف (بنفس المسافات) ويظهر مرة واحدة فقط، وطوله 12 حرفاً على الأقل. لا "..." ولا اختصارات. ملف جديد: {"path": "new_name.py", "create": "المحتوى كاملاً"}.
+4ب. النظام: server.py يشغّل الموقع وبوت تليجرام (telegram_bot.py, control.py) والوكيل (agent.py) والأسعار والقطع (core.py) والموقع (site/) وبرنامج الكاشير في الفروع (app.py و ui/). أي تعديل على ملفات البرنامج يصل للفروع تلقائياً عبر التحديثات، فلا تطلب من أحد تثبيت شيء.
 5. ممنوع تماماً: ملفات البيانات والقواعد (data, *.db)، المفاتيح والأسرار (api_key, token, password)، تغيير هيكل قاعدة البيانات أو حذف بيانات، ملفات tech.py وguard.py وserver.py، ملف الاختبارات، أي مكتبة جديدة، أي اتصال بموقع جديد، وأي تعطيل لفحص أو حماية أو لتنبيه.
 6. لا تغيّر نصوص الواجهة العربية ولا الأسعار ولا قواعد البيع إلا إذا طلب المالك ذلك صراحة.
 7. الحل الجاهز مفضّل على تعديل الكود: playbook من القائمة (restart: إعادة تشغيل الخادم، bot: إعادة بوت تليجرام، agent: تصفير ذاكرة نماذج الوكيل، backup: نسخة احتياطية، prune: تفريغ نسخ قديمة).
@@ -360,7 +381,7 @@ SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي لل
 9. اشرح للمالك بالعربي البسيط جداً بدون مصطلحات برمجية: ما المشكلة، ولماذا، وماذا ستفعل.
 
 أجب دائماً بـ JSON فقط، بأحد الشكلين:
-(أ) تحتاج رؤية ملفات:  {"need_files": ["agent.py", "web.py"]}   (حتى 6 ملفات، وبعدها لن تُعطى مزيداً)
+(أ) تحتاج رؤية ملفات:  {"need_files": ["agent.py", "web.py"]}   (حتى 12 ملفاً، وبعدها لن تُعطى مزيداً)
 (ب) النتيجة النهائية:
 {"diagnosis": "شرح بالعربي البسيط", "confident": true/false, "action": "none" | "playbook" | "patch",
  "playbook": "restart|bot|agent|backup|prune" أو null,
@@ -374,7 +395,7 @@ def ask_model(app, messages):
     if not key:
         raise RuntimeError("ما فيه مفتاح الذكاء الاصطناعي")
     model = app.store.setting("tech_model", MODEL) or MODEL
-    payload = {"model": model, "messages": messages, "max_completion_tokens": 14000, "response_format": {"type": "json_object"}}
+    payload = {"model": model, "messages": messages, "max_completion_tokens": 32000, "response_format": {"type": "json_object"}}
     for attempt in (0, 1):
         req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=json.dumps(payload).encode(),
                                      headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
@@ -444,7 +465,7 @@ def diagnose(app, problem, source="owner"):
         msgs.append({"role": "user", "content": "ملفات ظهرت في الأخطاء:\n" + "\n".join("### %s\n%s" % (h, _file_for(h, 40000)) for h in hint)})
     asked = 0
     out = None
-    for _ in range(3):
+    for _ in range(6):
         raw = ask_model(app, msgs)
         try:
             out = json.loads(raw)
@@ -453,8 +474,8 @@ def diagnose(app, problem, source="owner"):
             out = json.loads(m.group(0)) if m else None
         if not isinstance(out, dict):
             return {"text": "🧰 الفني ما قدر يفهم رد النموذج. جرّب مرة ثانية."}
-        if out.get("need_files") and asked < 6:
-            names = [str(x) for x in out["need_files"]][: 6 - asked]
+        if out.get("need_files") and asked < 12:
+            names = [str(x) for x in out["need_files"]][: 12 - asked]
             asked += len(names)
             msgs.append({"role": "assistant", "content": raw})
             msgs.append({"role": "user", "content": "\n".join("### %s\n%s" % (n, _file_for(n, 45000)) for n in names)})
@@ -480,6 +501,25 @@ def diagnose(app, problem, source="owner"):
         if why:
             return {"text": head + "\n\n🚫 رفضت اقتراح الفني لأنه خرج عن الحدود: " + why}
         v = validate(files)
+        tries = 0
+        while not v["ok"] and tries < 2:                       # the checks failed: show the model why, let it correct its patch
+            tries += 1
+            msgs.append({"role": "assistant", "content": json.dumps(out, ensure_ascii=False)[:20000]})
+            msgs.append({"role": "user", "content": "تعديلك فشل في الفحص على النسخة الجانبية:\n%s\n%s\nصحّحه وأعد الرد بنفس صيغة JSON النهائية كاملة." % (
+                v["report"], "\n".join("%s: %s" % (x["test"], x["tail"]) for x in v.get("ran", []) if not x["ok"])[-1500:])})
+            try:
+                raw = ask_model(app, msgs)
+                out2 = json.loads(raw)
+            except Exception:
+                break
+            if out2.get("action") != "patch" or not isinstance(out2.get("patch"), dict):
+                break
+            out, files = out2, out2["patch"].get("files")
+            why = check_patch(files)
+            if why:
+                return {"text": head + "\n\n🚫 رفضت اقتراح الفني لأنه خرج عن الحدود: " + why}
+            summary = str(out2["patch"].get("summary") or summary)[:150]
+            v = validate(files)
         if not v["ok"]:
             return {"text": head + "\n\n🚫 اقترح تعديلاً لكن ما أقدر أطبّقه بأمان: " + v["report"] + "\nما غيّرت شي."}
         pid = propose(summary, diag, files)
@@ -497,7 +537,10 @@ def diff_text(pid):
         return "ما لقيت هذا التعديل."
     out = []
     for f in p["files"]:
-        out.append("📄 " + f["path"])
+        out.append("📄 " + f["path"] + (" (ملف جديد)" if f.get("create") is not None else ""))
+        if f.get("create") is not None:
+            out.append("➕ " + f["create"].strip()[:1200])
+            continue
         for e in f["edits"]:
             out.append("➖ " + e["old"].strip()[:700])
             out.append("➕ " + e["new"].strip()[:700])

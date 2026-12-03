@@ -334,6 +334,8 @@ class Bot(threading.Thread):
                 return self._edit(token, chat, mid, control.INTRO, control.kb(app))
             if text.startswith("t:") or text in ("c:tk", "c:tka", "c:tkl", "c:tkr", "c:tkry"):
                 return self._tech_cb(token, chat, mid, text)
+            if text == "c:up" or text.startswith("c:up"):
+                return self._updates_cb(token, chat, mid, text)
             if text.startswith("c:g:"):
                 t, k = control.group_view(text[4:])
                 return self._edit(token, chat, mid, t, k)
@@ -605,6 +607,75 @@ class Bot(threading.Thread):
         with self.app.lock:
             staff = list((cfg(self.app.store).get("staff") or {}).keys())
         return bool(staff) and str(chat) == str(staff[0])
+
+    # ---------- the shop program's updates (pos_release.py): what each branch runs, and the owner's controls
+    def _updates_cb(self, token, chat, mid, text):
+        import pos_release, control
+        app = self.app
+        data = app.store.base_dir
+        back = control._back
+        home = [{"text": "↩️ تحديثات البرنامج", "callback_data": "c:up"}]
+        if text not in ("c:up", "c:upv") and not self._is_owner(chat):
+            return self._edit(token, chat, mid, "التحكم بالتحديثات للمالك فقط.", back())
+        with app.lock:
+            p = pos_release.policy(app.store)
+            branches = {str(b["id"]): b["name"] for b in app.store.branches()}
+            seen = app.store.setting("pos_branches", {}) or {}
+        rs = pos_release.releases(data)
+        newest = rs[-1] if rs else 0
+        prev = rs[-2] if len(rs) > 1 else newest
+        if text in ("c:up", "c:upv"):
+            mode = {"auto": "تلقائي: كل الفروع تاخذ أحدث إصدار", "pilot": "تجربة على فرع واحد أولاً", "hold": "موقوف على الإصدار %s" % p.get("hold_r")}[p["mode"]]
+            lines = ["📦 تحديثات برنامج المحل", "", "أحدث إصدار على السيرفر: %s" % (newest or "ما فيه"), "الوضع: " + mode, ""]
+            if not seen:
+                lines.append("ما اتصل أي فرع بنظام التحديث للحين.")
+            for bid, row in seen.items():
+                ago = int((time.time() - row.get("seen", 0)) // 60)
+                st = {"updated": "✅", "rolled_back": "↩️", "installer": "✅"}.get(row.get("status"), "•")
+                lines.append("%s %s: الإصدار %s (آخر اتصال قبل %s)" % (st, branches.get(bid) or row.get("name") or "فرع " + bid, row.get("r"),
+                                                                       ("%d دقيقة" % ago) if ago < 120 else ("%d ساعة" % (ago // 60))))
+            inst = pos_release.installer_info(data)
+            lines += ["", "برنامج التثبيت على السيرفر: " + (inst.get("tag") or "ما فيه")]
+            kb = [[{"text": "✅ تلقائي لكل الفروع", "callback_data": "c:upa"}], [{"text": "🧪 جرّب الجديد على فرع واحد أولاً", "callback_data": "c:upp"}],
+                  [{"text": "⏸️ أوقف التحديثات عند الإصدار الحالي", "callback_data": "c:uph"}], [{"text": "↩️ رجّع الكل للإصدار السابق", "callback_data": "c:upb"}],
+                  [{"text": "⬇️ جلب برنامج تثبيت جديد من GitHub", "callback_data": "c:upi"}]]
+            return self._edit(token, chat, mid, "\n".join(lines)[:3900], back(kb))
+        if text == "c:upa":
+            with app.lock:
+                pos_release.set_policy(app.store, data, mode="auto")
+            return self._edit(token, chat, mid, "✅ صار تلقائي: كل فرع ياخذ أحدث إصدار خلال دقائق، ويتبدل لما يكون البرنامج فاضي.", back([home]))
+        if text == "c:upp":
+            kb = [[{"text": name, "callback_data": "c:upp:" + bid}] for bid, name in branches.items()] or [[{"text": "فرع 1", "callback_data": "c:upp:1"}]]
+            return self._edit(token, chat, mid, "أي فرع يجرّب الإصدار %s أولاً؟ باقي الفروع تبقى على %s." % (newest, prev), back(kb + [home]))
+        if text.startswith("c:upp:"):
+            bid = text[6:]
+            with app.lock:
+                pos_release.set_policy(app.store, data, mode="pilot", pilot_branch=bid, pilot_r=newest, base_r=prev)
+            return self._edit(token, chat, mid, "🧪 %s ياخذ الإصدار %s، والباقي على %s. لما تتأكد إنه سليم اضغط «✅ تلقائي لكل الفروع»." % (branches.get(bid, "الفرع"), newest, prev), back([home]))
+        if text == "c:uph":
+            with app.lock:
+                pos_release.set_policy(app.store, data, mode="hold", hold_r=newest)
+            return self._edit(token, chat, mid, "⏸️ الفروع تبقى على الإصدار %s، وأي تعديل جديد ما يوصلها لين ترجعه تلقائي." % newest, back([home]))
+        if text == "c:upb":
+            return self._edit(token, chat, mid, "↩️ أرجّع كل الفروع للإصدار %s؟" % prev, back([[{"text": "نعم، رجّع", "callback_data": "c:upby"}], home]))
+        if text == "c:upby":
+            with app.lock:
+                pos_release.set_policy(app.store, data, mode="hold", hold_r=prev)
+            return self._edit(token, chat, mid, "↩️ كل الفروع ترجع للإصدار %s خلال دقائق. لما يتصلح الخلل اضغط «✅ تلقائي لكل الفروع»." % prev, back([home]))
+        if text == "c:upi":
+            self._edit(token, chat, mid, "⬇️ أجلب برنامج التثبيت على أجزاء… أخبرك لما يخلص.", None)
+
+            def go():
+                try:
+                    with app.lock:
+                        tok = app.store.setting("github_token", "") or ""
+                    info = pos_release.fetch_installer(data, token=tok)
+                    self.send(token, chat, "✅ برنامج التثبيت %s جاهز على السيرفر. الفروع اللي تحتاجه تنزّله وتثبّته لحالها وقت الهدوء." % info["tag"])
+                except Exception as e:
+                    self.send(token, chat, "⚠️ ما قدرت أجلبه: %s" % str(e)[:200])
+            threading.Thread(target=go, daemon=True).start()
+            return None
+        return self._edit(token, chat, mid, "أمر غير معروف.", back())
 
     def _tech_ask(self, token, chat, text):
         import tech

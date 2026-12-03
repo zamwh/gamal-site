@@ -160,7 +160,7 @@ def _pos(app, t=None):
 
 def _threads(app):
     bad = []
-    for name, lim in (("tagger", 1800), ("dues", 900), ("updates", 300)):
+    for name, lim in (("tagger", 1800), ("dues", 900), ("updates", 300), ("releases", 600)):
         ts = BEATS.get(name)
         if ts and now() - ts > lim:
             bad.append(name)
@@ -302,6 +302,20 @@ def tick(app, t=None, notify=None):
     with app.lock:
         app.store.set_setting("guard_state", st)
         app.store.set_setting("guard_last", {"ts": stamp, "res": res})
+    try:                                # what the safe updater (ops/safe_update.py) did with the last version from GitHub
+        with open(os.path.join(app.store.base_dir, "update_status.json"), encoding="utf-8") as f:
+            us = json.load(f)
+        with app.lock:
+            seen_u = app.store.setting("guard_upd_seen", 0)
+        if us.get("ts", 0) > (seen_u or 0):
+            with app.lock:
+                app.store.set_setting("guard_upd_seen", us["ts"])
+            msgs.append({"updated": "🔄 السيرفر تحدّث للنسخة الجديدة ✅ (%s)", "rejected": "🛑 وصل تحديث فيه خلل فما ركّبته، والموقع شغّال على النسخة السابقة.\nالسبب: %s",
+                         "rolled_back": "↩️ %s"}.get(us.get("result"), "%s") % us.get("msg", ""))
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        report("update status", e)
     url = (getattr(app, "public_url", "") or "").rstrip("/")
     with app.lock:
         seen = app.store.setting("guard_url", "")

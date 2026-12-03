@@ -29,7 +29,7 @@ import sales_rules as SR
 
 BASE = os.path.dirname(os.path.abspath(sys.argv[0] if getattr(sys, "frozen", False) else __file__))
 if getattr(sys, "frozen", False):
-    BASE = getattr(sys, "_MEIPASS", BASE)
+    BASE = os.environ.get("GAMAL_CODE_DIR") or getattr(sys, "_MEIPASS", BASE)
 SKILLS_DIR = os.path.join(BASE, "skills")
 
 DEFAULT_AI = {"enabled": False, "api_key": "", "model": "gpt-6-luna", "price_in": 0.10, "price_cached": 0.01,

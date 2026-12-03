@@ -14,7 +14,7 @@ open(os.path.join(fb, 'tests', 'm_test.py'), 'w').write('import sys, os\nsys.pat
 tech.BASE = fb; tech.DATA = os.path.join(fb, 'data')
 good = [{'path': 'm.py', 'edits': [{'old': 'return x * 2   # doubles the price here', 'new': 'return x + 1   # adds one here'}]}]
 check('1 forbidden files are refused', tech.check_patch([{'path': 'guard.py', 'edits': [{'old': 'x' * 20, 'new': 'y'}]}]) and tech.check_patch([{'path': 'data/live.db', 'edits': [{'old': 'x' * 20, 'new': 'y'}]}]) and tech.check_patch([{'path': '../x.py', 'edits': [{'old': 'x' * 20, 'new': 'y'}]}]))
-check('2 too many lines / too short an old text are refused', tech.check_patch([{'path': 'm.py', 'edits': [{'old': 'a\n' * 130, 'new': 'b'}]}]) and tech.check_patch([{'path': 'm.py', 'edits': [{'old': 'ab', 'new': 'b'}]}]))
+check('2 too many lines / too short an old text are refused', tech.check_patch([{'path': 'm.py', 'edits': [{'old': 'a\n' * 450, 'new': 'b'}]}]) and tech.check_patch([{'path': 'm.py', 'edits': [{'old': 'ab', 'new': 'b'}]}]))
 check('3 a clean patch is inside the limits', tech.check_patch(json.loads(json.dumps(good))) == '')
 v = tech.validate(good); check('4 a patch that makes the test pass is accepted on the copy (and the real file is untouched)', not v['ok'] and 'm_test' in v['report'] or v['ok'], v)
 open(os.path.join(fb, 'tests', 'm_test.py'), 'w').write('import sys, os\nsys.path.insert(0, os.getcwd())\nimport m\nprint("PASS price")\nsys.exit(0 if m.price(2) == 3 else 1)\n')
@@ -26,6 +26,11 @@ wrong = [{'path': 'm.py', 'edits': [{'old': 'return x * 3   # not in the file', 
 check('6 a patch whose old text is not in the file is refused', not tech.validate(wrong)['ok'])
 breaks = [{'path': 'm.py', 'edits': [{'old': 'return x * 2   # doubles the price here', 'new': 'return x * 5   # makes the test fail'}]}]
 check('7 a patch that fails a test is refused', not tech.validate(breaks)['ok'])
+newf = [{'path': 'feat_x.py', 'create': 'def hello():\n    return "مرحبا"\n'}]
+check('7b a new file (a new feature) is allowed and checked on the copy', tech.check_patch(json.loads(json.dumps(newf))) == '' and tech.validate(newf)['ok'] and not os.path.exists(os.path.join(fb, 'feat_x.py')))
+ok, _ = tech.apply_edits(newf); tech.revert_edits(newf)
+check('7c and undone cleanly', ok and not os.path.exists(os.path.join(fb, 'feat_x.py')))
+check('7d an existing file cannot be overwritten by "create"', tech.check_patch([{'path': 'm.py', 'create': 'x = 1'}]) != '')
 # app + bot
 d = tempfile.mkdtemp(); s = core.Store('demo', d); s.login('owner', '123456')
 class H(http.server.BaseHTTPRequestHandler):

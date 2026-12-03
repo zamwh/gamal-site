@@ -11,7 +11,7 @@ from analytics import Analytics
 import media
 from core import GoldError, Store
 
-BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+BASE = os.environ.get("GAMAL_CODE_DIR") or getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 MODE_FILE = os.path.join(core.BASE_DIR, "mode.json")
 
 
@@ -50,6 +50,12 @@ class App:
                 import sync_client
                 self._sync = sync_client.Worker(self)
                 self._sync.start()
+            if not getattr(self, "_upd", None):       # the program updates itself from the server (only when started by the launcher)
+                try:
+                    import pos_update
+                    self._upd = pos_update.Updater(self).start()
+                except Exception as e:
+                    print("updater:", e, flush=True)
             if not getattr(self, "_dev", None) and sys.platform == "win32":   # printers / readers plugged in: found and set up by themselves
                 try:
                     import devices
@@ -76,6 +82,7 @@ class Api:
         self._uid = None
 
     def _run(self, fn, *a, **k):
+        self._app.last_activity = __import__("time").time()     # an update never restarts the program while someone is using it
         try:
             with self._app.lock:
                 return {"ok": True, "data": fn(*a, **k)}

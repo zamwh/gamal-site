@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from core import GoldError
 import admin
 
-BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+BASE = os.environ.get("GAMAL_CODE_DIR") or getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 SITE_DIR = os.path.join(BASE, "site")
 SITE = os.path.join(SITE_DIR, "index.html")
 MAX_BODY = 20_000
@@ -35,7 +35,7 @@ CTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp":
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; "
        "base-uri 'self'; form-action 'self'; object-src 'none'")
-LIMITS = {"voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "static": (600, 60)}
+LIMITS = {"upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "static": (600, 60)}
 
 
 def lan_ip():
@@ -507,6 +507,44 @@ class Server:
                         if app.analytics:
                             app.analytics.ingest(data)
                         return self._send(204, b"")
+                    if path.startswith("/api/pos/update/"):   # the shop program's own updates, in small pieces
+                        if server.limited(ip, "upd"):
+                            return self._send(429, {"error": "too many requests"})
+                        import pos_release, pos_sync
+                        data_dir = app.store.base_dir
+                        try:
+                            with app.lock:
+                                branch = pos_sync._branch_for(app.store, data.get("key"))
+                                tgt = pos_release.target(app.store, data_dir, branch)
+                            if path == "/api/pos/update/manifest":
+                                if not tgt:
+                                    return self._send(200, {"r": 0})
+                                man = pos_release.manifest(data_dir, tgt)
+                                return self._send(200, {"r": tgt, "files": man["files"], "chunk": pos_release.CHUNK,
+                                                        "installer": {k: v for k, v in pos_release.installer_info(data_dir).items() if k in ("tag", "size", "sha", "launcher")}})
+                            if path == "/api/pos/update/piece":
+                                r = int(data.get("r") or 0)
+                                if r not in pos_release.releases(data_dir):
+                                    return self._send(404, {"error": "الإصدار غير موجود"})
+                                return self._send(200, pos_release.piece(data_dir, r, str(data.get("path", "")), data.get("off"), data.get("n")), "application/octet-stream")
+                            if path == "/api/pos/update/installer":
+                                return self._send(200, pos_release.installer_piece(data_dir, data.get("off"), data.get("n")), "application/octet-stream")
+                            if path == "/api/pos/update/report":
+                                with app.lock:
+                                    old, row = pos_release.report(app.store, branch, data)
+                                    names = {str(b["id"]): b["name"] for b in app.store.branches()}
+                                bot = getattr(app, "bot", None)
+                                nm = names.get(str(branch)) or row.get("name") or ("فرع %s" % branch)
+                                if bot and row["status"] in ("updated", "rolled_back", "installer") and (old.get("r"), old.get("status")) != (row["r"], row["status"]):
+                                    msg = {"updated": "📦 %s تحدّث للإصدار %s ✅", "rolled_back": "↩️ %s رجع تلقائياً للإصدار %s لأن الجديد ما اشتغل",
+                                           "installer": "📦 %s ثبّت برنامج التثبيت الجديد (الإصدار %s)"}[row["status"]] % (nm, row["r"])
+                                    bot.notify(msg + (("\n" + row["note"]) if row["note"] and row["status"] == "rolled_back" else ""))
+                                return self._send(200, {"ok": True, "target": tgt})
+                            return self._send(404, {"error": "not found"})
+                        except GoldError as e:
+                            return self._send(403, {"error": str(e)})
+                        except (ValueError, OSError) as e:
+                            return self._send(404, {"error": str(e)})
                     if path == "/api/pos/sync":       # branch POS: queued offline sales in, live stock and price out
                         if server.limited(ip, "api"):
                             return self._send(429, {"error": "too many requests"})

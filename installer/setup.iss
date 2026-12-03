@@ -34,5 +34,7 @@ Name: "{group}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"
 Name: "{autodesktop}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""Start-Process -Verb RunAs -Wait -WindowStyle Hidden -FilePath '{app}\install_drivers.bat'"""; StatusMsg: "Installing device drivers..."; Flags: runhidden waituntilterminated; Tasks: drivers
+Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""Start-Process -Verb RunAs -Wait -WindowStyle Hidden -FilePath '{app}\install_drivers.bat'"""; StatusMsg: "Installing device drivers..."; Flags: runhidden waituntilterminated; Tasks: drivers; Check: not WizardSilent
 Filename: "{app}\GamalAlmshrqi.exe"; Description: "Run Gamal Almshrqi"; Flags: nowait postinstall skipifsilent
+; an update sent by the server installs silently and starts the program again by itself
+Filename: "{app}\GamalAlmshrqi.exe"; Flags: nowait; Check: WizardSilent
