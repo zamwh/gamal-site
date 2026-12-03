@@ -208,12 +208,15 @@ def num(text):
     return v if v > 0 else None
 
 
-def save_price(app, buy, sell):
+def save_price(app, buy, sell, pound_buy=None, pound_sell=None):
     with app.lock:
         owner = app.store.one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")["id"]
-        app.store.set_prices(owner, sell, buy)
+        app.store.set_prices(owner, sell, buy, pound_sell=pound_sell, pound_buy=pound_buy)
         app.store.db.commit()
-    return "✅ تحدّث سعر جرام 21:\nالشراء {:,.0f}\nالبيع {:,.0f}\nالموقع والوكيل والمكالمات يستخدمونه الحين.".format(buy, sell)
+        p = app.store.current_prices()
+    return ("✅ تحدّث السعر:\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}{}\n"
+            "الموقع وبرنامج المحل والوكيل والمكالمات يستخدمونه الحين.").format(
+        buy, sell, p["pound_buy"], p["pound_sell"], "" if pound_buy else " (محسوب: جرام × 8)")
 
 
 def hero_view(app):

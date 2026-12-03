@@ -363,6 +363,11 @@ class Bot(threading.Thread):
                 self.price_wait[chat] = {"step": "buy", "ts": time.time()}
                 return self._edit(token, chat, mid, "💰 سعر جرام 21\n" + cur + "\n\n1️⃣ اكتب سعر الشراء الحين (رقم بس):",
                                   control._back([[{"text": "إلغاء", "callback_data": "c:prx"}]]))
+            if text == "c:prk":
+                w = self.price_wait.pop(chat, None) or {}
+                if w.get("step") != "pbuy":
+                    return self._edit(token, chat, mid, "انتهت جلسة السعر. اضغط «💰 تحديث سعر الذهب» من جديد.", control._back())
+                return self._edit(token, chat, mid, control.save_price(app, w["buy"], w["sell"]), control._back())
             if text == "c:prx":
                 self.price_wait.pop(chat, None)
                 return self._edit(token, chat, mid, "انلغى تحديث السعر.", control._back())
@@ -604,12 +609,23 @@ class Bot(threading.Thread):
             self.price_wait[chat] = {"step": "sell", "buy": v, "ts": time.time()}
             return self.send(token, chat, "سعر الشراء: {:,.0f}\n2️⃣ اكتب الحين سعر البيع:".format(v),
                              markup={"inline_keyboard": [[{"text": "إلغاء", "callback_data": "c:prx"}]]})
-        buy = w.get("buy")
-        if v < buy:
-            return self.send(token, chat, "سعر البيع ({:,.0f}) أقل من الشراء ({:,.0f}). اكتب سعر البيع مرة ثانية:".format(v, buy))
+        cancel = [{"text": "إلغاء", "callback_data": "c:prx"}]
+        skip = [{"text": "⏭️ تخطّي (الجنيه = جرام × 8)", "callback_data": "c:prk"}]
+        if w.get("step") == "sell":
+            buy = w.get("buy")
+            if v < buy:
+                return self.send(token, chat, "سعر البيع ({:,.0f}) أقل من الشراء ({:,.0f}). اكتب سعر البيع مرة ثانية:".format(v, buy))
+            self.price_wait[chat] = {"step": "pbuy", "buy": buy, "sell": v, "ts": time.time()}
+            return self.send(token, chat, "سعر البيع: {:,.0f}\n3️⃣ اكتب سعر شراء الجنيه (مثلاً 462000):".format(v), markup={"inline_keyboard": [skip, cancel]})
+        if w.get("step") == "pbuy":
+            self.price_wait[chat] = dict(w, step="psell", pbuy=v, ts=time.time())
+            return self.send(token, chat, "شراء الجنيه: {:,.0f}\n4️⃣ اكتب سعر بيع الجنيه:".format(v), markup={"inline_keyboard": [cancel]})
+        pb = w.get("pbuy")
+        if v < pb:
+            return self.send(token, chat, "بيع الجنيه ({:,.0f}) أقل من الشراء ({:,.0f}). اكتب سعر بيع الجنيه مرة ثانية:".format(v, pb))
         self.price_wait.pop(chat, None)
         try:
-            return self.send(token, chat, control.save_price(self.app, buy, v))
+            return self.send(token, chat, control.save_price(self.app, w["buy"], w["sell"], pb, v))
         except Exception as e:
             return self.send(token, chat, f"ما انحفظ السعر: {e}")
 
