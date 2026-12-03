@@ -127,7 +127,9 @@ class Server:
         s = self.app.store
         bid = core.online_branch(s)
         pr = s.current_prices()
-        prev = s.one("SELECT * FROM prices ORDER BY created_at DESC, rowid DESC LIMIT 1 OFFSET 1")
+        # the change is against the last price of an EARLIER day (yesterday's close), so fixing a typo today never shows a fake rise or fall
+        prev = s.one("SELECT * FROM prices WHERE substr(created_at,1,10) < ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                     (str(pr["created_at"])[:10],)) if pr else None
         prices = None
         if pr:
             ch = lambda k: (pr[k] - prev[k]) if prev and prev[k] else 0
