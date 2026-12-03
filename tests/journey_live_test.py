@@ -94,7 +94,7 @@ reqs = call('/api/admin/requests', auth=True)
 lst = reqs.get('requests') if isinstance(reqs, dict) else reqs
 check('12 the admin lists the order with both pieces', any((x.get('number') or '').startswith(rq['number'].split('-')[0]) for x in (lst or [])), str(reqs)[:200])
 sent.clear(); bot.handle('T', cbq('⚙️ التحكم'))
-check('13 the owner opens the control section on Telegram', any('c:st' in json.dumps(x, ensure_ascii=False) for m, x in sent), sent[:2])
+check('13 the owner opens the control section on Telegram', any('c:g:sys' in json.dumps(x, ensure_ascii=False) for m, x in sent), sent[:2])
 conf = call('/api/admin/confirm', {'number': rq['number'] + '-1'}, True)
 rows = S.q('SELECT status FROM reservations WHERE grp=?', (rq['number'],))
 check('14 confirming one line confirms the whole order', rows and all(x['status'] == 'active' for x in rows), (conf, rows))

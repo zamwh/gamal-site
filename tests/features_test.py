@@ -10,7 +10,7 @@ srv = core.Store('demo', tempfile.mkdtemp())
 class A: pass
 a = A(); a.store = srv; import threading; a.lock = threading.RLock()
 check('1 everything on by default', all(core.features(srv).values()))
-t, k = control.features_view(a); check('2 telegram shows a button per feature', len(k['inline_keyboard']) == len(core.FEATURES) + 1)
+t, k = control.features_view(a); check('2 telegram shows a button per feature', len(k['inline_keyboard']) == len(core.FEATURES) + 2)
 control.feature_flip(a, 'buy'); control.feature_flip(a, 'count'); control.feature_flip(a, 'weight')
 check('3 flipping switches them off', core.features(srv)['buy'] is False and core.features(srv)['count'] is False)
 bid = srv.q('SELECT id FROM branches')[0]['id']; srv.set_setting('pos_keys', {bid: 'k'})

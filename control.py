@@ -13,10 +13,16 @@ import time
 START = time.time()
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-OPTIONS = [("🩺 حالة النظام", "c:st"), ("🤖 وكيل الزبائن", "c:ai"), ("🎙️ الصوت للزبائن", "c:vo"),
-           ("📞 المكالمات", "c:ph"), ("💬 الواتساب", "c:wa"), ("💰 تحديث سعر الذهب", "c:pr"), ("🖼️ صور الواجهة", "c:hero"), ("🗂️ صور الأقسام", "c:cats"), ("🩺 الدعم الفني", "c:gd"), ("⭐ العملاء المميزين", "c:vip"),
-           ("📣 اتصل بالمميزين", "c:call"), ("🌐 الدومين", "c:dm"), ("💾 نسخة احتياطية", "c:bk"), ("🔄 إعادة تشغيل", "c:rs"), ("🧪 إعادة القطع التجريبية", "c:rd"),
-           ("🧩 الميزات", "c:ft"), ("📘 الأوامر", "c:help")]
+# the control menu is grouped by speciality: the main screen shows the groups, each opens its own buttons
+GROUPS = [("sys", "🩺 الدعم الفني والنظام", [("📊 حالة النظام", "c:st"), ("🩺 الدعم الفني", "c:gd"), ("💾 نسخة احتياطية", "c:bk"),
+                                              ("🔄 إعادة تشغيل", "c:rs"), ("🌐 الدومين", "c:dm")]),
+          ("ag", "🤖 الوكيل والتواصل", [("🤖 وكيل الزبائن", "c:ai"), ("📞 المكالمات", "c:ph"), ("💬 الواتساب", "c:wa")]),
+          ("pr", "💰 الأسعار والعملاء", [("💰 تحديث سعر الذهب", "c:pr"), ("⭐ العملاء المميزين", "c:vip"), ("📣 اتصل بالمميزين", "c:call")]),
+          ("im", "🖼️ الموقع والصور", [("🖼️ صور الواجهة", "c:hero"), ("🗂️ صور الأقسام", "c:cats")]),
+          ("ft", "🧩 الميزات", [("🧩 الميزات والصوت", "c:ft")]),
+          ("tr", "🧪 التجربة", [("🧪 إعادة القطع التجريبية", "c:rd")]),
+          ("hp", "📘 الأوامر", [("📘 الأوامر", "c:help")])]
+OPTIONS = [o for _, _, opts in GROUPS for o in opts]       # flat list (tests and the old callers)
 INTRO = "⚙️ التحكم: كل شي في النظام من هنا. اختر من تحت."
 HELP = ("كل شي بالأزرار. وللي يحب الكتابة، هذي أوامر اختيارية:\n"
         "/price 52000 51000  تحديث سعر جرام 21 (البيع ثم الشراء)\n"
@@ -45,8 +51,18 @@ def _on(x):
 
 
 def kb(app):
-    rows = [OPTIONS[i:i + 2] for i in range(0, len(OPTIONS), 2)]
+    rows = [[(t, "c:g:" + k)] for k, t, _ in GROUPS if len(_) > 1 or k in ("sys", "ag", "pr", "im")]
+    rows += [[(t, o[0][1])] for k, t, o in GROUPS if len(o) == 1]     # single-button groups open directly
     return {"inline_keyboard": [[{"text": t, "callback_data": cb} for t, cb in row] for row in rows]}
+
+
+def group_view(key):
+    for k, t, opts in GROUPS:
+        if k == key:
+            rows = [opts[i:i + 2] for i in range(0, len(opts), 2)]
+            kbd = [[{"text": a, "callback_data": b} for a, b in row] for row in rows]
+            return t, _back(kbd)
+    return INTRO, _back()
 
 
 def _back(extra=None):
@@ -155,6 +171,7 @@ def features_view(app):
     with app.lock:
         f = core.features(app.store)
     rows = [[{"text": ("✅ " if f[k] else "⛔ ") + name, "callback_data": "c:f:" + k}] for k, name in core.FEATURES]
+    rows.append([{"text": "🎙️ الصوت للزبائن", "callback_data": "c:vo"}])
     return ("🧩 الميزات: اضغط على أي ميزة تشغّلها أو توقفها. الموقوفة تختفي من برنامج المحل خلال دقيقة، وبياناتها تبقى محفوظة.",
             _back(rows))
 

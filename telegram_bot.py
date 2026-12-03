@@ -331,6 +331,9 @@ class Bot(threading.Thread):
         try:
             if text == "c:menu":
                 return self._edit(token, chat, mid, control.INTRO, control.kb(app))
+            if text.startswith("c:g:"):
+                t, k = control.group_view(text[4:])
+                return self._edit(token, chat, mid, t, k)
             if text == "c:st":
                 with app.lock:
                     t = control.status(app)
