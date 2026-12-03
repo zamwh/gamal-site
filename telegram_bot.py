@@ -679,7 +679,7 @@ class Bot(threading.Thread):
                     done = "✅ فيديو الواجهة انحفظ كما هو (أداة التصغير مو موجودة على السيرفر، فما تصغّر)."
             else:
                 try:
-                    from PIL import Image
+                    from PIL import Image  # lint-ok
                 except ImportError:
                     Image = None
                 pre = "ar_" if kind == "arrival" else ("ct_" if kind == "cat" else "")

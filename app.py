@@ -552,7 +552,7 @@ class Api:
                 pm = "gift"
             credit = bool(d.get("credit"))
             if credit:
-                import ledger, ops
+                import ledger, ops  # lint-ok
                 if len(ops._norm_phone(d.get("customer_phone"))) < 7:
                     raise GoldError("البيع الآجل يحتاج جوال العميل")
                 pm = pm or "credit"
