@@ -90,5 +90,17 @@ press(111, 'c:tkr'); out = press(111, 'c:tkry')
 check('20 the owner can undo the last patch from Telegram', 'x * 2' in open(os.path.join(fb, 'm.py')).read() and 'رجّعت' in out, out)
 # typed request
 bot.handle('T', cbq(111, 'c:tka')); check('21 the request button waits for text', 111 in bot.tech_wait)
+# the discussion with the technician before any work
+answers[:] = [json.dumps({'reply': 'تبي الزر يظهر لكل الفروع ولا للمالك بس؟', 'ready': False, 'request': ''})]
+calls.clear(); bot.handle('T', {'update_id': 5, 'message': {'message_id': 50, 'chat': {'id': 111}, 'from': {'id': 111}, 'text': 'أبي زر جديد'}}); time.sleep(1)
+t = ' '.join((x.get('text') or '') for m, x in calls)
+check('22 a chat message gets the technician reply with its cost, no work done', 'تبي الزر' in t and 'كلّف' in t and 'c:tkgo' not in json.dumps(calls), t)
+answers[:] = [json.dumps({'reply': 'تمام، واضح.', 'ready': True, 'request': 'اصلح حساب السعر'})]
+calls.clear(); bot.handle('T', {'update_id': 6, 'message': {'message_id': 51, 'chat': {'id': 111}, 'from': {'id': 111}, 'text': 'للمالك بس'}}); time.sleep(1)
+check('23 when the request is clear: the final request and an «نفّذ» button', 'c:tkgo' in json.dumps(calls) and 'اصلح حساب السعر' in json.dumps(calls, ensure_ascii=False))
+check('24 the discussion remembers what was said', len(bot.tech_wait[111]['history']) == 4)
+answers[:] = [json.dumps({'diagnosis': 'السعر يتضاعف', 'confident': True, 'action': 'patch', 'patch': {'summary': 'رابع', 'files': good}})]
+calls.clear(); bot.handle('T', cbq(111, 'c:tkgo')); time.sleep(8)
+check('25 «نفّذ» sends the request to the technician who proposes a checked change with buttons', 't:ap:' in json.dumps(calls) and 111 not in bot.tech_wait, calls[-1:])
 srv.shutdown()
 sys.exit(0 if all(res) else 1)

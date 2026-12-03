@@ -339,7 +339,7 @@ class Bot(threading.Thread):
                 self.pw_wait[chat] = time.time()
                 return self._edit(token, chat, mid, "🔑 اكتب كلمة السر الجديدة للوحة التحكم (8 خانات أو أكثر). ما تحتاج القديمة، وأحذف رسالتك بعد ما أحفظها.",
                                   control._back([[{"text": "إلغاء", "callback_data": "c:g:sys"}]]))
-            if text.startswith("t:") or text in ("c:tk", "c:tka", "c:tkl", "c:tkr", "c:tkry"):
+            if text.startswith("t:") or text in ("c:tk", "c:tka", "c:tkl", "c:tkr", "c:tkry", "c:tke", "c:tkgo"):
                 return self._tech_cb(token, chat, mid, text)
             if text == "c:up" or text.startswith("c:up"):
                 return self._updates_cb(token, chat, mid, text)
@@ -700,9 +700,29 @@ class Bot(threading.Thread):
         names = control.set_admin_password(self.app, pw)
         return self.send(token, chat, "✅ تغيّرت كلمة سر لوحة التحكم.\nاسم الدخول: %s\nكل من كان داخل اللوحة لازم يدخل من جديد." % "، ".join(names))
 
-    def _tech_ask(self, token, chat, text):
+    def _tech_chat(self, token, chat, text):
         import tech
-        self.send(token, chat, "🧰 استلمت. أفحص النظام وأقرأ الكود… (دقيقة أو دقيقتين)")
+        w = self.tech_wait.get(chat)
+        self.call(token, "sendChatAction", {"chat_id": chat, "action": "typing"})
+
+        def go():
+            try:
+                r = tech.chat_turn(self.app, w["history"], text)
+            except Exception as e:
+                return self.send(token, chat, "الفني ما رد الحين: %s" % str(e)[:150])
+            kb = [[{"text": "🔚 إنهاء المحادثة", "callback_data": "c:tke"}]]
+            body = r["reply"]
+            if r["ready"]:
+                w["request"] = r["request"]
+                body += "\n\n📋 الطلب النهائي:\n" + r["request"][:1500]
+                kb.insert(0, [{"text": "✅ نفّذ", "callback_data": "c:tkgo"}])
+            self.send(token, chat, (body + "\n\n" + r["cost"])[:4000], markup={"inline_keyboard": kb})
+        threading.Thread(target=go, daemon=True).start()
+
+    def _tech_ask(self, token, chat, text, quiet=False):
+        import tech
+        if not quiet:
+            self.send(token, chat, "🧰 استلمت. أفحص النظام وأقرأ الكود… (دقيقة أو دقيقتين)")
 
         def card(t, b=None):
             self.send(token, chat, t, markup={"inline_keyboard": b} if b else None)
@@ -717,13 +737,23 @@ class Bot(threading.Thread):
             last = tech.last_applied()
             t = ("🧰 الفني الذكي\nيشخّص أي مشكلة ويقترح حلها بالعربي البسيط. المشاكل الجاهزة يحلها الحارس، وتعديل الكود لا يتم إلا بزرك "
                  "بعد اختبارات على نسخة جانبية، ويرجع تلقائياً لو ساء النظام.\n\n" + ("آخر تعديل مطبّق: " + last["summary"] if last else "ما فيه تعديلات مطبّقة."))
-            return self._edit(token, chat, mid, t, back([[{"text": "✍️ اشرح مشكلة أو اطلب تعديل", "callback_data": "c:tka"}],
+            return self._edit(token, chat, mid, t, back([[{"text": "💬 تكلّم مع الفني", "callback_data": "c:tka"}],
                                                           [{"text": "📋 آخر التعديلات", "callback_data": "c:tkl"}],
                                                           [{"text": "↩️ تراجع عن آخر تعديل", "callback_data": "c:tkr"}]]))
         if text == "c:tka":
-            self.tech_wait[chat] = time.time()
-            return self._edit(token, chat, mid, "اكتب الحين المشكلة أو التعديل المطلوب بكلامك العادي (مثلاً: «الوكيل ما يرد على الواتساب» أو «أضف كذا»).",
-                              back([[{"text": "إلغاء", "callback_data": "c:tk"}]]))
+            self.tech_wait[chat] = {"ts": time.time(), "history": [], "request": ""}
+            return self._edit(token, chat, mid, "💬 بدأت محادثة مع الفني (سول). اكتب مشكلتك أو فكرتك بكلامك العادي، وتناقش معه براحتك. ما ينفذ أي شي لين تضغط «✅ نفّذ».",
+                              back([[{"text": "🔚 إنهاء المحادثة", "callback_data": "c:tke"}]]))
+        if text == "c:tke":
+            self.tech_wait.pop(chat, None)
+            return self._edit(token, chat, mid, "🔚 انتهت المحادثة مع الفني.", back([[{"text": "↩️ الفني الذكي", "callback_data": "c:tk"}]]))
+        if text == "c:tkgo":
+            w = self.tech_wait.pop(chat, None) or {}
+            req = w.get("request")
+            if not req:
+                return self._edit(token, chat, mid, "ما فيه طلب جاهز. ابدأ محادثة جديدة.", back([[{"text": "↩️ الفني الذكي", "callback_data": "c:tk"}]]))
+            self._edit(token, chat, mid, "🛠️ أرسلت الطلب للفني. يقرأ الكود ويجهّز التعديل ويجرّبه… (دقيقتين إلى خمس)", None)
+            return self._tech_ask(token, chat, req, quiet=True)
         if text == "c:tkl":
             ps = tech._patches()[-8:]
             names = {"proposed": "مقترح", "watch": "قيد المراقبة", "applied": "مطبّق", "rolled_back": "مُرجَّع", "rejected": "مرفوض", "obsolete": "قديم"}
@@ -1543,11 +1573,14 @@ class Bot(threading.Thread):
             if not (text.startswith("/") or re.match(r"^[a-z]{1,3}:", text)):
                 return self._pw_set(token, chat, text, msg)
         if staff and chat in self.tech_wait:
-            if text.startswith("/") or re.match(r"^[a-z]{1,3}:", text):
+            w = self.tech_wait[chat]
+            if re.match(r"^[a-z]{1,3}:", text):
+                pass                                # a button: handled below, the discussion stays open
+            elif text.startswith("/") or time.time() - w.get("ts", 0) > 3600:
                 self.tech_wait.pop(chat, None)
             else:
-                self.tech_wait.pop(chat, None)
-                return self._tech_ask(token, chat, text)
+                w["ts"] = time.time()
+                return self._tech_chat(token, chat, text)
         if staff and chat in self.price_wait:
             import staff_menu
             if text.startswith("/") or re.match(r"^[a-z]{1,3}:", text) or staff_menu.section_name(text):

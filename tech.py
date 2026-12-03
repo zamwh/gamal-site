@@ -389,6 +389,49 @@ SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي لل
  "owner_note": "ماذا يلزم المالك أن يعرف أو يفعل، إن لزم، وإلا فارغ"}"""
 
 
+PRICES = {"sol": (2.0, 10.0), "terra": (1.0, 5.0), "luna": (0.10, 0.50), "astra": (5.0, 20.0)}   # dollars per million tokens (in, out)
+SAR = 3.75
+_cost = threading.local()
+
+
+def cost_start():
+    _cost.usd = 0.0
+
+
+def cost_now():
+    return getattr(_cost, "usd", 0.0)
+
+
+def _price_for(model):
+    m = model.lower()
+    return next((v for k, v in PRICES.items() if k in m), PRICES["sol"])
+
+
+def _add_cost(app, model, usage):
+    pin, pout = _price_for(model)
+    usd = (usage.get("prompt_tokens", 0) * pin + usage.get("completion_tokens", 0) * pout) / 1e6
+    _cost.usd = getattr(_cost, "usd", 0.0) + usd
+    try:
+        month = time.strftime("%Y-%m")
+        with app.lock:
+            c = app.store.setting("tech_cost", {}) or {}
+            c = {month: round(c.get(month, 0) + usd, 4)}
+            app.store.set_setting("tech_cost", c)
+    except Exception:
+        pass
+
+
+def cost_line(app):
+    usd = cost_now()
+    month = 0
+    try:
+        with app.lock:
+            month = (app.store.setting("tech_cost", {}) or {}).get(time.strftime("%Y-%m"), 0)
+    except Exception:
+        pass
+    return "💵 كلّف هذا الرد: %.2f ريال (%.3f دولار) · هذا الشهر: %.2f ريال" % (usd * SAR, usd, month * SAR)
+
+
 def ask_model(app, messages):
     cfg = app.agent.cfg()
     key = cfg.get("api_key")
@@ -401,7 +444,9 @@ def ask_model(app, messages):
                                      headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=170) as r:
-                return json.loads(r.read().decode())["choices"][0]["message"]["content"]
+                d = json.loads(r.read().decode())
+            _add_cost(app, model, d.get("usage") or {})
+            return d["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as e:
             body = e.read().decode(errors="ignore")
             if e.code == 400 and attempt == 0 and "response_format" in body:
@@ -577,11 +622,50 @@ def auto_scan(app, notify_card):
 
 
 def run_and_send(app, problem, send_card):
+    cost_start()
     try:
         r = diagnose(app, problem)
     except Exception as e:
         r = {"text": "🧰 الفني ما قدر يشتغل الحين: %s" % str(e)[:150]}
-    send_card(r["text"], r.get("buttons"))
+    send_card((r["text"] + "\n\n" + cost_line(app))[:4000], r.get("buttons"))
+
+
+# ---------------------------------------------------------------- the conversation with the technician (Sol) before any work
+CHAT_SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي للذهب، وتتكلم مع مالك النظام (ليس مبرمجاً) بالعربي البسيط، بلهجة ودودة ومختصرة.
+النظام: موقع المحل (site/)، لوحة الإدارة، بوت تليجرام (telegram_bot.py, control.py)، وكيل المبيعات للزبائن (agent.py)، الأسعار والقطع (core.py)، وبرنامج الكاشير في الفروع (app.py, ui/) ويتحدث تلقائياً من السيرفر.
+هذه مرحلة نقاش فقط: لا تنفذ شيئاً. ساعده يوضح طلبه، اسأل سؤالاً واحداً أو اثنين عند الحاجة، اقترح أفكاراً وخيارات عملية مع إيجابيات وسلبيات قصيرة، وكن صريحاً لو الفكرة غير مناسبة أو كبيرة.
+لا تستخدم مصطلحات برمجية. لا تقل إنك نفذت شيئاً.
+إذا احتجت ترى ملفاً لتجيب بدقة، اطلبه (حتى 3 ملفات في المرة) وتجنب طلب الملفات بلا داعي لأنها تكلف.
+أجب بـ JSON فقط:
+{"need_files": ["..."]}  أو
+{"reply": "ردك للمالك", "ready": true/false, "request": "عندما يتضح الطلب تماماً: وصف تنفيذي دقيق وكامل للمطلوب (ماذا يتغير، أين، وكيف يتصرف) ليستلمه الفني المنفذ، وإلا فارغ"}"""
+
+
+def chat_turn(app, history, text):
+    """One message from the owner in the discussion. history is a list of {role, content} (kept by the bot). Returns {reply, ready, request}."""
+    cost_start()
+    msgs = [{"role": "system", "content": CHAT_SYSTEM + "\n\nفهرس الملفات:\n" + _index()}] + history[-16:] + [{"role": "user", "content": text}]
+    seen = 0
+    out = {}
+    for _ in range(4):
+        raw = ask_model(app, msgs)
+        try:
+            out = json.loads(raw)
+        except Exception:
+            m = re.search(r"\{.*\}", raw, re.S)
+            out = json.loads(m.group(0)) if m else {"reply": raw}
+        if out.get("need_files") and seen < 6:
+            names = [str(x) for x in out["need_files"]][:3]
+            seen += len(names)
+            msgs.append({"role": "assistant", "content": raw})
+            msgs.append({"role": "user", "content": "\n".join("### %s\n%s" % (n, _file_for(n, 30000)) for n in names)})
+            continue
+        break
+    reply = str(out.get("reply") or "ما فهمت، وضّح أكثر لو سمحت.").strip()
+    history.append({"role": "user", "content": text[:3000]})
+    history.append({"role": "assistant", "content": reply[:3000]})
+    return {"reply": reply, "ready": bool(out.get("ready")) and bool(str(out.get("request") or "").strip()),
+            "request": str(out.get("request") or "").strip()[:3000], "cost": cost_line(app)}
 
 
 def auto_stuck(app, stuck, send_card):
