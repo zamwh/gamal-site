@@ -131,7 +131,10 @@ class CodeFirst(importlib.abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
         if "." in name:
             return None
-        return importlib.machinery.PathFinder.find_spec(name, self.paths)
+        spec = importlib.machinery.PathFinder.find_spec(name, self.paths)
+        if spec is None or spec.origin in (None, "namespace"):   # folders like site/ or ui/ are not modules
+            return None
+        return spec
 
 
 def restart():
