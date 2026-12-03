@@ -18,7 +18,7 @@ jobs:
       - name: Launcher version
         id: lv
         shell: bash
-        run: echo "v=$(python -c 'import re;print(re.search(r"LAUNCHER_VERSION = (\d+)", open("launcher.py").read()).group(1))')" >> $GITHUB_OUTPUT
+        run: echo "v=$(python -c 'import re;print(re.search(r"LAUNCHER_VERSION = (\d+)", open("launcher.py", encoding="utf-8").read()).group(1))')" >> $GITHUB_OUTPUT
       - name: Build exe
         run: pyinstaller --noconfirm --windowed --name GamalAlmshrqi --icon assets\icon.ico --add-data "build/app_code;app_code" --add-data "ui;ui" --add-data "site;site" --add-data "assets;assets" --add-data "skills;skills" --hidden-import pos_update --hidden-import web --hidden-import admin --hidden-import analytics --hidden-import pos_sync --hidden-import staff_agent --hidden-import telegram_bot --hidden-import devices --hidden-import sync_client launcher.py
       - name: Build installer
