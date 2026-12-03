@@ -535,9 +535,10 @@ class Server:
                                     names = {str(b["id"]): b["name"] for b in app.store.branches()}
                                 bot = getattr(app, "bot", None)
                                 nm = names.get(str(branch)) or row.get("name") or ("فرع %s" % branch)
-                                if bot and row["status"] in ("updated", "rolled_back", "installer") and (old.get("r"), old.get("status")) != (row["r"], row["status"]):
+                                if bot and row["status"] in ("updated", "rolled_back", "installer", "installed") and (old.get("r"), old.get("status")) != (row["r"], row["status"]):
                                     msg = {"updated": "📦 %s تحدّث للإصدار %s ✅", "rolled_back": "↩️ %s رجع تلقائياً للإصدار %s لأن الجديد ما اشتغل",
-                                           "installer": "📦 %s ثبّت برنامج التثبيت الجديد (الإصدار %s)"}[row["status"]] % (nm, row["r"])
+                                           "installer": "📦 %s ثبّت برنامج التثبيت الجديد (الإصدار %s)",
+                                           "installed": "📦 %s اشتغل على البرنامج المثبّت ✅ والتحديث عن بُعد مفعّل (الإصدار الأساسي %s). أول تحديث ينزل خلال دقائق."}[row["status"]] % (nm, row["r"])
                                     bot.notify(msg + (("\n" + row["note"]) if row["note"] and row["status"] == "rolled_back" else ""))
                                 return self._send(200, {"ok": True, "target": tgt})
                             return self._send(404, {"error": "not found"})

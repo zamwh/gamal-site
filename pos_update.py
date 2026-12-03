@@ -109,7 +109,7 @@ class Updater:
         if newly and st.get("last_told") != running_r():
             st["last_told"] = running_r()
             _save_state(st)
-            self.report("installer" if st.get("installer_running") else "updated")
+            self.report("installer" if st.get("installer_running") else ("installed" if running_r() == 0 else "updated"))
             st.pop("installer_running", None)
             _save_state(st)
 
