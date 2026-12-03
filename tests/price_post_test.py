@@ -16,6 +16,7 @@ check('1 morning greeting in the morning', m.split('\n')[0] in tg_channel.MORNIN
 check('2 evening greeting in the evening', e.split('\n')[0] in tg_channel.EVENING, e)
 check('3 prices and the note', all(x in m for x in ('نشتري 57,500', 'نبيع 60,500 وأكثر حسب النوعية والمصنعية', 'نشتري 462,000', 'نبيع 468,000', '#جمال_المشرقي')), m)
 check('4 the greeting varies', len({tg_channel.price_caption(s, day + 6 * 3600 - 3 * 3600).split('\n')[0] for _ in range(40)}) > 2)
+check('4b no greeting or closing line mentions gold', not any('ذهب' in g for g in tg_channel.MORNING + tg_channel.NOON + tg_channel.EVENING + tg_channel.CLOSERS))
 class App: pass
 app = App(); app.lock = threading.RLock(); app.store = s; app.public_url = 'https://x'
 app.analytics = Analytics(os.path.join(d, 'an.db')); app.agent = SalesAgent(s, app.lock, app.analytics)
