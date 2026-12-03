@@ -59,6 +59,9 @@ def main():
             app.store.db.execute("UPDATE users SET salt=?, pw_hash=? WHERE id=?",
                                  (salt, core._hash_pw(a.admin_password, salt), u["id"]))
         app.store.db.commit()
+    app.site_port = a.port
+    import guard
+    guard.install_hooks()
     srv = Server(app, a.port, a.host)
     srv.start()
     print(f"site: http://{a.host}:{a.port}/   admin: /admin   mode: {a.mode}", flush=True)
@@ -66,6 +69,7 @@ def main():
     def tagger():                       # reads the look of new pieces from their photo, a few at a time
         time.sleep(20)
         while True:
+            guard.beat("tagger")
             try:
                 n = app.agent.tag_traits(6)
                 if n:
@@ -83,6 +87,7 @@ def main():
     import update_notifier
     update_notifier.start(app)
     import dues
+    guard.start(app)                    # the guard: checks everything every 5 minutes, repairs, tells the owner
     dues.start(app)                     # debt reminders: WhatsApp the day before, Telegram call list on the day
     app.store.notify_cb = app.bot.notify        # every sale, reservation and restock reminder reaches the owner on Telegram
     app.store.piece_cb = app.bot.piece_alert     # a new piece asks for its photos, sent straight from the phone
@@ -91,10 +96,9 @@ def main():
     while True:
         time.sleep(3600)
         try:
-            with app.lock:
-                app.store.daily_backup_if_needed()
-        except Exception:
-            pass
+            guard.daily_backup(app)
+        except Exception as e:
+            guard.report("daily backup", e)
 
 
 if __name__ == "__main__":

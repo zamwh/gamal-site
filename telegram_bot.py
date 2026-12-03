@@ -24,6 +24,7 @@ class Bot(threading.Thread):
         self.offset = 0
         self.mode = {}          # staff chat id -> "staff" | "customer"
         self.status = "stopped"
+        self.last_ok = 0.0
         self.username = ""
         self.waiting = {}       # staff chat id -> (piece code, photo role) after pressing a photo button
         self.price_wait = {}    # staff chat id -> {"step": "buy"|"sell", "buy": n} while the gold price is typed in two messages
@@ -374,6 +375,22 @@ class Bot(threading.Thread):
             if text == "c:hero":
                 t, k = control.hero_view(app)
                 return self._edit(token, chat, mid, t, k)
+            if text in ("c:gd", "c:gdr"):
+                import guard
+                if text == "c:gdr":
+                    res = guard.tick(app, notify=lambda x: None)
+                else:
+                    with app.lock:
+                        res = (app.store.setting("guard_last", {}) or {}).get("res") or guard.run_checks(app)
+                bad = [r for r in res if not r["ok"]]
+                errs = guard.recent(3)
+                t = "🩺 الدعم الفني\n\n" + guard.board(res) + ("\n\nآخر الأخطاء:\n" + "\n".join("• %s: %s" % (e["where"], e["msg"][:80]) for e in errs) if errs else "")
+                t += "\n\n" + ("كل شي سليم ✅" if not bad else "فيه %d مشكلة ⚠️ (الحارس يحاول يصلحها بنفسه ويخبرك)" % len(bad))
+                return self._edit(token, chat, mid, t[:3900], control._back([[{"text": "🔧 افحص وأصلح الآن", "callback_data": "c:gdr"}], [{"text": "💾 نسخة احتياطية الآن", "callback_data": "c:gdb"}]]))
+            if text == "c:gdb":
+                import guard
+                _, note, ok = guard.backup_job(app)
+                return self._edit(token, chat, mid, "💾 " + note + (" وأرسلتها لك في تليجرام." if ok else ""), control._back([[{"text": "↩️ الدعم الفني", "callback_data": "c:gd"}]]))
             if text == "c:cats":
                 with app.lock:
                     t, k = control.cats_view(app)
@@ -1163,12 +1180,15 @@ class Bot(threading.Thread):
                 r = self.call(token, "getUpdates", {"offset": self.offset, "timeout": 25,
                                                     "allowed_updates": ["message", "callback_query", "my_chat_member",
                                                                         "message_reaction_count"]}, timeout=40)
+                self.last_ok = time.time()
                 for u in r.get("result", []):
                     self.offset = u["update_id"] + 1
                     try:
                         self.handle(token, u)
                     except Exception as e:
                         print("telegram handle:", e, flush=True)
+                        import guard
+                        guard.report("telegram handle", e)
                         try:
                             m = u.get("message") or (u.get("callback_query") or {}).get("message") or {}
                             who = str((u.get("message") or u.get("callback_query") or {}).get("from", {}).get("id", ""))

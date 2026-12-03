@@ -167,6 +167,8 @@ class UpdateNotifier:
     def run(self):
         time.sleep(10)
         while True:
+            import guard
+            guard.beat("updates")
             try:
                 self.check_once()
             except Exception as error:

@@ -8,6 +8,7 @@ current stock and gold price, so every branch and the site see the same thing.
 Conflicts (the same piece sold offline in two branches) are never silently dropped: the second sale is returned
 as a conflict and logged for the accountant.
 """
+import time
 import re
 import hmac
 import secrets
@@ -216,6 +217,7 @@ def _settle_sale(store, uid, branch_id, ref, codes, s):
 def sync(store, data):
     branch_id = _branch_for(store, data.get("key"))
     uid = _branch_user(store, branch_id)
+    store.set_setting("pos_last_sync", {"ts": time.time(), "branch": branch_id})
     applied, conflicts, pieces_in = [], [], []
     # new pieces entered at the branch: the server becomes their home, so the website and every branch see them
     import media, os

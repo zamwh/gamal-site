@@ -283,9 +283,12 @@ def start(app):
     def loop():
         time.sleep(45)
         while True:
+            import guard
+            guard.beat("dues")
             try:
                 tick(app)
             except Exception as e:
                 print("dues:", e, flush=True)
+                guard.report("dues", e)
             time.sleep(300)
     threading.Thread(target=loop, daemon=True).start()

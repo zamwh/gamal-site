@@ -1663,13 +1663,19 @@ class SalesAgent:
                 res = self._finish_plain(session, message, c, st, prof, pkey, r, "error", pre_text, ref_code, stage, need, t0)
                 self.store.db.commit()
             res["error"] = f"{e.code} {str(e.msg)[:200]}"
+            import guard
+            guard.agent_fail(e)
             return res
         except Exception as e:
             with self.lock:
                 res = self._finish_plain(session, message, c, st, prof, pkey, r, "error", pre_text, ref_code, stage, need, t0)
                 self.store.db.commit()
             res["error"] = str(e)[:200]
+            import guard
+            guard.agent_fail(e)
             return res
+        import guard
+        guard.agent_ok()
         if not text.strip():
             text = "ما وصلتني إجابة مفيدة هالمرة. اكتب طلبك بطريقتك، وبجاوبك مباشرة."
         cost = ((t_in - t_cached) * float(cfg["price_in"]) + t_cached * float(cfg["price_cached"]) +

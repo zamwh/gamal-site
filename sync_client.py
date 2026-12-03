@@ -432,8 +432,12 @@ class Worker(threading.Thread):
         while True:
             try:
                 run_once(self.app.store, timeout=20, lock=self.app.lock)       # never holds the lock during the network
-            except Exception:
-                pass
+            except Exception as e:
+                try:
+                    import guard
+                    guard.report("pos sync loop", e)
+                except Exception:
+                    pass
             time.sleep(self.every)
 
 
