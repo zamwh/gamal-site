@@ -27,6 +27,7 @@ class Bot(threading.Thread):
         self.last_ok = 0.0
         self.username = ""
         self.waiting = {}       # staff chat id -> (piece code, photo role) after pressing a photo button
+        self.pw_wait = {}       # owner chat id -> time, while the owner types the new admin-panel password
         self.tech_wait = {}     # owner chat id -> time, while the owner types a problem or a request for the smart technician
         self.price_wait = {}    # staff chat id -> {"step": "buy"|"sell", "buy": n} while the gold price is typed in two messages
         self.vip_wait = {}      # staff chat id -> {"step": "name"|"phone", "name": ...} while a premium customer is added
@@ -332,6 +333,12 @@ class Bot(threading.Thread):
         try:
             if text == "c:menu":
                 return self._edit(token, chat, mid, control.INTRO, control.kb(app))
+            if text == "c:pw":
+                if not self._is_owner(chat):
+                    return self._edit(token, chat, mid, "تغيير كلمة السر للمالك فقط.", control._back())
+                self.pw_wait[chat] = time.time()
+                return self._edit(token, chat, mid, "🔑 اكتب كلمة السر الجديدة للوحة التحكم (8 خانات أو أكثر). ما تحتاج القديمة، وأحذف رسالتك بعد ما أحفظها.",
+                                  control._back([[{"text": "إلغاء", "callback_data": "c:g:sys"}]]))
             if text.startswith("t:") or text in ("c:tk", "c:tka", "c:tkl", "c:tkr", "c:tkry"):
                 return self._tech_cb(token, chat, mid, text)
             if text == "c:up" or text.startswith("c:up"):
@@ -676,6 +683,22 @@ class Bot(threading.Thread):
             threading.Thread(target=go, daemon=True).start()
             return None
         return self._edit(token, chat, mid, "أمر غير معروف.", back())
+
+    def _pw_set(self, token, chat, text, msg=None):
+        import control
+        pw = text.strip()
+        try:
+            if msg and msg.get("message_id"):
+                self.call(token, "deleteMessage", {"chat_id": chat, "message_id": msg["message_id"]})
+        except Exception:
+            pass
+        if not self._is_owner(chat):
+            return self.send(token, chat, "تغيير كلمة السر للمالك فقط.")
+        if len(pw) < 8 or " " in pw:
+            self.pw_wait[chat] = time.time()
+            return self.send(token, chat, "لازم 8 خانات أو أكثر وبدون مسافات. اكتبها مرة ثانية:")
+        names = control.set_admin_password(self.app, pw)
+        return self.send(token, chat, "✅ تغيّرت كلمة سر لوحة التحكم.\nاسم الدخول: %s\nكل من كان داخل اللوحة لازم يدخل من جديد." % "، ".join(names))
 
     def _tech_ask(self, token, chat, text):
         import tech
@@ -1515,6 +1538,10 @@ class Bot(threading.Thread):
                 self.vip_wait.pop(chat, None) if text not in ("c:va", "c:vy", "c:vr") else None
             else:
                 return self._vip_step(token, chat, text)
+        if staff and chat in self.pw_wait:
+            self.pw_wait.pop(chat, None)
+            if not (text.startswith("/") or re.match(r"^[a-z]{1,3}:", text)):
+                return self._pw_set(token, chat, text, msg)
         if staff and chat in self.tech_wait:
             if text.startswith("/") or re.match(r"^[a-z]{1,3}:", text):
                 self.tech_wait.pop(chat, None)

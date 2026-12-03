@@ -14,7 +14,7 @@ START = time.time()
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # the control menu is grouped by speciality: the main screen shows the groups, each opens its own buttons
-GROUPS = [("sys", "🩺 الدعم الفني والنظام", [("📊 حالة النظام", "c:st"), ("🩺 الدعم الفني", "c:gd"), ("🧰 الفني الذكي", "c:tk"), ("📦 تحديثات البرنامج", "c:up"), ("💾 نسخة احتياطية", "c:bk"),
+GROUPS = [("sys", "🩺 الدعم الفني والنظام", [("📊 حالة النظام", "c:st"), ("🩺 الدعم الفني", "c:gd"), ("🧰 الفني الذكي", "c:tk"), ("📦 تحديثات البرنامج", "c:up"), ("🔑 كلمة سر لوحة التحكم", "c:pw"), ("💾 نسخة احتياطية", "c:bk"),
                                               ("🔄 إعادة تشغيل", "c:rs"), ("🌐 الدومين", "c:dm")]),
           ("ag", "🤖 الوكيل والتواصل", [("🤖 وكيل الزبائن", "c:ai"), ("📞 المكالمات", "c:ph"), ("💬 الواتساب", "c:wa")]),
           ("pr", "💰 الأسعار والعملاء", [("💰 تحديث سعر الذهب", "c:pr"), ("📣 نشر السعر في القناة", "c:prp"), ("⭐ العملاء المميزين", "c:vip"), ("📣 اتصل بالمميزين", "c:call")]),
@@ -616,3 +616,22 @@ def restart_later():
             pass
         os.execv(sys.executable, [sys.executable] + sys.argv)
     threading.Thread(target=go, daemon=True).start()
+
+
+def set_admin_password(app, pw):
+    """The owner's (and every manager's) password for the admin panel, from Telegram. Returns the usernames."""
+    import secrets
+    import core as _core
+    with app.lock:
+        rows = app.store.q("SELECT id, username FROM users WHERE role IN ('owner','manager','accountant') AND active=1")
+        for u in rows:
+            salt = secrets.token_hex(16)
+            app.store.db.execute("UPDATE users SET salt=?, pw_hash=? WHERE id=?", (salt, _core._hash_pw(pw, salt), u["id"]))
+        app.store.log(None, "admin_password_telegram", "users", None, {"n": len(rows)})
+        app.store.db.commit()
+    try:
+        import admin
+        admin.SESSIONS.clear()          # everybody logged in must log in again with the new password
+    except Exception:
+        pass
+    return [u["username"] for u in rows]

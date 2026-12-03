@@ -54,14 +54,19 @@ def main():
     os.makedirs(a.data, exist_ok=True)
     app = App(a.mode, a.data)
     if a.admin_password:
-        if len(a.admin_password) < 8:
-            raise SystemExit("admin password must be at least 8 characters")
-        import secrets
-        for u in app.store.q("SELECT id FROM users"):
-            salt = secrets.token_hex(16)
-            app.store.db.execute("UPDATE users SET salt=?, pw_hash=? WHERE id=?",
-                                 (salt, core._hash_pw(a.admin_password, salt), u["id"]))
-        app.store.db.commit()
+        # applied once per new value only: a password the owner changes later from Telegram survives restarts and updates
+        import hashlib
+        tag = hashlib.sha256(a.admin_password.encode()).hexdigest()
+        if app.store.setting("admin_pw_arg") != tag:
+            if len(a.admin_password) < 8:
+                raise SystemExit("admin password must be at least 8 characters")
+            import secrets
+            for u in app.store.q("SELECT id FROM users"):
+                salt = secrets.token_hex(16)
+                app.store.db.execute("UPDATE users SET salt=?, pw_hash=? WHERE id=?",
+                                     (salt, core._hash_pw(a.admin_password, salt), u["id"]))
+            app.store.set_setting("admin_pw_arg", tag)
+            app.store.db.commit()
     app.site_port = a.port
     import guard
     guard.install_hooks()
