@@ -222,7 +222,8 @@ def _tests_for(changed, sandbox):
         mention = any(re.search(r"\b(import|from)\s+%s\b|%s\.py" % (re.escape(m), re.escape(m)), text) for m in mods)
         if base in ("lint_test", "guard_test", "control_test") or mention or (changed and all(p.startswith("site/") for p in changed) and "site" in base):
             picks.append(fn)
-    return picks[:14]
+    first = [p for p in picks if p in ("lint_test.py", "control_test.py", "guard_test.py")]
+    return (first + [p for p in picks if p not in first])[:14]
 
 
 def validate(files, budget=480):
@@ -381,7 +382,8 @@ SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي لل
 9. اشرح للمالك بالعربي البسيط جداً بدون مصطلحات برمجية: ما المشكلة، ولماذا، وماذا ستفعل.
 
 أجب دائماً بـ JSON فقط، بأحد الشكلين:
-(أ) تحتاج رؤية ملفات:  {"need_files": ["agent.py", "web.py"]}   (حتى 12 ملفاً، وبعدها لن تُعطى مزيداً)
+(أ) تحتاج رؤية ملفات:  {"need_files": ["agent.py", "web.py"]}   (حتى 24 طلباً، وبعدها لن تُعطى مزيداً)
+    الملف الكبير يصلك كخريطة بأرقام الأسطر، لا كاملاً. اطلب منه مقطعاً: "site/js/site.js:1200-1450"، أو ابحث فيه: "site/js/site.js:grep=openPiece". لا تعدّل شيئاً لم ترَ نصه الحرفي.
 (ب) النتيجة النهائية:
 {"diagnosis": "شرح بالعربي البسيط", "confident": true/false, "action": "none" | "playbook" | "patch",
  "playbook": "restart|bot|agent|backup|prune" أو null,
@@ -466,8 +468,27 @@ def _index():
     return "\n".join(out[:150])
 
 
+def _outline(lines):
+    pat = re.compile(r"^\s{0,4}(async\s+function|function|class|def|const\s+\w+\s*=\s*(async\s*)?(\(|function)|\w+\.\w+\s*=\s*function|/\*\s*[=\-#]+|#\s*[=\-]{3,}|//\s*[=\-]{3,})")
+    out = []
+    for i, ln in enumerate(lines, 1):
+        if pat.match(ln):
+            out.append("%d: %s" % (i, ln.strip()[:110]))
+    return out
+
+
 def _file_for(rel, budget):
-    rel = rel.replace("\\", "/")
+    """Whole file if it fits. A big file comes as an outline with line numbers; the model then asks
+    for `path:FROM-TO` (a line range) or `path:grep=word` (matching lines) instead of the whole thing."""
+    rel = rel.replace("\\", "/").strip()
+    rng = grep = None
+    m = re.match(r"^(.*?):(\d+)-(\d+)$", rel)
+    if m:
+        rel, rng = m.group(1), (int(m.group(2)), int(m.group(3)))
+    else:
+        m = re.match(r"^(.*?):grep=(.+)$", rel)
+        if m:
+            rel, grep = m.group(1), m.group(2).strip()
     rel = rel[2:] if rel.startswith("./") else rel
     if ".." in rel.split("/") or rel.startswith("/") or ":" in rel or any(rel.startswith(x) for x in ("data/", "backups/")) or not rel.endswith(ALLOWED_EXT):
         return "(ممنوع)"
@@ -475,7 +496,21 @@ def _file_for(rel, budget):
     if not os.path.isfile(p):
         return "(غير موجود)"
     t = _read(p)
-    return t if len(t) <= budget else t[:budget] + "\n... (قُصّ)"
+    lines = t.split("\n")
+    if grep:
+        hits = ["%d: %s" % (i, ln.strip()[:160]) for i, ln in enumerate(lines, 1) if grep.lower() in ln.lower()]
+        return "(%d سطر يحوي «%s» من %d سطراً)\n%s" % (len(hits), grep, len(lines), "\n".join(hits[:60]))
+    if rng:
+        a, b = max(1, rng[0]), min(len(lines), rng[1])
+        seg = "\n".join(lines[a - 1:b])
+        if len(seg) > budget:
+            seg = seg[:budget] + "\n... (قُصّ، اطلب مقطعاً أصغر)"
+        return "(الأسطر %d-%d من %d، النص حرفي بلا أرقام أسطر)\n%s" % (a, b, len(lines), seg)
+    if len(t) <= budget:
+        return t
+    o = _outline(lines)
+    return ("(ملف كبير: %d سطراً. هذه خريطته بأرقام الأسطر. اطلب المقطع الذي تحتاجه بصيغة \"%s:من-إلى\" "
+            "أو ابحث بصيغة \"%s:grep=كلمة\")\n%s") % (len(lines), rel, rel, "\n".join(o[:260]))
 
 
 def _hints_from(errors):
@@ -510,7 +545,7 @@ def diagnose(app, problem, source="owner"):
         msgs.append({"role": "user", "content": "ملفات ظهرت في الأخطاء:\n" + "\n".join("### %s\n%s" % (h, _file_for(h, 40000)) for h in hint)})
     asked = 0
     out = None
-    for _ in range(6):
+    for _ in range(12):
         raw = ask_model(app, msgs)
         try:
             out = json.loads(raw)
@@ -519,8 +554,8 @@ def diagnose(app, problem, source="owner"):
             out = json.loads(m.group(0)) if m else None
         if not isinstance(out, dict):
             return {"text": "🧰 الفني ما قدر يفهم رد النموذج. جرّب مرة ثانية."}
-        if out.get("need_files") and asked < 12:
-            names = [str(x) for x in out["need_files"]][: 12 - asked]
+        if out.get("need_files") and asked < 24:
+            names = [str(x) for x in out["need_files"]][: 24 - asked]
             asked += len(names)
             msgs.append({"role": "assistant", "content": raw})
             msgs.append({"role": "user", "content": "\n".join("### %s\n%s" % (n, _file_for(n, 45000)) for n in names)})
@@ -635,7 +670,8 @@ CHAT_SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي
 النظام: موقع المحل (site/)، لوحة الإدارة، بوت تليجرام (telegram_bot.py, control.py)، وكيل المبيعات للزبائن (agent.py)، الأسعار والقطع (core.py)، وبرنامج الكاشير في الفروع (app.py, ui/) ويتحدث تلقائياً من السيرفر.
 هذه مرحلة نقاش فقط: لا تنفذ شيئاً. ساعده يوضح طلبه، اسأل سؤالاً واحداً أو اثنين عند الحاجة، اقترح أفكاراً وخيارات عملية مع إيجابيات وسلبيات قصيرة، وكن صريحاً لو الفكرة غير مناسبة أو كبيرة.
 لا تستخدم مصطلحات برمجية. لا تقل إنك نفذت شيئاً.
-إذا احتجت ترى ملفاً لتجيب بدقة، اطلبه (حتى 3 ملفات في المرة) وتجنب طلب الملفات بلا داعي لأنها تكلف.
+إذا احتجت ترى ملفاً لتجيب بدقة، اطلبه (حتى 3 ملفات في المرة) وتجنب طلب الملفات بلا داعي لأنها تكلف. الملف الكبير يصلك كخريطة بأرقام الأسطر، واطلب منه مقطعاً بصيغة "الملف:من-إلى" أو ابحث بصيغة "الملف:grep=كلمة".
+لا تطلب رؤية ملفات لتناقش الفكرة نفسها؛ اطلبها فقط لسؤال تقني محدد.
 أجب بـ JSON فقط:
 {"need_files": ["..."]}  أو
 {"reply": "ردك للمالك", "ready": true/false, "request": "عندما يتضح الطلب تماماً: وصف تنفيذي دقيق وكامل للمطلوب (ماذا يتغير، أين، وكيف يتصرف) ليستلمه الفني المنفذ، وإلا فارغ"}"""
@@ -661,7 +697,15 @@ def chat_turn(app, history, text):
             msgs.append({"role": "user", "content": "\n".join("### %s\n%s" % (n, _file_for(n, 30000)) for n in names)})
             continue
         break
-    reply = str(out.get("reply") or "ما فهمت، وضّح أكثر لو سمحت.").strip()
+    if not out.get("reply"):      # the model kept asking for files or answered oddly: one more try, forcing a plain answer
+        msgs.append({"role": "user", "content": "أجب الآن بـ {\"reply\": ..., \"ready\": ..., \"request\": ...} فقط، بدون طلب ملفات."})
+        try:
+            raw = ask_model(app, msgs)
+            m = re.search(r"\{.*\}", raw, re.S)
+            out = json.loads(m.group(0)) if m else {"reply": raw}
+        except Exception:
+            out = {}
+    reply = str(out.get("reply") or "ما قدرت أرد على هذا، أعد الصياغة لو سمحت.").strip()
     history.append({"role": "user", "content": text[:3000]})
     history.append({"role": "assistant", "content": reply[:3000]})
     return {"reply": reply, "ready": bool(out.get("ready")) and bool(str(out.get("request") or "").strip()),
