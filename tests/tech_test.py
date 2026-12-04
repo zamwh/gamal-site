@@ -14,7 +14,7 @@ open(os.path.join(fb, 'tests', 'm_test.py'), 'w').write('import sys, os\nsys.pat
 tech.BASE = fb; tech.DATA = os.path.join(fb, 'data')
 good = [{'path': 'm.py', 'edits': [{'old': 'return x * 2   # doubles the price here', 'new': 'return x + 1   # adds one here'}]}]
 check('1 forbidden files are refused', tech.check_patch([{'path': 'guard.py', 'edits': [{'old': 'x' * 20, 'new': 'y'}]}]) and tech.check_patch([{'path': 'data/live.db', 'edits': [{'old': 'x' * 20, 'new': 'y'}]}]) and tech.check_patch([{'path': '../x.py', 'edits': [{'old': 'x' * 20, 'new': 'y'}]}]))
-check('2 too many lines / too short an old text are refused', tech.check_patch([{'path': 'm.py', 'edits': [{'old': 'a\n' * 450, 'new': 'b'}]}]) and tech.check_patch([{'path': 'm.py', 'edits': [{'old': 'ab', 'new': 'b'}]}]))
+check('2 too many lines / too short an old text are refused', tech.check_patch([{'path': 'm.py', 'edits': [{'old': 'a\n' * 950, 'new': 'b'}]}]) and tech.check_patch([{'path': 'm.py', 'edits': [{'old': 'ab', 'new': 'b'}]}]))
 check('3 a clean patch is inside the limits', tech.check_patch(json.loads(json.dumps(good))) == '')
 v = tech.validate(good); check('4 a patch that makes the test pass is accepted on the copy (and the real file is untouched)', not v['ok'] and 'm_test' in v['report'] or v['ok'], v)
 open(os.path.join(fb, 'tests', 'm_test.py'), 'w').write('import sys, os\nsys.path.insert(0, os.getcwd())\nimport m\nprint("PASS price")\nsys.exit(0 if m.price(2) == 3 else 1)\n')
@@ -99,7 +99,7 @@ answers[:] = [json.dumps({'reply': 'تمام، واضح.', 'ready': True, 'reque
 calls.clear(); bot.handle('T', {'update_id': 6, 'message': {'message_id': 51, 'chat': {'id': 111}, 'from': {'id': 111}, 'text': 'للمالك بس'}}); time.sleep(1)
 check('23 when the request is clear: the final request and an «نفّذ» button', 'c:tkgo' in json.dumps(calls) and 'اصلح حساب السعر' in json.dumps(calls, ensure_ascii=False))
 check('24 the discussion remembers what was said', len(bot.tech_wait[111]['history']) == 4)
-answers[:] = [json.dumps({'diagnosis': 'السعر يتضاعف', 'confident': True, 'action': 'patch', 'patch': {'summary': 'رابع', 'files': good}})]
+answers[:] = [json.dumps({'done': {'summary': 'رابع', 'explain': 'شرح', 'how_to_check': 'افتح', 'files': good}})]
 calls.clear(); bot.handle('T', cbq(111, 'c:tkgo')); time.sleep(8)
 check('25 «نفّذ» sends the request to the technician who proposes a checked change with buttons', 't:ap:' in json.dumps(calls) and 111 not in bot.tech_wait, calls[-1:])
 srv.shutdown()

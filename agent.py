@@ -347,7 +347,8 @@ class SalesAgent:
     # ---- settings
     def cfg(self):
         c = dict(DEFAULT_AI)
-        c.update(self.store.setting("ai", {}) or {})
+        with self.lock:                     # the shop database is shared by every thread: read it under the lock
+            c.update(self.store.setting("ai", {}) or {})
         if c.get("model") in ("gpt-5-mini", "", None):       # migrate old default
             c.update({k: DEFAULT_AI[k] for k in ("model", "price_in", "price_cached", "price_out")})
         # Luna for every turn (owner's decision, Nov 2026): the costly model is never used

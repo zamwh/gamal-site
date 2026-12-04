@@ -25,7 +25,7 @@ import urllib.request
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data")
 WATCH_SECONDS = 600
-MAX_FILES, MAX_LINES, MIN_OLD = 8, 400, 12
+MAX_FILES, MAX_LINES, MIN_OLD = 12, 900, 12
 MODEL = "gpt-6.1-sol"
 FORBIDDEN_FILES = {"tech.py", "guard.py", "server.py"}                      # the safety net is never edited by what it protects
 FORBIDDEN_PARTS = ("data/", "backups/", "tests/", ".git/", "installer/", "drivers_lib/")
@@ -213,7 +213,7 @@ def _tests_for(changed, sandbox):
         return []
     picks = []
     for fn in sorted(os.listdir(tdir)):
-        if not fn.endswith("_test.py"):
+        if not fn.endswith("_test.py") or fn.startswith("tech_"):      # the technician's own tests are not about the shop
             continue
         text = _read(os.path.join(tdir, fn))
         if "playwright" in text and not pw:
@@ -372,7 +372,7 @@ SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي لل
 قواعد صارمة لا تُكسر:
 1. اقرأ الأدلة قبل أي استنتاج. إذا الدليل لا يكفي لتعرف السبب بيقين، قل ذلك بوضوح ولا تخمّن، واجعل action = "none".
 2. لا تخترع ملفات ولا دوال. لا تعدّل إلا بعد أن ترى نص الملف فعلاً (اطلبه بـ need_files).
-3. نفّذ المطلوب كاملاً بأصغر تغيير يحققه (الحد 8 ملفات و400 سطر). لمشكلة: أصلح السبب فقط. لميزة جديدة يطلبها المالك: نفّذها كاملة ومتسقة مع أسلوب الكود الموجود (نفس الدوال المساعدة، نفس شكل الأزرار والنصوص العربية). لا تعيد ترتيب الكود ولا تحسّن أشياء لم تُطلب.
+3. نفّذ المطلوب كاملاً بأصغر تغيير يحققه (الحد 12 ملفاً و900 سطر). لمشكلة: أصلح السبب فقط. لميزة جديدة يطلبها المالك: نفّذها كاملة ومتسقة مع أسلوب الكود الموجود (نفس الدوال المساعدة، نفس شكل الأزرار والنصوص العربية). لا تعيد ترتيب الكود ولا تحسّن أشياء لم تُطلب.
 4. تعديل ملف موجود: {"path": ..., "edits": [{"old": ..., "new": ...}]} حيث old نص منسوخ حرفياً من الملف (بنفس المسافات) ويظهر مرة واحدة فقط، وطوله 12 حرفاً على الأقل. لا "..." ولا اختصارات. ملف جديد: {"path": "new_name.py", "create": "المحتوى كاملاً"}.
 4ب. النظام: server.py يشغّل الموقع وبوت تليجرام (telegram_bot.py, control.py) والوكيل (agent.py) والأسعار والقطع (core.py) والموقع (site/) وبرنامج الكاشير في الفروع (app.py و ui/). أي تعديل على ملفات البرنامج يصل للفروع تلقائياً عبر التحديثات، فلا تطلب من أحد تثبيت شيء.
 5. ممنوع تماماً: ملفات البيانات والقواعد (data, *.db)، المفاتيح والأسرار (api_key, token, password)، تغيير هيكل قاعدة البيانات أو حذف بيانات، ملفات tech.py وguard.py وserver.py، ملف الاختبارات، أي مكتبة جديدة، أي اتصال بموقع جديد، وأي تعطيل لفحص أو حماية أو لتنبيه.
@@ -411,7 +411,9 @@ def _price_for(model):
 
 def _add_cost(app, model, usage):
     pin, pout = _price_for(model)
-    usd = (usage.get("prompt_tokens", 0) * pin + usage.get("completion_tokens", 0) * pout) / 1e6
+    cached = int(((usage.get("prompt_tokens_details") or {}).get("cached_tokens")) or 0)      # repeated text is billed at a tenth
+    fresh = max(0, int(usage.get("prompt_tokens", 0) or 0) - cached)
+    usd = (fresh * pin + cached * pin * 0.1 + int(usage.get("completion_tokens", 0) or 0) * pout) / 1e6
     _cost.usd = getattr(_cost, "usd", 0.0) + usd
     try:
         month = time.strftime("%Y-%m")
@@ -445,7 +447,7 @@ def ask_model(app, messages):
         req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=json.dumps(payload).encode(),
                                      headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=170) as r:
+            with urllib.request.urlopen(req, timeout=300) as r:
                 d = json.loads(r.read().decode())
             _add_cost(app, model, d.get("usage") or {})
             return d["choices"][0]["message"]["content"]
@@ -538,11 +540,7 @@ def evidence(app, problem):
 
 def diagnose(app, problem, source="owner"):
     """Runs in the background. Returns a dict {text, buttons} for the owner (also sent by `report`)."""
-    feature = problem.startswith("طلب المالك")
-    if feature:      # a request to build something, not a fault: no health evidence, and the model must deliver a patch
-        text, errs = "طلب تنفيذ من المالك (ليس عطلاً، فلا تبحث عن عطل). نفّذه كاملاً، والنتيجة النهائية action=patch مع patch.files كاملة.\n\n" + problem, []
-    else:
-        text, errs = evidence(app, problem)
+    text, errs = evidence(app, problem)
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text + "\n\nفهرس الملفات:\n" + _index()}]
     hint = _hints_from(errs)
     if hint:
@@ -566,23 +564,6 @@ def diagnose(app, problem, source="owner"):
             out = None
             continue
         break
-    if out and feature and out.get("action") not in ("patch", "playbook"):      # a request must end in a patch: one more push
-        msgs.append({"role": "assistant", "content": json.dumps(out, ensure_ascii=False)[:6000]})
-        msgs.append({"role": "user", "content": "هذا طلب تنفيذ وليس عطلاً. إن كان ينقصك شيء اقرأه بـ need_files، ثم أعد الرد بالصيغة النهائية (ب) مع action=patch وpatch.files كاملة. وإن كان هناك ما يمنع التنفيذ فاشرحه في diagnosis بالتفصيل."})
-        for _ in range(8):
-            raw = ask_model(app, msgs)
-            m = re.search(r"\{.*\}", raw, re.S)
-            try:
-                out = json.loads(m.group(0)) if m else out
-            except Exception:
-                break
-            if out.get("need_files") and asked < 24:
-                names = [str(x) for x in out["need_files"]][: 24 - asked]
-                asked += len(names)
-                msgs.append({"role": "assistant", "content": raw})
-                msgs.append({"role": "user", "content": "\n".join("### %s\n%s" % (n, _file_for(n, 45000)) for n in names)})
-                continue
-            break
     if not out:
         return {"text": "🧰 الفني ما وصل لنتيجة. وصف المشكلة غير كافٍ، اشرحها أكثر."}
     diag = str(out.get("diagnosis") or "").strip()[:1500]
@@ -686,13 +667,30 @@ def run_and_send(app, problem, send_card):
     send_card((r["text"] + "\n\n" + cost_line(app))[:4000], r.get("buttons"))
 
 
+def guide():
+    try:
+        return _read(os.path.join(BASE, "tech_guide.md"))
+    except OSError:
+        return ""
+
+
+def cap_sar(app):
+    try:
+        with app.lock:
+            return float(app.store.setting("tech_cap", 10) or 10)
+    except Exception:
+        return 10.0
+
+
 # ---------------------------------------------------------------- the conversation with the technician (Sol) before any work
 CHAT_SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي للذهب، وتتكلم مع مالك النظام (ليس مبرمجاً) بالعربي البسيط، بلهجة ودودة ومختصرة.
 النظام: موقع المحل (site/)، لوحة الإدارة، بوت تليجرام (telegram_bot.py, control.py)، وكيل المبيعات للزبائن (agent.py)، الأسعار والقطع (core.py)، وبرنامج الكاشير في الفروع (app.py, ui/) ويتحدث تلقائياً من السيرفر.
 هذه مرحلة نقاش فقط: لا تنفذ شيئاً. ساعده يوضح طلبه، اسأل سؤالاً واحداً أو اثنين عند الحاجة، اقترح أفكاراً وخيارات عملية مع إيجابيات وسلبيات قصيرة، وكن صريحاً لو الفكرة غير مناسبة أو كبيرة.
 لا تستخدم مصطلحات برمجية. لا تقل إنك نفذت شيئاً.
 إذا احتجت ترى ملفاً لتجيب بدقة، اطلبه (حتى 3 ملفات في المرة) وتجنب طلب الملفات بلا داعي لأنها تكلف. الملف الكبير يصلك كخريطة بأرقام الأسطر، واطلب منه مقطعاً بصيغة "الملف:من-إلى" أو ابحث بصيغة "الملف:grep=كلمة".
-لا تطلب رؤية ملفات لتناقش الفكرة نفسها؛ اطلبها فقط لسؤال تقني محدد.
+لا تطلب رؤية ملفات لتناقش الفكرة نفسها؛ اطلبها فقط لسؤال تقني محدد. دليل النظام تحت يكفيك غالباً.
+إذا كتب المالك طلباً واضحاً ومفصلاً فلا تسأل: اعرض الطلب النهائي مباشرة (ready=true). اسأل فقط عن شيء متناقض أو ناقص فعلاً، وسؤالاً واحداً.
+الطلب النهائي يحتفظ بكل تفاصيل المالك (الأرقام، الأسماء، الشروط) ولا يسقط منها شيئاً.
 أجب بـ JSON فقط:
 {"need_files": ["..."]}  أو
 {"reply": "ردك للمالك", "ready": true/false, "request": "عندما يتضح الطلب تماماً: وصف تنفيذي دقيق وكامل للمطلوب (ماذا يتغير، أين، وكيف يتصرف) ليستلمه الفني المنفذ، وإلا فارغ"}"""
@@ -701,7 +699,7 @@ CHAT_SYSTEM = """أنت «الفني» لنظام محل جمال المشرقي
 def chat_turn(app, history, text):
     """One message from the owner in the discussion. history is a list of {role, content} (kept by the bot). Returns {reply, ready, request}."""
     cost_start()
-    msgs = [{"role": "system", "content": CHAT_SYSTEM + "\n\nفهرس الملفات:\n" + _index()}] + history[-16:] + [{"role": "user", "content": text}]
+    msgs = [{"role": "system", "content": CHAT_SYSTEM + "\n\n" + guide()}] + history[-16:] + [{"role": "user", "content": text}]
     seen = 0
     out = {}
     for _ in range(4):
@@ -730,7 +728,154 @@ def chat_turn(app, history, text):
     history.append({"role": "user", "content": text[:3000]})
     history.append({"role": "assistant", "content": reply[:3000]})
     return {"reply": reply, "ready": bool(out.get("ready")) and bool(str(out.get("request") or "").strip()),
-            "request": str(out.get("request") or "").strip()[:3000], "cost": cost_line(app)}
+            "request": str(out.get("request") or "").strip()[:6000], "cost": cost_line(app)}
+
+
+# ---------------------------------------------------------------- building a feature the owner asked for
+BUILD_SYSTEM = """أنت المبرمج المنفذ لنظام محل جمال المشرقي للذهب. تستلم طلباً واضحاً من المالك، وتكتب التعديل كاملاً.
+اتبع «دليل النظام» و«الوصفات» تحته حرفياً: هي الطريقة المعتمدة. لا تخترع أسلوباً آخر لشيء له وصفة.
+اقرأ قبل أن تكتب: لا تكتب نص old إلا منسوخاً حرفياً من مقطع قرأته هنا.
+
+أجب بـ JSON فقط، بأحد ثلاثة أشكال:
+1) تحتاج قراءة:  {"read": ["web.py:grep=site_payload", "site/js/site.js:566-612"]}   (حتى 6 في المرة. الملف الصغير اكتب اسمه فقط)
+2) التعديل جاهز:
+{"done": {"summary": "جملة عربية قصيرة بما تغيّر", "explain": "شرح للمالك بالعربي البسيط بدون مصطلحات (سطرين أو ثلاثة)",
+          "how_to_check": "كيف يتأكد المالك بعينه بعد التطبيق (خطوات قصيرة)",
+          "files": [{"path": "web.py", "edits": [{"old": "نص حرفي من الملف", "new": "النص الجديد"}]}, {"path": "new.py", "create": "المحتوى"}]}}
+3) لا يمكن التنفيذ بأمان: {"blocked": "السبب بالعربي البسيط، وما الذي يلزم لتنفيذه"}
+
+شروط التعديل: كل الملفات في رد واحد. old يظهر في الملف مرة واحدة بالضبط وطوله 12 حرفاً على الأقل. لا "..." ولا اختصار.
+الحد: 12 ملفاً و900 سطر. ممنوع: tech.py, guard.py, server.py, tests/, data/، الأسرار، هيكل قاعدة البيانات، المكتبات الجديدة.
+نفّذ كل ما طلبه المالك، ولا تضف شيئاً لم يطلبه. لا تغيّر نصوصاً أو أسعاراً لم يطلب تغييرها."""
+
+
+def _json(raw):
+    try:
+        return json.loads(raw)
+    except Exception:
+        m = re.search(r"\{.*\}", raw or "", re.S)
+        try:
+            return json.loads(m.group(0)) if m else None
+        except Exception:
+            return None
+
+
+def _closest(text, old):
+    """Where an `old` that does not match most likely is: the file lines with the best overlap, numbered."""
+    import difflib
+    lines, want = text.split("\n"), old.strip().split("\n")
+    n = max(1, len(want))
+    first = want[0].strip()
+    best, at = 0.0, 0
+    for i in range(len(lines)):
+        r = difflib.SequenceMatcher(None, lines[i].strip(), first).quick_ratio()
+        if r > best:
+            r2 = difflib.SequenceMatcher(None, "\n".join(l.strip() for l in lines[i:i + n]), "\n".join(w.strip() for w in want)).ratio()
+            if r2 > best:
+                best, at = r2, i
+    if best < 0.45:
+        return ""
+    a, b = max(0, at - 2), min(len(lines), at + n + 2)
+    return "أقرب نص موجود فعلاً (الأسطر %d-%d):\n%s" % (a + 1, b, "\n".join(lines[a:b]))
+
+
+def edit_problems(files):
+    """'' when every edit lands on the current code, else a precise note per failing edit (for the model to fix)."""
+    out = []
+    for f in files:
+        if f.get("create") is not None:
+            continue
+        p = _full(f["path"])
+        if not os.path.isfile(p):
+            out.append("%s: الملف غير موجود" % f["path"])
+            continue
+        text = _read(p)
+        for i, e in enumerate(f.get("edits") or [], 1):
+            c = text.count(e["old"])
+            if c == 1 or (c == 0 and e["new"] in text):
+                text = text.replace(e["old"], e["new"], 1) if c == 1 else text
+                continue
+            if c > 1:
+                out.append("%s تعديل %d: نص old يظهر %d مرات، أطِله بسطر قبله أو بعده ليصير فريداً." % (f["path"], i, c))
+            else:
+                out.append("%s تعديل %d: نص old غير موجود حرفياً.\n%s" % (f["path"], i, _closest(text, e["old"]) or "ما لقيت نصاً قريباً، اقرأ المقطع من جديد."))
+    return "\n\n".join(out)
+
+
+def build_feature(app, request, progress=None, owner_words=""):
+    """Runs in the background: reads what it needs, writes the whole change, checks it on a copy, fixes what the
+    checks report, and stops at the owner's cost cap. Returns {text, buttons}."""
+    say = progress or (lambda t: None)
+    cap = cap_sar(app)
+    user = "طلب المالك (نفّذه كاملاً):\n" + request
+    if owner_words.strip():
+        user += "\n\nكلام المالك نفسه في النقاش (للتفاصيل):\n" + owner_words[:4000]
+    msgs = [{"role": "system", "content": BUILD_SYSTEM + "\n\n" + guide()},
+            {"role": "user", "content": user + "\n\nفهرس الملفات:\n" + _index()}]
+    reads = fixes = bad = 0
+    warned = told_writing = False
+    for _ in range(40):
+        spent = cost_now() * SAR
+        if spent >= cap:
+            return {"text": "🧰 وقفت لأني وصلت السقف (%.0f ريال) قبل ما أخلّص. ما غيّرت شي.\nتقدر ترفع السقف من قائمة الفني، أو تقسم الطلب لجزأين." % cap}
+        if not warned and spent >= cap * 0.6:
+            warned = True
+            msgs.append({"role": "user", "content": "الميزانية قاربت على النهاية: لا تقرأ إلا للضرورة القصوى، وسلّم التعديل الآن."})
+        out = _json(ask_model(app, msgs))
+        if not isinstance(out, dict):
+            bad += 1
+            if bad > 2:
+                return {"text": "🧰 النموذج رجّع ردوداً غير مفهومة. ما غيّرت شي. جرّب مرة ثانية بعد شوي."}
+            msgs.append({"role": "user", "content": "ردك ليس JSON صالحاً. أجب بأحد الأشكال الثلاثة فقط."})
+            continue
+        msgs.append({"role": "assistant", "content": json.dumps(out, ensure_ascii=False)[:24000]})
+        if out.get("read"):
+            if reads >= 40:
+                msgs.append({"role": "user", "content": "انتهى حد القراءة. سلّم التعديل الآن بما عندك."})
+                continue
+            names = [str(x) for x in out["read"]][:6]
+            reads += len(names)
+            msgs.append({"role": "user", "content": "\n\n".join("### %s\n%s" % (n, _file_for(n, 45000)) for n in names)})
+            continue
+        if out.get("blocked"):
+            return {"text": "🧰 ما نفّذت، والسبب:\n" + str(out["blocked"])[:1500] + "\n\nما غيّرت شي."}
+        done = out.get("done")
+        if not isinstance(done, dict):
+            msgs.append({"role": "user", "content": "أكمل بأحد الأشكال الثلاثة: read أو done أو blocked."})
+            continue
+        files = done.get("files")
+        why = check_patch(files) or edit_problems(files)
+        if not why:
+            if not told_writing:
+                told_writing = True
+                say("✍️ كتب التعديل، والحين أجرّبه على نسخة جانبية (دقيقتين إلى أربع)…")
+            v = validate(files)
+            if not v["ok"]:
+                why = v["report"] + "\n" + "\n".join("%s: %s" % (x["test"], x["tail"]) for x in v.get("ran", []) if not x["ok"])[-1500:]
+        if why:
+            fixes += 1
+            if fixes > 4:
+                return {"text": "🧰 حاولت %d مرات وما نجح الفحص. ما غيّرت شي.\nآخر مشكلة: %s" % (fixes, why[:600])}
+            say("🔁 الفحص كشف خطأ، أصحّحه (محاولة %d)…" % (fixes + 1))
+            msgs.append({"role": "user", "content": "التعديل لم يمر:\n" + why[:5000] + "\n\nصحّح المذكور فقط (اقرأ المقطع إن احتجت)، وأعد done كاملاً بكل الملفات."})
+            continue
+        summary = str(done.get("summary") or "تعديل")[:150]
+        pid = propose(summary, str(done.get("explain") or "")[:600], files)
+        names = "، ".join(f["path"] for f in files)
+        txt = "🧰 جاهز: %s\n\n%s\n\n🔎 كيف تتأكد: %s\n\nالملفات: %s\n✅ نجح على نسخة جانبية.\nلو طبّقته: أراقبه 10 دقائق وأرجّعه تلقائياً لو ساء." % (
+            summary, str(done.get("explain") or "")[:700], str(done.get("how_to_check") or "افتح الموقع وجرّب")[:400], names)
+        return {"text": txt, "buttons": [[{"text": "✅ طبّق التعديل", "callback_data": "t:ap:" + pid}], [{"text": "🔍 شوف التغيير", "callback_data": "t:df:" + pid}],
+                                         [{"text": "❌ تجاهل", "callback_data": "t:no:" + pid}]]}
+    return {"text": "🧰 طوّل الشغل أكثر من اللازم ووقفته. ما غيّرت شي."}
+
+
+def run_feature(app, request, send_card, owner_words=""):
+    cost_start()
+    try:
+        r = build_feature(app, request, progress=lambda t: send_card(t), owner_words=owner_words)
+    except Exception as e:
+        r = {"text": "🧰 الفني ما قدر يشتغل الحين: %s\nما غيّرت شي." % str(e)[:150]}
+    send_card((r["text"] + "\n\n" + cost_line(app))[:4000], r.get("buttons"))
 
 
 def auto_stuck(app, stuck, send_card):
