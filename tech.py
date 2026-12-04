@@ -538,7 +538,11 @@ def evidence(app, problem):
 
 def diagnose(app, problem, source="owner"):
     """Runs in the background. Returns a dict {text, buttons} for the owner (also sent by `report`)."""
-    text, errs = evidence(app, problem)
+    feature = problem.startswith("طلب المالك")
+    if feature:      # a request to build something, not a fault: no health evidence, and the model must deliver a patch
+        text, errs = "طلب تنفيذ من المالك (ليس عطلاً، فلا تبحث عن عطل). نفّذه كاملاً، والنتيجة النهائية action=patch مع patch.files كاملة.\n\n" + problem, []
+    else:
+        text, errs = evidence(app, problem)
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text + "\n\nفهرس الملفات:\n" + _index()}]
     hint = _hints_from(errs)
     if hint:
@@ -562,6 +566,23 @@ def diagnose(app, problem, source="owner"):
             out = None
             continue
         break
+    if out and feature and out.get("action") not in ("patch", "playbook"):      # a request must end in a patch: one more push
+        msgs.append({"role": "assistant", "content": json.dumps(out, ensure_ascii=False)[:6000]})
+        msgs.append({"role": "user", "content": "هذا طلب تنفيذ وليس عطلاً. إن كان ينقصك شيء اقرأه بـ need_files، ثم أعد الرد بالصيغة النهائية (ب) مع action=patch وpatch.files كاملة. وإن كان هناك ما يمنع التنفيذ فاشرحه في diagnosis بالتفصيل."})
+        for _ in range(8):
+            raw = ask_model(app, msgs)
+            m = re.search(r"\{.*\}", raw, re.S)
+            try:
+                out = json.loads(m.group(0)) if m else out
+            except Exception:
+                break
+            if out.get("need_files") and asked < 24:
+                names = [str(x) for x in out["need_files"]][: 24 - asked]
+                asked += len(names)
+                msgs.append({"role": "assistant", "content": raw})
+                msgs.append({"role": "user", "content": "\n".join("### %s\n%s" % (n, _file_for(n, 45000)) for n in names)})
+                continue
+            break
     if not out:
         return {"text": "🧰 الفني ما وصل لنتيجة. وصف المشكلة غير كافٍ، اشرحها أكثر."}
     diag = str(out.get("diagnosis") or "").strip()[:1500]

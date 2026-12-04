@@ -726,7 +726,7 @@ class Bot(threading.Thread):
 
         def card(t, b=None):
             self.send(token, chat, t, markup={"inline_keyboard": b} if b else None)
-        threading.Thread(target=tech.run_and_send, args=(self.app, "طلب المالك: " + text[:1500], card), daemon=True).start()
+        threading.Thread(target=tech.run_and_send, args=(self.app, "طلب المالك: " + text[:6000], card), daemon=True).start()
 
     def _tech_cb(self, token, chat, mid, text):
         import tech, control, guard
