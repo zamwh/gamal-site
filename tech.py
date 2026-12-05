@@ -287,7 +287,7 @@ def check_patch(files):
         if not raw or ".." in raw.split("/") or raw.startswith("/") or ":" in raw:
             return "مسار غير مسموح"
         path = raw[2:] if raw.startswith("./") else raw
-        feat_test = re.fullmatch(r"tests/feat_[a-z0-9_]+_test\.py", path) is not None and f.get("create") is not None
+        feat_test = re.fullmatch(r"tests/feat_[a-z0-9_]+_test\.py", path) is not None      # its own feature tests: new, or updated when the owner changes that feature
         if not feat_test and (os.path.basename(path) in FORBIDDEN_FILES or any(path.startswith(x) or ("/" + x) in path for x in FORBIDDEN_PARTS)):
             return "ملف ممنوع على الفني: " + path
         if not path.endswith(ALLOWED_EXT):
@@ -931,8 +931,8 @@ BUILD_SYSTEM = """أنت المبرمج المنفذ لنظام محل جمال 
 3) لا يمكن التنفيذ بأمان: {"blocked": "السبب بالعربي البسيط، وما الذي يلزم لتنفيذه"}
 
 شروط التعديل: كل الملفات في رد واحد. old يظهر في الملف مرة واحدة بالضبط وطوله 12 حرفاً على الأقل. لا "..." ولا اختصار.
-مع كل ميزة جديدة أنشئ اختبارها tests/feat_<name>_test.py حسب الوصفة 6، يتحقق فعلاً مما طلبه المالك. إن فشل اختبارك، فالخلل في تعديلك: أصلحه، ولا تُضعف الاختبار.
-الحد: 12 ملفاً و900 سطر. ممنوع: tech.py, guard.py, server.py, data/، تعديل أي ملف قائم في tests/، الأسرار، حذف أو تغيير جداول قائمة (جدول جديد أو عمود جديد مسموح)، المكتبات الجديدة، الاتصال بمواقع خارجية.
+مع كل ميزة جديدة أنشئ اختبارها tests/feat_<name>_test.py حسب الوصفة 6، يتحقق فعلاً مما طلبه المالك. وإذا غيّر المالك سلوك ميزة سابقة، عدّل اختبارها الموجود ليطابق الطلب الجديد (لا تحذف فحوصاته الأخرى). إن فشل اختبارك، فالخلل في تعديلك: أصلحه، ولا تُضعف الاختبار.
+الحد: 12 ملفاً و900 سطر. ممنوع: tech.py, guard.py, server.py, data/، تعديل ملفات tests/ ما عدا اختبارات الميزات tests/feat_*_test.py، الأسرار، حذف أو تغيير جداول قائمة (جدول جديد أو عمود جديد مسموح)، المكتبات الجديدة، الاتصال بمواقع خارجية.
 نفّذ كل ما طلبه المالك، ولا تضف شيئاً لم يطلبه. لا تغيّر نصوصاً أو أسعاراً لم يطلب تغييرها."""
 
 
