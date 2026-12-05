@@ -152,10 +152,19 @@ def barcode_svg(code):
     return buf.getvalue().decode()
 
 
+try:
+    import qrcode as _qrcode
+    import qrcode.image.svg  # noqa: F401  (loads the SVG writer)
+except ImportError:
+    _qrcode = None
+
+
 def qr_svg(text):
-    import qrcode
-    import qrcode.image.svg
-    img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=1)
+    if _qrcode is None:      # the library is missing on this machine: a plain label instead of stopping the sale
+        safe = (text or "")[:40].replace("&", "&amp;").replace("<", "&lt;")
+        return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#fff" stroke="#000"/>'
+                '<text x="100" y="105" font-size="11" text-anchor="middle">%s</text></svg>' % safe)
+    img = _qrcode.make(text, image_factory=_qrcode.image.svg.SvgPathImage, box_size=10, border=1)
     buf = io.BytesIO()
     img.save(buf)
     return buf.getvalue().decode()

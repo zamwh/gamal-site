@@ -40,7 +40,11 @@ def seen_all(files):
     txt = '\n'.join(shown)
     return all(e['old'] in txt for f in files for e in f.get('edits', []))
 step = {'n': 0}
-reads = ['web.py:140-150', 'web.py:169-181', 'core.py:1247-1252', 'site/js/site.js:466-476', 'site/js/site.js:566-612', 'site/css/v7.css:grep=g2q-pound .g2q-im b', 'site/index.html:grep=?v=']
+def _at(path, text, before=2, after=4):
+    ls = open(os.path.join(ROOT, path), encoding='utf-8').read().split('\n')
+    i = next(n for n, l in enumerate(ls, 1) if text in l)
+    return '%s:%d-%d' % (path, i - before, i + after)
+reads = [_at('web.py', 'held = core.held_codes(s)', 3, 8), _at('web.py', '"soldout": self.soldout(s, bid)', 6, 4), _at('core.py', '("ai", "المساعد داخل البرنامج")', 4, 2), _at('site/js/site.js', 'function card(p, extra)', 2, 12), _at('site/js/site.js', 'function renderPiece(', 2, 46), 'site/css/v7.css:grep=g2q-pound .g2q-im b', 'site/index.html:grep=?v=']
 def fake(app_, msgs):
     shown.append(msgs[-1]['content'])
     step['n'] += 1
