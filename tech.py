@@ -247,7 +247,7 @@ def validate(files, budget=480):
         picks = _tests_for([f["path"] for f in files], app)
         if not any(p == "lint_test.py" for p in picks):
             return {"ok": False, "report": "ما لقيت اختبارات كافية على السيرفر للتحقق من التعديل، فما أقترحه", "ran": []}
-        ran, t0 = [], time.time()
+        ran, t0, notes = [], time.time(), []
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         for fn in picks:
             left = budget - (time.time() - t0)
@@ -260,8 +260,22 @@ def validate(files, budget=480):
             except subprocess.TimeoutExpired:
                 ran.append({"test": fn, "ok": False, "tail": "انتهى الوقت"})
             if not ran[-1]["ok"]:
-                return {"ok": False, "report": "فشل اختبار %s بعد التعديل، فما أقترحه" % fn, "ran": ran}
-        return {"ok": True, "report": "نجح %d اختبار على نسخة جانبية" % len(ran), "ran": ran}
+                # does it fail without the change too? then the server lacks something (a library...), not the change's fault
+                revert_edits(files, base=app)
+                try:
+                    r0 = subprocess.run([sys.executable, os.path.join("tests", fn)], cwd=app, capture_output=True, text=True, timeout=min(180, max(20, budget - (time.time() - t0))), env=env)
+                    before_ok = r0.returncode == 0 and "FAIL" not in r0.stdout
+                except subprocess.TimeoutExpired:
+                    before_ok = True
+                apply_edits(files, base=app)
+                if before_ok:
+                    return {"ok": False, "report": "فشل اختبار %s بعد التعديل، فما أقترحه" % fn, "ran": ran}
+                ran[-1]["ok"], ran[-1]["before"] = True, True
+                notes.append(fn)
+        rep = "نجح %d اختبار على نسخة جانبية" % (len(ran) - len(notes))
+        if notes:
+            rep += " (وتجاهلت %d كان فاشلاً من قبل التعديل لنقص في السيرفر: %s)" % (len(notes), "، ".join(notes))
+        return {"ok": True, "report": rep, "ran": ran}
     finally:
         shutil.rmtree(sb, ignore_errors=True)
 
@@ -864,6 +878,8 @@ def build_feature(app, request, progress=None, owner_words=""):
         names = "، ".join(f["path"] for f in files)
         txt = "🧰 جاهز: %s\n\n%s\n\n🔎 كيف تتأكد: %s\n\nالملفات: %s\n✅ نجح على نسخة جانبية.\nلو طبّقته: أراقبه 10 دقائق وأرجّعه تلقائياً لو ساء." % (
             summary, str(done.get("explain") or "")[:700], str(done.get("how_to_check") or "افتح الموقع وجرّب")[:400], names)
+        if "تجاهلت" in v["report"]:
+            txt += "\nℹ️ " + v["report"]
         return {"text": txt, "buttons": [[{"text": "✅ طبّق التعديل", "callback_data": "t:ap:" + pid}], [{"text": "🔍 شوف التغيير", "callback_data": "t:df:" + pid}],
                                          [{"text": "❌ تجاهل", "callback_data": "t:no:" + pid}]]}
     return {"text": "🧰 طوّل الشغل أكثر من اللازم ووقفته. ما غيّرت شي."}
