@@ -101,6 +101,6 @@ check('23 when the request is clear: the final request and an «نفّذ» butto
 check('24 the discussion remembers what was said', len(bot.tech_wait[111]['history']) == 4)
 answers[:] = [json.dumps({'done': {'summary': 'رابع', 'explain': 'شرح', 'how_to_check': 'افتح', 'files': good}})]
 calls.clear(); bot.handle('T', cbq(111, 'c:tkgo')); time.sleep(8)
-check('25 «نفّذ» sends the request to the technician who proposes a checked change with buttons', 't:ap:' in json.dumps(calls) and 111 not in bot.tech_wait, calls[-1:])
+check('25 «نفّذ» sends the request to the technician who proposes a checked change with buttons', 't:ap:' in json.dumps(calls) and bot.tech_wait.get(111, {}).get('mode') == 'after', calls[-1:])
 srv.shutdown()
 sys.exit(0 if all(res) else 1)
