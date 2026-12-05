@@ -339,6 +339,8 @@ class Bot(threading.Thread):
                 self.pw_wait[chat] = time.time()
                 return self._edit(token, chat, mid, "🔑 اكتب كلمة السر الجديدة للوحة التحكم (8 خانات أو أكثر). ما تحتاج القديمة، وأحذف رسالتك بعد ما أحفظها.",
                                   control._back([[{"text": "إلغاء", "callback_data": "c:g:sys"}]]))
+            if text.startswith(("t:ap:", "t:no:")) and (self.tech_wait.get(chat) or {}).get("mode") == "after":
+                self.tech_wait.pop(chat, None)      # applied or dropped: what the owner types next is not for the technician
             if text.startswith("t:") or text in ("c:tk", "c:tka", "c:tkb", "c:tkc", "c:tkl", "c:tkr", "c:tkry", "c:tke", "c:tkgo"):
                 return self._tech_cb(token, chat, mid, text)
             if text == "c:up" or text.startswith("c:up"):
@@ -728,6 +730,23 @@ class Bot(threading.Thread):
             self.send(token, chat, t, markup={"inline_keyboard": b} if b else None)
         threading.Thread(target=tech.run_and_send, args=(self.app, "طلب المالك: " + text[:6000], card), daemon=True).start()
 
+    def _tech_build(self, token, chat, req, words="", reply=""):
+        """Run the builder in the background. Until the owner leaves, a plain reply goes back to the technician
+        with what it said last, so «مسموح، كمّل» after a stop just works."""
+        import tech as _tech
+        before = (self.tech_wait.get(chat) or {}).get("last", "")
+        w = {"ts": time.time(), "mode": "after", "request": req, "words": words, "last": "", "busy": True}
+        self.tech_wait[chat] = w
+        full = req if not reply else req + "\n\nنتيجتك السابقة:\n" + before + "\n\nرد المالك عليها (نفّذ على أساسه):\n" + reply
+
+        def card(t, b=None):
+            if t.startswith("🧰"):
+                w["last"], w["busy"], w["ts"] = t[:2500], False, time.time()
+                b = (b or []) + [[{"text": "🏁 خلصت مع الفني", "callback_data": "c:tke"}]]
+                t += "\n\n💬 تقدر ترد هنا بكلامك، والفني يكمّل على أساسه."
+            self.send(token, chat, t, markup={"inline_keyboard": b} if b else None)
+        threading.Thread(target=_tech.run_feature, args=(self.app, full, card, words), daemon=True).start()
+
     def _tech_cb(self, token, chat, mid, text):
         import tech, control, guard
         back = control._back
@@ -768,10 +787,7 @@ class Bot(threading.Thread):
             self._edit(token, chat, mid, "🛠️ بدأ الفني: يقرأ دليل النظام والمقاطع اللي يحتاجها، ويكتب التعديل ويجرّبه. (من 3 إلى 10 دقائق)\n💰 السقف: %.0f ريال" % tech.cap_sar(self.app), None)
             words = "\n".join(h["content"] for h in w.get("history", []) if h.get("role") == "user")
 
-            def card(t, b=None):
-                self.send(token, chat, t, markup={"inline_keyboard": b} if b else None)
-            threading.Thread(target=tech.run_feature, args=(self.app, req, card, words), daemon=True).start()
-            return
+            return self._tech_build(token, chat, req, words)
         if text == "c:tkl":
             ps = tech._patches()[-8:]
             names = {"proposed": "مقترح", "watch": "قيد المراقبة", "applied": "مطبّق", "rolled_back": "مُرجَّع", "rejected": "مرفوض", "obsolete": "قديم"}
@@ -1594,11 +1610,20 @@ class Bot(threading.Thread):
             w = self.tech_wait[chat]
             if re.match(r"^[a-z]{1,3}:", text):
                 pass                                # a button: handled below, the discussion stays open
-            elif text.startswith("/") or time.time() - w.get("ts", 0) > 3600:
+            elif text.startswith("/") or time.time() - w.get("ts", 0) > (1800 if w.get("mode") == "after" else 3600):
                 self.tech_wait.pop(chat, None)
             elif w.get("mode") == "fault":
                 self.tech_wait.pop(chat, None)
                 return self._tech_ask(token, chat, text)
+            elif w.get("mode") == "after":
+                import staff_menu as _sm
+                if _sm.section_name(text):              # a menu button under the chat: the owner moved on
+                    self.tech_wait.pop(chat, None)
+                elif w.get("busy"):
+                    return self.send(token, chat, "⏳ الفني لسا يشتغل على الطلب. انتظر رده، وبعدها رد عليه.")
+                else:
+                    self.send(token, chat, "🛠️ وصل ردك للفني، يكمّل على أساسه… (من 3 إلى 10 دقائق)")
+                    return self._tech_build(token, chat, w["request"], w.get("words", ""), reply=text)
             else:
                 w["ts"] = time.time()
                 return self._tech_chat(token, chat, text)

@@ -47,6 +47,7 @@ class _Kit:
         app.agent = SalesAgent(s, app.lock, app.analytics)
         app.voice = type("V", (), {"_spent_voice_today": lambda self: 0.0})()
         app.phone = Phone(app)
+        app.staff = type("Staff", (), {"ask": lambda self, who, text: "(رد المساعد العادي)"})()
         s.set_prices(self.owner, 60000, 58000)
         app.server = self.server = web.Server(app, port=0, host="127.0.0.1")
         self.bot = telegram_bot.Bot(app); self.bot.username = "AlmshrqiGoldBot"
