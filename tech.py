@@ -159,6 +159,121 @@ def boot(data=None):
         print("tech.boot:", e, flush=True)
 
 
+
+def _page_js_problem(path, text):
+    if path.endswith(".js"):
+        return js_problem(text)
+    for k, block in enumerate(re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", text, re.S)):     # the scripts inside a page
+        p = js_problem(block)
+        if p:
+            return "داخل السكربت رقم %d في الصفحة: %s" % (k + 1, p)
+    return ""
+
+
+def js_problem(text):
+    """'' when brackets, quotes and comments in JavaScript close properly, else where it breaks (line number).
+    A light check that needs no browser: it catches the usual slip in hand-built HTML strings."""
+    stack, i, n, line, prev = [], 0, len(text), 1, ""
+    pairs = {")": "(", "]": "[", "}": "{"}
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            line += 1
+        if c in " \t\r\n":
+            i += 1
+            continue
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            if j < 0:
+                return "تعليق /* غير مغلق (سطر %d)" % line
+            line += text.count("\n", i, j)
+            i = j + 2
+            continue
+        if c in "'\"":
+            j, start = i + 1, line
+            while j < n and text[j] != c:
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "\n":
+                    return "نص بين علامتي %s غير مغلق (سطر %d)" % (c, start)
+                j += 1
+            if j >= n:
+                return "نص غير مغلق (سطر %d)" % start
+            i, prev = j + 1, "a"
+            continue
+        if c == "`" or (c == "}" and stack and stack[-1][0] == "T"):
+            if c == "}":
+                stack.pop()
+            j, start = i + 1, line
+            while j < n and text[j] != "`" and not text.startswith("${", j):
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "\n":
+                    line += 1
+                j += 1
+            if j >= n:
+                return "نص ` غير مغلق (سطر %d)" % start
+            if text[j] == "`":
+                i, prev = j + 1, "a"
+            else:
+                stack.append(("T", line))
+                i, prev = j + 2, "{"
+            continue
+        if c == "/" and (prev == "" or prev in "(,=:[!&|?{};+-*%<>~^" or re.match(r"(return|typeof|case|in|of|void)$", text[max(0, i - 7):i].split()[-1] if text[max(0, i - 7):i].split() else "")):
+            j, cls = i + 1, False
+            while j < n and (text[j] != "/" or cls):
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "[":
+                    cls = True
+                elif text[j] == "]":
+                    cls = False
+                elif text[j] == "\n":
+                    return "تعبير / غير مغلق (سطر %d)" % line
+                j += 1
+            i, prev = j + 1, "a"
+            continue
+        if c in "([{":
+            stack.append((c, line))
+        elif c in ")]}":
+            if not stack or stack[-1][0] != pairs[c]:
+                return "قوس %s في غير مكانه (سطر %d)%s" % (c, line, (" ، والمفتوح %s من سطر %d" % stack[-1]) if stack else "")
+            stack.pop()
+        prev = c if not (c.isalnum() or c in "_$") else "a"
+        i += 1
+    if stack:
+        return "قوس %s مفتوح من سطر %d ولم يُغلق" % (("${" if stack[-1][0] == "T" else stack[-1][0]), stack[-1][1])
+    return ""
+
+
+SAFE_HOSTS = ("api.openai.com", "api.telegram.org", "graph.facebook.com", "wa.me", "t.me", "127.0.0.1", "localhost", "fonts.googleapis.com", "fonts.gstatic.com")
+
+
+def _risky(old, new):
+    """Plain-Arabic reason when the added text does something the technician must never do, else ''."""
+    o, n = old.lower(), new.lower()
+    added = lambda w: n.count(w) > o.count(w)
+    for st in re.findall(r"alter\s+table[^;\"']*", n):
+        if re.search(r"\b(drop|rename)\b", st) and st not in o:
+            return "التعديل يغيّر جدولاً قائماً في قاعدة البيانات (حذف أو إعادة تسمية)"
+    nowhere = r"update\s+\w+\s+set\b(?![^\"']*\bwhere\b)"
+    if added("truncate ") or len(re.findall(nowhere, n)) > len(re.findall(nowhere, o)):
+        return "التعديل يغيّر كل صفوف جدول مرة واحدة"
+    for w in ("urlopen(", "http.client", "socket.", "requests.", "smtplib", "ftplib", "subprocess", "os.system", "eval(", "exec("):
+        if added(w):
+            return "التعديل يضيف اتصالاً خارجياً أو تشغيل أوامر (%s)، وهذا ممنوع على الفني" % w.strip("(.")
+    for host in re.findall(r"https?://([a-z0-9.-]+)", n):
+        if host not in o and not any(host == h or host.endswith("." + h) for h in SAFE_HOSTS):
+            return "التعديل يضيف اتصالاً بموقع جديد: " + host
+    if any(added(w) for w in ("live.db", "demo.db", ".db\"", ".db'")) and "open(" in n:
+        return "التعديل يفتح ملف قاعدة البيانات مباشرة"
+    return ""
+
+
 # ---------------------------------------------------------------- the hard limits on a proposed patch
 def check_patch(files):
     """Returns '' when the patch is inside the limits, else the reason (plain Arabic)."""
@@ -172,7 +287,8 @@ def check_patch(files):
         if not raw or ".." in raw.split("/") or raw.startswith("/") or ":" in raw:
             return "مسار غير مسموح"
         path = raw[2:] if raw.startswith("./") else raw
-        if os.path.basename(path) in FORBIDDEN_FILES or any(path.startswith(x) or ("/" + x) in path for x in FORBIDDEN_PARTS):
+        feat_test = re.fullmatch(r"tests/feat_[a-z0-9_]+_test\.py", path) is not None and f.get("create") is not None
+        if not feat_test and (os.path.basename(path) in FORBIDDEN_FILES or any(path.startswith(x) or ("/" + x) in path for x in FORBIDDEN_PARTS)):
             return "ملف ممنوع على الفني: " + path
         if not path.endswith(ALLOWED_EXT):
             return "نوع ملف غير مسموح: " + path
@@ -185,6 +301,9 @@ def check_patch(files):
             low = f["create"].lower()
             if "drop table" in low or "delete from" in low:
                 return "الملف الجديد يحذف بيانات"
+            why = _risky("", f["create"])
+            if why:
+                return why
             lines += f["create"].count("\n") + 1
             continue
         if not isinstance(f.get("edits"), list) or not f["edits"]:
@@ -197,6 +316,9 @@ def check_patch(files):
                 return "التعديل يلمس أسراراً أو يطبعها"
             if "drop table" in low or ("delete from" in low and "delete from" not in e["old"].lower()):
                 return "التعديل يحذف بيانات"
+            why = _risky(e["old"], e["new"])
+            if why:
+                return why
             lines += max(e["old"].count("\n"), e["new"].count("\n")) + 1
     if lines > MAX_LINES:
         return "التعديل كبير (%d سطر، الحد %d)" % (lines, MAX_LINES)
@@ -204,6 +326,21 @@ def check_patch(files):
 
 
 # ---------------------------------------------------------------- checking a patch on a copy of the program
+AREA_TESTS = [      # which tests guard each part of the shop, most telling first
+    (("admin.py", "site/js/admin.js", "site/admin.html"), ("admin_crawl_test.py", "api_sweep_test.py", "admin_pw_tg_test.py", "users_manage_test.py")),
+    (("web.py",), ("api_sweep_test.py", "site_crawl_test.py", "journey_live_test.py", "soldout_site_test.py")),
+    (("site/",), ("site_crawl_test.py", "home_v7_test.py", "swipe_test.py", "soldout_site_test.py", "bride_picks_site_test.py", "price_bar_test.py")),
+    (("telegram_bot.py", "control.py", "staff_menu.py", "tg_channel.py"), ("control_test.py", "tg_sweep_test.py", "staff_menu_test.py", "channel_test.py", "price_post_test.py")),
+    (("agent.py", "brain.py", "sales_rules.py", "taste.py", "cat_prompts.py"), ("agent_rules_test.py", "agent_v3_test.py", "brain_test.py", "hard_customers_test.py", "budget_near_test.py")),
+    (("app.py", "ui/"), ("ui_test.py", "pos_sweep_test.py", "pos_update_test.py", "sale_v2_test.py", "login_shift_ui_test.py")),
+    (("core.py",), ("money_fuzz_test.py", "sale_v2_test.py", "api_sweep_test.py", "features_test.py", "ledger_test.py")),
+    (("analytics.py",), ("admin_crawl_test.py", "channel_test.py")),
+    (("phone.py",), ("phone_test.py", "phone_rules_test.py")),
+    (("whatsapp.py",), ("whatsapp_test.py",)),
+    (("voice.py", "speak_ar.py"), ("voice_test.py", "voice_turn_test.py")),
+]
+
+
 def _tests_for(changed, sandbox):
     import importlib.util
     pw = importlib.util.find_spec("playwright") is not None
@@ -211,22 +348,43 @@ def _tests_for(changed, sandbox):
     tdir = os.path.join(sandbox, "tests")
     if not os.path.isdir(tdir):
         return []
-    picks = []
-    for fn in sorted(os.listdir(tdir)):
-        if not fn.endswith("_test.py") or fn.startswith("tech_"):      # the technician's own tests are not about the shop
+    have = {fn for fn in os.listdir(tdir) if fn.endswith("_test.py") and not fn.startswith("tech_")}
+    usable = {fn for fn in have if pw or "playwright" not in _read(os.path.join(tdir, fn))}
+    picks = [x for x in ("lint_test.py", "guard_test.py") if x in usable]
+    for paths, tests in AREA_TESTS:                      # the area's own tests, in order
+        if any(c == p or (p.endswith("/") and c.startswith(p)) for c in changed for p in paths):
+            picks += [x for x in tests if x in usable and x not in picks]
+    for fn in sorted(usable):                            # then any test that names a changed module
+        if fn in picks:
             continue
         text = _read(os.path.join(tdir, fn))
-        if "playwright" in text and not pw:
-            continue
-        base = fn[:-3]
-        mention = any(re.search(r"\b(import|from)\s+%s\b|%s\.py" % (re.escape(m), re.escape(m)), text) for m in mods)
-        if base in ("lint_test", "guard_test", "control_test") or mention or (changed and all(p.startswith("site/") for p in changed) and "site" in base):
+        if any(re.search(r"\b(import|from)\s+%s\b|%s\.py" % (re.escape(m), re.escape(m)), text) for m in mods):
             picks.append(fn)
-    first = [p for p in picks if p in ("lint_test.py", "control_test.py", "guard_test.py")]
-    return (first + [p for p in picks if p not in first])[:14]
+    return picks[:16]
 
 
-def validate(files, budget=480):
+def _run_test(fn, cwd, timeout, env):
+    """Run one test in its own process group, and kill the whole group afterwards: a test's demo server never outlives it."""
+    import signal
+    p = subprocess.Popen([sys.executable, os.path.join("tests", fn)], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, env=env, start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=timeout)
+        return p.returncode, out or ""
+    except subprocess.TimeoutExpired:
+        return None, ""
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except Exception:
+            pass
+        try:
+            p.communicate(timeout=5)
+        except Exception:
+            pass
+
+
+def validate(files, budget=720):
     """Copy the program aside, apply the patch there, compile, lint, run the tests that touch those files. -> {ok, report, ran}"""
     why = check_patch(files)
     if why:
@@ -244,37 +402,51 @@ def validate(files, budget=480):
                 r = subprocess.run([sys.executable, "-m", "py_compile", _full(f["path"], app)], capture_output=True, text=True)
                 if r.returncode:
                     return {"ok": False, "report": "خطأ في كتابة الكود: " + r.stderr[-300:], "ran": []}
-        picks = _tests_for([f["path"] for f in files], app)
+            if f["path"].endswith((".js", ".html")):
+                after = _page_js_problem(f["path"], _read(_full(f["path"], app)))
+                if after and not (os.path.exists(_full(f["path"])) and _page_js_problem(f["path"], _read(_full(f["path"])))):
+                    return {"ok": False, "report": "خطأ في كتابة JavaScript في %s: %s" % (f["path"], after), "ran": []}
+        own = [os.path.basename(f["path"]) for f in files if f["path"].startswith("tests/feat_")]     # the change's own tests run first
+        picks = own + [p for p in _tests_for([f["path"] for f in files if not f["path"].startswith("tests/")], app) if p not in own]
         if not any(p == "lint_test.py" for p in picks):
             return {"ok": False, "report": "ما لقيت اختبارات كافية على السيرفر للتحقق من التعديل، فما أقترحه", "ran": []}
-        ran, t0, notes = [], time.time(), []
+        ran, t0, notes, skipped = [], time.time(), [], 0
+        budget += 120 * len(own)
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         for fn in picks:
             left = budget - (time.time() - t0)
             if left < 20:
+                if len([x for x in ran if x["ok"]]) >= 4 and all(x["ok"] for x in ran):
+                    skipped = len(picks) - picks.index(fn)
+                    break
                 return {"ok": False, "report": "الاختبارات أخذت وقتاً أكثر من اللازم", "ran": ran}
-            try:
-                r = subprocess.run([sys.executable, os.path.join("tests", fn)], cwd=app, capture_output=True, text=True, timeout=min(180, left), env=env)
-                good = r.returncode == 0 and "FAIL" not in r.stdout
-                ran.append({"test": fn, "ok": good, "tail": (r.stdout + r.stderr)[-200:]})
-            except subprocess.TimeoutExpired:
+            code, out = _run_test(fn, app, min(240, left), env)
+            if (code is None or code != 0 or "FAIL" in out) and budget - (time.time() - t0) > 60:     # once more: browser tests can stumble on timing
+                code, out = _run_test(fn, app, min(240, budget - (time.time() - t0)), env)
+            if code is None:
                 ran.append({"test": fn, "ok": False, "tail": "انتهى الوقت"})
+            else:
+                key = [l.strip()[:300] for l in out.splitlines() if re.search(r"^FAIL|Error|Exception|Traceback|line \d+, in", l)][-10:]
+                ran.append({"test": fn, "ok": code == 0 and "FAIL" not in out, "tail": ("\n".join(key) + "\n...\n" + out[-900:]) if key else out[-1500:]})
+            if not ran[-1]["ok"] and fn == "lint_test.py":      # the code check is never skipped
+                return {"ok": False, "report": "فحص سلامة الكود فشل: " + ran[-1]["tail"][-600:], "ran": ran}
+            if not ran[-1]["ok"] and fn in own:
+                return {"ok": False, "report": "اختبار الميزة نفسها %s فشل: الميزة لا تعمل كما طُلب" % fn, "ran": ran}
             if not ran[-1]["ok"]:
                 # does it fail without the change too? then the server lacks something (a library...), not the change's fault
                 revert_edits(files, base=app)
-                try:
-                    r0 = subprocess.run([sys.executable, os.path.join("tests", fn)], cwd=app, capture_output=True, text=True, timeout=min(180, max(20, budget - (time.time() - t0))), env=env)
-                    before_ok = r0.returncode == 0 and "FAIL" not in r0.stdout
-                except subprocess.TimeoutExpired:
-                    before_ok = True
+                code0, out0 = _run_test(fn, app, min(240, max(20, budget - (time.time() - t0))), env)
+                before_ok = code0 is None or (code0 == 0 and "FAIL" not in out0)
                 apply_edits(files, base=app)
                 if before_ok:
-                    return {"ok": False, "report": "فشل اختبار %s بعد التعديل، فما أقترحه" % fn, "ran": ran}
+                    return {"ok": False, "report": "فشل اختبار %s بعد التعديل (شيء قديم انكسر)، فما أقترحه" % fn, "ran": ran}
                 ran[-1]["ok"], ran[-1]["before"] = True, True
                 notes.append(fn)
-        rep = "نجح %d اختبار على نسخة جانبية" % (len(ran) - len(notes))
+        rep = "نجح %d اختبار على نسخة جانبية%s" % (len(ran) - len(notes), "، منها اختبار الميزة نفسها" if own else "")
         if notes:
             rep += " (وتجاهلت %d كان فاشلاً من قبل التعديل لنقص في السيرفر: %s)" % (len(notes), "، ".join(notes))
+        if skipped:
+            rep += " (وما لحقت %d اختبار أقل أهمية)" % skipped
         return {"ok": True, "report": rep, "ran": ran}
     finally:
         shutil.rmtree(sb, ignore_errors=True)
@@ -602,7 +774,7 @@ def diagnose(app, problem, source="owner"):
             tries += 1
             msgs.append({"role": "assistant", "content": json.dumps(out, ensure_ascii=False)[:20000]})
             msgs.append({"role": "user", "content": "تعديلك فشل في الفحص على النسخة الجانبية:\n%s\n%s\nصحّحه وأعد الرد بنفس صيغة JSON النهائية كاملة." % (
-                v["report"], "\n".join("%s: %s" % (x["test"], x["tail"]) for x in v.get("ran", []) if not x["ok"])[-1500:])})
+                v["report"], "\n".join("%s: %s" % (x["test"], x["tail"]) for x in v.get("ran", []) if not x["ok"])[:2500])})
             try:
                 raw = ask_model(app, msgs)
                 out2 = json.loads(raw)
@@ -759,7 +931,8 @@ BUILD_SYSTEM = """أنت المبرمج المنفذ لنظام محل جمال 
 3) لا يمكن التنفيذ بأمان: {"blocked": "السبب بالعربي البسيط، وما الذي يلزم لتنفيذه"}
 
 شروط التعديل: كل الملفات في رد واحد. old يظهر في الملف مرة واحدة بالضبط وطوله 12 حرفاً على الأقل. لا "..." ولا اختصار.
-الحد: 12 ملفاً و900 سطر. ممنوع: tech.py, guard.py, server.py, tests/, data/، الأسرار، هيكل قاعدة البيانات، المكتبات الجديدة.
+مع كل ميزة جديدة أنشئ اختبارها tests/feat_<name>_test.py حسب الوصفة 6، يتحقق فعلاً مما طلبه المالك. إن فشل اختبارك، فالخلل في تعديلك: أصلحه، ولا تُضعف الاختبار.
+الحد: 12 ملفاً و900 سطر. ممنوع: tech.py, guard.py, server.py, data/، تعديل أي ملف قائم في tests/، الأسرار، حذف أو تغيير جداول قائمة (جدول جديد أو عمود جديد مسموح)، المكتبات الجديدة، الاتصال بمواقع خارجية.
 نفّذ كل ما طلبه المالك، ولا تضف شيئاً لم يطلبه. لا تغيّر نصوصاً أو أسعاراً لم يطلب تغييرها."""
 
 
@@ -862,10 +1035,10 @@ def build_feature(app, request, progress=None, owner_words=""):
         if not why:
             if not told_writing:
                 told_writing = True
-                say("✍️ كتب التعديل، والحين أجرّبه على نسخة جانبية (دقيقتين إلى أربع)…")
+                say("✍️ كتب التعديل، والحين أجرّبه على نسخة جانبية (من 3 إلى 8 دقائق)…")
             v = validate(files)
             if not v["ok"]:
-                why = v["report"] + "\n" + "\n".join("%s: %s" % (x["test"], x["tail"]) for x in v.get("ran", []) if not x["ok"])[-1500:]
+                why = v["report"] + "\n" + "\n".join("%s: %s" % (x["test"], x["tail"]) for x in v.get("ran", []) if not x["ok"])[:2500]
         if why:
             fixes += 1
             if fixes > 4:

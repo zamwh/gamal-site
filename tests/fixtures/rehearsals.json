@@ -1,0 +1,99 @@
+{
+ "top_views": {
+  "request": "أضف زر «👁️ الأكثر مشاهدة» في قسم «💰 الأسعار والعملاء» بقائمة التحكم في تليجرام. يعرض أكثر 10 قطع متوفرة مشاهدة في الموقع: اسم القطعة ورقمها وعدد الأشخاص اللي شافوها، الأكثر أولاً. ومعه زر تحديث.",
+  "files": [
+   {
+    "path": "control.py",
+    "edits": [
+     {
+      "old": "(\"📣 اتصل بالمميزين\", \"c:call\")]),",
+      "new": "(\"📣 اتصل بالمميزين\", \"c:call\"), (\"👁️ الأكثر مشاهدة\", \"c:top\")]),"
+     },
+     {
+      "old": "    rows.append([{\"text\": \"↩️ رجوع للتحكم\", \"callback_data\": \"c:menu\"}])\n    return {\"inline_keyboard\": rows}\n",
+      "new": "    rows.append([{\"text\": \"↩️ رجوع للتحكم\", \"callback_data\": \"c:menu\"}])\n    return {\"inline_keyboard\": rows}\n\n\ndef top_view(app):\n    \"\"\"The 10 available pieces most people opened on the site, most first.\"\"\"\n    try:\n        seen = app.analytics.piece_interest() if getattr(app, \"analytics\", None) else {}\n    except Exception:\n        seen = {}\n    with app.lock:\n        pieces = [p for p in app.store.list_pieces() if p[\"status\"] == \"available\"]\n    rows = [((seen.get(p[\"code\"]) or [0])[0], p) for p in pieces if (seen.get(p[\"code\"]) or [0])[0] > 0]\n    rows = sorted(rows, key=lambda x: -x[0])[:10]\n    if not rows:\n        return \"👁️ ما فيه مشاهدات للقطع المتوفرة بعد.\", _back([[{\"text\": \"🔁 تحديث\", \"callback_data\": \"c:top\"}]])\n    lines = [\"%d. %s (%s) — 👁️ %d\" % (i, p[\"title\"] or p[\"type\"], p[\"code\"], n) for i, (n, p) in enumerate(rows, 1)]\n    return \"👁️ الأكثر مشاهدة في الموقع:\\n\" + \"\\n\".join(lines), _back([[{\"text\": \"🔁 تحديث\", \"callback_data\": \"c:top\"}]])\n"
+     }
+    ]
+   },
+   {
+    "path": "telegram_bot.py",
+    "edits": [
+     {
+      "old": "            if text in (\"c:ai\", \"c:vo\", \"c:ph\", \"c:wa\"):\n",
+      "new": "            if text == \"c:top\":\n                t, k = control.top_view(app)\n                return self._edit(token, chat, mid, t, k)\n            if text in (\"c:ai\", \"c:vo\", \"c:ph\", \"c:wa\"):\n"
+     }
+    ]
+   },
+   {
+    "path": "tests/feat_top_views_test.py",
+    "create": "from feat_kit import kit, check, done\nk = kit()\nt, codes = k.press(\"c:g:pr\")\ncheck(\"1 the new button is in the prices group\", \"c:top\" in codes, codes)\nt, codes = k.press(\"c:top\")\ncheck(\"2 with no views it says so\", \"ما فيه مشاهدات\" in t, t)\nk.view(\"D000002\", 3); k.view(\"D000003\", 3); k.view(\"D000004\", 1)\nt, codes = k.press(\"c:top\")\ncheck(\"3 most viewed first, ties do not break it\", t.index(\"D000002\") < t.index(\"D000004\") and \"D000003\" in t and \"👁️ 3\" in t, t)\ncheck(\"4 refresh button\", \"c:top\" in codes, codes)\ndone()\n"
+   }
+  ]
+ },
+ "soldout_days": {
+  "request": "أبغى في لوحة الإدارة، صفحة الإعدادات، خانة «كم يوم تبقى القطع المباعة ظاهرة في الموقع» مع زر حفظ. الافتراضي 21 يوم، و0 يعني ما تظهر أبداً، والحد الأقصى 90.",
+  "files": [
+   {
+    "path": "admin.py",
+    "edits": [
+     {
+      "old": "                    \"phone\": app.phone.settings_view() if getattr(app, \"phone\", None) else None,",
+      "new": "                    \"soldout_days\": int(s.setting(\"soldout_days\", 21) or 0),\n                    \"phone\": app.phone.settings_view() if getattr(app, \"phone\", None) else None,"
+     },
+     {
+      "old": "            if \"policy\" in d:\n                s.set_setting(\"policy\",",
+      "new": "            if \"soldout_days\" in d:\n                try:\n                    days = int(float(d[\"soldout_days\"]))\n                except (TypeError, ValueError):\n                    raise GoldError(\"اكتب عدد الأيام رقماً\")\n                s.set_setting(\"soldout_days\", max(0, min(90, days)))\n            if \"policy\" in d:\n                s.set_setting(\"policy\","
+     }
+    ]
+   },
+   {
+    "path": "site/js/admin.js",
+    "edits": [
+     {
+      "old": "        '<div class=\"g2\"><div class=\"box\"><h3>سياسات المحل للمستشار الذكي</h3>",
+      "new": "        '<div class=\"g2\"><div class=\"box\"><h3>القطع المباعة في الموقع</h3><div class=\"sub\">كم يوم تبقى القطعة المباعة ظاهرة في الموقع (0 = ما تظهر)</div>' + f('soldout_days', 'عدد الأيام (حتى 90)', d.soldout_days) + '<button class=\"btn g full\" id=\"svSo\">حفظ</button></div></div>' +\n        '<div class=\"g2\"><div class=\"box\"><h3>سياسات المحل للمستشار الذكي</h3>"
+     },
+     {
+      "old": "      $('#addAcc').onclick = function () { $('#accs').insertAdjacentHTML('beforeend', acc({})) };",
+      "new": "      $('#addAcc').onclick = function () { $('#accs').insertAdjacentHTML('beforeend', acc({})) };\n      $('#svSo').onclick = function () { api('/api/admin/settings', { soldout_days: $('#f_soldout_days').value }).then(function () { toast('تم الحفظ') }) };"
+     }
+    ]
+   },
+   {
+    "path": "site/admin.html",
+    "edits": [
+     {
+      "old": "<script src=\"/js/admin.js?v=1202-dues\"></script>",
+      "new": "<script src=\"/js/admin.js?v=1205-sold\"></script>"
+     }
+    ]
+   },
+   {
+    "path": "tests/feat_soldout_days_test.py",
+    "create": "from feat_kit import kit, check, done\nk = kit()\ncheck(\"1 default is 21 days\", k.admin(\"/api/admin/settings\")[\"soldout_days\"] == 21)\nk.admin(\"/api/admin/settings\", {\"soldout_days\": 7})\ncheck(\"2 saving 7 keeps 7\", k.admin(\"/api/admin/settings\")[\"soldout_days\"] == 7)\nk.admin(\"/api/admin/settings\", {\"soldout_days\": 500})\ncheck(\"3 above 90 becomes 90\", k.admin(\"/api/admin/settings\")[\"soldout_days\"] == 90)\nk.admin(\"/api/admin/settings\", {\"soldout_days\": -3})\ncheck(\"4 below 0 becomes 0\", k.admin(\"/api/admin/settings\")[\"soldout_days\"] == 0)\ncheck(\"5 the website uses it (0 = no sold pieces shown)\", k.site()[\"soldout\"] == [])\ndone()\n"
+   }
+  ]
+ },
+ "pos_sar": {
+  "request": "في برنامج الكاشير، شاشة البيع: تحت الإجمالي سطر صغير يعرض المبلغ تقريباً بالريال السعودي «≈ 1,234 ر.س» حسب سعر الريال السعودي المكتوب في الأسعار. يختفي إذا السلة فاضية أو ما فيه سعر ريال.",
+  "files": [
+   {
+    "path": "ui/index.html",
+    "edits": [
+     {
+      "old": "<div class=\"tot\"><span>الإجمالي</span><div><b id=\"ctotal\">0</b><small>ر.ي</small></div></div>",
+      "new": "<div class=\"tot\"><span>الإجمالي</span><div><b id=\"ctotal\">0</b><small>ر.ي</small></div></div>\n        <div class=\"mut\" id=\"csar\" style=\"text-align:left;font-size:13px;margin:-4px 0 6px\"></div>"
+     },
+     {
+      "old": "  $('ctotal').textContent=fmt(total);$('sellBtn').disabled=!CART.length}",
+      "new": "  $('ctotal').textContent=fmt(total);$('sellBtn').disabled=!CART.length;\n  const sr=+((INFO.prices||{}).sar_rate||0);$('csar').textContent=CART.length&&sr>0?'≈ '+fmt(Math.round(total/sr))+' ر.س':'';}"
+     }
+    ]
+   },
+   {
+    "path": "tests/feat_pos_sar_test.py",
+    "create": "from feat_kit import kit, check, done\nk = kit()\nsetup = lambda s, o: s.set_prices(o, 60000, 58000, sar_rate=140)\nv = k.pos(\"(async()=>{ const a = document.getElementById('csar').textContent; await addCode('D000001'); const t = +document.getElementById('ctotal').textContent.replace(/[^0-9]/g,''); return [a, document.getElementById('csar').textContent, t] })()\", setup)\nif v is not None:\n    check(\"1 empty cart: no riyal line\", v[0] == \"\", v)\n    sar = round(v[2] / 140)\n    check(\"2 with a piece: the total in Saudi riyals\", v[1].startswith(\"≈\") and \"ر.س\" in v[1] and str(sar)[:2] in v[1].replace(\",\", \"\"), v)\nv = k.pos(\"(async()=>{ await addCode('D000001'); return document.getElementById('csar').textContent })()\", lambda s, o: s.set_prices(o, 60000, 58000))\nif v is not None:\n    check(\"3 no riyal rate: the line stays hidden\", v == \"\", v)\ncheck(\"4 the line exists in the screen\", 'id=\"csar\"' in open(\"ui/index.html\", encoding=\"utf-8\").read())\ndone()\n"
+   }
+  ]
+ }
+}
