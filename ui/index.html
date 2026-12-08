@@ -467,7 +467,7 @@ body.one .brx{display:none!important}
     </section>
     <!-- stocktake -->
     <section class="view" id="v-count">
-      <div class="vh"><h2>الجرد</h2><span class="sp"></span><select id="stBr" class="brx" style="width:200px"></select><button class="btn gold" onclick="startCount()">بدء جرد جديد</button></div>
+      <div class="vh"><h2>الجرد</h2><span class="sp"></span><select id="stBr" class="brx" style="width:200px"></select><button class="btn gold" onclick="startCount()">بدء جرد جديد</button><button class="btn" onclick="closeDay()">🌙 إقفال اليوم</button></div>
       <div id="countBox"></div>
       <div class="glass card" style="margin-top:16px"><h3>الجرد السابق</h3><div class="tw"><table id="countT"></table></div></div>
     </section>
@@ -1006,7 +1006,7 @@ function applyFeat(){const off=k=>FEAT[k]===false;
   let st=$('featCss');if(!st){st=document.createElement('style');st.id='featCss';document.head.appendChild(st)}
   st.textContent=(off('debts')?'#creditBtn{display:none!important}':'')+(off('labels')?'button[onclick^="printLabel"]{display:none!important}':'')+(off('cards')?'#cardChip{display:none!important}':'')}
 setInterval(async()=>{if(typeof USER==='undefined'||!USER)return;try{const r=await window.pywebview.api.features();const f=(r&&r.data)||{};if(JSON.stringify(f)!==JSON.stringify(FEAT)){FEAT=f;$('nav').innerHTML=NAV2.filter(n=>(!n[2]||n[2].includes(USER.role))&&FEAT[n[0]]!==false).map(n=>`<a data-v="${n[0]}" onclick="go('${n[0]}')"><svg viewBox="0 0 24 24">${IC[n[0]]}</svg>${n[1]}</a>`).join('');$('navAI').style.display=['owner','manager'].includes(USER.role)&&FEAT.ai!==false?'':'none';applyFeat()}}catch(e){}},60000);
-function userMenu(){modal(`<h2>${esc(USER.name)}</h2><p class="mut">${RL[USER.role]||''}</p><div class="row" style="flex-wrap:wrap">${FEAT.shifts!==false?'<button class="btn" onclick="closeModal();go(\'shifts\')">ورديتي</button>':''}${['owner','manager'].includes(USER.role)&&FEAT.count!==false?'<button class="btn" onclick="closeModal();go(\'count\')">الجرد</button>':''}<button class="btn" onclick="closeModal();openSettings('users')">حسابي</button><button class="btn red" onclick="doLogout()">تسجيل خروج</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
+function userMenu(){modal(`<h2>${esc(USER.name)}</h2><p class="mut">${RL[USER.role]||''}</p><div class="row" style="flex-wrap:wrap">${FEAT.shifts!==false?'<button class="btn" onclick="closeModal();go(\'shifts\')">ورديتي</button>':''}${['owner','manager'].includes(USER.role)&&FEAT.count!==false?'<button class="btn" onclick="closeModal();go(\'count\')">الجرد</button>':''}${['owner','manager'].includes(USER.role)?'<button class="btn gold" onclick="closeModal();closeDay()">🌙 إقفال اليوم</button>':''}<button class="btn" onclick="closeModal();openSettings('users')">حسابي</button><button class="btn red" onclick="doLogout()">تسجيل خروج</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 /* shift chip + KPIs */
 let SHIFT=null;
 async function shiftChip(){try{SHIFT=await api('shift_current')}catch(e){SHIFT=null}
@@ -1084,14 +1084,35 @@ async function loadCount(){const rows=await api('stocktakes');const open=rows.fi
   $('countT').innerHTML='<tr>'+BC('<th>الفرع</th>')+'<th>بدأ</th><th>انتهى</th><th>المتوقع</th><th>الموجود</th><th>ناقص</th><th>زائد</th><th>الموظف</th></tr>'+rows.filter(r=>r.status==='closed').map(r=>`<tr>${BC('<td>'+esc(r.branch_name||'الكل')+'</td>')}<td class="mut">${esc(r.started_at)}</td><td class="mut">${esc(r.closed_at||'')}</td><td>${r.summary?r.summary.expected_n:''}</td><td>${r.summary?r.summary.found_n:''}</td><td class="bad-t">${r.summary?r.summary.missing:''}</td><td>${r.summary?r.summary.extra:''}</td><td>${esc(r.user_name)}</td></tr>`).join('')}
 function drawCount(){const t=COUNT;if(!t){$('countBox').innerHTML='<div class="glass card"><p class="mut" style="margin:0">ما فيه جرد مفتوح. '+(ONE?'':'اختر الفرع و')+'اضغط "بدء جرد جديد"، وبعدها امسح باركود كل قطعة موجودة فعلاً.</p></div>';return}
   $('countBox').innerHTML=`<div class="glass card"><div class="scan2" style="margin-bottom:14px"><svg viewBox="0 0 24 24"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg><input id="cscan" placeholder="امسح باركود القطعة..." onkeydown="if(event.key==='Enter')countScan()"></div>
-  <div class="cnt">${[['المتوقع',t.expected_n+' قطعة · '+fmt(t.expected_g)+' جم'],['تم مسحه',t.found_n+' قطعة · '+fmt(t.found_g)+' جم'],['ناقص',t.missing.length],['زائد / غير مسجل',t.extra.length]].map(x=>`<div class="kpi glass"><div><small>${x[0]}</small><b>${x[1]}</b></div></div>`).join('')}</div>
-  <div class="grid g2"><div><h3>ناقصة (ما انمسحت)</h3><div class="tw" style="max-height:300px"><table>${t.missing.map(m=>`<tr><td>${m.code}</td><td>${esc(m.title||m.type)}</td><td>${m.weight} جم</td></tr>`).join('')||'<tr><td class="ok-t">ما فيه</td></tr>'}</table></div></div>
+  <div style="margin-bottom:14px"><div class="row"><b style="font-size:30px">مسحت ${t.found_n} من ${t.expected_n}</b><span class="sp"></span><span class="mut">${fmt(t.found_g)} من ${fmt(t.expected_g)} جم</span></div>
+    <div style="height:12px;border-radius:8px;background:var(--line,#3332);overflow:hidden;margin-top:8px"><div style="height:100%;width:${t.expected_n?Math.round(100*t.found_n/t.expected_n):0}%;background:${t.missing.length?'var(--gold,#c9a227)':'#2e9e5b'};transition:width .3s"></div></div></div>
+  <div class="cnt">${[['ناقص',t.missing.length],['زائد / غير مسجل',t.extra.length]].map(x=>`<div class="kpi glass"><div><small>${x[0]}</small><b>${x[1]}</b></div></div>`).join('')}</div>
+  <div class="grid g2"><div><h3>ناقصة (ما انمسحت)</h3><div class="tw" style="max-height:340px"><table>${t.missing.map(m=>{const pp=(typeof PIECES!=='undefined'?PIECES:[]).find(x=>x.code===m.code);const ph=pp?photoOf(pp):'';
+    return `<tr><td style="width:52px">${ph?`<img src="${ph}" style="width:46px;height:46px;object-fit:cover;border-radius:8px">`:''}</td><td>${m.code}</td><td>${esc(m.title||m.type)}</td><td>${m.weight} جم</td></tr>`}).join('')||'<tr><td class="ok-t">ما فيه</td></tr>'}</table></div></div>
   <div><h3>زائدة / غير متوقعة</h3><table>${t.extra.map(m=>`<tr><td>${m.code}</td><td class="mut">${esc(m.why)}</td></tr>`).join('')||'<tr><td class="ok-t">ما فيه</td></tr>'}</table></div></div>
   <div class="row" style="margin-top:14px"><span class="mut">${ONE?'':esc(t.branch_name||'')+' · '}بدأ ${esc(t.started_at)}</span><span class="sp"></span><button class="btn gold" onclick="closeCount()">إنهاء الجرد وحفظ التقرير</button></div></div>`;setTimeout(()=>$('cscan')&&$('cscan').focus(),30)}
 async function startCount(){COUNT=await api('stocktake_start',$('stBr').value);drawCount();loadCount()}
-async function countScan(){const v=$('cscan').value.trim();if(!v)return;COUNT=await api('stocktake_scan',COUNT.id,v);const l=COUNT.last;drawCount();
-  toast(l.dup?'انمسحت قبل: '+l.code:(COUNT.extra.find(x=>x.code===l.code)?'غير متوقعة هنا: '+l.code:'تم: '+l.code),l.dup||!!COUNT.extra.find(x=>x.code===l.code))}
-async function closeCount(){if(!confirm('إنهاء الجرد؟ الناقص والزائد ينحفظ في التقرير ويوصل تنبيه لصاحب المحل.'))return;await api('stocktake_close',COUNT.id);COUNT=null;toast('تم حفظ تقرير الجرد');loadCount()}
+function beep(ok){try{const A=window._ac||(window._ac=new (window.AudioContext||window.webkitAudioContext)());const o=A.createOscillator(),g=A.createGain();
+  o.frequency.value=ok?1250:330;g.gain.value=.08;o.connect(g);g.connect(A.destination);o.start();o.stop(A.currentTime+(ok?.09:.3))}catch(e){}}
+async function countScan(){const v=$('cscan').value.trim();if(!v)return;$('cscan').value='';COUNT=await api('stocktake_scan',COUNT.id,v);const l=COUNT.last;drawCount();
+  const bad=l.dup||!!COUNT.extra.find(x=>x.code===l.code);beep(!bad);
+  toast(l.dup?'انمسحت قبل: '+l.code:(COUNT.extra.find(x=>x.code===l.code)?'غير متوقعة هنا: '+l.code:'تم: '+l.code),bad)}
+async function closeCount(){if(!confirm('إنهاء الجرد؟ الناقص والزائد ينحفظ في التقرير ويوصل تنبيه لصاحب المحل.'))return;await api('stocktake_close',COUNT.id);COUNT=null;toast('تم حفظ تقرير الجرد');loadCount();
+  if(window._closingDay)setTimeout(closeDay,400)}
+/* «إقفال اليوم»: the stocktake, the cash drawer, then one report to the owner and a backup */
+async function closeDay(){window._closingDay=1;let d;try{d=await api('day_status')}catch(e){return}
+  const step=(n,done,title,body)=>`<div class="nt" style="align-items:flex-start"><div class="k" style="${done?'background:#2e9e5b;color:#fff':''}">${done?'✓':n}</div><div style="flex:1"><b>${title}</b><div style="margin-top:6px">${body}</div></div></div>`;
+  const cnt=d.count==='closed'?`<span class="ok-t">انتهى الجرد${d.count_missing?' — ناقص '+d.count_missing+' ⚠️':' — كله موجود'}</span>`
+    :`<button class="btn gold" onclick="closeModal();go('count');${d.count==='open'?'':'setTimeout(startCount,300)'}">${d.count==='open'?'كمّل الجرد المفتوح':'ابدأ الجرد'}</button>`;
+  const cash=d.shift?`<span class="mut">المفروض في الدرج: ${fmt(d.expected_cash)} ر.ي</span><div class="row" style="margin-top:6px"><input id="cdC" type="number" placeholder="المعدود في الدرج" style="max-width:180px"><input id="cdP" type="password" placeholder="كلمة سر المدير" style="max-width:170px"><button class="btn" onclick="cdCash()">اعتماد</button></div>`
+    :'<span class="mut">ما فيه وردية مفتوحة (أو انقفلت).</span>';
+  modal(`<h2>🌙 إقفال اليوم</h2>${step(1,d.count==='closed','الجرد',cnt)}${step(2,!d.shift,'عدّ الدرج',cash)}
+    ${step(3,d.closed,'التقرير والنسخة الاحتياطية',d.closed?'<span class="ok-t">انقفل اليوم وانرسل التقرير</span>':'<span class="mut">يوصل لصاحب المحل في تليجرام، وتنعمل نسخة احتياطية.</span>')}
+    <div class="row" style="margin-top:14px"><button class="btn gold" id="cdGo" onclick="cdFinish()">${d.count==='closed'?'إقفال اليوم وإرسال التقرير':'إقفال بدون جرد'}</button><button class="btn" onclick="window._closingDay=0;closeModal()">لاحقاً</button></div>`)}
+async function cdCash(){const c=$('cdC').value,pw=$('cdP').value;if(c===''){$('cdC').focus();return toast('اكتب المبلغ المعدود',true)}if(!pw){$('cdP').focus();return toast('اكتب كلمة سر المدير',true)}
+  try{await api('shift_close',+c,'إقفال اليوم',pw);toast('تم عدّ الدرج');closeDay()}catch(e){}}
+async function cdFinish(){try{const r=await api('close_day');window._closingDay=0;
+  modal(`<h2>✅ انقفل اليوم</h2>${r.lines.map(l=>`<p>${esc(l)}</p>`).join('')}<p class="mut">انرسل التقرير لصاحب المحل.</p><button class="btn" onclick="closeModal()">تمام</button>`)}catch(e){}}
 /* suppliers */
 async function loadSuppliers(){const rows=await api('suppliers');
   $('supT').innerHTML='<tr><th>المورد</th><th>الجوال</th><th>ذهب مستلم (جم)</th><th>المتبقي له (ر.ي)</th><th></th></tr>'+rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.phone||'')}</td><td>${fmt(r.grams)}</td><td class="${r.due>0?'bad-t':''}">${fmt(r.due)}</td><td><button class="btn sm gold" onclick="supTx('${r.id}','buy')">استلام ذهب</button> <button class="btn sm" onclick="supTx('${r.id}','pay')">دفعة</button> <button class="btn sm" onclick="supTx('${r.id}','return')">مرتجع</button> <button class="btn sm" onclick="supStatement('${r.id}')">كشف حساب</button> <button class="btn sm" onclick="editSupplier('${r.id}')">تعديل</button></td></tr>`).join('');window._sups=rows}

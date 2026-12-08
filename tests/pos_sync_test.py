@@ -27,6 +27,14 @@ try:
     r = call('/api/pos/sync', {'key': k2, 'sales': [], 'price': {'k21_sell': 53500, 'k21_buy': 51200, 'pound_sell': 428000, 'pound_buy': 410000}})
     site = call('/api/site'); check('P1 gold price set from the POS reaches the website', site['prices']['k21']['sell'] == 53500, site['prices']['k21'])
     check('P2 every branch gets the same stock back', all(x['code'] != 'D000002' for x in r['stock']) and len(r['stock']) > 0, len(r['stock']))
+    # a branch report (stocktake / close of day) rides the sync to the server and leaves the branch's outbox
+    sys.path.insert(0, ROOT); import tempfile, core as _core, ops as _ops, sync_client as _sc
+    bs = _core.Store('demo', tempfile.mkdtemp()); bo = bs.login('owner', '123456')['id']
+    _sc.configure(bs, B, k1, 'B1')
+    _ops.notify(bs, 'closeday', '🌙 إقفال اليوم', 'المبيعات: 3 فواتير')
+    check('N1 the branch keeps its report until the next sync', len(bs.setting('notice_outbox', [])) == 1)
+    out = _sc.run_once(bs)
+    check('N2 after the sync the branch outbox is empty (the server took it)', bs.setting('notice_outbox', []) == [], (out, bs.setting('notice_outbox')))
 finally:
     srv.terminate()
 print('SUMMARY', sum(1 for r in res if r[1]), '/', len(res))

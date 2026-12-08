@@ -232,7 +232,9 @@ def _snapshot(s, c):
         dues = __import__("ledger").open_dues(s)                     # the debts with a last day to pay: the server sends the reminders
     except Exception:
         dues = []
-    return {"sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices(), "voids": _pending_voids(s, c)[:50], "dues": dues}
+    notices = list(s.setting("notice_outbox", []) or [])[:20]     # the stocktake and close-day reports for the owner's Telegram
+    return {"sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices(), "voids": _pending_voids(s, c)[:50], "dues": dues,
+            "notices": notices}
 
 
 def _round(s, c, snap, timeout, L):
@@ -251,6 +253,8 @@ def _round(s, c, snap, timeout, L):
                                       **({"media": _media(s, p)} if (sigs0.get(p["code"]) if isinstance(sigs0.get(p["code"]), dict) else {}).get("ph") != _ph_sig(p) else {}))
                                  for p in upd]
     body["dues"] = snap.get("dues") or []
+    if snap.get("notices"):
+        body["notices"] = snap["notices"]
     if snap.get("voids"):
         body["voids"] = [{k: v for k, v in x.items() if k != "_id"} for x in snap["voids"]]
     if c.get("reset_server"):
@@ -268,6 +272,9 @@ def _round(s, c, snap, timeout, L):
         return {"offline": True, "error": str(e)}
     with L:
         out = _apply(s, c, body, res, sales, pieces, upd, pr, snap.get("voids") or [])
+        if snap.get("notices") and res.get("notices_ok"):          # delivered: take them out of the outbox
+            sent = {n.get("id") for n in snap["notices"]}
+            s.set_setting("notice_outbox", [n for n in (s.setting("notice_outbox", []) or []) if n.get("id") not in sent])
         stock = res.get("stock", [])
         c = _cfg(s)
     try:

@@ -50,10 +50,17 @@ def _norm_phone(p):
 
 
 # ---------------- notifications
+OUTBOX_KINDS = ("stocktake", "closeday", "shift")
+
+
 def notify(s, kind, title, body="", ref=None):
     s.db.execute("INSERT INTO notifications (ts,kind,title,body,ref) VALUES (?,?,?,?,?)", (now(), kind, title, body, ref))
     s.db.commit()
     cb = getattr(s, "notify_cb", None)
+    if not cb and kind in OUTBOX_KINDS:          # a branch laptop: the next sync takes it to the server, which tells the owner
+        box = list(s.setting("notice_outbox", []) or [])[-29:]
+        box.append({"id": new_id(), "kind": kind, "title": title, "body": body[:3000], "ts": now()})
+        s.set_setting("notice_outbox", box)
     if cb:
         try:
             cb(title + ("\n" + body if body else ""))
@@ -455,9 +462,73 @@ def stocktake_close(s, uid, tid):
     s.db.execute("UPDATE stocktakes SET status='closed', closed_at=?, result=? WHERE id=?", (now(), json.dumps(res, ensure_ascii=False), tid))
     s.log(uid, "stocktake_close", "stocktake", tid, {"missing": len(res["missing"]), "extra": len(res["extra"])})
     s.db.commit()
-    notify(s, "stocktake", ("انتهى الجرد" if len(s.branches()) <= 1 else f"انتهى جرد {t.get('branch_name') or 'كل الفروع'}"),
-           f"المتوقع {res['expected_n']} قطعة ({res['expected_g']} جم) · الموجود {res['found_n']} · ناقص {len(res['missing'])} · زائد {len(res['extra'])}")
+    u = s.user(uid) or {}
+    mins = 0
+    try:
+        mins = int((dt.datetime.fromisoformat(now()) - dt.datetime.fromisoformat(t["started_at"])).total_seconds() // 60)
+    except Exception:
+        pass
+    body = (f"المتوقع {res['expected_n']} قطعة ({res['expected_g']} جم) · الموجود {res['found_n']} · ناقص {len(res['missing'])} · زائد {len(res['extra'])}"
+            f"\nجرد: {u.get('name', '')} · المدة {mins} دقيقة")
+    if res["missing"]:
+        body += "\n⚠️ الناقص:\n" + "\n".join(f"• {m['code']} {m.get('title') or m.get('type') or ''} ({m['weight']} جم)" for m in res["missing"][:15])
+        if len(res["missing"]) > 15:
+            body += f"\n… و{len(res['missing']) - 15} غيرها"
+    if res["extra"]:
+        body += "\nزائد: " + "، ".join(f"{x['code']} ({x['why']})" for x in res["extra"][:8])
+    notify(s, "stocktake", ("✅ انتهى الجرد، كله موجود" if not res["missing"] else "⚠️ انتهى الجرد وفيه ناقص") +
+           ("" if len(s.branches()) <= 1 else f" — {t.get('branch_name') or 'كل الفروع'}"), body)
     return stocktake_get(s, tid)
+
+
+def day_status(s, uid):
+    """For «إقفال اليوم»: is today's stocktake done, is a shift open and how much cash should be in the drawer."""
+    today = now()[:10]
+    st = s.one("SELECT id, status, result FROM stocktakes WHERE started_at>=? ORDER BY started_at DESC LIMIT 1", (today,))
+    sh = current_shift(s, uid)
+    return {"count": (st["status"] if st else ""), "count_id": st["id"] if st else None,
+            "count_missing": len((json.loads(st["result"]) or {}).get("missing", [])) if st and st["result"] else None,
+            "shift": bool(sh), "expected_cash": sh["expected_now"] if sh else None,
+            "closed": s.setting("closed_day") == today}
+
+
+def close_day(s, uid):
+    """The end of the day in one report: sales, grams, stocktake, cash drawer, and a backup of the shop's data."""
+    s.require(uid, "owner", "manager")
+    today = now()[:10]
+    sales = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount FROM invoices
+                     WHERE kind='sale' AND status='ok' AND created_at>=?""", (today,))
+    grams = s.one("""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                     WHERE i.kind='sale' AND i.status='ok' AND i.created_at>=?""", (today,))
+    st = s.one("SELECT status, result FROM stocktakes WHERE started_at>=? AND status='closed' ORDER BY closed_at DESC LIMIT 1", (today,))
+    res = json.loads(st["result"]) if st and st["result"] else None
+    sh = s.one("SELECT * FROM shifts WHERE closed_at>=? ORDER BY closed_at DESC LIMIT 1", (today,))
+    lines = [f"المبيعات: {sales['n']} فاتورة · {sales['amount']:,.0f} ر.ي · {grams['g']:.2f} جم"]
+    if res:
+        lines.append("الجرد: " + ("كله موجود ✅" if not res["missing"] else f"ناقص {len(res['missing'])} ⚠️ ({'، '.join(m['code'] for m in res['missing'][:10])})")
+                     + f" — {res['found_n']} من {res['expected_n']}")
+    else:
+        lines.append("الجرد: ما انعمل اليوم ⚠️")
+    if sh:
+        diff = float(sh["counted_cash"] or 0) - float(sh["expected_cash"] or 0)
+        lines.append(f"الدرج: المتوقع {float(sh['expected_cash'] or 0):,.0f} · المعدود {float(sh['counted_cash'] or 0):,.0f} · "
+                     + ("مطابق ✅" if abs(diff) < 1 else f"{'زيادة' if diff > 0 else 'عجز ⚠️'} {abs(diff):,.0f}"))
+    else:
+        lines.append("الدرج: ما انعدّ اليوم")
+    ok = True
+    try:
+        s.backup()
+        lines.append("النسخة الاحتياطية: تمت ✅")
+    except Exception as e:
+        ok = False
+        lines.append("النسخة الاحتياطية: فشلت ⚠️ " + str(e)[:80])
+    u = s.user(uid) or {}
+    s.set_setting("closed_day", today)
+    s.log(uid, "close_day", "day", today, {"sales": sales["n"]})
+    s.db.commit()
+    br = "" if len(s.branches()) <= 1 else " — " + ((s.one("SELECT name FROM branches WHERE id=?", (u.get("branch_id"),)) or {}).get("name") or "")
+    notify(s, "closeday", f"🌙 إقفال اليوم {today}{br} — {u.get('name', '')}", "\n".join(lines))
+    return {"lines": lines, "backup": ok}
 
 
 def stocktakes(s, limit=30):

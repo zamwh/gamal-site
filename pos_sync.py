@@ -306,6 +306,20 @@ def sync(store, data):
                        "show_online": bool(p["show_online"]), "style": p.get("style") or "", "occasion": p.get("occasion") or "",
                        "description": p.get("description") or "", "own_title": p.get("title") or ""}}
              for p in store.list_pieces() if p["status"] in ("available", "reserved")]
+    notices_ok = False
+    if data.get("notices"):                  # the branch's stocktake and close-day reports: to the owner's Telegram, once each
+        seen = list(store.setting("notice_seen", []) or [])
+        bname = (store.one("SELECT name FROM branches WHERE id=?", (branch_id,)) or {}).get("name") or ""
+        for n in (data.get("notices") or [])[:20]:
+            nid = str(n.get("id") or "")[:40]
+            if not nid or nid in seen:
+                continue
+            seen.append(nid)
+            title = str(n.get("title") or "")[:200]
+            _tell_owner(store, ("🏪 " + bname + " · " if bname and len(store.branches()) > 1 else "") + title, str(n.get("body") or "")[:3000])
+        store.set_setting("notice_seen", seen[-300:])
+        store.db.commit()
+        notices_ok = True
     cur = store.current_prices() or {}
-    return {"ok": True, "demo_reset": int(store.setting("demo_reset_n", 0) or 0), "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
+    return {"ok": True, "notices_ok": notices_ok, "demo_reset": int(store.setting("demo_reset_n", 0) or 0), "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
             "prices": {k: cur.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy", "created_at")}}

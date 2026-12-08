@@ -346,6 +346,12 @@ class Api:
     def stocktakes(self):
         return self._ops("stocktakes")
 
+    def day_status(self):
+        return self._opsu("day_status")
+
+    def close_day(self):
+        return self._opsu("close_day")
+
     def upload_logo(self, data_url):
         """Shop logo for invoices and the program's top bar (PNG with a clear background works best)."""
         def f():
