@@ -159,12 +159,20 @@ except ImportError:
     _qrcode = None
 
 
-def qr_svg(text):
+SITE_DEFAULT = "https://almshrqigold.com"      # the shop's own domain (bought Dec 2026)
+
+def qr_svg(text, small=False):
     if _qrcode is None:      # the library is missing on this machine: a plain label instead of stopping the sale
         safe = (text or "")[:40].replace("&", "&amp;").replace("<", "&lt;")
         return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#fff" stroke="#000"/>'
                 '<text x="100" y="105" font-size="11" text-anchor="middle">%s</text></svg>' % safe)
-    img = _qrcode.make(text, image_factory=_qrcode.image.svg.SvgPathImage, box_size=10, border=1)
+    if small:      # labels: fewest squares, so each square prints bigger and a phone reads it through glass
+        q = _qrcode.QRCode(error_correction=_qrcode.constants.ERROR_CORRECT_L, box_size=10, border=1)
+        q.add_data(text)
+        q.make(fit=True)
+        img = q.make_image(image_factory=_qrcode.image.svg.SvgPathImage)
+    else:
+        img = _qrcode.make(text, image_factory=_qrcode.image.svg.SvgPathImage, box_size=10, border=1)
     buf = io.BytesIO()
     img.save(buf)
     return buf.getvalue().decode()
@@ -1145,11 +1153,21 @@ class Store:
         return self.one("SELECT * FROM reservations WHERE piece_id=? AND status='active'", (piece_id,))
 
     # ---- labels
+    def label_link(self, code):
+        """What the label's QR holds: the piece's page on the shop's fixed address, short so a phone reads it
+        through the display glass. The shop program's reader takes the code out of it."""
+        base = (self.setting("label_base", "") or "").strip().rstrip("/")
+        if not base:
+            pu = (self.setting("public_url", "") or "").strip().rstrip("/")
+            base = pu if pu.startswith("https://") and "trycloudflare" not in pu else SITE_DEFAULT
+        return (base.replace("https://www.", "https://") + "/P/" + code).upper()      # all capitals: a smaller QR
+
     def label(self, code):
         p = self.piece(code)
+        link = self.label_link(p["code"])
         return {"code": p["code"], "type": p["type"], "karat": p["karat"], "weight": p["weight"],
-                "making_mode": p["making_mode"], "making_value": p["making_value"],
-                "barcode": svg_data_uri(barcode_svg(p["code"])), "qr": svg_data_uri(qr_svg(p["code"]))}
+                "making_mode": p["making_mode"], "making_value": p["making_value"], "link": link,
+                "barcode": svg_data_uri(barcode_svg(p["code"])), "qr": svg_data_uri(qr_svg(link, small=True))}
 
     # ---- reports
     def dashboard(self):

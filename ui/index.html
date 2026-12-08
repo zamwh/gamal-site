@@ -750,7 +750,8 @@ async function addToCart(){const v=$('scan').value.trim().toUpperCase();if(!v)re
   const exact=PIECES.find(p=>p.code===v);const list=PIECES.filter(p=>p.code.includes(v));
   await addCode(exact?exact.code:(list.length===1?list[0].code:v))}
 async function addCode(code){
-  if(CART.find(c=>c.code===code)){OPEN=CART.findIndex(c=>c.code===code);renderCart();return toast('القطعة مضافة في الفاتورة',true)}
+  if(CART.find(c=>c.code===code)){const i=CART.findIndex(c=>c.code===code);OPEN=i;renderCart();$('scan').value='';     // scanned again: offer to take it out
+    return modal(`<h2>القطعة ${esc(code)} موجودة في الفاتورة</h2><p class="mut">مسحتها مرة ثانية. تبي تشيلها من الفاتورة؟</p><div class="row"><button class="btn red" id="rmYes" onclick="CART.splice(${i},1);OPEN=-1;closeModal();renderGrid();renderCart();$('scan').focus()">إزالة من الفاتورة</button><button class="btn" onclick="closeModal();$('scan').focus()">تبقى</button></div>`)}
   let p;try{p=await api('piece',code)}catch(e){return}
   if(p.status==='reserved'&&!p.reservation)return toast('القطعة محجوزة',true);
   if(p.reservation&&p.reservation.web&&p.reservation.status==='pending')return toast('محجوزة من الموقع للعميل '+(p.reservation.name||'')+' ('+(p.reservation.order||'')+') — بانتظار تأكيد التحويل',true);
@@ -1237,9 +1238,22 @@ const _api2=api;api=async function(m,...a){if(m==='create_sale'&&CREDIT&&a[0]){a
   try{const r=await _api2(m,...a);if(m==='create_sale'&&CREDIT){CREDIT=null;if(r&&r.debt_voucher)toast('سُجّل الدين، المتبقي على العميل '+fmt(r.debt_balance))}return r}catch(e){if(m==='create_sale')CREDIT=null;throw e}};
 
 /* ===== readers (QR / barcode / NFC) and the label printer ===== */
-function scanClean(v){v=String(v||'').replace(/[\u0000-\u001f]/g,'').trim();const m=v.match(/\/p\/([A-Za-z0-9]+)/)||v.match(/#p-([A-Za-z0-9]+)/);return m?m[1].toUpperCase():v}
+/* a reader types like a keyboard: with the Arabic keyboard on, "D000001" arrives as "]000001" and a link as Arabic letters.
+   Put back what the keys were (standard Arabic 101 layout), then take the piece code out of a link. */
+const AR_KEYS={'ض':'q','ص':'w','ث':'e','ق':'r','ف':'t','غ':'y','ع':'u','ه':'i','خ':'o','ح':'p','ج':'[','د':']','ش':'a','س':'s','ي':'d','ب':'f','ل':'g','ا':'h','ت':'j','ن':'k','م':'l','ك':';','ط':"'",'ئ':'z','ء':'x','ؤ':'c','ر':'v','ى':'n','ة':'m','و':',','ز':'.','ظ':'/','ذ':'`',
+ '\u064e':'Q','\u064b':'W','\u064f':'E','\u064c':'R','إ':'Y','\u2018':'U','÷':'I','×':'O','؛':'P','\u0650':'A','\u064d':'S',']':'D','[':'F','أ':'H','ـ':'J','،':'K','/':'L','~':'Z','\u0652':'X','}':'C','{':'V','آ':'N','\u2019':'M',
+ '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+function arKeys(v){if(!/[\u0600-\u06ff\u064b-\u0652\u2018\u2019÷×]/.test(v)&&!/^[\]\[~{}\/]\d{3,}$/.test(v))return v;
+  v=v.replace(/لإ/g,'T').replace(/لأ/g,'G').replace(/لآ/g,'B').replace(/لا/g,'b');
+  return [...v].map(ch=>AR_KEYS[ch]!==undefined?AR_KEYS[ch]:ch).join('')}
+function scanClean(v){v=arKeys(String(v||'').replace(/[\u0000-\u001f]/g,'').trim());const m=v.match(/\/p\/([A-Za-z0-9]+)/i)||v.match(/#p-([A-Za-z0-9]+)/i);return m?m[1].toUpperCase():v}
+/* a reader types a whole code in a blink: add it by itself, no Enter needed (a person typing is never that fast) */
+function autoScan(id,fn){const e=$(id);if(!e||e._auto)return;e._auto=1;let t0=0,n=0,tm=null;
+  e.addEventListener('input',()=>{const now=Date.now();if(!e.value){n=0;return}if(now-t0>120)n=0;n++;t0=now;clearTimeout(tm);
+    tm=setTimeout(()=>{if(n>=5&&e.value.trim().length>=5){n=0;fn()}},140)})}
 const _atc2=addToCart;addToCart=async function(){const e=$('scan');if(e)e.value=scanClean(e.value);return _atc2()};
 const _cs=countScan;countScan=async function(){const e=$('cscan');if(e)e.value=scanClean(e.value);return _cs()};
+setInterval(()=>{autoScan('scan',addToCart);autoScan('cscan',countScan)},1000);      // the count box is drawn later, so keep attaching
 /* a reader types fast and ends with Enter: on the sale screen it goes to the scan box even when nothing is focused */
 document.addEventListener('keydown',e=>{if(!$('v-sale').classList.contains('on')||$('mbg').style.display==='flex'||e.ctrlKey||e.metaKey||e.altKey)return;
   const a=document.activeElement,t=a&&a.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;

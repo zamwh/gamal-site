@@ -333,6 +333,8 @@ class Server:
                 try:
                     if path == "/robots.txt":
                         return self._send(200, b"User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n", "text/plain; charset=utf-8", "no-cache")
+                    if re.fullmatch(r"/P/[A-Za-z0-9]{1,20}", path):          # label QR (capitals make a smaller code)
+                        return self._send(302, b"", "text/plain; charset=utf-8", "no-cache", {"Location": "/p/" + path[3:].upper()})
                     if path == "/" or re.fullmatch(r"/p/[A-Za-z0-9]{1,20}", path):
                         with open(SITE, "rb") as f:
                             html = f.read().replace(b"<head>", b'<head><base href="/">', 1)
