@@ -356,7 +356,30 @@ def tick(app, t=None, notify=None):
         errs = [e for e in recent(200) if stamp - e["ts"] < 86400]
         bad = [r for r in res if not r["ok"]]
         notify("🩺 الحارس صباح الخير: %s\nأخطاء آخر 24 ساعة: %d" % ("كل شي سليم ✅" if not bad else "فيه %d مشكلة ⚠️" % len(bad), len(errs)))
+    try:
+        morning_price(app, t)
+    except Exception as e:
+        report("morning price", e)
     return res
+
+
+def morning_price(app, t=None, send=None):
+    """At 9 the owner gets yesterday's price with «same price» and «new price»: on a quiet day it is one tap."""
+    lt = local(t)
+    if lt.hour < 9:
+        return False
+    today = lt.date().isoformat()
+    with app.lock:
+        asked = app.store.setting("price_ask_day")
+        p = app.store.current_prices()
+    if asked == today or not p or str(p["created_at"])[:10] == today:
+        return False
+    with app.lock:
+        app.store.set_setting("price_ask_day", today)
+    text = ("☀️ سعر الذهب اليوم\nآخر سعر ({}):\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}\n\nنفس السعر اليوم؟").format(
+        str(p["created_at"])[:10], float(p["k21_buy"]), float(p["k21_sell"]), float(p["pound_buy"] or 0), float(p["pound_sell"] or 0))
+    (send or (lambda x, b: owner_card(x, b, app)))(text, [[{"text": "✅ نفس السعر", "callback_data": "c:prs"}, {"text": "✏️ سعر جديد", "callback_data": "c:pr"}]])
+    return True
 
 
 def start(app):

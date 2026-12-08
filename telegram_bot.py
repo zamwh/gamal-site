@@ -369,6 +369,13 @@ class Bot(threading.Thread):
                         pass
                 t, k = control.features_view(app)
                 return self._edit(token, chat, mid, t, k)
+            if text == "c:prs":                       # the morning question: same price as the last one
+                with app.lock:
+                    p = app.store.current_prices()
+                if not p:
+                    return self._edit(token, chat, mid, "ما فيه سعر سابق. اضغط «سعر جديد».", control._back([[{"text": "✏️ سعر جديد", "callback_data": "c:pr"}]]))
+                t = control.save_price(app, float(p["k21_buy"]), float(p["k21_sell"]), float(p["pound_buy"] or 0) or None, float(p["pound_sell"] or 0) or None)
+                return self._edit(token, chat, mid, t, None)
             if text == "c:pr":
                 with app.lock:
                     p = app.store.current_prices()
