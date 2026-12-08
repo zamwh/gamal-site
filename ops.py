@@ -212,7 +212,7 @@ def customers(s, search=""):
         a["amount"] += r["amount"]
         a["last"] = max(a["last"], r["last"] or "")
     out = []
-    q = (search or "").strip()
+    q = (search or "").strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
     owed = {r["phone"]: r["a"] for r in s.q("SELECT phone, ROUND(SUM(amount),2) a FROM debts GROUP BY phone")}
     today = __import__("datetime").date.today().isoformat()
     for c in rows:
@@ -222,6 +222,8 @@ def customers(s, search=""):
         o = owed.get(c["phone"], 0)
         dd = (s.one("SELECT MIN(due) d FROM debts WHERE phone=? AND kind='sale' AND due IS NOT NULL", (c["phone"],)) or {}).get("d") if o > 0.005 else None
         out.append(dict(c, invoices=a["n"], amount=a["amount"], last=a["last"], owed=o, due=dd or "", late=bool(dd and dd < today)))
+    if q.isdigit():          # a number: the phones ending with it first (the last 4 digits are enough)
+        out.sort(key=lambda c: not c["phone"].endswith(q))
     return out
 
 
