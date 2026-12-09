@@ -207,6 +207,7 @@ class Store:
         if mode == "demo" and not demo_staff():
             self._hide_demo_staff()
         self._one_branch()
+        self.db.commit()                  # never leave the database locked for other programs after opening it
 
     def _hide_demo_staff(self):
         """Only the accounts the owner made himself show up: the sample manager, seller and accountant are switched off

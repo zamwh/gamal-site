@@ -459,7 +459,7 @@ def pair_round(s, lock=None, post=None):
         s.set_setting("pair", p)
         s.db.commit()
         if r.get("status") == "approved" and r.get("key"):
-            configure(s, url, r["key"], (_cfg(s).get("prefix") or ""))
+            configure(s, url, r["key"], (_cfg(s).get("prefix") or r.get("prefix") or ""))
             return "linked"
     return p["status"]
 

@@ -34,6 +34,7 @@ c = sync_client._cfg(shop)
 key = pos_sync.keys(srv, k.owner)[0]["key"]
 check("6 the program takes its key and the shop's address by itself", r2 == "linked" and c.get("key") == key and c.get("url") == core.SITE_DEFAULT, (r2, c.get("url")))
 check("7 the link chip says linked", sync_client.status(shop)["linked"])
+check("7b the computer got its own letter for new piece codes (not the server's D/G)", (c.get("prefix") or "") not in ("", "D", "G") and shop.setting("code_prefix") == c.get("prefix"), c.get("prefix"))
 shop2 = core.Store("demo", tempfile.mkdtemp())
 cards.clear(); sync_client.pair_round(shop2, post=post)
 t2, _ = k.press(cards[0][1][-1][0]["callback_data"])

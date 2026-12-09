@@ -3,6 +3,7 @@
 stocktake, and owner notifications (every sale, reservations, and "time to restock" by grams sold)."""
 import datetime as dt
 import json
+import re
 
 from core import GoldError, new_id, now
 
@@ -442,6 +443,9 @@ def stocktake_scan(s, uid, tid, code):
     if not t or t["status"] != "open":
         raise GoldError("الجرد مغلق")
     code = str(code or "").strip().upper()
+    m = re.search(r"/[PC]/([A-Z0-9]+)\s*$", code)          # the label's QR is the piece link: take the code from it
+    if m:
+        code = m.group(1)
     if not code:
         raise GoldError("امسح رقم القطعة")
     sc = json.loads(t["scanned"] or "[]")

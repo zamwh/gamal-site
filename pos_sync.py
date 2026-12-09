@@ -417,7 +417,7 @@ def pair_status(store, data):
     if pr["status"] != "approved":
         return {"status": pr["status"]}
     ks = {str(k["branch_id"]): k["key"] for k in keys(store, None)}
-    return {"status": "approved", "key": ks.get(str(pr.get("branch"))) or next(iter(ks.values()))}
+    return {"status": "approved", "key": ks.get(str(pr.get("branch"))) or next(iter(ks.values())), "prefix": pr.get("prefix") or ""}
 
 
 def pair_decide(store, pid, ok, branch=None):
@@ -427,6 +427,12 @@ def pair_decide(store, pid, ok, branch=None):
         return None
     pr["status"] = "approved" if ok else "rejected"
     pr["branch"] = str(branch or store.branches()[0]["id"])
+    if ok and not pr.get("prefix"):           # each computer gets its own letter for the pieces it adds, so codes never clash
+        used = {v.get("prefix") for v in ps.values()} | set(store.setting("pos_prefixes_used", []) or [])
+        free = [c for c in "ABCEFHJKLMNPRSTUVWXYZ" if c not in used]
+        pr["prefix"] = free[0] if free else ""
+        if pr["prefix"]:
+            store.set_setting("pos_prefixes_used", sorted(used - {None} | {pr["prefix"]}))
     pr["ts"] = time.time()
     ps[pid] = pr
     store.set_setting("pos_pairs", ps)
