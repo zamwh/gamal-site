@@ -1,6 +1,7 @@
 """Branch side of the sync: the shop POS keeps selling with no internet; when the network is there it sends
 what happened (new pieces, sales, a new gold price) and takes back the shop-wide stock and price."""
 import base64
+import secrets
 import io
 import json
 import os
@@ -44,7 +45,7 @@ def mark_price_changed(s):
 
 def status(s):
     c = _cfg(s)
-    return {"linked": bool(c.get("url") and c.get("key")), "url": c.get("url", ""), "prefix": c.get("prefix", ""),
+    return {"linked": bool(c.get("url") and c.get("key")), "url": c.get("url", ""), "pair": (s.setting("pair", {}) or {}).get("status"), "prefix": c.get("prefix", ""),
             "last_ok": c.get("last_ok"), "last_error": c.get("last_error"), "queued_sales": len(_pending_sales(s, c)),
             "queued_pieces": len(_pending_pieces(s, c)), "pulled": c.get("pulled_n", 0), "server_n": c.get("server_n"), "conflicts": []}
 
@@ -429,6 +430,40 @@ def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
 
 
 
+def pair_round(s, lock=None, post=None):
+    """An installed program that isn't linked yet asks the shop's server by itself; the owner taps «اربطه» in Telegram,
+    and on the next round the program takes its key. No address or key to type."""
+    import contextlib, socket, core
+    L = lock or contextlib.nullcontext()
+    with L:
+        c = _cfg(s)
+        if c.get("key"):
+            return "linked"
+        p = dict(s.setting("pair", {}) or {})
+        if not p.get("pid"):
+            p = {"pid": secrets.token_hex(6), "secret": secrets.token_urlsafe(24)}
+        url = (c.get("url") or core.SITE_DEFAULT).rstrip("/")
+        mode = getattr(s, "mode", "")
+    def ask(path, body):
+        if post:
+            return post(url + path, body)
+        req = urllib.request.Request(url + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read())
+    body = {"pid": p["pid"], "secret": p["secret"]}
+    r = ask("/api/pos/pair_status", body)
+    if r.get("status") == "unknown":
+        r = ask("/api/pos/pair", dict(body, name=socket.gethostname()[:60], mode=mode))
+    with L:
+        p["status"] = r.get("status")
+        s.set_setting("pair", p)
+        s.db.commit()
+        if r.get("status") == "approved" and r.get("key"):
+            configure(s, url, r["key"], (_cfg(s).get("prefix") or ""))
+            return "linked"
+    return p["status"]
+
+
 class Worker(threading.Thread):
     """Every 30 seconds: send and receive. Never blocks a sale; a failed round simply waits for the next."""
     def __init__(self, app, every=30):
@@ -437,6 +472,12 @@ class Worker(threading.Thread):
 
     def run(self):
         while True:
+            try:
+                import pos_update
+                if pos_update.launcher_version():                 # an installed program links itself (with the owner's tap)
+                    pair_round(self.app.store, lock=self.app.lock)
+            except Exception:
+                pass
             try:
                 run_once(self.app.store, timeout=20, lock=self.app.lock)       # never holds the lock during the network
             except Exception as e:

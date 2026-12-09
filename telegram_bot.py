@@ -369,6 +369,15 @@ class Bot(threading.Thread):
                         pass
                 t, k = control.features_view(app)
                 return self._edit(token, chat, mid, t, k)
+            if text.startswith("c:pr1:") or text.startswith("c:pr0:"):      # a new install asked to be linked
+                import pos_sync as _ps
+                parts = text.split(":")
+                with app.lock:
+                    pr = _ps.pair_decide(app.store, parts[2], text.startswith("c:pr1:"), parts[3] if len(parts) > 3 else None)
+                if not pr:
+                    return self._edit(token, chat, mid, "⌛ طلب الربط هذا انتهى. افتح البرنامج مرة ثانية ويوصلك طلب جديد.", None)
+                return self._edit(token, chat, mid, (f"✅ انربط «{pr.get('name') or 'الكمبيوتر'}» بالسيرفر. خلال دقيقة يبدأ يرسل ويستقبل لحاله."
+                                                     if pr["status"] == "approved" else f"❌ رفضت ربط «{pr.get('name') or 'الكمبيوتر'}»."), None)
             if text == "c:dmr":                       # the domain was renewed: one more year from its old end
                 import datetime as _dt, guard as _g
                 with app.lock:

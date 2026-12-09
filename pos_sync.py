@@ -10,6 +10,7 @@ as a conflict and logged for the accountant.
 """
 import time
 import re
+import hashlib
 import hmac
 import secrets
 
@@ -372,3 +373,75 @@ def pw_check(store, data):
     store.set_setting("pw_codes", codes)
     store.db.commit()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- linking a new install with one tap
+PAIR_TTL = 24 * 3600
+
+
+def _pairs(store):
+    now = time.time()
+    return {k: v for k, v in (store.setting("pos_pairs", {}) or {}).items() if now - float(v.get("ts") or 0) < PAIR_TTL or v.get("status") == "approved"}
+
+
+def _pair_get(store, data):
+    pid = str(data.get("pid") or "")
+    if not re.fullmatch(r"[0-9a-f]{12}", pid):
+        raise core.GoldError("طلب ربط غير صالح")
+    pr = _pairs(store).get(pid)
+    if pr and not hmac.compare_digest(pr["h"], hashlib.sha256(str(data.get("secret") or "").encode()).hexdigest()):
+        raise core.GoldError("طلب ربط غير صالح")
+    return pid, pr
+
+
+def pair_request(store, data):
+    """A freshly installed program asks to be linked. Returns (status, is_new): the owner is told only once per request."""
+    pid, pr = _pair_get(store, data)
+    if pr:
+        return pr["status"], False
+    ps = _pairs(store)
+    if sum(1 for v in ps.values() if v.get("status") == "pending") >= 10:
+        raise core.GoldError("طلبات ربط كثيرة، حاول بعد شوي")
+    ps[pid] = {"h": hashlib.sha256(str(data.get("secret") or "").encode()).hexdigest(), "ts": time.time(), "status": "pending",
+               "name": str(data.get("name") or "")[:60], "mode": str(data.get("mode") or "")[:10]}
+    store.set_setting("pos_pairs", ps)
+    store.db.commit()
+    return "pending", True
+
+
+def pair_status(store, data):
+    """What the install should do now: wait, stop asking, or take its link (address and key)."""
+    pid, pr = _pair_get(store, data)
+    if not pr:
+        return {"status": "unknown"}
+    if pr["status"] != "approved":
+        return {"status": pr["status"]}
+    ks = {str(k["branch_id"]): k["key"] for k in keys(store, None)}
+    return {"status": "approved", "key": ks.get(str(pr.get("branch"))) or next(iter(ks.values()))}
+
+
+def pair_decide(store, pid, ok, branch=None):
+    ps = _pairs(store)
+    pr = ps.get(pid)
+    if not pr:
+        return None
+    pr["status"] = "approved" if ok else "rejected"
+    pr["branch"] = str(branch or store.branches()[0]["id"])
+    pr["ts"] = time.time()
+    ps[pid] = pr
+    store.set_setting("pos_pairs", ps)
+    store.db.commit()
+    return pr
+
+
+def pair_card(store, pid, pr):
+    """The owner's Telegram card for a new install."""
+    bs = store.branches()
+    text = (f"💻 برنامج جديد يطلب الربط بالسيرفر\nالكمبيوتر: {pr.get('name') or 'بدون اسم'}" +
+            ("\n(البرنامج على وضع التجربة)" if pr.get("mode") == "demo" else "") +
+            "\n\nإذا هذا جهازك أو جهاز المحل اضغط «اربطه». إذا ما تعرفه اضغط «رفض».")
+    if len(bs) > 1:
+        rows = [[{"text": f"✅ اربطه بـ {b['name']}", "callback_data": f"c:pr1:{pid}:{b['id']}"}] for b in bs]
+    else:
+        rows = [[{"text": "✅ اربطه", "callback_data": f"c:pr1:{pid}"}]]
+    return text, rows + [[{"text": "❌ رفض", "callback_data": f"c:pr0:{pid}"}]]

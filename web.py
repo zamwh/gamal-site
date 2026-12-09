@@ -584,6 +584,21 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                             return self._send(403, {"error": str(e)})
                         except (ValueError, OSError) as e:
                             return self._send(404, {"error": str(e)})
+                    if path in ("/api/pos/pair", "/api/pos/pair_status"):     # a new install asks to be linked; the owner taps in Telegram
+                        if server.limited(ip, "api"):
+                            return self._send(429, {"error": "too many requests"})
+                        import pos_sync, guard as _guard
+                        try:
+                            with app.lock:
+                                if path.endswith("status"):
+                                    return self._send(200, pos_sync.pair_status(app.store, data))
+                                st, new = pos_sync.pair_request(app.store, data)
+                                card = pos_sync.pair_card(app.store, data.get("pid"), pos_sync._pairs(app.store)[data.get("pid")]) if new else None
+                        except GoldError as e:
+                            return self._send(400, {"error": str(e)})
+                        if card:
+                            threading.Thread(target=lambda: _guard.owner_card(card[0], card[1], app), daemon=True).start()
+                        return self._send(200, {"status": st})
                     if path in ("/api/pos/pw_code", "/api/pos/pw_check"):     # «نسيت كلمة السر» in a branch
                         if server.limited(ip, "api"):
                             return self._send(429, {"error": "too many requests"})
