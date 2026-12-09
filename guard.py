@@ -359,6 +359,7 @@ def tick(app, t=None, notify=None):
     try:
         morning_price(app, t)
         domain_renewal(app, t)
+        owner_report(app, t)
     except Exception as e:
         report("morning price", e)
     return res
@@ -380,6 +381,23 @@ def morning_price(app, t=None, send=None):
     text = ("☀️ سعر الذهب اليوم\nآخر سعر ({}):\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}\n\nنفس السعر اليوم؟").format(
         str(p["created_at"])[:10], float(p["k21_buy"]), float(p["k21_sell"]), float(p["pound_buy"] or 0), float(p["pound_sell"] or 0))
     (send or (lambda x, b: owner_card(x, b, app)))(text, [[{"text": "✅ نفس السعر", "callback_data": "c:prs"}, {"text": "✏️ سعر جديد", "callback_data": "c:pr"}]])
+    return True
+
+
+def owner_report(app, t=None, send=None):
+    """At 22:30, after the shop closes at 10: the day's report to the owner's Telegram, once a day."""
+    import owner_report as _rep
+    lt = local(t)
+    if (lt.hour, lt.minute) < (22, 30):
+        return False
+    day = lt.date().isoformat()
+    with app.lock:
+        if app.store.setting("owner_report_day") == day or "report" in (app.store.setting("features_off", []) or []):
+            return False
+        app.store.set_setting("owner_report_day", day)
+        app.store.db.commit()
+        text = _rep.build(app.store, getattr(app, "analytics", None), day)
+    (send or (lambda x, b: owner_card(x, b, app)))(text, None)
     return True
 
 
