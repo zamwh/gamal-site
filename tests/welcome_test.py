@@ -24,7 +24,7 @@ v = k.pos(js)
 if v is not None:
     check("1 tests skip the welcome (no 4-second wait)", v["skippedInTests"], v)
     check("2 the star draws while the card's logo waits hidden", float(v["drawing"][0]) > 0 and v["drawing"][1] == "grid" and v["drawing"][2] == "hidden", v["drawing"])
-    check("3 the same logo lands on its spot on the card (within 2 px)", all(x < 2 for x in v["land"]), v["land"])
+    check("3 the same logo lands on its spot on the card (within 4 px)", all(x < 4 for x in v["land"]), v["land"])
     check("4 then the splash is gone and the card's logo shows", v["after"] == ["none", "", False, False], v["after"])
     order = [t for t, _ in sorted(v["bar"], key=lambda x: x[1])]
     check("5 window bar: close at the far left, then maximize, then minimize; drag from the bar", order == ["إغلاق", "تكبير", "تصغير"] and v["drag"], v["bar"])

@@ -74,6 +74,50 @@ class App:
                 pass
 
 
+WIN_TITLE = "جمال المشرقي للذهب والمجوهرات"
+
+
+def _hwnd(app):
+    import ctypes
+    w = getattr(app, "window", None)
+    try:
+        h = int(w.native.Handle.ToInt64())
+        if h:
+            return h
+    except Exception:
+        pass
+    return ctypes.windll.user32.FindWindowW(None, WIN_TITLE)
+
+
+def window_do(app, action):
+    """min | max (toggle full screen / normal) | maxon (always full screen) | close."""
+    w = getattr(app, "window", None)
+    if w is None:
+        return False
+    if os.name == "nt":
+        import ctypes
+        u = ctypes.windll.user32
+        h = _hwnd(app)
+        if h:
+            if action == "min":
+                u.ShowWindow(h, 6)                       # SW_MINIMIZE
+            elif action == "max":
+                u.ShowWindow(h, 9 if u.IsZoomed(h) else 3)   # restore / maximize
+            elif action == "maxon":
+                if not u.IsZoomed(h):
+                    u.ShowWindow(h, 3)
+            elif action == "close":
+                w.destroy()
+            return True
+    if action == "min":
+        w.minimize()
+    elif action in ("max", "maxon"):
+        w.maximize()
+    elif action == "close":
+        w.destroy()
+    return True
+
+
 class Api:
     """Methods called from the staff UI. Every call returns {ok, data} or {ok: False, error}."""
 
@@ -119,27 +163,10 @@ class Api:
         return self._run(f)
 
     def win(self, action):
-        """The program's own window bar: minimize, maximize / back to normal size, close."""
-        def f():
-            w = getattr(self._app, "window", None)
-            if w is None:
-                return False
-            if action == "min":
-                w.minimize()
-            elif action == "max":
-                if getattr(self._app, "win_max", True):
-                    w.restore()
-                else:
-                    w.maximize()
-                self._app.win_max = not getattr(self._app, "win_max", True)
-            elif action == "maxon":                 # after the login: always the full screen
-                w.maximize()
-                self._app.win_max = True
-            elif action == "close":
-                w.destroy()
-            return True
+        """The program's own window bar: minimize, maximize / back to normal size, close.
+        On Windows it talks to the window directly (ShowWindow), which works from any thread and with the frameless window."""
         try:                                     # no shop lock here: closing must never wait on it
-            return {"ok": True, "data": f()}
+            return {"ok": True, "data": window_do(self._app, action)}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
@@ -864,6 +891,15 @@ def main():
     app.window = webview.create_window("جمال المشرقي للذهب والمجوهرات", page,
                                        js_api=api, width=1360, height=860, min_size=(1100, 700), background_color="#f6ead0",
                                        frameless=True, easy_drag=False, maximized=True)
+    def _full():                         # the window starts full screen (the frameless window ignores the flag on some PCs)
+        try:
+            window_do(app, "maxon")
+        except Exception:
+            pass
+    try:
+        app.window.events.shown += _full
+    except Exception:
+        pass
     webview.start(debug=False)
 
 
