@@ -160,6 +160,7 @@ except ImportError:
 
 
 SITE_DEFAULT = "https://almshrqigold.com"      # the shop's own domain (bought Dec 2026)
+SITE_DOMAINS = ("almshrqigold.com", "www.almshrqigold.com")   # fixed: the site, labels, channel and links always use these
 
 def qr_svg(text, small=False):
     if _qrcode is None:      # the library is missing on this machine: a plain label instead of stopping the sale

@@ -187,6 +187,9 @@ def seed(store, limit=10):
 def site_host_ok(store, host):
     """Only a real address of the shop's website may go into the channel's buttons (never one a request made up)."""
     h = (host or "").split(":")[0].lower()
+    import core
+    if h in core.SITE_DOMAINS:
+        return True
     if re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", h):
         return True
     return h in [str(d).strip().lower() for d in (store.setting("site_domains", []) or [])]

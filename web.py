@@ -345,9 +345,10 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 path, u_q = uu.path, uu.query
                 app = server.app
                 h = self.headers.get("Host", "")
-                if h and not h.startswith(("127.", "localhost", "0.0.0.0")) and "." in h:
-                    app.public_url = ("https://" if self.headers.get("X-Forwarded-Proto") == "https" or "trycloudflare" in h
-                                      or h.split(":")[0].lower() in (app.store.setting("site_domains", []) or []) else "http://") + h
+                # the shop's own domain is the fixed address; a temporary tunnel address never replaces it
+                if h and not h.startswith(("127.", "localhost", "0.0.0.0")) and "." in h and "trycloudflare" not in h:
+                    app.public_url = ("https://" if self.headers.get("X-Forwarded-Proto") == "https"
+                                      or h.split(":")[0].lower() in (list(core.SITE_DOMAINS) + list(app.store.setting("site_domains", []) or [])) else "http://") + h
                     if app.public_url != getattr(app, "_pu_saved", None):     # the channel's buttons use the last real address
                         app._pu_saved = app.public_url
                         try:

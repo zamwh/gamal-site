@@ -33,7 +33,12 @@ class App:
         self.phone = Phone(self)
         from whatsapp import WhatsApp
         self.wa = WhatsApp(self)        # the shop's WhatsApp (Meta Cloud API): off until the owner links it        # phone calls to premium customers (Zadarma line, GPT-Live over SIP)
-        self.public_url = self.store.setting("public_url", "") or ""     # last real address, until the site is opened again
+        pu = self.store.setting("public_url", "") or ""
+        if not pu or "trycloudflare" in pu:            # the shop's fixed domain from the start
+            pu = core.SITE_DEFAULT
+            self.store.set_setting("public_url", pu)
+            self.store.db.commit()
+        self.public_url = pu
         try:
             n = core.refresh_demo_photos(self.store)
             if n:
