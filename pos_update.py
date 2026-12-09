@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The shop program updates itself from the server, with nobody in the shop touching anything.
 
-Every 10 minutes it asks the server which release it should run (same address and branch key as the sales sync; before linking, the shop's site with no key). When that differs from what it
+Every minute it asks the server which release it should run (same address and branch key as the sales sync; before linking, the shop's site with no key). When that differs from what it
 runs, it builds the new copy beside the current one: files that did not change are copied locally, the others are downloaded in small pieces
 (256 KB) that resume after a cut, and every file is checked against its fingerprint. The switch happens when the program is idle for 15
 minutes (never in the middle of a sale) or at the next start. The launcher undoes a copy that does not start by itself.
@@ -20,7 +20,7 @@ import urllib.request
 ROOT = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "GamalAlmshrqi")
 CODE = os.path.join(ROOT, "code")
 STATE = os.path.join(CODE, "state.json")
-EVERY = 600
+EVERY = 60                # ask the server every minute (a tiny request)
 IDLE = 900
 HEALTHY_AFTER = 90
 
