@@ -132,6 +132,9 @@ class Api:
                 else:
                     w.maximize()
                 self._app.win_max = not getattr(self._app, "win_max", True)
+            elif action == "maxon":                 # after the login: always the full screen
+                w.maximize()
+                self._app.win_max = True
             elif action == "close":
                 w.destroy()
             return True
