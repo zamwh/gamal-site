@@ -385,18 +385,33 @@ def morning_price(app, t=None, send=None):
 
 
 def owner_report(app, t=None, send=None):
-    """At 22:30, after the shop closes at 10: the day's report to the owner's Telegram, once a day."""
-    import owner_report as _rep
+    """The day's report to the owner's Telegram right after the day's stocktake, whatever the hour.
+    No stocktake that day: at 9 the next morning the report still comes, saying the stocktake wasn't done."""
+    import owner_report as _rep, datetime as _dt
     lt = local(t)
-    if (lt.hour, lt.minute) < (22, 30):
-        return False
-    day = lt.date().isoformat()
     with app.lock:
-        if app.store.setting("owner_report_day") == day or "report" in (app.store.setting("features_off", []) or []):
+        if "report" in (app.store.setting("features_off", []) or []):
             return False
+        due = app.store.setting("owner_report_due")
+        last = str(app.store.setting("owner_report_day") or "")
+    day, note = None, ""
+    if not last:                                # first run: start counting from yesterday, nothing to send yet
+        with app.lock:
+            app.store.set_setting("owner_report_day", (lt.date() - _dt.timedelta(days=1)).isoformat())
+        last = (lt.date() - _dt.timedelta(days=1)).isoformat()
+    if due and str(due)[:10] > last:
+        day = str(due)[:10]
+    else:
+        y = (lt.date() - _dt.timedelta(days=1)).isoformat()
+        if lt.hour >= 9 and y > last and last:
+            day, note = y, "\n\n⚠️ الجرد ما انعمل ذاك اليوم"
+    if not day:
+        return False
+    with app.lock:
         app.store.set_setting("owner_report_day", day)
+        app.store.set_setting("owner_report_due", None)
         app.store.db.commit()
-        text = _rep.build(app.store, getattr(app, "analytics", None), day)
+        text = _rep.build(app.store, getattr(app, "analytics", None), day) + note
     (send or (lambda x, b: owner_card(x, b, app)))(text, None)
     return True
 

@@ -61,6 +61,8 @@ def notify(s, kind, title, body="", ref=None):
         box = list(s.setting("notice_outbox", []) or [])[-29:]
         box.append({"id": new_id(), "kind": kind, "title": title, "body": body[:3000], "ts": now()})
         s.set_setting("notice_outbox", box)
+    if kind == "stocktake" and cb:             # the shop's own server: the day's report follows the stocktake
+        s.set_setting("owner_report_due", now()[:10])
     if cb:
         try:
             cb(title + ("\n" + body if body else ""))

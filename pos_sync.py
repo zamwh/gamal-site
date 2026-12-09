@@ -315,6 +315,8 @@ def sync(store, data):
             if not nid or nid in seen:
                 continue
             seen.append(nid)
+            if n.get("kind") == "stocktake":    # the owner's day report comes right after the stocktake, whatever the hour
+                store.set_setting("owner_report_due", str(n.get("ts") or core.now())[:10])
             title = str(n.get("title") or "")[:200]
             _tell_owner(store, ("🏪 " + bname + " · " if bname and len(store.branches()) > 1 else "") + title, str(n.get("body") or "")[:3000])
         store.set_setting("notice_seen", seen[-300:])

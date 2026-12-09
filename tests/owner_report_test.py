@@ -30,10 +30,19 @@ check("4 one shop: no branch names, no offer suggestions", "فرع" not in t and
 sent = []
 send = lambda x, btn: sent.append(x)
 k.app.analytics = FakeAnalytics()
-at = lambda h, m: dt.datetime.fromisoformat(f"{day}T{h:02d}:{m:02d}:00+00:00").timestamp() - guard.TZ * 3600
-check("5 not before 22:30", not guard.owner_report(k.app, at(21, 0), send))
-check("6 at 22:30 the owner gets it", guard.owner_report(k.app, at(22, 35), send) and sent and "تقرير اليوم" in sent[-1])
-check("7 once a day", not guard.owner_report(k.app, at(23, 0), send))
-s.set_setting("owner_report_day", None); s.set_setting("features_off", ["report"])
-check("8 switched off from Telegram: nothing", not guard.owner_report(k.app, at(23, 0), send))
+import pos_sync
+at = lambda d, h: dt.datetime.fromisoformat(f"{d}T{h:02d}:00:00+00:00").timestamp() - guard.TZ * 3600
+yday = (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
+s.set_setting("owner_report_day", yday)
+check("5 no stocktake yet: nothing, even late at night", not guard.owner_report(k.app, at(day, 23), send))
+key = pos_sync.keys(k.store, k.owner)[0]["key"]
+pos_sync.sync(s, {"key": key, "notices": [{"id": "st1", "kind": "stocktake", "title": "✅ انتهى الجرد", "body": "", "ts": day + " 23:40:00"}]})
+check("6 the stocktake comes in: the report goes right after, whatever the hour", guard.owner_report(k.app, at(day, 23), send) and "تقرير اليوم" in sent[-1] and day in sent[-1])
+check("7 once only", not guard.owner_report(k.app, at(day, 23), send))
+nxt = (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+nxt2 = (dt.date.fromisoformat(day) + dt.timedelta(days=2)).isoformat()
+check("8 a day with no stocktake: the report still comes at 9 the next morning, saying so",
+      not guard.owner_report(k.app, at(nxt2, 8), send) and guard.owner_report(k.app, at(nxt2, 10), send) and nxt in sent[-1] and "الجرد ما انعمل" in sent[-1], sent[-1:])
+s.set_setting("features_off", ["report"]); s.set_setting("owner_report_due", nxt2)
+check("9 switched off from Telegram: nothing", not guard.owner_report(k.app, at(nxt2, 23), send))
 done()

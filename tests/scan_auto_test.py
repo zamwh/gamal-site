@@ -32,6 +32,15 @@ if v is not None:
     check('5 a code typed with the Arabic keyboard on is read right', v['d'] == ['D000003', 'D000004'], v)
     check('6 a link typed with the Arabic keyboard on is read right', v['e'] == ['D000003', 'D000004', 'D000005'], v)
     check('7 a person typing slowly is not treated as a scan', v['slow'] == 3, v)
+js2 = """(async()=>{ const w=ms=>new Promise(r=>setTimeout(r,ms));
+  await w(1300); go('count'); await loadCount(); await w(300);
+  if (!COUNT) { await startCount(); await w(300) }
+  document.activeElement && document.activeElement.blur(); document.body.focus();
+  document.dispatchEvent(new KeyboardEvent('keydown', {key: 'D', bubbles: true}));
+  return document.activeElement ? document.activeElement.id : '' })()"""
+v2 = k.pos(js2)
+if v2 is not None:
+    check('9 on the stocktake screen a reader scan lands in the count box wherever the focus was', v2 == 'cscan', v2)
 u = k.page("", "fetch('/P/D000001').then(r => r.url + ' ' + r.status)")
 if u is not None:
     check('8 the capital-letter link opens the piece page', u.endswith('/p/D000001 200'), u)

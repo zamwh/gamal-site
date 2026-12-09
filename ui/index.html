@@ -1293,6 +1293,10 @@ setInterval(()=>{autoScan('scan',addToCart);autoScan('cscan',countScan)},1000); 
 document.addEventListener('keydown',e=>{if(!$('v-sale').classList.contains('on')||$('mbg').style.display==='flex'||e.ctrlKey||e.metaKey||e.altKey)return;
   const a=document.activeElement,t=a&&a.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
   if(e.key&&e.key.length===1){const s=$('scan');if(s&&$('modeCode').style.display!=='none'){s.focus()}}},true);
+/* the stocktake screen the same way: the second reader's scan always lands in the count box, wherever the focus was */
+document.addEventListener('keydown',e=>{if(!$('v-count').classList.contains('on')||$('mbg').style.display==='flex'||e.ctrlKey||e.metaKey||e.altKey)return;
+  const a=document.activeElement,t=a&&a.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
+  if(e.key&&e.key.length===1){const c=$('cscan');if(c)c.focus()}},true);
 async function readerTest(){const raw=$('rdT').value.trim();if(!raw)return;$('rdT').value='';const clean=scanClean(raw);const box=$('rdR');box.style.display='';
   let what='رقم غير معروف في النظام';
   try{const r=await window.pywebview.api.card_lookup(raw);if(r.ok)what='بطاقة '+(r.data.kind==='vip'?'VIP':'هدية')+' '+r.data.number+(r.data.holder_name?' · '+r.data.holder_name:'')}catch(e){}

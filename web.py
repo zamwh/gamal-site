@@ -595,6 +595,10 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         import pos_sync
                         with app.lock:
                             res = pos_sync.sync(app.store, data)
+                            due = app.store.setting("owner_report_due")
+                        if due:                                # a stocktake just came in: the day's report now, not at the next guard round
+                            import guard as _guard
+                            threading.Thread(target=lambda: _guard.owner_report(app), daemon=True).start()
                         if app.analytics and res.get("stock"):     # who looked at each piece / saved it, shown next to it in the shop program
                             try:
                                 res["interest"] = app.analytics.piece_interest([x["code"] for x in res["stock"]])
