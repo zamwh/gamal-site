@@ -547,7 +547,10 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         data_dir = app.store.base_dir
                         try:
                             with app.lock:
-                                branch = pos_sync._branch_for(app.store, data.get("key"))
+                                try:
+                                    branch = pos_sync._branch_for(app.store, data.get("key"))
+                                except GoldError:          # not linked yet (a new install, the demo): it still gets the newest program
+                                    branch = None
                                 tgt = pos_release.target(app.store, data_dir, branch)
                             if path == "/api/pos/update/manifest":
                                 if not tgt:
@@ -563,6 +566,8 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                             if path == "/api/pos/update/installer":
                                 return self._send(200, pos_release.installer_piece(data_dir, data.get("off"), data.get("n")), "application/octet-stream")
                             if path == "/api/pos/update/report":
+                                if branch is None:
+                                    return self._send(200, {"ok": True, "target": tgt})
                                 with app.lock:
                                     old, row = pos_release.report(app.store, branch, data)
                                     names = {str(b["id"]): b["name"] for b in app.store.branches()}

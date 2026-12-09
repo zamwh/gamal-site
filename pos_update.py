@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The shop program updates itself from the server, with nobody in the shop touching anything.
 
-Every 10 minutes it asks the server which release it should run (same address and branch key as the sales sync). When that differs from what it
+Every 10 minutes it asks the server which release it should run (same address and branch key as the sales sync; before linking, the shop's site with no key). When that differs from what it
 runs, it builds the new copy beside the current one: files that did not change are copied locally, the others are downloaded in small pieces
 (256 KB) that resume after a cut, and every file is checked against its fingerprint. The switch happens when the program is idle for 15
 minutes (never in the middle of a sale) or at the next start. The launcher undoes a copy that does not start by itself.
@@ -69,7 +69,9 @@ class Updater:
         import sync_client
         with self.app.lock:
             c = sync_client._cfg(self.app.store)
-        return (c.get("url") or "").rstrip("/"), c.get("key") or ""
+        import core
+        # not linked to the server yet (a fresh install, the demo): updates still come from the shop's own site
+        return (c.get("url") or core.SITE_DEFAULT).rstrip("/"), c.get("key") or ""
 
     def _post(self, path, body, raw=False):
         url, key = self._cfg()
@@ -116,7 +118,7 @@ class Updater:
     # ---------------------------------------------------------------- one round
     def check_once(self):
         url, key = self._cfg()
-        if not url or not key:
+        if not url:
             return "not_linked"
         if not launcher_version():
             return "not_launcher"                       # started from the source code (development): never touch files

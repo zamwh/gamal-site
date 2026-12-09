@@ -86,12 +86,10 @@ try:
     real_rep = pos_update.Updater(app); real_rep.report('updated')
     c = sqlite3.connect(os.path.join(DATA, 'demo.db')); row = json.loads(c.execute("SELECT value FROM settings WHERE key='pos_branches'").fetchone()[0]); c.close()
     check('18 the server knows what each branch runs', row.get('1', {}).get('r') == 3 and row['1']['status'] == 'updated', row)
-    app.store.set_setting('sync', {'url': 'http://127.0.0.1:%d' % PORT, 'key': 'WRONG'})
-    try:
-        pos_update.Updater(app).check_once(); bad = False
-    except Exception as e:
-        bad = '403' in str(e)
-    check('19 a wrong branch key gets nothing', bad)
+    app.store.set_setting('sync', {'url': 'http://127.0.0.1:%d' % PORT, 'key': ''})
+    anon = pos_update.Updater(app); anon_res = anon.check_once(); anon.report('updated', 'anon')
+    c = sqlite3.connect(os.path.join(DATA, 'demo.db')); row2 = json.loads(c.execute("SELECT value FROM settings WHERE key='pos_branches'").fetchone()[0]); c.close()
+    check('19 not linked yet (demo, new install): still gets the newest program, and leaves no branch record', anon_res in ('ready', 'up_to_date', 'current') and row2 == row, (anon_res, row2))
     os.environ['GAMAL_LAUNCHER'] = ''
     check('20 started from source code (no launcher): never touches files', pos_update.Updater(app).check_once() in ('not_launcher', 'not_linked'))
 finally:
