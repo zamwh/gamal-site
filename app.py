@@ -118,6 +118,28 @@ class Api:
             return u
         return self._run(f)
 
+    def win(self, action):
+        """The program's own window bar: minimize, maximize / back to normal size, close."""
+        def f():
+            w = getattr(self._app, "window", None)
+            if w is None:
+                return False
+            if action == "min":
+                w.minimize()
+            elif action == "max":
+                if getattr(self._app, "win_max", True):
+                    w.restore()
+                else:
+                    w.maximize()
+                self._app.win_max = not getattr(self._app, "win_max", True)
+            elif action == "close":
+                w.destroy()
+            return True
+        try:                                     # no shop lock here: closing must never wait on it
+            return {"ok": True, "data": f()}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
     def _server_post(self, path, body):
         import sync_client, urllib.request, urllib.error
         with self._app.lock:
@@ -835,8 +857,10 @@ def main():
     api = Api(app)
     # the screen is served by the program's own server, so fonts, logos and piece photos all load
     page = f"http://127.0.0.1:{app.server.port}/pos/index.html" if app.server else os.path.join(BASE, "ui", "index.html")
-    webview.create_window("جمال المشرقي للذهب والمجوهرات", page,
-                          js_api=api, width=1360, height=860, min_size=(1100, 700), background_color="#0b0b0c")
+    # full screen from the first moment, with the program's own window bar instead of Windows' white one
+    app.window = webview.create_window("جمال المشرقي للذهب والمجوهرات", page,
+                                       js_api=api, width=1360, height=860, min_size=(1100, 700), background_color="#f6ead0",
+                                       frameless=True, easy_drag=False, maximized=True)
     webview.start(debug=False)
 
 
