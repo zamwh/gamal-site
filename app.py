@@ -89,6 +89,53 @@ def _hwnd(app):
     return ctypes.windll.user32.FindWindowW(None, WIN_TITLE)
 
 
+def _monitor_rect(h):
+    """The whole screen the window is on, in the same pixels Windows uses for this window."""
+    import ctypes
+    from ctypes import wintypes
+    class MI(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+    u = ctypes.windll.user32
+    m = u.MonitorFromWindow(h, 2)                    # MONITOR_DEFAULTTONEAREST
+    mi = MI(); mi.cbSize = ctypes.sizeof(MI)
+    u.GetMonitorInfoW(m, ctypes.byref(mi))
+    r = mi.rcMonitor
+    return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
+def _set_full(app, h, full):
+    """Full screen = the window covers the whole screen exactly (set by hand: «maximize» on a frameless window is not reliable).
+    Normal = back to where it was, or a centred window."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    if u.IsZoomed(h) or u.IsIconic(h):
+        u.ShowWindow(h, 9)                           # SW_RESTORE first, so the size we set is the size it keeps
+    flags = 0x0004 | 0x0020 | 0x0040                 # SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW
+    if full:
+        if not getattr(app, "win_full", False):
+            r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
+            app.win_normal = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+        x, y, w, hh = _monitor_rect(h)
+        try:
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(h, 33, ctypes.byref(ctypes.c_int(1)), 4)   # square corners on full screen
+        except Exception:
+            pass
+    else:
+        x, y, w, hh = _monitor_rect(h)
+        nx, ny, nw, nh = getattr(app, "win_normal", None) or (0, 0, 0, 0)
+        if nw < 600 or nh < 400 or nw >= w or nh >= hh:
+            nw, nh = int(w * .78), int(hh * .82)
+            nx, ny = x + (w - nw) // 2, y + (hh - nh) // 2
+        x, y, w, hh = nx, ny, nw, nh
+        try:
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(h, 33, ctypes.byref(ctypes.c_int(2)), 4)
+        except Exception:
+            pass
+    u.SetWindowPos(h, 0, int(x), int(y), int(w), int(hh), flags)
+    app.win_full = bool(full)
+
+
 def window_do(app, action):
     """min | max (toggle full screen / normal) | maxon (always full screen) | close."""
     w = getattr(app, "window", None)
@@ -102,10 +149,9 @@ def window_do(app, action):
             if action == "min":
                 u.ShowWindow(h, 6)                       # SW_MINIMIZE
             elif action == "max":
-                u.ShowWindow(h, 9 if u.IsZoomed(h) else 3)   # restore / maximize
+                _set_full(app, h, not getattr(app, "win_full", False))
             elif action == "maxon":
-                if not u.IsZoomed(h):
-                    u.ShowWindow(h, 3)
+                _set_full(app, h, True)
             elif action == "close":
                 w.destroy()
             return True
@@ -890,7 +936,7 @@ def main():
     # full screen from the first moment, with the program's own window bar instead of Windows' white one
     app.window = webview.create_window("جمال المشرقي للذهب والمجوهرات", page,
                                        js_api=api, width=1360, height=860, min_size=(1100, 700), background_color="#f6ead0",
-                                       frameless=True, easy_drag=False, maximized=True)
+                                       frameless=True, easy_drag=False)
     def _full():                         # the window starts full screen (the frameless window ignores the flag on some PCs)
         try:
             window_do(app, "maxon")
