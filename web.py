@@ -217,6 +217,35 @@ class Server:
         files = [first] + [roles[k] for k in core.PHOTO_ROLES if roles[k] and roles[k] != first] if first else []
         return [self.app.agent._murl(f) for f in dict.fromkeys(files)]
 
+    def certificate(self, codes_text):
+        """A plain page proving the pieces came from the shop: photo, kind, weight, karat and the day it was sold.
+        Nothing about the buyer."""
+        import html as _h
+        s = self.app.store
+        cards = []
+        for code in [x.strip().upper() for x in codes_text.split(".") if x.strip()][:12]:
+            with self.app.lock:
+                p = s.one("SELECT * FROM pieces WHERE code=?", (code,))
+                sold = s.one("""SELECT i.created_at FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id JOIN pieces p ON p.id=ii.piece_id
+                                WHERE p.code=? AND i.kind='sale' AND i.status='ok' ORDER BY i.created_at DESC LIMIT 1""", (code,))
+            if not p:
+                cards.append('<div class="c bad"><b>%s</b><p>هذا الرقم غير مسجل عندنا.</p></div>' % _h.escape(code))
+                continue
+            ph = (self.gallery(p) or [""])[0]
+            title = p["title"] if "title" in p.keys() and p["title"] else p["type"]
+            when = ("بيعت من محلنا بتاريخ " + str(sold["created_at"])[:10]) if sold else ("متوفرة في المحل" if p["status"] in ("available", "reserved") else "")
+            cards.append('<div class="c">%s<div><b>%s</b><p>رقم القطعة: %s</p><p>الوزن: %s جم · عيار %s</p><p class="w">%s</p></div></div>' % (
+                ('<img src="%s" alt="">' % _h.escape(ph)) if ph else "", _h.escape(title), _h.escape(p["code"]), p["weight"], p["karat"], _h.escape(when)))
+        return ("""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>شهادة القطعة — جمال المشرقي للذهب والمجوهرات</title><style>
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0c0b09;color:#f3ead7}
+.h{text-align:center;padding:28px 16px 8px}.h img{height:84px}.h h1{font-size:20px;color:#d8b35a;margin:12px 0 4px}.h p{margin:0;color:#b9ad93;font-size:14px}
+.c{display:flex;gap:14px;align-items:center;margin:14px;padding:14px;border:1px solid #d8b35a55;border-radius:16px;background:#16140f}
+.c img{width:110px;height:110px;object-fit:cover;border-radius:12px}.c b{font-size:17px}.c p{margin:6px 0;color:#d9cfb8;font-size:14px}
+.c .w{color:#d8b35a}.bad{border-color:#a33}.f{text-align:center;color:#8d846f;font-size:13px;padding:18px}a{color:#d8b35a}
+</style></head><body><div class="h"><img src="/img/logo_night.png" alt="جمال المشرقي"><h1>✓ شهادة قطعة أصلية</h1><p>جمال المشرقي للذهب والمجوهرات — إب</p></div>"""
+                + "".join(cards) + '<div class="f">احتفظ بهذه الصفحة. <a href="/">تصفح قطعنا</a></div></body></html>')
+
     def piece_payload(self, code):
         s = self.app.store
         p = s.piece(code)
@@ -333,6 +362,8 @@ class Server:
                 try:
                     if path == "/robots.txt":
                         return self._send(200, b"User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n", "text/plain; charset=utf-8", "no-cache")
+                    if re.fullmatch(r"/[Cc]/[A-Za-z0-9.]{1,250}", path):     # the certificate behind the invoice's QR
+                        return self._send(200, server.certificate(path[3:]).encode(), "text/html; charset=utf-8", "no-cache")
                     if re.fullmatch(r"/P/[A-Za-z0-9]{1,20}", path):          # label QR (capitals make a smaller code)
                         return self._send(302, b"", "text/plain; charset=utf-8", "no-cache", {"Location": "/p/" + path[3:].upper()})
                     if path == "/" or re.fullmatch(r"/p/[A-Za-z0-9]{1,20}", path):

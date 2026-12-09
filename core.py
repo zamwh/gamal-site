@@ -919,8 +919,13 @@ class Store:
         inv["items"] = self.q("""SELECT ii.*, p.code FROM invoice_items ii
                                  LEFT JOIN pieces p ON p.id=ii.piece_id WHERE invoice_id=?""", (inv["id"],))
         inv["words"] = amount_in_words(inv["total"])
-        qr_text = f"GAM|{inv['number']}|{int(round(inv['total']))}|{inv['created_at']}|{inv['signature']}"
-        inv["qr"] = svg_data_uri(qr_svg(qr_text))
+        codes = [it["code"] for it in inv["items"] if it.get("code")]
+        if inv["kind"] == "sale" and codes:      # the customer's phone opens the pieces' certificate on the shop's site
+            inv["cert"] = self.label_link(".".join(codes[:12])).replace("/P/", "/C/")
+            inv["qr"] = svg_data_uri(qr_svg(inv["cert"], small=True))
+        else:
+            qr_text = f"GAM|{inv['number']}|{int(round(inv['total']))}|{inv['created_at']}|{inv['signature']}"
+            inv["qr"] = svg_data_uri(qr_svg(qr_text))
         inv["shop"] = self.setting("shop")
         inv["storefront"] = storefront(self)          # what the customer sees: one shop name and its address
         inv["demo"] = self.mode == "demo"
