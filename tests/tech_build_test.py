@@ -24,7 +24,7 @@ check('2 every function the guide points to exists in the code', all(n in src[f]
     ('core.py', 'def features('), ('control.py', 'def features_view('), ('control.py', 'def _back('), ('analytics.py', 'def piece_interest('),
     ('telegram_bot.py', 'if text == "c:st":')]))
 check('3 the recipes copy lines that really exist', all(x in src['core.py'] + src['web.py'] for x in (
-    '            ("ai", "المساعد داخل البرنامج")]', '                "soldout": self.soldout(s, bid),', 'd = dict(self.app.agent._public(p, p.get("price")), gallery=self.gallery(p)')))
+    '            ("ai", "المساعد داخل البرنامج"), ("report", "تقرير آخر اليوم على تليجرام")]', '                "soldout": self.soldout(s, bid),', 'd = dict(self.app.agent._public(p, p.get("price")), gallery=self.gallery(p)')))
 
 patch = json.load(open(os.path.join(ROOT, 'tests', 'fixtures', 'sim_patch.json'), encoding='utf-8'))
 if tech.edit_problems(json.loads(json.dumps(patch))):      # the code moved on since this rehearsal was recorded

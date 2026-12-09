@@ -12,6 +12,7 @@ import hmac
 import io
 import json
 import os
+import sys
 import secrets
 import shutil
 import sqlite3
@@ -203,7 +204,17 @@ class Store:
             self._init_settings()
             if mode == "demo":
                 seed_demo(self)
+        if mode == "demo" and not demo_staff():
+            self._hide_demo_staff()
         self._one_branch()
+
+    def _hide_demo_staff(self):
+        """Only the accounts the owner made himself show up: the sample manager, seller and accountant are switched off
+        (kept, so the old demo sales still name who made them)."""
+        r = self.db.execute("""UPDATE users SET active=0 WHERE active=1 AND username IN ('manager','seller','accountant')
+                               AND name LIKE '%(تجريبي)%'""")
+        if r.rowcount:
+            self.db.commit()
 
     # ---- helpers
     def q(self, sql, args=()):
@@ -1365,6 +1376,17 @@ def original_photo(p):
     return r["orig"] or r["card"]
 
 
+def demo_staff():
+    """The sample manager/seller/accountant exist only for the automatic tests (they log in as each role).
+    A test script turns this on for itself and for the servers it starts."""
+    if os.environ.get("GAMAL_DEMO_STAFF") == "1":
+        return True
+    if "tests" in os.path.normpath(os.path.abspath(sys.argv[0] if sys.argv and sys.argv[0] else "")).split(os.sep):
+        os.environ["GAMAL_DEMO_STAFF"] = "1"
+        return True
+    return False
+
+
 def seed_demo(s):
     s._quiet = True
     try:
@@ -1413,9 +1435,10 @@ def _seed_demo(s):
         ids.append(bid)
     s.db.commit()
     owner = s.create_user("owner", "صاحب المحل (تجريبي)", "owner", "123456")
-    s.create_user("manager", "المدير (تجريبي)", "manager", "123456", ids[0], by=owner)
-    s.create_user("seller", "بائع (تجريبي)", "seller", "123456", ids[0], by=owner)
-    s.create_user("accountant", "المحاسب (تجريبي)", "accountant", "123456", None, by=owner)
+    if demo_staff():                       # the owner's demo has only his own account; the others are for the tests
+        s.create_user("manager", "المدير (تجريبي)", "manager", "123456", ids[0], by=owner)
+        s.create_user("seller", "بائع (تجريبي)", "seller", "123456", ids[0], by=owner)
+        s.create_user("accountant", "المحاسب (تجريبي)", "accountant", "123456", None, by=owner)
     s.set_prices(owner, 51500, 49500, usd_rate=535, sar_rate=140)
     s.set_prices(owner, 52000, 50000, usd_rate=535, sar_rate=140)
     s.set_setting("links", {"tiktok": "https://www.tiktok.com/@almashraqi.gold8", "facebook": "https://www.facebook.com/share/1JkbaD2t5t/", "instagram": "https://www.instagram.com/almashreqi_gold", "whatsapp": "+967770088801"})

@@ -1,1 +1,70 @@
-[{"path": "core.py", "edits": [{"old": "            (\"ai\", \"المساعد داخل البرنامج\")]", "new": "            (\"ai\", \"المساعد داخل البرنامج\"), (\"sim\", \"قطع شبيهة في الموقع\")]"}]}, {"path": "web.py", "edits": [{"old": "        held = core.held_codes(s)\n        out = []\n        for p in s.list_pieces():", "new": "        held = core.held_codes(s)\n        try:\n            seen = self.app.analytics.piece_interest() if self.app.analytics else {}\n        except Exception:\n            seen = {}\n        out = []\n        for p in s.list_pieces():"}, {"old": "            d = dict(self.app.agent._public(p, p.get(\"price\")), gallery=self.gallery(p))", "new": "            d = dict(self.app.agent._public(p, p.get(\"price\")), gallery=self.gallery(p), views=int((seen.get(p[\"code\"]) or [0])[0] or 0))"}, {"old": "                \"soldout\": self.soldout(s, bid),\n", "new": "                \"soldout\": self.soldout(s, bid),\n                \"similar\": bool(core.features(s).get(\"sim\", True)),\n"}]}, {"path": "site/css/v7.css", "edits": [{"old": ".g2q-pound .g2q-im b{font-family:NKL,serif;font-size:clamp(18px,5vw,24px);font-weight:600;color:var(--gold)}", "new": ".g2q-pound .g2q-im b{font-family:NKL,serif;font-size:clamp(18px,5vw,24px);font-weight:600;color:var(--gold)}\n.eye{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:12px;color:var(--gold);opacity:.7}\n.eye svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}\n.rail{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:8px;scrollbar-width:none}\n.rail::-webkit-scrollbar{display:none}\n.rail .card{flex:0 0 min(72vw,260px);scroll-snap-align:start}"}]}, {"path": "site/js/site.js", "edits": [{"old": "  function card(p, extra) {", "new": "  var EYE = '<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></svg>';\n  function eyeTag(p) { return p.views > 0 ? '<span class=\"eye\">' + EYE + '<span class=\"num\">' + p.views + '</span></span>' : '' }\n  function card(p, extra) {"}, {"old": "moneyH(p.price)) + '</div></div></article>';", "new": "moneyH(p.price)) + '</div>' + eyeTag(p) + '</div></article>';"}, {"old": "    openCode = code; T('piece_view', code, null, via === 'ai');\n    function draw(p) {", "new": "    openCode = code; T('piece_view', code, null, via === 'ai');\n    function simNear(p) {   // same kind, price within 20% and weight within 40%, closest first\n      return SITE.pieces.filter(function (x) { return x.code !== p.code && x.status === 'available' && x.kind === p.kind && Math.abs(x.price - p.price) <= p.price * 0.2 && Math.abs(x.weight - p.weight) <= p.weight * 0.4 })\n        .map(function (x) { return { x: x, d: Math.abs(x.price - p.price) / p.price + Math.abs(x.weight - p.weight) / p.weight } })\n        .sort(function (a, b) { return a.d - b.d }).slice(0, 8).map(function (o) { return o.x });\n    }\n    function simAlso(p, near) {   // random pick among the most viewed pieces\n      var skip = {}; near.forEach(function (x) { skip[x.code] = 1 });\n      var pool = SITE.pieces.filter(function (x) { return x.code !== p.code && !skip[x.code] && x.status === 'available' && x.views > 0 }).sort(function (a, b) { return b.views - a.views }).slice(0, 16);\n      for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = pool[i]; pool[i] = pool[j]; pool[j] = t }\n      return pool.slice(0, 8);\n    }\n    function simSec(eb, ttl, list) {\n      return list.length ? '<section class=\"band\" style=\"padding-top:20px\"><div class=\"sh\"><div><span class=\"eyebrow\">' + eb + '</span><h2 class=\"ttl\">' + ttl + '</h2></div></div><div class=\"rail\">' + list.map(function (x) { return card(x) }).join('') + '</div></section>' : '';\n    }\n    function draw(p) {"}, {"old": "      var sim = SITE.pieces.filter(function (x) { return x.code !== p.code && (x.kind === p.kind || x.style === p.style) }).slice(0, 4);", "new": "      var sim = SITE.similar === false ? [] : simNear(p), also = SITE.similar === false ? [] : simAlso(p, sim);"}, {"old": "'<h1>' + esc(p.title) + '</h1>' + (p.status", "new": "'<h1>' + esc(p.title) + '</h1>' + eyeTag(p) + (p.status"}, {"old": "(sim.length ? '<section class=\"band\" style=\"padding-top:20px\"><div class=\"sh\"><div><span class=\"eyebrow\">تنسجم معها</span><h2 class=\"ttl\">قطع <em>مشابهة</em></h2></div></div><div class=\"grid\" id=\"simGrid\">' + sim.map(function (x) { return card(x) }).join('') + '</div></section>' : '');", "new": "simSec('تنسجم معها', 'قطع <em>قريبة منها</em>', sim) + simSec('اختيارنا لك', 'قد <em>تعجبك</em> أيضاً', also);"}, {"old": "var sg = $('#simGrid'); if (sg) bindCards(sg);", "new": "$$('.rail', $('#pieceWrap')).forEach(function (r) { bindCards(r) });"}]}]
+[
+ {
+  "path": "core.py",
+  "edits": [
+   {
+    "old": "            (\"ai\", \"المساعد داخل البرنامج\"), (\"report\", \"تقرير آخر اليوم على تليجرام\")]",
+    "new": "            (\"ai\", \"المساعد داخل البرنامج\"), (\"sim\", \"قطع شبيهة في الموقع\")]"
+   }
+  ]
+ },
+ {
+  "path": "web.py",
+  "edits": [
+   {
+    "old": "        held = core.held_codes(s)\n        out = []\n        for p in s.list_pieces():",
+    "new": "        held = core.held_codes(s)\n        try:\n            seen = self.app.analytics.piece_interest() if self.app.analytics else {}\n        except Exception:\n            seen = {}\n        out = []\n        for p in s.list_pieces():"
+   },
+   {
+    "old": "            d = dict(self.app.agent._public(p, p.get(\"price\")), gallery=self.gallery(p))",
+    "new": "            d = dict(self.app.agent._public(p, p.get(\"price\")), gallery=self.gallery(p), views=int((seen.get(p[\"code\"]) or [0])[0] or 0))"
+   },
+   {
+    "old": "                \"soldout\": self.soldout(s, bid),\n",
+    "new": "                \"soldout\": self.soldout(s, bid),\n                \"similar\": bool(core.features(s).get(\"sim\", True)),\n"
+   }
+  ]
+ },
+ {
+  "path": "site/css/v7.css",
+  "edits": [
+   {
+    "old": ".g2q-pound .g2q-im b{font-family:NKL,serif;font-size:clamp(18px,5vw,24px);font-weight:600;color:var(--gold)}",
+    "new": ".g2q-pound .g2q-im b{font-family:NKL,serif;font-size:clamp(18px,5vw,24px);font-weight:600;color:var(--gold)}\n.eye{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:12px;color:var(--gold);opacity:.7}\n.eye svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}\n.rail{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:8px;scrollbar-width:none}\n.rail::-webkit-scrollbar{display:none}\n.rail .card{flex:0 0 min(72vw,260px);scroll-snap-align:start}"
+   }
+  ]
+ },
+ {
+  "path": "site/js/site.js",
+  "edits": [
+   {
+    "old": "  function card(p, extra) {",
+    "new": "  var EYE = '<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></svg>';\n  function eyeTag(p) { return p.views > 0 ? '<span class=\"eye\">' + EYE + '<span class=\"num\">' + p.views + '</span></span>' : '' }\n  function card(p, extra) {"
+   },
+   {
+    "old": "moneyH(p.price)) + '</div></div></article>';",
+    "new": "moneyH(p.price)) + '</div>' + eyeTag(p) + '</div></article>';"
+   },
+   {
+    "old": "    openCode = code; T('piece_view', code, null, via === 'ai');\n    function draw(p) {",
+    "new": "    openCode = code; T('piece_view', code, null, via === 'ai');\n    function simNear(p) {   // same kind, price within 20% and weight within 40%, closest first\n      return SITE.pieces.filter(function (x) { return x.code !== p.code && x.status === 'available' && x.kind === p.kind && Math.abs(x.price - p.price) <= p.price * 0.2 && Math.abs(x.weight - p.weight) <= p.weight * 0.4 })\n        .map(function (x) { return { x: x, d: Math.abs(x.price - p.price) / p.price + Math.abs(x.weight - p.weight) / p.weight } })\n        .sort(function (a, b) { return a.d - b.d }).slice(0, 8).map(function (o) { return o.x });\n    }\n    function simAlso(p, near) {   // random pick among the most viewed pieces\n      var skip = {}; near.forEach(function (x) { skip[x.code] = 1 });\n      var pool = SITE.pieces.filter(function (x) { return x.code !== p.code && !skip[x.code] && x.status === 'available' && x.views > 0 }).sort(function (a, b) { return b.views - a.views }).slice(0, 16);\n      for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = pool[i]; pool[i] = pool[j]; pool[j] = t }\n      return pool.slice(0, 8);\n    }\n    function simSec(eb, ttl, list) {\n      return list.length ? '<section class=\"band\" style=\"padding-top:20px\"><div class=\"sh\"><div><span class=\"eyebrow\">' + eb + '</span><h2 class=\"ttl\">' + ttl + '</h2></div></div><div class=\"rail\">' + list.map(function (x) { return card(x) }).join('') + '</div></section>' : '';\n    }\n    function draw(p) {"
+   },
+   {
+    "old": "      var sim = SITE.pieces.filter(function (x) { return x.code !== p.code && (x.kind === p.kind || x.style === p.style) }).slice(0, 4);",
+    "new": "      var sim = SITE.similar === false ? [] : simNear(p), also = SITE.similar === false ? [] : simAlso(p, sim);"
+   },
+   {
+    "old": "'<h1>' + esc(p.title) + '</h1>' + (p.status",
+    "new": "'<h1>' + esc(p.title) + '</h1>' + eyeTag(p) + (p.status"
+   },
+   {
+    "old": "(sim.length ? '<section class=\"band\" style=\"padding-top:20px\"><div class=\"sh\"><div><span class=\"eyebrow\">تنسجم معها</span><h2 class=\"ttl\">قطع <em>مشابهة</em></h2></div></div><div class=\"grid\" id=\"simGrid\">' + sim.map(function (x) { return card(x) }).join('') + '</div></section>' : '');",
+    "new": "simSec('تنسجم معها', 'قطع <em>قريبة منها</em>', sim) + simSec('اختيارنا لك', 'قد <em>تعجبك</em> أيضاً', also);"
+   },
+   {
+    "old": "var sg = $('#simGrid'); if (sg) bindCards(sg);",
+    "new": "$$('.rail', $('#pieceWrap')).forEach(function (r) { bindCards(r) });"
+   }
+  ]
+ }
+]
