@@ -358,6 +358,7 @@ def tick(app, t=None, notify=None):
         notify("🩺 الحارس صباح الخير: %s\nأخطاء آخر 24 ساعة: %d" % ("كل شي سليم ✅" if not bad else "فيه %d مشكلة ⚠️" % len(bad), len(errs)))
     try:
         morning_price(app, t)
+        domain_renewal(app, t)
     except Exception as e:
         report("morning price", e)
     return res
@@ -379,6 +380,40 @@ def morning_price(app, t=None, send=None):
     text = ("☀️ سعر الذهب اليوم\nآخر سعر ({}):\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}\n\nنفس السعر اليوم؟").format(
         str(p["created_at"])[:10], float(p["k21_buy"]), float(p["k21_sell"]), float(p["pound_buy"] or 0), float(p["pound_sell"] or 0))
     (send or (lambda x, b: owner_card(x, b, app)))(text, [[{"text": "✅ نفس السعر", "callback_data": "c:prs"}, {"text": "✏️ سعر جديد", "callback_data": "c:pr"}]])
+    return True
+
+
+DOMAIN_EXPIRES = "2027-12-09"     # almshrqigold.com, bought 2026-12-09 for one year; the owner changes it with the setting
+
+
+def domain_renewal(app, t=None, send=None):
+    """30 days before the domain runs out the owner hears, once a week, until he sets the new date."""
+    import datetime as _dt
+    lt = local(t)
+    if lt.hour < 10:
+        return False
+    with app.lock:
+        exp = str(app.store.setting("domain_expires") or DOMAIN_EXPIRES)[:10]
+        last = app.store.setting("domain_warned")
+    try:
+        left = (_dt.date.fromisoformat(exp) - lt.date()).days
+    except ValueError:
+        return False
+    if left > 30:
+        return False
+    if last:
+        try:
+            if (lt.date() - _dt.date.fromisoformat(str(last)[:10])).days < 7:
+                return False
+        except ValueError:
+            pass
+    with app.lock:
+        app.store.set_setting("domain_warned", lt.date().isoformat())
+        app.store.db.commit()
+    text = (f"🌐 تجديد الدومين almshrqigold.com\n" +
+            (f"باقي {left} يوم وينتهي ({exp})." if left > 0 else f"⚠️ الدومين انتهى ({exp})! الموقع والفواتير والملصقات بتوقف لين تجدده.") +
+            "\nجدده من Cloudflare ← Domain Registration ← Renew.\nبعد التجديد اضغط الزر تحت.")
+    (send or (lambda x, b: owner_card(x, b, app)))(text, [[{"text": "✅ جددته لسنة", "callback_data": "c:dmr"}]])
     return True
 
 

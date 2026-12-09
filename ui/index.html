@@ -366,6 +366,7 @@ body.one .brx{display:none!important}
         <input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
         <button type="button" class="go" onclick="doLogin()" aria-label="دخول"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
       </div>
+      <p style="margin-top:10px"><a href="#" onclick="event.preventDefault();forgotPw()" style="color:var(--gold,#c9a227);font-size:14px">نسيت كلمة السر؟</a></p>
       <p class="mut" id="demoHint" style="font-size:13px;margin-top:14px"></p>
     </div>
     <div id="setupForm" style="display:none;text-align:right">
@@ -677,6 +678,16 @@ async function loadUserPick(){let L=[];try{const r=await window.pywebview.api.lo
   [...box.children].forEach((b,i)=>{b.onclick=()=>sel(b.dataset.u);b.onkeydown=e=>{const k=[...box.children];if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const j=(i+(e.key==='ArrowLeft'?1:-1)+k.length)%k.length;k[j].focus();sel(k[j].dataset.u,false)}}});
   if(L.length){sel(L[0].username,false)}
   const card=document.querySelector('#login .box.lg');if(card&&!card._mv){card._mv=1;card.addEventListener('pointermove',e=>{const r=card.getBoundingClientRect();card.style.setProperty('--mx',((e.clientX-r.left)/r.width*100)+'%');card.style.setProperty('--my',((e.clientY-r.top)/r.height*100)+'%')})}}
+/* «نسيت كلمة السر»: a 6-digit code goes to the owner's Telegram, then a new password */
+function forgotPw(){const u=$('lu').value;if(!u){return toast('اختر اسمك أول',true)}
+  modal(`<h2>نسيت كلمة السر</h2><p class="mut">نرسل رمزاً من 6 أرقام لتليجرام صاحب المحل. اطلبه منه، واكتبه هنا مع كلمة السر الجديدة.</p>
+  <div class="row"><button class="btn gold" id="fpSend" onclick="fpSend()">أرسل الرمز لصاحب المحل</button></div>
+  <div id="fpStep2" style="display:none;margin-top:12px"><label>الرمز</label><input id="fpC" inputmode="numeric" maxlength="6" style="direction:ltr;text-align:center;letter-spacing:6px;font-size:22px">
+  <label style="margin-top:8px">كلمة السر الجديدة (6 أحرف أو أكثر)</label><input id="fpN" type="password"><div class="row" style="margin-top:12px"><button class="btn gold" onclick="fpDone()">حفظ والدخول</button></div></div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
+async function fpSend(){try{await api('pw_reset_request',$('lu').value);toast('انرسل الرمز لتليجرام صاحب المحل');$('fpStep2').style.display='';$('fpSend').disabled=true;$('fpC').focus()}catch(e){}}
+async function fpDone(){const c=digitsOf($('fpC').value),n=$('fpN').value;if(c.length!==6){$('fpC').focus();return toast('الرمز 6 أرقام',true)}if(n.length<6){$('fpN').focus();return toast('كلمة السر 6 أحرف على الأقل',true)}
+  try{await api('pw_reset_finish',$('lu').value,c,n);closeModal();toast('تغيّرت كلمة السر');$('lp').value=n;doLogin()}catch(e){}}
 async function doLogin(){if(!$('lp').value){const c=$('lgCap');if(c){c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake')}$('lp').focus();return}
   try{USER=await api('login',$('lu').value,$('lp').value)}catch(e){const c=$('lgCap');if(c){c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake')}$('lp').value='';$('lp').focus();return}
   $('lp').value='';INFO=await api('info');enter()}

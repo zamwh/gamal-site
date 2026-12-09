@@ -369,6 +369,16 @@ class Bot(threading.Thread):
                         pass
                 t, k = control.features_view(app)
                 return self._edit(token, chat, mid, t, k)
+            if text == "c:dmr":                       # the domain was renewed: one more year from its old end
+                import datetime as _dt, guard as _g
+                with app.lock:
+                    exp = str(app.store.setting("domain_expires") or _g.DOMAIN_EXPIRES)[:10]
+                    d = _dt.date.fromisoformat(exp)
+                    new = d.replace(year=d.year + 1) if not (d.month == 2 and d.day == 29) else d.replace(year=d.year + 1, day=28)
+                    app.store.set_setting("domain_expires", new.isoformat())
+                    app.store.set_setting("domain_warned", None)
+                    app.store.db.commit()
+                return self._edit(token, chat, mid, f"✅ تمام. التذكير الجاي قبل {new.isoformat()} بشهر.", None)
             if text == "c:prs":                       # the morning question: same price as the last one
                 with app.lock:
                     p = app.store.current_prices()

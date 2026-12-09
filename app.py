@@ -118,6 +118,37 @@ class Api:
             return u
         return self._run(f)
 
+    def _server_post(self, path, body):
+        import sync_client, urllib.request, urllib.error
+        with self._app.lock:
+            c = sync_client._cfg(self._s)
+        if not c.get("url") or not c.get("key"):
+            raise GoldError("البرنامج مو مربوط بالسيرفر. اطلب من صاحب المحل يغيّر كلمة السر من حسابه")
+        req = urllib.request.Request(c["url"].rstrip("/") + path, json.dumps(dict(body, key=c["key"])).encode(), {"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                raise GoldError(json.loads(e.read()).get("error") or "تعذر الاتصال بالسيرفر")
+            except ValueError:
+                raise GoldError("تعذر الاتصال بالسيرفر")
+        except OSError:
+            raise GoldError("ما فيه اتصال بالسيرفر الحين. جرّب بعد شوي")
+
+    def pw_reset_request(self, username):
+        """«نسيت كلمة السر»: the server sends a code to the owner's Telegram."""
+        return self._run(lambda: self._server_post("/api/pos/pw_code", {"username": username}))
+
+    def pw_reset_finish(self, username, code, new_password):
+        def f():
+            if len(new_password or "") < 6:
+                raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
+            self._server_post("/api/pos/pw_check", {"username": username, "code": code})
+            with self._app.lock:
+                return self._s.reset_password(username, new_password)
+        return self._run(f)
+
     def features(self):
         try:
             with self._app.lock:

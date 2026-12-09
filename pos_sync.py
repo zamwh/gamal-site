@@ -323,3 +323,50 @@ def sync(store, data):
     cur = store.current_prices() or {}
     return {"ok": True, "notices_ok": notices_ok, "demo_reset": int(store.setting("demo_reset_n", 0) or 0), "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
             "prices": {k: cur.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy", "created_at")}}
+
+
+def pw_code(store, data):
+    """«نسيت كلمة السر» in a branch: a 6-digit code goes to the owner's Telegram, good for 10 minutes."""
+    branch_id = _branch_for(store, data.get("key"))
+    user = str(data.get("username") or "").strip()[:60]
+    if not user:
+        raise core.GoldError("اكتب اسم المستخدم")
+    codes = dict(store.setting("pw_codes", {}) or {})
+    k = f"{branch_id}:{user}"
+    old = codes.get(k) or {}
+    if time.time() - float(old.get("ts") or 0) < 60:
+        raise core.GoldError("انتظر دقيقة قبل طلب رمز جديد")
+    code = f"{secrets.randbelow(1000000):06d}"
+    salt = secrets.token_hex(8)
+    codes[k] = {"h": core._hash_pw(code, salt), "s": salt, "ts": time.time(), "tries": 0}
+    store.set_setting("pw_codes", {a: b for a, b in codes.items() if time.time() - float(b.get("ts") or 0) < 3600})
+    store.db.commit()
+    bname = (store.one("SELECT name FROM branches WHERE id=?", (branch_id,)) or {}).get("name") or ""
+    _tell_owner(store, f"🔑 رمز استعادة كلمة السر: {code}",
+                f"للمستخدم «{user}»" + (f" في {bname}" if bname and len(store.branches()) > 1 else "") +
+                ". صالح 10 دقائق.\nإذا ما طلبته أنت أو موظفك، تجاهله.")
+    return {"ok": True}
+
+
+def pw_check(store, data):
+    """True when the code is right and still fresh; five wrong tries and the code is gone."""
+    branch_id = _branch_for(store, data.get("key"))
+    user = str(data.get("username") or "").strip()[:60]
+    k = f"{branch_id}:{user}"
+    codes = dict(store.setting("pw_codes", {}) or {})
+    c = codes.get(k)
+    if not c or time.time() - float(c.get("ts") or 0) > 600:
+        raise core.GoldError("الرمز انتهى. اطلب رمزاً جديداً")
+    if not hmac.compare_digest(c["h"], core._hash_pw(str(data.get("code") or "").strip(), c["s"])):
+        c["tries"] = int(c.get("tries") or 0) + 1
+        if c["tries"] >= 5:
+            codes.pop(k, None)
+        else:
+            codes[k] = c
+        store.set_setting("pw_codes", codes)
+        store.db.commit()
+        raise core.GoldError("الرمز غير صحيح" + ("" if c["tries"] < 5 else ". اطلب رمزاً جديداً"))
+    codes.pop(k, None)
+    store.set_setting("pw_codes", codes)
+    store.db.commit()
+    return {"ok": True}

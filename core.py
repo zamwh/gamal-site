@@ -375,6 +375,19 @@ class Store:
         self.db.commit()
         return {k: u[k] for k in ("id", "username", "name", "role", "branch_id")}
 
+    def reset_password(self, username, new_password):
+        """After the owner's Telegram code was checked: a new password for this user, no old one needed."""
+        if len(new_password or "") < 6:
+            raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
+        u = self.one("SELECT id FROM users WHERE username=? AND active=1", ((username or "").strip(),))
+        if not u:
+            raise GoldError("اسم المستخدم غير موجود")
+        salt = secrets.token_hex(16)
+        self.db.execute("UPDATE users SET salt=?, pw_hash=? WHERE id=?", (salt, _hash_pw(new_password, salt), u["id"]))
+        self.log(u["id"], "password_reset", "user", u["id"], {"via": "telegram code"})
+        self.db.commit()
+        return True
+
     def login_users(self):
         """Names to pick from on the login screen (no passwords)."""
         return self.q("SELECT username,name,role FROM users WHERE active=1 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'accountant' THEN 2 ELSE 3 END, created_at")

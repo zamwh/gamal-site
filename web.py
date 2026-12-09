@@ -579,6 +579,16 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                             return self._send(403, {"error": str(e)})
                         except (ValueError, OSError) as e:
                             return self._send(404, {"error": str(e)})
+                    if path in ("/api/pos/pw_code", "/api/pos/pw_check"):     # «نسيت كلمة السر» in a branch
+                        if server.limited(ip, "api"):
+                            return self._send(429, {"error": "too many requests"})
+                        import pos_sync
+                        try:
+                            with app.lock:
+                                res = (pos_sync.pw_code if path.endswith("code") else pos_sync.pw_check)(app.store, data)
+                        except GoldError as e:
+                            return self._send(400, {"error": str(e)})
+                        return self._send(200, res)
                     if path == "/api/pos/sync":       # branch POS: queued offline sales in, live stock and price out
                         if server.limited(ip, "api"):
                             return self._send(429, {"error": "too many requests"})
