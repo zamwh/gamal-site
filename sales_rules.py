@@ -684,7 +684,7 @@ def check_reply(text, env):
     if question_count(plain) > 1:
         probs.append(("questions", "في ردك أكثر من سؤال. خله سؤال واحد بس."))
     # 7a) small talk (how are you / thank God / may God keep you well) must not end the conversation: always steer to serving him
-    if env.get("social") and "?" not in norm(text).replace("؟", "?") and not SERVE.search(norm(text)):
+    if env.get("social") and not SERVE.search(norm(text)):
         probs.append(("deadend", "الزبون يجاملك ويسلم عليك وردك انتهى بمجاملة فقط وسكتّ. رد على مجاملته بجملة قصيرة بشخصيتك ثم كمّل في نفس الرد بسؤال خدمة طبيعي واحد "
                                  "(كيف أقدر أخدمك اليوم؟ تبغى قطعة للبس أو للادخار؟) ليعرف أنك هنا لتخدمه."))
     # 7b) a general request with no budget or purpose yet: pieces thrown at him at random make the sale harder; understand him first

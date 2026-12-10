@@ -221,7 +221,7 @@ def _snapshot(s, c):
         sales.append({"ref": _ref(c, inv), "codes": codes,
                       "items": [{"code": l["code"], "gram_price": l["gram_price"], "making_total": l["making"]} for l in lines],
                       "adjust": inv["adjust_amount"] or 0, "adjust_reason": inv["adjust_reason"] or "", "deposit": inv["deposit"] or 0,
-                      "customer": inv["customer_name"] or "", "phone": inv["customer_phone"] or "", "_n": inv["id"]})
+                      "customer": inv["customer_name"] or "", "phone": inv["customer_phone"] or "", "number": inv["number"], "_n": inv["id"]})
     pieces, nph = [], 0
     for p in sorted(pend, key=lambda p: p["code"] not in need):       # photos are heavy: about four per round
         k = max(1, sum(1 for v in __import__("core").piece_roles(p).values() if v))

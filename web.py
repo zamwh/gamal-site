@@ -617,6 +617,8 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         with app.lock:
                             res = pos_sync.sync(app.store, data)
                             due = app.store.setting("owner_report_due")
+                        if (app.store.setting("wa_invoice_pending", []) or []) and getattr(app, "wa", None):   # invoices to customers on WhatsApp
+                            threading.Thread(target=app.wa.flush_invoices, daemon=True).start()
                         if due:                                # a stocktake just came in: the day's report now, not at the next guard round
                             import guard as _guard
                             threading.Thread(target=lambda: _guard.owner_report(app), daemon=True).start()

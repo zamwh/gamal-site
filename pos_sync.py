@@ -211,6 +211,12 @@ def _settle_sale(store, uid, branch_id, ref, codes, s):
     store.log(uid, "pos_sale", "invoice", None, {"ref": ref, "invoice": inv["number"], "codes": codes})
     _refs_table(store)
     store.db.execute("INSERT OR REPLACE INTO pos_refs VALUES (?,?,?,?)", (ref, inv["number"], branch_id, core.now()))
+    phone = str(s.get("phone", "") or "").strip()
+    if phone:                                  # the invoice goes to the customer on WhatsApp (sent by the server's WhatsApp)
+        q = list(store.setting("wa_invoice_pending", []) or [])
+        q.append({"phone": phone, "name": str(s.get("customer", ""))[:40], "number": str(s.get("number") or inv["number"]),
+                  "total": float(inv.get("total") or 0), "codes": codes[:12]})
+        store.set_setting("wa_invoice_pending", q[-200:])
     store.db.commit()
     return {"invoice": inv["number"], "notes": notes}
 

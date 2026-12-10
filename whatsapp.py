@@ -47,7 +47,41 @@ DEFAULT = {
     "template_lang": "ar",
     "auto_after_call": False,     # send the template by itself when the call card says the customer agreed
     "notify_staff": True,         # a short notice on Telegram for every new customer conversation
+    # Dec 2026: the agent on WhatsApp does not sell. It reads what the customer wants, rates the case, answers once, and the
+    # shop's team (on the WhatsApp Business app, free) takes it from there. Each paid message counts after Meta's free 1,000/month.
+    "mode": "triage",             # "triage" (read, rate, one reply) | "sales" (the website's sales agent, many messages)
+    "triage_wait_s": 45,          # wait this long after the customer's last message, so a question split in parts is read whole
+    "triage_gap_h": 12,           # one reply per customer in this time; later messages only reach the team on Telegram
+    "triage_reply": "",           # one paid reply after rating; empty (the default) = none: the free app greeting already says «we'll reply»
+    "app_greeting": "",           # the free greeting set in the WhatsApp Business app (so it is not taken as the team answering)
+    "template_invoice": "",       # the approved template that sends the invoice after a sale; {{1}} name, {{2}} number, {{3}} total, {{4}} link
 }
+
+
+def to_wa(phone):
+    """A number as the shop types it -> WhatsApp's form (country code first, digits only).
+    770088801 / 0770088801 -> 967770088801 (Yemen) · 0551234567 / 551234567 -> 966551234567 (Saudi) · 00967.. / +967.. kept."""
+    d = re.sub(r"\D", "", str(phone or ""))
+    if d.startswith("00"):
+        d = d[2:]
+    if len(d) == 10 and d.startswith("07"):
+        d = d[1:]
+    if len(d) == 9 and d.startswith("7"):
+        return "967" + d
+    if len(d) == 10 and d.startswith("05"):
+        return "966" + d[1:]
+    if len(d) == 9 and d.startswith("5"):
+        return "966" + d
+    return d
+
+
+TRIAGE_KINDS = ("شراء", "بيع ذهب", "سؤال عن السعر", "حجز", "متابعة طلب", "شكوى", "استفسار عام", "أخرى")
+TRIAGE_PROMPT = (
+    "أنت تقيّم رسائل زبائن محل ذهب في إب (جمال المشرقي للذهب والمجوهرات) على الواتساب. لا ترد على الزبون. "
+    "اقرأ رسالته وأرجع JSON فقط بهذه المفاتيح: "
+    '{"kind": واحد من [' + "، ".join(TRIAGE_KINDS) + '], "score": رقم من 1 إلى 5 لجدية الزبون (5 = جاهز يشتري أو يبيع الآن), '
+    '"summary": سطر واحد قصير بالعربي عن طلبه, "prepare": سطر قصير عن اللي يجهزه الفريق قبل الرد (قطعة، وزن، ميزانية، سعر...), '
+    '"urgent": true إذا يحتاج رد سريع (زبون جاهز، أو شكوى)}. لا تخترع معلومات غير موجودة في الرسالة.')
 
 WELCOME_OFF = ("أهلاً وسهلاً بك في جمال المشرقي للذهب والمجوهرات. وصلت رسالتك، وفريق المبيعات يرد عليك في أقرب وقت. "
                "الدوام يومياً من 9 الصبح إلى 10 بالليل.")
@@ -66,6 +100,7 @@ class WhatsApp:
         self.lock = threading.Lock()
         self.busy = set()            # customers whose answer is being written (one at a time each)
         self.seen = {}               # Meta message id -> time (Meta may deliver the same message twice)
+        self.pend = {}               # triage: a customer's messages waiting to be read together
         with app.lock:
             self.store.db.execute("""CREATE TABLE IF NOT EXISTS wa_messages (
                 id TEXT PRIMARY KEY, wa TEXT, dir TEXT, kind TEXT, body TEXT, ts REAL, status TEXT, by TEXT)""")
@@ -104,6 +139,8 @@ class WhatsApp:
                         continue
                 else:
                     v = str(v).strip()[:400]
+                if k == "mode" and v not in ("triage", "sales"):
+                    continue
                 c[k] = v
             self.store.set_setting("whatsapp", c)
             self.store.db.commit()
@@ -119,7 +156,9 @@ class WhatsApp:
                 "human_quiet_min": c["human_quiet_min"], "template_offer": c["template_offer"],
                 "template_debt": c["template_debt"], "debt_reminder": c["debt_reminder"],
                 "template_lang": c["template_lang"], "auto_after_call": c["auto_after_call"],
-                "notify_staff": c["notify_staff"], "ready": self.ready(c),
+                "notify_staff": c["notify_staff"], "ready": self.ready(c), "mode": c.get("mode", "triage"),
+                "template_invoice": c.get("template_invoice", ""), "app_greeting": c.get("app_greeting", ""),
+                "triage_reply": c.get("triage_reply", ""),
                 "webhook_url": (base + "/api/wa/webhook") if base else "/api/wa/webhook"}
 
     # ---------- Meta's webhook
@@ -152,8 +191,10 @@ class WhatsApp:
                 field = ch.get("field")
                 if field == "smb_message_echoes":            # the shop answered from the WhatsApp Business app
                     for m in v.get("message_echoes") or []:
-                        self._log(m.get("id") or secrets.token_hex(8), norm_wa(m.get("to")), "out", m.get("type", "text"),
-                                  ((m.get("text") or {}).get("body") or "")[:1000], "sent", "staff")
+                        body = ((m.get("text") or {}).get("body") or "")[:1000]
+                        to = norm_wa(m.get("to"))
+                        self._log(m.get("id") or secrets.token_hex(8), to, "out", m.get("type", "text"), body, "sent",
+                                  "auto" if self._is_auto_greeting(to, body) else "staff")
                     continue
                 if field != "messages":
                     continue
@@ -192,6 +233,8 @@ class WhatsApp:
         kind = m.get("type", "text")
         self._log(m.get("id") or secrets.token_hex(8), wa, "in", kind, text[:1000] or "[" + kind + "]", "received", name[:40])
         c = self.cfg()
+        if c.get("mode", "triage") == "triage":
+            return self._queue_triage(wa, name, text or "[" + kind + "]", c)
         first = self._count(wa, "in", 86400 * 30) <= 1
         if c["notify_staff"] and first:
             self._notify(f"💬 زبون جديد على الواتساب: {name or ''} {wa}\n«{text[:120]}»")
@@ -238,6 +281,159 @@ class WhatsApp:
         finally:
             with self.lock:
                 self.busy.discard(wa)
+
+    # ---------- triage: read, rate, one reply, the team takes over (Dec 2026)
+    def _is_auto_greeting(self, wa, body):
+        """The WhatsApp Business app's own greeting/away message: free, automatic, not the team answering."""
+        g = (self.cfg().get("app_greeting") or "").strip()
+        if g and body.strip()[:40] == g[:40]:
+            return True
+        with self.app.lock:
+            r = self.store.one("SELECT MAX(ts) t FROM wa_messages WHERE wa=? AND dir='in'", (wa,))
+            prev = self.store.one("SELECT COUNT(*) n FROM wa_messages WHERE wa=? AND dir='out' AND ts>?", (wa, time.time() - 86400))
+        return bool(r and r["t"] and time.time() - r["t"] < 20 and prev["n"] == 0)
+
+    def _queue_triage(self, wa, name, text, c):
+        with self.lock:
+            p = self.pend.setdefault(wa, {"texts": [], "name": name})
+            p["texts"].append(text[:1000])
+            p["name"] = name or p["name"]
+            if p.get("timer"):
+                p["timer"].cancel()
+            t = threading.Timer(max(0, int(c.get("triage_wait_s") or 0)), self._triage_fire, (wa,))
+            t.daemon = True
+            p["timer"] = t
+        t.start()
+
+    def _triage_fire(self, wa):
+        with self.lock:
+            p = self.pend.pop(wa, None)
+        if not p:
+            return
+        c = self.cfg()
+        name, text = p["name"] or "", "\n".join(p["texts"])[-3000:]
+        num = re.sub(r"\D", "", wa)
+        last = float((self._flow().get(wa) or {}).get("triaged") or 0)
+        if time.time() - last < float(c.get("triage_gap_h") or 12) * 3600:
+            if not self._human_recent(wa, c):          # already rated today: the team just sees what he added (free)
+                self._notify(f"↪️ إضافة من {name} +{num}:\n«{text[:300]}»\nكلّمه: https://wa.me/{num}")
+            return
+        r = self.assess(text)
+        self._set_flow(wa, triaged=time.time(), kind=r["kind"], score=r["score"])
+        replied = False
+        reply = (c.get("triage_reply") or "").strip()
+        if reply and c["enabled"] and self.ready(c) and not self._human_recent(wa, c):    # empty reply = no paid message at all
+            res = self.send_text(wa, reply, by="agent")
+            replied = bool(res and res.get("ok", True))
+        stars = "★" * r["score"] + "☆" * (5 - r["score"])
+        self._notify(("🔴 عاجل · " if r.get("urgent") else "") + f"📋 زبون واتساب: {name} +{num}\n"
+                     f"الطلب: {r['kind']} · الجدية {stars}\n{r['summary']}" + (f"\nجهّزوا: {r['prepare']}" if r.get("prepare") else "") +
+                     f"\n\nكلامه: «{text[:400]}»\nكلّمه من جوال المحل: https://wa.me/{num}" + ("" if replied else ""))
+        return r
+
+    def assess(self, text):
+        """What the customer wants and how serious: the cheap model when it's on and under its caps, else plain word rules."""
+        rule = self._assess_rules(text)
+        ag = getattr(self.app, "agent", None)
+        try:
+            cfg = ag.cfg() if ag else None
+            if not cfg or not cfg.get("enabled") or not cfg.get("api_key"):
+                return rule
+            day, month = ag._spent()
+            if day >= float(cfg["daily_cap_usd"]) or month >= float(cfg["monthly_cap_usd"]):
+                return rule
+            out = ag._call(dict(cfg, no_tools=True, max_out_tokens=300, extra={"response_format": {"type": "json_object"}}),
+                           [{"role": "system", "content": TRIAGE_PROMPT}, {"role": "user", "content": text[:3000]}])
+            u = out.get("usage") or {}
+            t_in, t_out = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
+            cost = t_in / 1e6 * float(cfg["price_in"]) + t_out / 1e6 * float(cfg["price_out"])
+            try:
+                with self.app.lock:
+                    ag._log("wa-triage", text[:500], "", "triage", t_in, t_out, round(cost, 6))
+                    self.store.db.commit()
+            except Exception:
+                pass
+            d = json.loads((out["choices"][0]["message"].get("content") or "{}"))
+            kind = d.get("kind") if d.get("kind") in TRIAGE_KINDS else rule["kind"]
+            score = max(1, min(5, int(d.get("score") or rule["score"])))
+            return {"kind": kind, "score": score, "summary": str(d.get("summary") or rule["summary"])[:200],
+                    "prepare": str(d.get("prepare") or "")[:160], "urgent": bool(d.get("urgent")), "ai": True}
+        except Exception as e:
+            print("whatsapp triage:", e, flush=True)
+            return rule
+
+    @staticmethod
+    def _assess_rules(text):
+        t = text or ""
+        has = lambda *ws: any(w in t for w in ws)
+        if has("ابيع", "أبيع", "بيع ذهب", "عندي ذهب", "كسر", "شراء ذهب مستعمل"):
+            kind = "بيع ذهب"
+        elif has("حجز", "احجز", "أحجز", "عربون"):
+            kind = "حجز"
+        elif has("شكوى", "مشكلة", "زعلان", "غلط", "ما وصل"):
+            kind = "شكوى"
+        elif has("طلبي", "طلبت", "حولت", "حوّلت", "تحويل"):
+            kind = "متابعة طلب"
+        elif has("اشتري", "أشتري", "ابغى", "أبغى", "ابي ", "أبي ", "عقد", "خاتم", "حلق", "طقم", "اسوارة", "أسوارة", "كف", "حزام", "سلسل"):
+            kind = "شراء"
+        elif has("سعر", "كم الجرام", "بكم", "كم سعر"):
+            kind = "سؤال عن السعر"
+        else:
+            kind = "استفسار عام"
+        score = 4 if kind in ("شراء", "بيع ذهب", "حجز") and has("اليوم", "الحين", "الآن", "بكرة", "ميزانية", "مليون", "ألف", "الف") else \
+            3 if kind in ("شراء", "بيع ذهب", "حجز", "متابعة طلب") else 2
+        return {"kind": kind, "score": score, "summary": t.strip().replace("\n", " ")[:120], "prepare": "",
+                "urgent": kind in ("شكوى",) or score >= 4, "ai": False}
+
+    # ---------- the invoice to the customer after a sale (an approved template; costs about a cent)
+    def queue_invoice(self, phone, name, number, total, link=""):
+        wa = to_wa(phone)
+        if len(wa) < 11:
+            return False
+        with self.app.lock:
+            q = list(self.store.setting("wa_invoice_queue", []) or [])
+            if any(x.get("number") == number for x in q):
+                return False
+            q.append({"wa": wa, "name": (name or "")[:40], "number": number, "total": total, "link": link, "tries": 0, "ts": time.time()})
+            self.store.set_setting("wa_invoice_queue", q[-200:])
+            self.store.db.commit()
+        return True
+
+    def take_pending(self):
+        """Sales the shop's program sent in (pos_sync) -> the invoice queue, with the piece's certificate link."""
+        with self.app.lock:
+            pend = list(self.store.setting("wa_invoice_pending", []) or [])
+            if pend:
+                self.store.set_setting("wa_invoice_pending", [])
+                self.store.db.commit()
+        import core
+        base = self._base() or core.SITE_DEFAULT
+        for x in pend:
+            link = (f"{base}/C/{'.'.join(x.get('codes') or [])}" if base and x.get("codes") else base)
+            self.queue_invoice(x.get("phone"), x.get("name"), x.get("number"), x.get("total"), link)
+        return len(pend)
+
+    def flush_invoices(self):
+        self.take_pending()
+        c = self.cfg()
+        if not (self.ready(c) and (c.get("template_invoice") or "").strip()):
+            return 0
+        with self.app.lock:
+            q = list(self.store.setting("wa_invoice_queue", []) or [])
+        sent, keep = 0, []
+        for x in q:
+            r = self.send_template("+" + x["wa"], c["template_invoice"],
+                                   [x.get("name") or "عميلنا", x["number"], f"{float(x.get('total') or 0):,.0f} ريال", x.get("link") or self._base()],
+                                   by="invoice")
+            if r and r.get("ok", True) and not r.get("error"):
+                sent += 1
+            elif int(x.get("tries") or 0) < 3 and time.time() - float(x.get("ts") or 0) < 3 * 86400:
+                keep.append(dict(x, tries=int(x.get("tries") or 0) + 1))
+        with self.app.lock:
+            now_q = [y for y in (self.store.setting("wa_invoice_queue", []) or []) if y.get("number") not in {x["number"] for x in q}]
+            self.store.set_setting("wa_invoice_queue", keep + now_q)
+            self.store.db.commit()
+        return sent
 
     def _base(self):
         """The site's real address: the saved one (checked against the shop's domains), never one a request made up."""
