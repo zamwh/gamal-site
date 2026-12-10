@@ -21,13 +21,16 @@ def _today():
     return dt.date.today()
 
 
-def login(app, username, password):
+def login(app, username, password, ip=""):
     with app.lock:
-        u = app.store.login(username, password)
+        u = app.store.login(username, password, ip=ip or "web")
     if u["role"] not in ("owner", "manager", "accountant"):
         raise GoldError("هذا الحساب لا يملك صلاحية لوحة الإدارة")
+    now = time.time()
+    for k in [k for k, v in SESSIONS.items() if v[1] < now]:     # expired sessions do not pile up
+        SESSIONS.pop(k, None)
     tok = secrets.token_urlsafe(32)
-    SESSIONS[tok] = (u["id"], time.time() + TTL)
+    SESSIONS[tok] = (u["id"], now + TTL)
     return tok, u
 
 

@@ -13,6 +13,7 @@ import io
 import json
 import os
 import sys
+import time
 import secrets
 import shutil
 import sqlite3
@@ -293,11 +294,11 @@ class Store:
         self._init_web_settings()
 
     # ---- users
-    def create_user(self, username, name, role, password, branch_id=None, by=None):
+    def create_user(self, username, name, role, password, branch_id=None, by=None, demo=False):
         if role not in ROLES:
             raise GoldError("رتبة غير معروفة")
-        if len(password) < 6:
-            raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
+        if len(password) < (8 if role in ("owner", "manager", "accountant") and not demo else 6):
+            raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % (8 if role in ("owner", "manager", "accountant") else 6))
         salt = secrets.token_hex(16)
         uid = new_id()
         try:
@@ -321,8 +322,9 @@ class Store:
         if username is not None and username.strip() and username.strip() != u["username"]:
             sets.append("username=?"); args.append(username.strip())
         if new_password:
-            if len(new_password) < 6:
-                raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
+            need = 8 if u["role"] in ("owner", "manager", "accountant") else 6
+            if len(new_password) < need:
+                raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % need)
             salt = secrets.token_hex(16)
             sets += ["salt=?", "pw_hash=?"]; args += [salt, _hash_pw(new_password, salt)]
         if not sets:
@@ -352,8 +354,9 @@ class Store:
             if username is not None and username.strip() and username.strip() != t["username"]:
                 sets.append("username=?"); args.append(username.strip())
             if new_password:
-                if len(new_password) < 6:
-                    raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
+                need = 8 if (role or t["role"]) in ("owner", "manager", "accountant") else 6
+                if len(new_password) < need:
+                    raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % need)
                 salt = secrets.token_hex(16)
                 sets += ["salt=?", "pw_hash=?"]; args += [salt, _hash_pw(new_password, salt)]
             if role is not None and role != t["role"]:
@@ -378,23 +381,59 @@ class Store:
         self.db.commit()
         return True
 
-    def login(self, username, password):
-        u = self.one("SELECT * FROM users WHERE username=? AND active=1", (username.strip(),))
-        if not u or not hmac.compare_digest(u["pw_hash"], _hash_pw(password, u["salt"])):
-            self.log(None, "login_failed", "user", None, {"username": username})
+    LOCK_WINDOW = 900                 # seconds a failed attempt counts
+    LOCK_PER_IP = 5                   # wrong tries for one user from one address
+    LOCK_PER_USER = 20                # wrong tries for one user from everywhere (guessing from many addresses)
+
+    def _fail_count(self, key):
+        f = getattr(self, "_login_fails", None)
+        if f is None:
+            f = self._login_fails = {}
+        now = time.time()
+        ts = [t for t in f.get(key, []) if now - t < self.LOCK_WINDOW]
+        f[key] = ts
+        if len(f) > 5000:
+            for k in [k for k, v in f.items() if not v or now - v[-1] >= self.LOCK_WINDOW]:
+                f.pop(k, None)
+        return ts
+
+    def login(self, username, password, ip=""):
+        """A right password opens; a wrong one is counted. Past the limit the account (for that address, or for everyone) waits 15
+        minutes even for the right password, and the owner is told once. A local desktop login (no address) is not locked per address."""
+        user = (username or "").strip().lower()[:60]
+        per_user, per_ip = self._fail_count(("u", user)), self._fail_count(("ui", user, ip)) if ip else []
+        if len(per_user) >= self.LOCK_PER_USER or len(per_ip) >= self.LOCK_PER_IP:
+            raise GoldError("محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول")
+        u = self.one("SELECT * FROM users WHERE username=? AND active=1", ((username or "").strip(),))
+        h = _hash_pw(password or "", u["salt"] if u else "00" * 16)      # the same work whether the user exists or not
+        if not u or not hmac.compare_digest(u["pw_hash"], h):
+            now = time.time()
+            self._login_fails[("u", user)].append(now)
+            if ip:
+                self._login_fails.setdefault(("ui", user, ip), []).append(now)
+            self.log(None, "login_failed", "user", None, {"username": username, "ip": ip})
             self.db.commit()
+            if (ip and len(per_ip) + 1 == self.LOCK_PER_IP) or len(per_user) + 1 == self.LOCK_PER_USER:
+                hook = getattr(self, "on_lockout", None)
+                if hook:
+                    try:
+                        hook(username, ip or "الجهاز")
+                    except Exception:
+                        pass
             raise GoldError("اسم المستخدم أو كلمة السر غير صحيحة")
+        self._login_fails.pop(("ui", user, ip), None)
         self.log(u["id"], "login", "user", u["id"])
         self.db.commit()
         return {k: u[k] for k in ("id", "username", "name", "role", "branch_id")}
 
     def reset_password(self, username, new_password):
         """After the owner's Telegram code was checked: a new password for this user, no old one needed."""
-        if len(new_password or "") < 6:
-            raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
-        u = self.one("SELECT id FROM users WHERE username=? AND active=1", ((username or "").strip(),))
+        u = self.one("SELECT id, role FROM users WHERE username=? AND active=1", ((username or "").strip(),))
         if not u:
             raise GoldError("اسم المستخدم غير موجود")
+        need = 8 if u["role"] in ("owner", "manager", "accountant") else 6
+        if len(new_password or "") < need:
+            raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % need)
         salt = secrets.token_hex(16)
         self.db.execute("UPDATE users SET salt=?, pw_hash=? WHERE id=?", (salt, _hash_pw(new_password, salt), u["id"]))
         self.log(u["id"], "password_reset", "user", u["id"], {"via": "telegram code"})
@@ -1435,11 +1474,11 @@ def _seed_demo(s):
         s.db.execute("INSERT INTO branches VALUES (?,?,?,?,?)", (bid, name, addr, phone, mp))
         ids.append(bid)
     s.db.commit()
-    owner = s.create_user("owner", "صاحب المحل (تجريبي)", "owner", "123456")
+    owner = s.create_user("owner", "صاحب المحل (تجريبي)", "owner", "123456", demo=True)
     if demo_staff():                       # the owner's demo has only his own account; the others are for the tests
-        s.create_user("manager", "المدير (تجريبي)", "manager", "123456", ids[0], by=owner)
-        s.create_user("seller", "بائع (تجريبي)", "seller", "123456", ids[0], by=owner)
-        s.create_user("accountant", "المحاسب (تجريبي)", "accountant", "123456", None, by=owner)
+        s.create_user("manager", "المدير (تجريبي)", "manager", "123456", ids[0], by=owner, demo=True)
+        s.create_user("seller", "بائع (تجريبي)", "seller", "123456", ids[0], by=owner, demo=True)
+        s.create_user("accountant", "المحاسب (تجريبي)", "accountant", "123456", None, by=owner, demo=True)
     s.set_prices(owner, 51500, 49500, usd_rate=535, sar_rate=140)
     s.set_prices(owner, 52000, 50000, usd_rate=535, sar_rate=140)
     s.set_setting("links", {"tiktok": "https://www.tiktok.com/@almashraqi.gold8", "facebook": "https://www.facebook.com/share/1JkbaD2t5t/", "instagram": "https://www.instagram.com/almashreqi_gold", "whatsapp": "+967770088801"})

@@ -8,6 +8,7 @@ import base64
 import hashlib
 import hmac
 import core
+import ipaddress
 import json, datetime as dt
 import os
 import re
@@ -35,7 +36,7 @@ CTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp":
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; "
        "base-uri 'self'; form-action 'self'; object-src 'none'")
-LIMITS = {"upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "static": (600, 60)}
+LIMITS = {"pair": (6, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "static": (600, 60)}
 
 
 def lan_ip():
@@ -273,10 +274,20 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 pass
 
             def _ip(self):
-                return self.client_address[0]
+                """The visitor's real address. Behind Cloudflare's tunnel every request reaches us from 127.0.0.1, so the limits
+                (login, api, ...) would be ONE bucket for the whole world — one person could lock the owner out of the panel. The
+                header is believed only when the connection itself comes from this machine (the tunnel), never from outside."""
+                peer = self.client_address[0]
+                if peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                    cf = (self.headers.get("Cf-Connecting-Ip") or "").strip()
+                    try:
+                        return str(ipaddress.ip_address(cf))
+                    except ValueError:
+                        pass
+                return peer
 
-            def _vip(self):     # behind the tunnel every visitor arrives from 127.0.0.1: use the address Cloudflare saw
-                return (self.headers.get("Cf-Connecting-Ip") or self._ip())[:60]
+            def _vip(self):
+                return self._ip()[:60]
 
             def _send(self, code, body, ctype="application/json; charset=utf-8", cache=None, extra=None):
                 if isinstance(body, (dict, list)):
@@ -347,8 +358,12 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 h = self.headers.get("Host", "")
                 # the shop's own domain is the fixed address; a temporary tunnel address never replaces it
                 if h and not h.startswith(("127.", "localhost", "0.0.0.0")) and "." in h and "trycloudflare" not in h:
-                    app.public_url = ("https://" if self.headers.get("X-Forwarded-Proto") == "https"
-                                      or h.split(":")[0].lower() in (list(core.SITE_DOMAINS) + list(app.store.setting("site_domains", []) or [])) else "http://") + h
+                    hn = h.split(":")[0].lower()
+                    if hn in core.SITE_DOMAINS:         # the shop's own domain has no port: a scanner's «almshrqigold.com:2082» must never become the address
+                        app.public_url = "https://" + hn
+                    else:
+                        app.public_url = ("https://" if self.headers.get("X-Forwarded-Proto") == "https"
+                                          or hn in list(app.store.setting("site_domains", []) or []) else "http://") + h
                     if app.public_url != getattr(app, "_pu_saved", None):     # the channel's buttons use the last real address
                         app._pu_saved = app.public_url
                         try:
@@ -416,7 +431,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         u = admin.user_for(app, self.headers.get("Cookie"))
                         if not u:
                             return self._send(401, {"error": "سجّل الدخول"})
-                        m = re.fullmatch(r"/api/admin/receipt/([A-Za-z0-9_.]+)", path)
+                        m = re.fullmatch(r"/api/admin/receipt/([A-Za-z0-9_][A-Za-z0-9_.]*)", path)
                         if m:
                             fp = admin.receipt_path(app, m.group(1))
                             if not fp:
@@ -518,10 +533,16 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 app = server.app
                 try:
                     if path == "/api/admin/login":
+                        h_ = self.headers.get("Host", "")
                         if server.limited(ip, "login"):
                             return self._send(429, {"error": "محاولات كثيرة، انتظر 5 دقائق"})
-                        tok, u = admin.login(app, str(data.get("username", "")), str(data.get("password", "")))
-                        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+                        def _lock_note(user, who):
+                            bot = getattr(app, "bot", None)
+                            if bot:
+                                bot.notify(f"🛡️ حاولوا يخمّنوا كلمة سر «{user}» عدة مرات من {who}. القفل 15 دقيقة. إذا ما كنت أنت، لا تسوي شي: الحماية اشتغلت.")
+                        app.store.on_lockout = _lock_note
+                        tok, u = admin.login(app, str(data.get("username", "")), str(data.get("password", "")), ip)
+                        secure = "; Secure" if (self.headers.get("X-Forwarded-Proto") == "https" or h_.split(":")[0].lower() in core.SITE_DOMAINS) else ""
                         self._cookie = f"gm_admin={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age={admin.TTL}{secure}"
                         return self._send(200, {"name": u["name"], "role": u["role"]})
                     if path == "/api/admin/logout":
@@ -586,7 +607,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         except (ValueError, OSError) as e:
                             return self._send(404, {"error": str(e)})
                     if path in ("/api/pos/pair", "/api/pos/pair_status"):     # a new install asks to be linked; the owner taps in Telegram
-                        if server.limited(ip, "api"):
+                        if server.limited(ip, "api") or (path == "/api/pos/pair" and server.limited(ip, "pair")):
                             return self._send(429, {"error": "too many requests"})
                         import pos_sync, guard as _guard
                         try:

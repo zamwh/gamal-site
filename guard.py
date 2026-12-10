@@ -322,7 +322,9 @@ def tick(app, t=None, notify=None):
     if url and url != seen:
         with app.lock:
             app.store.set_setting("guard_url", url)
-        if seen:
+        import core as _core
+        import urllib.parse as _up
+        if seen and (_up.urlparse(url).hostname or "") not in _core.SITE_DOMAINS:     # the shop's own domain is the fixed address, never «changed»
             msgs.append("🔗 رابط الموقع تغيّر. الرابط الجديد:\n" + url)
     try:
         import tech
