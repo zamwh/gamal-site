@@ -373,8 +373,10 @@ class Bot(threading.Thread):
                     body, kb = V.INTRO, V.kb_main()
             return self._edit(token, chat, mid, body, kb)
         except Exception as e:
-            print("invoices:", text, e, flush=True)
-            return self.send(token, chat, "ما قدرت أفتح الفاتورة الحين. جرّب بعد شوي.")
+            import traceback
+            print("invoices:", text, traceback.format_exc(), flush=True)
+            why = "الفاتورة غير موجودة" if "غير موجودة" in str(e) else (type(e).__name__ + ": " + str(e))[:160]
+            return self.send(token, chat, "ما قدرت أفتح الفاتورة الحين. جرّب بعد شوي.\n(السبب: %s)" % why)
 
     def _invoice_card(self, token, chat, server_number):
         import invoices_tg as V

@@ -32,7 +32,8 @@ _fonts = {}
 def _font(name, px):
     key = (name, px)
     if key not in _fonts:
-        _fonts[key] = ImageFont.truetype(os.path.join(FONTS, name), px, layout_engine=ImageFont.Layout.BASIC)
+        basic = ImageFont.Layout.BASIC if hasattr(ImageFont, "Layout") else ImageFont.LAYOUT_BASIC     # older Pillow (the server's) has no Layout
+        _fonts[key] = ImageFont.truetype(os.path.join(FONTS, name), px, layout_engine=basic)
     return _fonts[key]
 
 
@@ -145,7 +146,7 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False):
     # black and white only: a thermal printer has no grey
     out = can.point(lambda v: 0 if v < 185 else 255, "1")       # edges count as ink: strokes stay full, as on screen
     if flip:
-        out = out.transpose(Image.Transpose.ROTATE_180)
+        out = out.transpose(Image.Transpose.ROTATE_180 if hasattr(Image, "Transpose") else Image.ROTATE_180)
     sx, sy = int(round(dx * k)), int(round(dy * k))
     if sx or sy:
         moved = Image.new("1", out.size, 1)

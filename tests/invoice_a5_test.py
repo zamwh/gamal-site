@@ -133,6 +133,8 @@ check('25 then the days of the month that have invoices', any(b['callback_data']
 t3, kb = V.day_list(s, today)
 labels = [b['text'] for r in kb['inline_keyboard'] for b in r]
 check('26 then the day\'s invoices, shown with the number on the customer\'s paper', any(l.startswith('PS000777 ·') for l in labels), labels)
+s.db.execute("UPDATE pos_refs SET ref='-PS000777-7599b6de71'"); s.db.commit()     # the shop's sales are named «<prefix>-<number>-<id>»
+check('26b a sale named «-PS000777-7599b6de71» still shows as PS000777', IL.shop_number(s, inv['number']) == 'PS000777' and IL.find(s, 'PS000777')['server_number'] == inv['number'])
 num, msg, _ = V.search(s, 'ps000777')
 check('27 typing the paper\'s number finds the invoice', num == inv['number'], (num, msg))
 iv, cap, btn = V.card(s, inv['number'])

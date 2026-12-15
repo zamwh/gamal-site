@@ -4,6 +4,7 @@ The signature is made from the branch's key (the same key the shop program and t
 sync), so nobody can open another customer's invoice by changing the number, and nothing new has to be stored."""
 import hashlib
 import hmac
+import re
 
 
 def sig(key, number):
@@ -26,8 +27,9 @@ def find(store, number):
     if not number:
         return None
     srv = None
-    try:
-        row = store.one("SELECT invoice FROM pos_refs WHERE ref LIKE ? ORDER BY ts DESC LIMIT 1", ("%-" + number,))
+    try:      # the shop's sale is named «<prefix>-DS000012-<id>» (older ones «A-DS000012»)
+        row = store.one("SELECT invoice FROM pos_refs WHERE ref LIKE ? OR ref LIKE ? ORDER BY ts DESC LIMIT 1",
+                        ("%-" + number, "%-" + number + "-%"))
         srv = row["invoice"] if row else None
     except Exception:
         srv = None
@@ -48,9 +50,8 @@ def shop_number(store, server_number):
         row = store.one("SELECT ref FROM pos_refs WHERE invoice=? ORDER BY ts DESC LIMIT 1", (server_number,))
     except Exception:
         row = None
-    if row and "-" in (row["ref"] or ""):
-        return row["ref"].split("-", 1)[1]
-    return server_number
+    m = re.search(r"(?:^|-)([A-Z]{1,6}\d{3,})(?=-|$)", (row["ref"] or "") if row else "")
+    return m.group(1) if m else server_number
 
 
 def branch_key(store, branch_id):
