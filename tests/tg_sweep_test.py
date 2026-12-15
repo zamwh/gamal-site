@@ -31,7 +31,10 @@ msg = lambda who, text: {'update_id': 1, 'message': {'chat': {'id': who, 'type':
 cbq = lambda who, data: {'update_id': 2, 'callback_query': {'id': 'q', 'from': {'id': who}, 'data': data, 'message': {'chat': {'id': who}, 'message_id': 9}}}
 texts = lambda: [x for m, x in calls if m in ('sendMessage', 'editMessageText', 'sendPhoto', 'sendDocument')]
 def cbs(m):
-    return [b['callback_data'] for r in (m.get('reply_markup') or {}).get('inline_keyboard', []) for b in r if b.get('callback_data')]
+    rm = m.get('reply_markup') or {}
+    if isinstance(rm, str):                 # a photo's buttons travel as JSON text in the upload
+        rm = json.loads(rm)
+    return [b['callback_data'] for r in rm.get('inline_keyboard', []) for b in r if b.get('callback_data')]
 
 errors = []
 def press(u):

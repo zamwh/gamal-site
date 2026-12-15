@@ -30,6 +30,7 @@ class Bot(threading.Thread):
         self.pw_wait = {}       # owner chat id -> time, while the owner types the new admin-panel password
         self.tech_wait = {}     # owner chat id -> time, while the owner types a problem or a request for the smart technician
         self.price_wait = {}    # staff chat id -> {"step": "buy"|"sell", "buy": n} while the gold price is typed in two messages
+        self.inv_wait = {}      # staff chat id -> time, while an invoice number is typed («🧾 الفواتير»)
         self.vip_wait = {}      # staff chat id -> {"step": "name"|"phone", "name": ...} while a premium customer is added
         self.dom_wait = {}      # staff chat id -> time, after pressing «✏️ اكتب الدومين الجديد»
         self.hero_wait = {}     # staff chat id -> {"slot": 0..2} after pressing «الصورة N» in «صور الواجهة»
@@ -284,7 +285,14 @@ class Bot(threading.Thread):
         if text.startswith(("c:", "t:")):
             self._control(token, chat, uid, text, mid)
             return True
+        if text.startswith("v:"):
+            self._invoices(token, chat, text, mid)
+            return True
         sec = staff_menu.section_name(text)
+        if sec == "الفواتير":
+            import invoices_tg
+            self.send(token, chat, invoices_tg.INTRO, markup=invoices_tg.kb_main())
+            return True
         if sec == "التحكم":
             import control
             self.send(token, chat, control.INTRO, markup=control.kb(app))
@@ -325,6 +333,69 @@ class Bot(threading.Thread):
                 self.send(token, chat, rep or "ما فيه بيانات.")
             return True
         return False
+
+    # ---------- «🧾 الفواتير»: by number or by date (month, then day), the invoice on the approved design, PDF, WhatsApp
+    def _invoices(self, token, chat, text, mid=None):
+        import invoices_tg as V
+        app = self.app
+        try:
+            if text == "v:menu":
+                return self._edit(token, chat, mid, V.INTRO, V.kb_main())
+            if text == "v:num":
+                self.inv_wait[chat] = time.time()
+                return self._edit(token, chat, mid, "🔎 اكتب رقم الفاتورة (مثل DS000012)، أو جزء منه:", {"inline_keyboard": [V._back("v:menu")]})
+            if text.startswith("v:i:"):
+                return self._invoice_card(token, chat, text[4:])
+            if text.startswith("v:p:"):
+                with app.lock:
+                    inv, _, _ = V.card(app.store, text[4:])
+                p = V.pdf_file(inv)
+                try:
+                    self.upload(token, "sendDocument", {"chat_id": str(chat), "caption": "📄 فاتورة %s (نسخة العميل + نسخة المحل، A5)" % inv["number"]},
+                                {"document": p})
+                finally:
+                    try:
+                        os.remove(p)
+                        os.rmdir(os.path.dirname(p))
+                    except OSError:
+                        pass
+                return None
+            with app.lock:
+                if text == "v:cal":
+                    body, kb = V.months(app.store)
+                elif text.startswith("v:m:"):
+                    body, kb = V.days(app.store, text[4:])
+                elif text.startswith("v:d:"):
+                    body, kb = V.day_list(app.store, text[4:])
+                elif text == "v:last":
+                    body, kb = V.last(app.store)
+                else:
+                    body, kb = V.INTRO, V.kb_main()
+            return self._edit(token, chat, mid, body, kb)
+        except Exception as e:
+            print("invoices:", text, e, flush=True)
+            return self.send(token, chat, "ما قدرت أفتح الفاتورة الحين. جرّب بعد شوي.")
+
+    def _invoice_card(self, token, chat, server_number):
+        import invoices_tg as V
+        with self.app.lock:
+            inv, cap, buttons = V.card(self.app.store, server_number)
+        p = V.picture_file(inv)                  # drawn outside the lock: sales never wait for a picture
+        try:
+            self.send_photo(token, chat, p, cap, buttons)
+        finally:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+    def _invoice_search(self, token, chat, text):
+        import invoices_tg as V
+        with self.app.lock:
+            num, msg, kb = V.search(self.app.store, text)
+        if num:
+            return self._invoice_card(token, chat, num)
+        return self.send(token, chat, msg, markup=kb)
 
     # ---------- full control from the chat (control.py): status, switches, price, premium customers, calls, backup, restart
     def _control(self, token, chat, uid, text, mid=None):
@@ -1628,6 +1699,11 @@ class Bot(threading.Thread):
                 self.vip_wait.pop(chat, None) if text not in ("c:va", "c:vy", "c:vr") else None
             else:
                 return self._vip_step(token, chat, text)
+        if staff and chat in self.inv_wait:
+            import staff_menu
+            w = self.inv_wait.pop(chat, None)
+            if not (text.startswith("/") or re.match(r"^[a-z]{1,3}:", text) or staff_menu.section_name(text)) and time.time() - (w or 0) < 900:
+                return self._invoice_search(token, chat, text)
         if staff and chat in self.pw_wait:
             self.pw_wait.pop(chat, None)
             if not (text.startswith("/") or re.match(r"^[a-z]{1,3}:", text)):

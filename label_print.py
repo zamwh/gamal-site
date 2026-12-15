@@ -252,31 +252,60 @@ def send_raw(name, data, title="Gamal label"):
 
 
 def gdi_print(name, img, w_mm, h_mm, copies=1, title="Gamal label"):
-    """Any other printer: a page the label's size, the picture placed dot for dot at the printer's resolution."""
+    """Any other label printer: a page the label's size, the picture placed dot for dot at the printer's resolution."""
+    gdi_pages(name, [img.convert("1")] * max(1, min(50, int(copies))), w_mm, h_mm, title=title)
+
+
+def _devmode(name, w_mm, h_mm, paper=0, landscape=False, color=None):
+    """The printer's own settings with the paper, orientation and colour set (DEVMODEW), checked by its driver."""
     ctypes, wintypes = _win()
-    g, ws = ctypes.windll.gdi32, ctypes.windll.winspool
+    ws = ctypes.windll.winspool
+    h = wintypes.HANDLE()
+    if not ws.OpenPrinterW(name, ctypes.byref(h), None):
+        return None
+    try:
+        size = ws.DocumentPropertiesW(None, h, name, None, None, 0)
+        if size <= 0:
+            return None
+        dm = ctypes.create_string_buffer(size)
+        if ws.DocumentPropertiesW(None, h, name, dm, None, 2) < 0:            # DM_OUT_BUFFER: the driver's current settings
+            return None
+        put = lambda off, val, n=2: ctypes.memmove(ctypes.addressof(dm) + off, int(val).to_bytes(n, "little", signed=True), n)
+        fields = int.from_bytes(dm.raw[72:76], "little") | 0x1 | 0x2                    # DM_ORIENTATION | DM_PAPERSIZE
+        put(76, 2 if landscape else 1)
+        if paper:                                                                        # a standard paper (A5 = 11)
+            put(78, paper)
+            fields &= ~(0x4 | 0x8)
+        else:                                                                            # the label's own size (tenths of a mm)
+            put(78, 256)
+            put(80, int(round((w_mm if landscape else h_mm) * 10)))
+            put(82, int(round((h_mm if landscape else w_mm) * 10)))
+            fields |= 0x4 | 0x8
+        if color is not None:
+            put(92, 2 if color else 1)                                                   # DMCOLOR_COLOR / MONOCHROME
+            fields |= 0x800
+        put(94, 1)                                                                       # one-sided
+        fields |= 0x1000
+        put(72, fields, 4)
+        if ws.DocumentPropertiesW(None, h, name, dm, dm, 2 | 8) < 0:                     # DM_OUT_BUFFER | DM_IN_BUFFER: the driver checks it
+            return None
+        return dm
+    finally:
+        ws.ClosePrinter(h)
+
+
+def gdi_pages(name, pages, w_mm, h_mm, paper=0, landscape=False, color=None, title="Gamal"):
+    """Print pictures, one per page, through Windows' ordinary printing: the page set to the paper (A5) or the label size,
+    each picture stretched to the page at the printer's own resolution. Raises OSError('printer_unavailable') when refused."""
+    ctypes, wintypes = _win()
+    g = ctypes.windll.gdi32
     g.CreateDCW.restype = wintypes.HDC
     g.CreateDCW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
-    # the printer's own settings, with the paper set to the label's size (tenths of a millimetre)
-    h = wintypes.HANDLE()
     dm = None
-    if ws.OpenPrinterW(name, ctypes.byref(h), None):
-        try:
-            size = ws.DocumentPropertiesW(None, h, name, None, None, 0)
-            if size > 0:
-                dm = ctypes.create_string_buffer(size)
-                if ws.DocumentPropertiesW(None, h, name, dm, None, 2) < 0:       # DM_OUT_BUFFER
-                    dm = None
-                else:
-                    # DEVMODEW: dmFields at 72, dmOrientation 76, dmPaperSize 78, dmPaperLength 80, dmPaperWidth 82
-                    fields = int.from_bytes(dm.raw[72:76], "little") | 0x2 | 0x4 | 0x8 | 0x1
-                    ctypes.memmove(ctypes.addressof(dm) + 72, fields.to_bytes(4, "little"), 4)
-                    ctypes.memmove(ctypes.addressof(dm) + 76, (1).to_bytes(2, "little"), 2)                     # portrait
-                    ctypes.memmove(ctypes.addressof(dm) + 78, (256).to_bytes(2, "little"), 2)                   # DMPAPER_USER
-                    ctypes.memmove(ctypes.addressof(dm) + 80, int(round(h_mm * 10)).to_bytes(2, "little", signed=True), 2)
-                    ctypes.memmove(ctypes.addressof(dm) + 82, int(round(w_mm * 10)).to_bytes(2, "little", signed=True), 2)
-        finally:
-            ws.ClosePrinter(h)
+    try:
+        dm = _devmode(name, w_mm, h_mm, paper, landscape, color)
+    except Exception:
+        dm = None
     hdc = g.CreateDCW("WINSPOOL", name, None, dm)
     if not hdc:
         raise OSError("printer_unavailable")
@@ -284,16 +313,12 @@ def gdi_print(name, img, w_mm, h_mm, copies=1, title="Gamal label"):
         dx, dy = g.GetDeviceCaps(hdc, 88), g.GetDeviceCaps(hdc, 90)
         offx, offy = g.GetDeviceCaps(hdc, 112), g.GetDeviceCaps(hdc, 113)      # the edge the printer cannot reach
         tw, th = int(round(w_mm / 25.4 * dx)), int(round(h_mm / 25.4 * dy))
-        pic = img.convert("1").resize((tw, th), Image.NEAREST)
-        rgb = pic.convert("RGB")
-        bmp = rgb.tobytes("raw", "BGR", (tw * 3 + 3) & ~3, -1)
 
         class BIH(ctypes.Structure):
             _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
                         ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
                         ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long), ("biYPelsPerMeter", ctypes.c_long),
                         ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
-        bi = BIH(ctypes.sizeof(BIH), tw, th, 1, 24, 0, len(bmp), 0, 0, 0, 0)
 
         class DOCINFOW(ctypes.Structure):
             _fields_ = [("cbSize", ctypes.c_int), ("lpszDocName", wintypes.LPCWSTR), ("lpszOutput", wintypes.LPCWSTR),
@@ -302,9 +327,15 @@ def gdi_print(name, img, w_mm, h_mm, copies=1, title="Gamal label"):
         if g.StartDocW(hdc, ctypes.byref(doc)) <= 0:
             raise OSError("printer_unavailable")
         try:
-            for _ in range(max(1, min(50, int(copies)))):
-                g.StartPage(hdc)
-                g.StretchDIBits(hdc, -offx, -offy, tw, th, 0, 0, tw, th, bmp, ctypes.byref(bi), 0, 0x00CC0020)   # SRCCOPY
+            g.SetStretchBltMode(hdc, 4)                                         # HALFTONE: a smooth picture when scaled
+            for img in pages:
+                rgb = img.convert("RGB")
+                sw, sh = rgb.size
+                bmp = rgb.tobytes("raw", "BGR", (sw * 3 + 3) & ~3, -1)
+                bi = BIH(ctypes.sizeof(BIH), sw, sh, 1, 24, 0, len(bmp), 0, 0, 0, 0)
+                if g.StartPage(hdc) <= 0:
+                    raise OSError("printer_unavailable")
+                g.StretchDIBits(hdc, -offx, -offy, tw, th, 0, 0, sw, sh, bmp, ctypes.byref(bi), 0, 0x00CC0020)   # SRCCOPY
                 g.EndPage(hdc)
         finally:
             g.EndDoc(hdc)

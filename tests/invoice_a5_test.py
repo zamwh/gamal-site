@@ -1,0 +1,235 @@
+"""The sale invoice on the approved A5 design (Dec 2026): drawn here, printed straight to the printer (two A5 pages: customer's
+copy and shop's copy, the paper, orientation and colour set in the printer's own settings), found by number or date in the
+program and on Telegram (month, then day, with buttons), shared on WhatsApp as a link that opens the same picture on the site."""
+import asyncio, ctypes, json, os, re, shutil, subprocess, sys, tempfile, threading, time, types, urllib.request, urllib.parse, urllib.error
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pos_harness as H
+from playwright.async_api import async_playwright
+import numpy as np
+import app as appmod
+import core, invoice_render as R, invoice_link as IL, label_print as LP
+res = []
+def check(n, ok, i=''): res.append(bool(ok)); print(('PASS ' if ok else 'FAIL ') + n, '' if ok else str(i)[:300])
+app, api = H.make_app(); s = app.store
+own = s.one("SELECT id FROM users WHERE username='owner'")["id"]
+codes = [r["code"] for r in s.q("SELECT code FROM pieces WHERE status='available' ORDER BY code LIMIT 12")]
+inv = s.invoice(s.create_sale(own, [{"code": c} for c in codes[:3]], "محمد أحمد", "777123456")["number"])
+
+# ---- the picture
+k = 300 / 72
+pages = R.render(inv)
+check('1 one print = two A5 pages (customer, shop), 300 dpi, on its side', len(pages) == 2 and pages[0].size == (2481, 1754))
+a = np.asarray(pages[0].convert('L')); bg = np.asarray(R._Page('customer', 300).img.convert('L'))
+def inked(x0, x1, y0, y1):
+    sl = (slice(int((y0 + R.TOP) * k), int((y1 + R.TOP) * k)), slice(int(x0 * k), int(x1 * k)))
+    return int(((a[sl] < 110) & (bg[sl] > 200)).sum())
+check('2 the number, date, customer, three lines, total and words are written in their places',
+      all(inked(*b) > 40 for b in [(40, 146, 96, 110), (470, 545, 95, 108), (125, 530, 121, 136), (69, 322, 167, 183), (69, 322, 200, 216),
+                                    (461, 548, 298, 318), (168, 408, 299, 317)]) and inked(69, 322, 216, 232) == 0)
+check('3 nothing written outside the boxes (the frame, logo and QR stay clean)', inked(0, 595, -6, 90) == 0 and inked(415, 585, 323, 384) == 0)
+check('4 the shop copy has the same writing on the shop design', np.asarray(pages[1].convert('L'))[int((121 + R.TOP) * k):int((136 + R.TOP) * k), int(125 * k):int(530 * k)].min() < 110)
+big = dict(inv, number="DS000900", items=[dict(inv["items"][0], code="D%06d" % i) for i in range(9)])
+check('5 nine pieces: two pairs of pages (8 lines a page)', len(R.render(big)) == 4)
+check('6 weights split into grams and ملي (thousandths)', [R._weight_parts(w) for w in (12.35, 4, 0.999, 1.9996)] == [('12', '350'), ('4', '000'), ('0', '999'), ('2', '000')])
+pdf = R.pdf(inv)
+check('7 the PDF has the two A5 pages', pdf[:4] == b'%PDF' and len(re.findall(rb'/Type\s*/Page[^s]', pdf)) == 2, len(re.findall(rb'/Type\s*/Page[^s]', pdf)))
+
+# ---- Windows printing (the calls Windows gets, recorded)
+from ctypes import wintypes
+calls = []
+class FakeWS:
+    def __getattr__(self, n):
+        def f(*a):
+            calls.append((n, a))
+            if n == 'DocumentPropertiesW':
+                if a[3] is None: return 220
+                if a[5] == 10: calls.append(('dm', bytes(a[3].raw[:100])))
+                return 1
+            if n == 'GetDeviceCaps': return {88: 600, 90: 600, 112: 50, 113: 40}.get(a[1], 0)
+            if n == 'CreateDCW': calls.append(('dc_dm', a[3] is not None)); return 5
+            if n in ('StartDocW', 'StartPage'): return 1
+            if n == 'StretchDIBits': calls.append(('page', a[3], a[4], a[7], a[8]))
+            return 1
+        return f
+fake = types.SimpleNamespace(**{n: getattr(ctypes, n) for n in dir(ctypes) if not n.startswith('__')})
+fake.windll = types.SimpleNamespace(winspool=FakeWS(), gdi32=FakeWS())
+real_win = LP._win; LP._win = lambda: (fake, wintypes)
+LP.gdi_pages('HP Color', pages, 210.0, 148.5, paper=11, landscape=True, color=True)
+dm = [c[1] for c in calls if c[0] == 'dm'][0]
+fields = int.from_bytes(dm[72:76], 'little')
+check('8 the printer\'s own settings get A5, on its side, in colour, one-sided (checked by its driver)',
+      int.from_bytes(dm[76:78], 'little') == 2 and int.from_bytes(dm[78:80], 'little') == 11 and int.from_bytes(dm[92:94], 'little') == 2
+      and fields & 0x1 and fields & 0x2 and fields & 0x800 and fields & 0x1000 and not fields & 0x4 and ('dc_dm', True) in calls, (fields, dm[76:80]))
+pg = [c for c in calls if c[0] == 'page']
+check('9 two pages, each stretched to the whole A5 at the printer\'s resolution (600 dpi)', len(pg) == 2 and pg[0][1:3] == (4961, 3508) and pg[0][3:5] == (2481, 1754), pg)
+names = [c[0] for c in calls]
+check('10 the job is opened and closed properly', names.count('StartPage') == 2 and names.count('EndPage') == 2 and 'EndDoc' in names and names[-1] == 'DeleteDC')
+calls.clear(); LP.gdi_pages('HP Color', pages[:1], 210.0, 148.5, paper=11, landscape=True, color=False)
+dm = [c[1] for c in calls if c[0] == 'dm'][0]
+check('11 «black and white» sets the printer to monochrome', int.from_bytes(dm[92:94], 'little') == 1)
+LP._win = real_win
+
+# ---- the program: print, one at a time, lock free, answers, log
+api._uid = own
+real_plat = appmod.sys.platform; appmod.sys.platform = 'win32'
+got = {}
+def fake_pages(name, pgs, w, h, paper=0, landscape=False, color=None, title=''):
+    got.update(name=name, n=len(pgs), size=pgs[0].size, paper=paper, land=landscape, color=color); time.sleep(.5)
+LP.gdi_pages = fake_pages
+LP.default_printer = lambda: 'Default Printer'
+seen = {}
+t = threading.Thread(target=lambda: seen.setdefault('r', api.print_invoice(inv['number'], {'pr': 'HP Color', 'copies': 'both', 'color': '1'}))); t.start(); time.sleep(.15)
+other = app.lock.acquire(timeout=.2)
+if other: app.lock.release()
+busy = api.print_invoice(inv['number'], {})
+t.join()
+check('12 print: both copies on A5 (paper 11) on its side, in colour, on the chosen printer', seen['r'] == {'ok': True, 'data': True}
+      and got == {'name': 'HP Color', 'n': 2, 'size': (2481, 1754), 'paper': 11, 'land': True, 'color': True}, (seen, got))
+check('13 a second print meanwhile answers «busy», and sales keep the lock', busy == {'ok': True, 'data': 'busy'} and other)
+api.print_invoice(inv['number'], {'copies': 'customer', 'color': '0'})
+check('14 «customer copy only» and «black and white», default printer', got['n'] == 1 and got['color'] is False and got['name'] == 'Default Printer', got)
+api.print_invoice(inv['number'], {'dx': 3})
+real_data = api._invoice_data; api._invoice_data = lambda n: big
+check('15 a big invoice prints all its pages', api.print_invoice(big['number'], {})['data'] is True and got['n'] == 4)
+api._invoice_data = real_data
+LP.gdi_pages = lambda *a, **k: (_ for _ in ()).throw(OSError('printer_unavailable'))
+r1 = api.print_invoice(inv['number'], {})
+LP.default_printer = lambda: ''
+r2 = api.print_invoice(inv['number'], {})
+check('16 a stopped printer / no printer are plain answers', r1['data'] == 'printer_unavailable' and r2['data'] == 'no_printer', (r1, r2))
+log = open(os.path.join(s.base_dir, 'print.log'), encoding='utf-8').read()
+check('17 every invoice print leaves a line in print.log', ('invoice %s (both)' % inv['number']) in log and 'printer_unavailable' in log)
+appmod.sys.platform = real_plat
+check('18 off Windows the program says so', api.print_invoice(inv['number'], {})['data'] == 'not_windows')
+check('19 the invoice window gets the picture', api.invoice_png(inv['number'])['data'].startswith('data:image/png;base64,'))
+
+# ---- finding invoices in the program
+L = lambda **kw: [r['number'] for r in api.list_invoices(kw.get('kind'), kw.get('q', ''), kw.get('day', ''))['data']]
+today = inv['created_at'][:10]
+check('20 search by part of the number, by the customer\'s name or phone, by day and by month',
+      inv['number'] in L(q=inv['number'][-3:]) and L(q='محمد') == [inv['number']] and L(q='777123') == [inv['number']]
+      and inv['number'] in L(day=today) and inv['number'] in L(day=today[:7]) and L(day='2001-01-01') == [] and L(day='junk') != [])
+
+# ---- WhatsApp share
+u = api.invoice_share(inv['number'])['data']
+check('21 not linked to the server: WhatsApp opens the customer\'s chat with the total', u.startswith('https://wa.me/967777123456?text=') and 'الإجمالي' in urllib.parse.unquote(u), u[:80])
+s.set_setting('sync', dict(s.setting('sync', {}) or {}, url='https://almshrqigold.com', key='BRANCHKEY123'))
+import sync_client
+c0 = sync_client._cfg(s)
+u = urllib.parse.unquote(api.invoice_share(inv['number'])['data'])
+m = re.search(r'https://almshrqigold\.com/i/([A-Z0-9-]+)/([0-9a-f]{12})', u)
+check('22 linked: the message carries the invoice link, signed with the branch key', bool(m) and m.group(1) == inv['number'] and IL.check([c0.get('key')], m.group(1), m.group(2)), (c0, u[:200]))
+check('23 a changed number or a wrong signature is refused', m and not IL.check([c0.get('key')], 'DS999999', m.group(2)) and not IL.check(['OTHER'], m.group(1), m.group(2)))
+
+# ---- Telegram (server side)
+import invoices_tg as V, telegram_bot, staff_menu
+s.set_setting('pos_keys', {str(inv['branch_id']): 'BRANCHKEY123'})
+s.db.execute("CREATE TABLE IF NOT EXISTS pos_refs (ref TEXT PRIMARY KEY, invoice TEXT, branch TEXT, ts TEXT)")
+s.db.execute("INSERT OR REPLACE INTO pos_refs VALUES (?,?,?,?)", ('A-PS000777', inv['number'], inv['branch_id'], core.now())); s.db.commit()
+t1, kb = V.months(s)
+check('24 Telegram: months with their invoice counts', 'الشهر' in t1 and kb['inline_keyboard'][0][0]['callback_data'] == 'v:m:' + today[:7])
+t2, kb = V.days(s, today[:7])
+check('25 then the days of the month that have invoices', any(b['callback_data'] == 'v:d:' + today for r in kb['inline_keyboard'] for b in r))
+t3, kb = V.day_list(s, today)
+labels = [b['text'] for r in kb['inline_keyboard'] for b in r]
+check('26 then the day\'s invoices, shown with the number on the customer\'s paper', any(l.startswith('PS000777 ·') for l in labels), labels)
+num, msg, _ = V.search(s, 'ps000777')
+check('27 typing the paper\'s number finds the invoice', num == inv['number'], (num, msg))
+iv, cap, btn = V.card(s, inv['number'])
+share = [b for b in btn if b.get('url', '').startswith('https://wa.me/')]
+link = urllib.parse.unquote(share[0]['url']) if share else ''
+check('28 the card: paper number, customer, total, PDF button, WhatsApp share with the signed link',
+      iv['number'] == 'PS000777' and 'محمد أحمد' in cap and share and share[0]['url'].startswith('https://wa.me/967777123456?text=')
+      and '/i/PS000777/' + IL.sig('BRANCHKEY123', 'PS000777') in link and any(b.get('callback_data', '').startswith('v:p:') for b in btn), (cap, btn))
+class App2: pass
+a2 = App2(); a2.lock = threading.RLock(); a2.store = s; a2.public_url = 'https://x'
+bot = telegram_bot.Bot.__new__(telegram_bot.Bot); bot.app = a2; bot.inv_wait = {}
+out = []
+bot.call = lambda token, method, data=None, timeout=35: out.append((method, data or {})) or {'ok': True, 'result': {}}
+bot.upload = lambda token, method, fields, files: out.append(('upload:' + method, fields, {k: os.path.getsize(v) for k, v in files.items()})) or {'ok': True}
+bot.send = lambda token, chat, text, buttons=None, markup=None: out.append(('send', text, markup))
+for cb in ('v:menu', 'v:cal', 'v:m:' + today[:7], 'v:d:' + today, 'v:last', 'v:i:' + inv['number'], 'v:p:' + inv['number'], 'v:m:junk', 'v:d:junk', 'v:i:NOPE'):
+    bot._invoices('T', 111, cb, 9)
+ph = [o for o in out if o[0] == 'upload:sendPhoto']
+docs = [o for o in out if o[0] == 'upload:sendDocument']
+check('29 pressing the buttons: the invoice comes as a picture with its buttons, the PDF as a document, junk never crashes',
+      ph and ph[0][2]['photo'] > 50000 and 'reply_markup' in ph[0][1] and docs and docs[0][2]['document'] > 50000
+      and out[-1][0] == 'send' and 'ما قدرت' in out[-1][1], [o[0] for o in out])
+out.clear(); bot.inv_wait[111] = time.time(); bot._invoice_search('T', 111, 'PS000777')
+check('30 a typed number opens the invoice picture', out and out[0][0] == 'upload:sendPhoto')
+check('31 the staff keyboard has «🧾 الفواتير» and staff get the new keyboard', any('الفواتير' in t for row in staff_menu.SECTIONS for t in row) and staff_menu.VERSION >= 6
+      and staff_menu.section_name('🧾 الفواتير') == 'الفواتير')
+
+# ---- the site page behind the link (a real server)
+DATA = tempfile.mkdtemp()
+st = core.Store('demo', DATA); o2 = st.one("SELECT id FROM users WHERE username='owner'")['id']
+cc = [r['code'] for r in st.q("SELECT code FROM pieces WHERE status='available' LIMIT 2")]
+iv2 = st.create_sale(o2, [{'code': c} for c in cc], 'زبون الموقع', '777000111')
+st.set_setting('pos_keys', {str(st.invoice(iv2['number'])['branch_id']): 'KEY-XYZ'})
+st.db.execute("CREATE TABLE IF NOT EXISTS pos_refs (ref TEXT PRIMARY KEY, invoice TEXT, branch TEXT, ts TEXT)")
+st.db.execute("INSERT INTO pos_refs VALUES ('B-PS000123', ?, '', ?)", (iv2['number'], core.now())); st.db.commit(); st.db.close()
+PORT = 8793
+p = subprocess.Popen([sys.executable, 'server.py', '--mode', 'demo', '--port', str(PORT), '--host', '127.0.0.1', '--data', DATA, '--admin-password', 'Test-12345'],
+                     cwd=H.ROOT, stdout=open('/tmp/inv_srv.log', 'w'), stderr=subprocess.STDOUT)
+for _ in range(40):
+    try: urllib.request.urlopen(f'http://127.0.0.1:{PORT}/api/avail', timeout=2); break
+    except Exception: time.sleep(.5)
+def get(path):
+    try:
+        r = urllib.request.urlopen(f'http://127.0.0.1:{PORT}' + path, timeout=30); return r.status, r.headers.get('Content-Type', ''), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, '', b''
+try:
+    sg = IL.sig('KEY-XYZ', 'PS000123')
+    st1 = get('/i/PS000123/' + sg); st2 = get('/i/PS000123/' + sg + '.png'); st3 = get('/i/PS000123/' + sg + '.pdf')
+    check('32 the invoice link opens the invoice picture page (hidden from search engines)', st1[0] == 200 and b'.png' in st1[2] and b'noindex' in st1[2], st1[:2])
+    check('33 ...the picture and the PDF', st2[0] == 200 and st2[1] == 'image/png' and st2[2][:4] == b'\x89PNG' and st3[0] == 200 and st3[2][:4] == b'%PDF', (st2[:2], st3[:2]))
+    check('34 a wrong signature or another number: not found', get('/i/PS000123/000000000000')[0] == 404 and get('/i/PS000124/' + sg)[0] == 404)
+    sg9 = IL.sig('KEY-XYZ', 'PS009999')
+    w = get('/i/PS009999/' + sg9)
+    check('35 a sale not synced yet: «it arrives in minutes», the page refreshes itself', w[0] == 200 and 'دقائق'.encode() in w[2] and b'refresh' in w[2])
+finally:
+    p.terminate()
+
+# ---- the screen
+STUB = """(()=>{const real=window.pywebview.api;window.__c=[];window.__r=true;window.__d=0;
+ window.pywebview={api:new Proxy({},{get:(_,m)=>['print_invoice','open_url','print_silent'].includes(m)?(...a)=>{window.__c.push([m,...a]);return new Promise(r=>setTimeout(()=>r({ok:true,data:m==='print_invoice'?window.__r:true}),window.__d))}:real[m]})}})()"""
+async def ui():
+    async with async_playwright() as pw:
+        b, pg, errs = await H.open_ui(pw, api)
+        await pg.evaluate("localStorage.removeItem('gm_a5');localStorage.setItem('gm_paper','a4')")
+        await pg.reload(); await pg.wait_for_timeout(300); await pg.evaluate("dispatchEvent(new Event('pywebviewready'))"); await pg.wait_for_timeout(500)
+        await pg.fill('#lu', 'owner'); await pg.fill('#lp', '123456'); await pg.press('#lp', 'Enter'); await pg.wait_for_timeout(1500)
+        check('36 a program still on A4 moves to A5 once', await pg.evaluate("PRINT_SIZE") == 'a5')
+        await pg.click('#nav a[data-v=set]'); await pg.wait_for_timeout(500)
+        await pg.evaluate("showPane('invoice')"); await pg.wait_for_timeout(300)
+        check('37 settings: A5 approved invoice selected, its printer, copies, colour and nudge shown',
+              await pg.evaluate("$('stPaper').value") == 'a5' and await pg.is_visible('#ivCp') and await pg.is_visible('#ivCl') and await pg.is_visible('#ivPr'))
+        await pg.select_option('#ivCp', 'customer'); await pg.select_option('#ivCl', '0'); await pg.fill('#ivPr', 'HP Color'); await pg.dispatch_event('#ivPr', 'change')
+        check('38 the choices are kept', await pg.evaluate("invGet().copies") == 'customer' and await pg.evaluate("invGet().color") == '0' and await pg.evaluate("lbGet().doc") == 'HP Color')
+        await pg.click('#nav a[data-v=inv]'); await pg.wait_for_timeout(700)
+        await pg.fill('#iq', inv['number'][-3:]); await pg.wait_for_timeout(700)
+        rows = await pg.eval_on_selector_all('#invT tr td:first-child', 'e=>e.map(x=>x.textContent)')
+        check('39 invoices screen: searching by number filters the list', inv['number'] in rows and len(rows) <= 3, rows)
+        await pg.fill('#iq', 'لا يوجد أبداً'); await pg.wait_for_timeout(700)
+        check('40 nothing found says so', 'ما فيه فواتير' in await pg.inner_text('#invT'))
+        await pg.fill('#iq', ''); await pg.fill('#imon', inv['created_at'][:7]); await pg.dispatch_event('#imon', 'change'); await pg.wait_for_timeout(700)
+        check('41 by month', inv['number'] in await pg.inner_text('#invT'))
+        await pg.evaluate(STUB)
+        await pg.evaluate(f"api('invoice','{inv['number']}').then(printInvoice)"); await pg.wait_for_timeout(1500)
+        src = await pg.evaluate("($('invPv')||{}).src||''")
+        check('42 the invoice window shows the approved design picture', src.startswith('data:image/png;base64,'))
+        await pg.evaluate("window.__d=600; doPrint(); doPrint()"); await pg.wait_for_timeout(100)
+        c = await pg.evaluate("__c")
+        check('43 «print» sends this invoice straight to the program with the settings, once', len(c) == 1 and c[0][0] == 'print_invoice' and c[0][1] == inv['number']
+              and c[0][2]['copies'] == 'customer' and c[0][2]['color'] == '0' and c[0][2]['pr'] == 'HP Color', c)
+        await pg.wait_for_timeout(800)
+        await pg.evaluate("window.__c=[]; sendWA()"); await pg.wait_for_timeout(600)
+        c = await pg.evaluate("__c")
+        check('44 the WhatsApp button opens WhatsApp with the invoice', c and c[0][0] == 'open_url' and c[0][1].startswith('https://wa.me/'), c)
+        await pg.evaluate("window.__r='printer_unavailable'; window.__d=0; doPrint()"); await pg.wait_for_timeout(300)
+        check('45 a stopped printer is said plainly', 'مطفأة' in await pg.inner_text('#toast'))
+        check('46 no script errors', not errs, errs[:3])
+        await b.close()
+asyncio.run(ui())
+print('%d/%d passed' % (sum(res), len(res))); sys.exit(0 if all(res) else 1)

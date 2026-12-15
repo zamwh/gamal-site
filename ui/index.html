@@ -438,6 +438,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 @media(max-width:1250px){.kpis{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))!important}}
 .lbqr{display:flex;gap:16px;align-items:center;margin:6px 0 14px;padding:14px;border-radius:16px;background:var(--glass2);border:1px solid var(--line)}
 .lbqr img{width:170px;height:170px;background:#fff;padding:10px;border-radius:12px;flex:none}
+#updSt:empty{display:none}
 .lbqr p{margin:4px 0 10px;font-size:13px;line-height:1.6}
 </style>
 </head>
@@ -469,9 +470,8 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
         <input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
         <button type="button" class="go" onclick="doLogin()" aria-label="دخول"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
       </div>
-      <p style="margin-top:10px"><a href="#" onclick="event.preventDefault();forgotPw()" style="color:var(--gold,#c9a227);font-size:14px">نسيت كلمة السر؟</a></p>
-      <p style="margin-top:8px"><a href="#" id="updBtn" onclick="event.preventDefault();updNow()" style="color:var(--gold,#c9a227);font-size:14px">⟳ إحضار التحديثات الآن</a></p>
-      <p class="mut" id="updSt" style="font-size:13px;margin-top:4px;min-height:1em"></p>
+      <p style="margin-top:10px"><a href="#" onclick="event.preventDefault();forgotPw()" style="color:var(--gold,#c9a227);font-size:14px">نسيت كلمة السر؟</a><span class="mut" style="margin:0 8px">·</span><a href="#" id="updBtn" onclick="event.preventDefault();updNow()" style="color:var(--gold,#c9a227);font-size:14px">⟳ إحضار التحديثات الآن</a></p>
+      <p class="mut" id="updSt" style="font-size:13px;margin-top:4px"></p>
       <p class="mut" id="demoHint" style="font-size:13px;margin-top:14px"></p>
     </div>
     <div id="setupForm" style="display:none;text-align:right">
@@ -594,7 +594,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
     </section>
     <!-- invoices -->
     <section class="view" id="v-inv">
-      <div class="vh"><h2>الفواتير والسندات</h2><span class="sp"></span><select id="ik" onchange="loadInvoices()" style="width:180px"><option value="">الكل</option><option value="sale">فواتير البيع</option><option value="purchase">سندات الشراء</option></select></div>
+      <div class="vh"><h2>الفواتير والسندات</h2><span class="sp"></span><input id="iq" placeholder="رقم الفاتورة أو اسم/جوال العميل" style="width:240px" oninput="clearTimeout(this._t);this._t=setTimeout(loadInvoices,300)"><input id="iday" type="date" style="width:160px" onchange="$('imon').value='';loadInvoices()" title="يوم"><input id="imon" type="month" style="width:150px" onchange="$('iday').value='';loadInvoices()" title="شهر"><button class="btn sm" onclick="$('iq').value='';$('iday').value='';$('imon').value='';loadInvoices()">الكل</button><select id="ik" onchange="loadInvoices()" style="width:160px"><option value="">الكل</option><option value="sale">فواتير البيع</option><option value="purchase">سندات الشراء</option></select></div>
       <div class="glass card"><div class="tw"><table id="invT"></table></div></div>
     </section>
     <!-- reservations -->
@@ -661,9 +661,17 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
           </div>
           <div class="sp-p" data-p="invoice">
             <h2>تصميم الفاتورة والطباعة</h2><p class="mut sub">الفاتورة صفحة كاملة على طابعة المحل العادية.</p>
-            <div class="grid g2"><div><label>حجم الورق</label><select id="stPaper" onchange="PRINT_SIZE=this.value;try{localStorage.setItem('gm_paper',this.value)}catch(e){}"><option value="a4">A4</option><option value="a5">A5</option><option value="th80">حراري 80 مم (طابعة الإيصالات)</option><option value="th58">حراري 58 مم (طابعة صغيرة)</option></select></div>
+            <div class="grid g2"><div><label>حجم الورق</label><select id="stPaper" onchange="PRINT_SIZE=this.value;try{localStorage.setItem('gm_paper',this.value)}catch(e){};invOptsShow()"><option value="a5">A5 — الفاتورة المعتمدة (نسخة العميل + نسخة المحل)</option><option value="a4">A4</option><option value="th80">حراري 80 مم (طابعة الإيصالات)</option><option value="th58">حراري 58 مم (طابعة صغيرة)</option></select></div>
             <div><label>الطباعة بعد البيع</label><select id="stAuto" onchange="AUTO_PRINT=this.value==='1';try{localStorage.setItem('gm_autoprint',this.value)}catch(e){}"><option value="1">تلقائية بدون نافذة</option><option value="0">أطبع بنفسي</option></select></div></div>
-            <p class="mut" style="font-size:13px;margin-top:12px">الطابعة المستخدمة هي الطابعة الافتراضية في ويندوز (الإعدادات ← الطابعات).</p>
+            <div id="invOpts">
+              <div class="grid g2" style="margin-top:12px"><div><label>طابعة الفواتير (فاضي = الطابعة الافتراضية في ويندوز)</label><input id="ivPr" list="prnList2" placeholder="اختر من القائمة" onchange="invOptsSave()"><datalist id="prnList2"></datalist></div>
+                <div><label>النسخ في كل طباعة</label><select id="ivCp" onchange="invOptsSave()"><option value="both">نسخة العميل + نسخة المحل (ورقتين)</option><option value="customer">نسخة العميل فقط</option><option value="shop">نسخة المحل فقط</option></select></div></div>
+              <div class="grid g2"><div><label>الألوان</label><select id="ivCl" onchange="invOptsSave()"><option value="1">ملونة</option><option value="0">أبيض وأسود (توفير حبر)</option><option value="auto">حسب إعداد الطابعة</option></select></div>
+                <div class="grid g2" style="gap:8px"><div><label>تحريك يمين/يسار (مم)</label><input id="ivDx" type="number" step="0.5" value="0" onchange="invOptsSave()"></div><div><label>تحريك فوق/تحت (مم)</label><input id="ivDy" type="number" step="0.5" value="0" onchange="invOptsSave()"></div></div></div>
+              <p class="mut" style="font-size:13px;margin-top:8px">الفاتورة تطلع على ورق A5 بالعرض، مباشرة من البرنامج إلى الطابعة، والبرنامج يضبط الورق والألوان في تعريف الطابعة بنفسه.</p>
+              <div class="row"><button class="btn" onclick="invTestPrint()">جرّب طباعة آخر فاتورة</button><span id="ivTst" class="mut" style="font-size:13px"></span></div>
+            </div>
+            <p class="mut" id="invOther" style="font-size:13px;margin-top:12px">الطابعة المستخدمة هي طابعة الفواتير في «الأجهزة والملصقات»، أو الافتراضية في ويندوز.</p>
           </div>
           <div class="sp-p" data-p="devices">
             <h2>الأجهزة: الطابعات والقارئات</h2><p class="mut sub">وصّل الجهاز بالكمبيوتر والبرنامج يتعرّف عليه، يثبّت تعريفه لو يحتاج، ويضبط الطابعة والورق لحاله.</p>
@@ -1049,11 +1057,11 @@ async function loadRes(){const rows=await api('reservations');const can=['owner'
   $('resT').innerHTML='<tr><th>رقم الحجز</th><th>القطعة</th><th>الزبون</th><th>السعر وقت الطلب</th><th>العربون</th><th>الحالة</th><th>ينتهي</th><th></th></tr>'+rows.map(r=>`<tr><td>${r.number}</td><td>${esc(r.type)} <span class="mut">${r.code}</span>${BC('<div class="mut" style="font-size:12px">'+esc(r.branch_name)+'</div>')}</td><td>${esc(r.customer_name)}<div class="mut">${esc(r.customer_phone)}</div></td><td>${fmt(r.quoted_price)}</td><td class="gold-t">${fmt(r.deposit)}</td><td><span class="pill ${r.status}">${ST[r.status]}</span></td><td class="mut">${esc(r.expires_at||'')}</td><td>${r.status==='pending'&&can?`<button class="btn sm gold" onclick="if(confirm('تأكدت إن العربون وصل فعلاً؟'))api('confirm_reservation','${r.number}').then(loadRes)">تأكيد وصول العربون</button> `:''}${r.status==='active'?`<button class="btn sm" onclick="api('close_reservation','${r.number}','extended','').then(loadRes)">تمديد</button> `:''}${['pending','active'].includes(r.status)?`<button class="btn sm red" onclick="const n=prompt('سبب الإلغاء');if(n!==null)api('close_reservation','${r.number}','cancelled',n).then(loadRes)">إلغاء</button>`:''}</td></tr>`).join('')}
 
 /* invoices */
-async function loadInvoices(){const rows=await api('list_invoices',$('ik').value);
-  $('invT').innerHTML='<tr><th>الرقم</th><th>النوع</th><th>الزبون</th><th>المبلغ</th>'+BC('<th>الفرع</th>')+'<th>الموظف</th><th>التاريخ</th><th>الحالة</th><th></th></tr>'+rows.map(i=>`<tr><td>${i.number}</td><td>${i.kind==='sale'?'بيع':'شراء'}</td><td>${esc(i.customer_name||'')}</td><td class="gold-t">${fmt(i.total)}</td>${BC('<td>'+esc(i.branch_name)+'</td>')}<td>${esc(i.user_name)}</td><td class="mut">${esc(i.created_at)}</td><td><span class="pill ${i.status==='void'?'inactive':'available'}">${ST[i.status]}</span></td><td><button class="btn sm" onclick="api('invoice','${i.number}').then(printInvoice)">طباعة</button> ${i.kind==='sale'&&i.status==='ok'&&['owner','manager'].includes(USER.role)?`<button class="btn sm red" onclick="const r=prompt('سبب الإلغاء');if(r)api('void_invoice','${i.number}',r).then(loadInvoices)">إلغاء</button>`:''}</td></tr>`).join('')}
+async function loadInvoices(){const rows=await api('list_invoices',$('ik').value,($('iq')||{}).value||'',($('iday')||{}).value||($('imon')||{}).value||'');
+  $('invT').innerHTML='<tr><th>الرقم</th><th>النوع</th><th>الزبون</th><th>المبلغ</th>'+BC('<th>الفرع</th>')+'<th>الموظف</th><th>التاريخ</th><th>الحالة</th><th></th></tr>'+(rows.length?'':'<tr><td colspan="9" class="mut" style="text-align:center;padding:18px">ما فيه فواتير بهذا البحث</td></tr>')+rows.map(i=>`<tr><td>${i.number}</td><td>${i.kind==='sale'?'بيع':'شراء'}</td><td>${esc(i.customer_name||'')}</td><td class="gold-t">${fmt(i.total)}</td>${BC('<td>'+esc(i.branch_name)+'</td>')}<td>${esc(i.user_name)}</td><td class="mut">${esc(i.created_at)}</td><td><span class="pill ${i.status==='void'?'inactive':'available'}">${ST[i.status]}</span></td><td style="white-space:nowrap"><button class="btn sm" onclick="api('invoice','${i.number}').then(printInvoice)">عرض وطباعة</button> ${i.kind==='sale'?`<button class="btn sm" onclick="shareInvoice('${i.number}')">واتساب</button> `:''}${i.kind==='sale'&&i.status==='ok'&&['owner','manager'].includes(USER.role)?`<button class="btn sm red" onclick="const r=prompt('سبب الإلغاء');if(r)api('void_invoice','${i.number}',r).then(loadInvoices)">إلغاء</button>`:''}</td></tr>`).join('')}
 
 /* printing: a full-page invoice on the shop's normal printer (A4 or A5), printed by itself after each sale */
-let PRINT_SIZE=(()=>{try{return localStorage.getItem('gm_paper')||'a4'}catch(e){return 'a4'}})();
+let PRINT_SIZE=(()=>{try{let v=localStorage.getItem('gm_paper');if(!localStorage.getItem('gm_a5')){localStorage.setItem('gm_a5','1');if(!v||v==='a4'){v='a5';localStorage.setItem('gm_paper','a5')}}return v||'a5'}catch(e){return 'a5'}})();    // Dec 2026: the approved invoice is A5
 let AUTO_PRINT=(()=>{try{return localStorage.getItem('gm_autoprint')!=='0'}catch(e){return true}})();
 const PAYN={cash:'نقداً',transfer:'تحويل',mixed:'نقد وتحويل'};
 function invHTML(inv){const sale=inv.kind==='sale',s=inv.shop||{};const disc=(inv.items||[]).reduce((a,i)=>a+(i.making_discount||0),0);
@@ -1077,15 +1085,31 @@ function waLink(inv){let ph=String(inv.customer_phone||'').replace(/[^0-9]/g,'')
   inv.items.forEach(i=>L.push(`• ${i.description}${i.code?' ('+i.code+')':''} — عيار ${i.karat} — ${(+i.weight).toFixed(2)} جم — ${fmt(i.line_total)} ريال`));
   L.push('',`الإجمالي: ${fmt(inv.total)} ريال يمني`,`رمز التحقق: ${String(inv.signature||'').slice(0,10)}`,'','شكراً لثقتكم، نتشرف بخدمتكم دائماً.');
   return 'https://wa.me/'+ph+'?text='+encodeURIComponent(L.join('\n'))}
-async function sendWA(){const inv=window._lastInv;const u=waLink(inv);if(!u){toast('ما فيه رقم جوال للعميل في الفاتورة');return}try{await api('open_url',u)}catch(e){}}
+async function sendWA(){const inv=window._lastInv;if(inv&&inv.kind==='sale')return shareInvoice(inv.number);const u=waLink(inv);if(!u){toast('ما فيه رقم جوال للعميل في الفاتورة');return}try{await api('open_url',u)}catch(e){}}
+async function shareInvoice(no){try{const u=await api('invoice_share',no);await api('open_url',u);toast('انفتح واتساب: أرسل الرسالة للعميل')}catch(e){}}
+function invGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_inv')||'{}')}catch(e){}return Object.assign({copies:'both',color:'1',dx:0,dy:0},o)}
+function invOptsShow(){const a5=PRINT_SIZE==='a5';if($('invOpts'))$('invOpts').style.display=a5?'':'none';if($('invOther'))$('invOther').style.display=a5?'none':''}
+function invOptsLoad(){if(!$('ivCp'))return;const o=invGet(),l=lbGet();$('ivPr').value=l.doc||'';$('ivCp').value=o.copies;$('ivCl').value=String(o.color);$('ivDx').value=o.dx||0;$('ivDy').value=o.dy||0;invOptsShow();
+  try{window.pywebview.api.list_printers().then(r=>{if(r&&r.ok)$('prnList2').innerHTML=(r.data||[]).filter(x=>!x.virtual).map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('')})}catch(e){}}
+function invOptsSave(){const o={copies:$('ivCp').value,color:$('ivCl').value,dx:Math.max(-10,Math.min(10,+$('ivDx').value||0)),dy:Math.max(-10,Math.min(10,+$('ivDy').value||0))};
+  try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}const l=lbGet();l.doc=$('ivPr').value.trim();try{localStorage.setItem('gm_label',JSON.stringify(l))}catch(e){}toast('انحفظ')}
+async function directInvoice(no){if(!(window.pywebview&&window.pywebview.api))return false;
+  if(document.body.classList.contains('printing')){printFail('busy');return false}
+  const o=invGet(),l=lbGet();document.body.classList.add('printing');let r;
+  try{const x=await window.pywebview.api.print_invoice(no,{pr:l.doc||'',copies:o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0});r=x&&x.ok?x.data:'error'}
+  catch(e){r='error'}finally{document.body.classList.remove('printing')}
+  if(r===true)return true;if(r==='not_windows'){toast('الطباعة المباشرة تعمل على ويندوز فقط',true);return false}printFail(r);return false}
+async function invTestPrint(){const rows=await api('list_invoices','sale','','');if(!rows.length)return toast('ما فيه فواتير بيع للتجربة',true);
+  $('ivTst').textContent='جاري الطباعة…';const ok=await directInvoice(rows[0].number);$('ivTst').textContent=ok?'انطبعت الفاتورة '+rows[0].number:''}
 async function printInvoice(inv,auto){const sale=inv.kind==='sale';window._lastInv=inv;
   $('print').innerHTML=invHTML(inv);
   const wa=sale&&inv.customer_phone;
   modal(`<h2>${sale?'فاتورة':'سند'} ${esc(inv.number)}</h2><p>الإجمالي <b class="gold-t">${fmt(inv.total)}</b> ريال</p><div id="prst" class="mut" style="margin:-4px 0 10px"></div>
-  <div class="row" style="flex-wrap:wrap"><button class="btn gold" onclick="doPrint().then(s=>{$('prst').textContent=s?'انرسلت للطابعة':''})">طباعة</button>${inv.debt_voucher?`<button class="btn" onclick="printVoucher('${inv.debt_voucher}')">سند الدين</button>`:''}${wa?'<button class="btn" onclick="sendWA()">إرسال للعميل واتساب</button>':''}
+  <div class="row" style="flex-wrap:wrap"><button class="btn gold" onclick="doPrint().then(s=>{$('prst').textContent=s?'انرسلت للطابعة':''})">طباعة</button>${inv.debt_voucher?`<button class="btn" onclick="printVoucher('${inv.debt_voucher}')">سند الدين</button>`:''}${sale?'<button class="btn" onclick="sendWA()">إرسال للعميل واتساب</button>':''}
     <label class="row" style="color:var(--txt);margin:0"><input type="checkbox" ${AUTO_PRINT?'checked':''} style="width:auto" onchange="AUTO_PRINT=this.checked;try{localStorage.setItem('gm_autoprint',this.checked?'1':'0')}catch(e){}"> طباعة تلقائية بعد كل بيع</label>
   <button class="btn" onclick="closeModal()">إغلاق</button></div>
-  <div class="invprev"><div>${$('print').innerHTML}</div></div>`);
+  ${sale&&PRINT_SIZE==='a5'?`<div class="invprev" style="background:#fff;padding:8px;border-radius:10px"><img id="invPv" alt="" style="display:block;width:100%;height:auto"></div>`:`<div class="invprev"><div>${$('print').innerHTML}</div></div>`}`);
+  if(sale&&PRINT_SIZE==='a5'){try{window.pywebview.api.invoice_png(inv.number).then(r=>{const im=$('invPv');if(im&&r&&r.ok)im.src=r.data})}catch(e){}}
   if(auto&&AUTO_PRINT){$('prst').textContent='جاري الطباعة...';const ok=await doPrint();$('prst').textContent=ok?'انرسلت للطابعة تلقائياً':''}}
 async function printLabelOld(code){const l=await api('label',code);
   $('print').innerHTML=`<div class="label"><img class="qr" src="${l.qr}"><div style="flex:1"><b>${l.code}</b> · ع${l.karat}<br>${l.weight} جم · ${esc(l.type)}<br><img class="bc" src="${l.barcode}"></div></div>`;
@@ -1317,7 +1341,7 @@ function showPane(p){if(p==='count'){if(FEAT.count===false)return toast('الج�
 const _lset=loadSettings;loadSettings=async function(){$('snav').innerHTML=SNAV.map(n=>`<a data-p="${n[0]}" onclick="showPane('${n[0]}')"><svg viewBox="0 0 24 24">${n[2]}</svg>${n[1]}</a>`).join('');showPane(SPANE);
   await _lset();const s=await api('get_settings');$('shName').value=(s.shop||{}).name||'';$('shopLogoPrev').src=(s.shop||{}).logo?MB()+s.shop.logo:'/assets/logo_light.png';
   $('brT').innerHTML='<tr><th>الفرع</th><th>العنوان</th></tr>'+BR.map(b=>`<tr><td>${esc(b.name)}</td><td class="mut">${esc(b.address||'')}</td></tr>`).join('');
-  $('stPaper').value=PRINT_SIZE;$('stAuto').value=AUTO_PRINT?'1':'0';lookPills();
+  $('stPaper').value=PRINT_SIZE;invOptsLoad();$('stAuto').value=AUTO_PRINT?'1':'0';lookPills();
   try{const r=await api('restock');$('rsTh').value=r.threshold_g}catch(e){}
   $('aboutInfo').textContent=(INFO.mode==='demo'?'وضع التجربة':'الوضع الحقيقي')+' · '+(INFO.site_url||'')};
 async function saveShop(){await api('save_settings',{shop:{name:$('shName').value.trim(),phone:$('shPhone').value,address:$('shAddr').value}});INFO=await api('info');shopHeader();toast('تم حفظ بيانات المحل')}
@@ -1497,6 +1521,7 @@ const _dp=doPrint;doPrint=async function(){const f=$('print').firstElementChild,
   if(f&&f.classList&&f.classList.contains('label')){const [w,h]=lbDims(o);let st=$('pgcss');if(!st){st=document.createElement('style');st.id='pgcss';document.head.appendChild(st)}
     st.textContent=`@media print{@page{size:${w}mm ${h}mm;margin:0}}`;
     return directPrint('label',h,w,o.pr||'')}
+  const iv=window._lastInv;if(PRINT_SIZE==='a5'&&f&&f.classList&&f.classList.contains('inv')&&iv&&iv.kind==='sale')return directInvoice(iv.number);
   const h=printHeightMm();pageCss(h);return directPrint(PRINT_SIZE,h,0,o.doc||'')};
 
 function printFail(r){const m={no_printer:'ما لقيت طابعة حقيقية على الجهاز (فقط PDF). ثبّت تعريف الطابعة ثم أعد المحاولة.',no_webview:'تعذّر الوصول لمحرك الطباعة. أعد تشغيل البرنامج.',
@@ -1523,7 +1548,7 @@ function devApply(pl,quiet){if(!pl)return [];const o=lbGet(),ch=[];
   if(pl.label&&o.pr!==pl.label){o.pr=pl.label;ch.push('طابعة الملصقات: '+pl.label)}
   if(pl.label_size&&!o.szSet&&o.sz!=='tail75'&&o.sz!==pl.label_size){o.sz=pl.label_size;ch.push('مقاس الملصق '+pl.label_size.replace('x','×')+' مم')}
   try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}
-  if(pl.paper&&PRINT_SIZE!==pl.paper){PRINT_SIZE=pl.paper;try{localStorage.setItem('gm_paper',pl.paper)}catch(e){}ch.push('الورق: '+({a4:'A4',a5:'A5',th80:'حراري 80 مم',th58:'حراري 58 مم'}[pl.paper]))}
+  if(pl.paper&&PRINT_SIZE!=='a5'&&PRINT_SIZE!==pl.paper){PRINT_SIZE=pl.paper;try{localStorage.setItem('gm_paper',pl.paper)}catch(e){}ch.push('الورق: '+({a4:'A4',a5:'A5',th80:'حراري 80 مم',th58:'حراري 58 مم'}[pl.paper]))}
   if(ch.length&&!quiet)toast('انضبطت الطباعة — '+ch.join(' · '));if(ch.length&&$('lbSz'))lbLoad();if($('stPaper'))$('stPaper').value=PRINT_SIZE;return ch}
 async function devScan(){$('devNote').textContent='جاري الفحص…';let d;try{d=await api('devices_scan')}catch(e){return}
   $('devAuto').checked=!!d.auto;

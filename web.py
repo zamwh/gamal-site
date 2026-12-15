@@ -421,6 +421,38 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                     m = re.fullmatch(r"/assets/((?:fonts/)?[A-Za-z0-9_.-]+\.(png|woff2|jpg))", path)
                     if m:
                         return self._file(os.path.join(BASE, "assets", m.group(1)), CTYPES[m.group(2)])
+                    mi = re.fullmatch(r"/i/([A-Za-z0-9-]{1,30})/([0-9a-f]{12})(\.pdf|\.png)?", path)
+                    if mi:                              # the invoice a customer got on WhatsApp: the same look as the paper
+                        import invoice_link
+                        if server.limited(self._ip(), "api"):
+                            return self._send(429, {"error": "too many requests"})
+                        with app.lock:
+                            keys = list((app.store.setting("pos_keys", {}) or {}).values())
+                            ok = invoice_link.check(keys, mi.group(1), mi.group(2))
+                            inv = invoice_link.find(app.store, mi.group(1)) if ok else None
+                        if not ok:
+                            return self._send(404, {"error": "not found"})
+                        if not inv or inv.get("kind") != "sale":
+                            return self._send(200, ('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                                                    '<meta name="robots" content="noindex"><meta http-equiv="refresh" content="30"><title>الفاتورة</title></head>'
+                                                    '<body style="font-family:Tahoma,sans-serif;background:#050403;color:#f2eadb;display:grid;place-items:center;min-height:90vh;text-align:center">'
+                                                    '<p>الفاتورة توصل خلال دقائق، الصفحة تتحدث لحالها.</p></body></html>').encode(),
+                                              "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
+                        import invoice_render
+                        if mi.group(3) == ".pdf":
+                            return self._send(200, invoice_render.pdf(inv, ("customer",)), "application/pdf", "no-store",
+                                              {"Content-Disposition": 'inline; filename="invoice-%s.pdf"' % inv["number"], "X-Robots-Tag": "noindex"})
+                        if mi.group(3) == ".png":
+                            return self._send(200, invoice_render.png(inv, "customer", 1700), "image/png", "no-store", {"X-Robots-Tag": "noindex"})
+                        base = "/i/%s/%s" % (mi.group(1), mi.group(2))
+                        page = ('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                                '<meta name="robots" content="noindex,nofollow"><title>فاتورة %s · جمال المشرقي للذهب والمجوهرات</title>'
+                                '<style>body{margin:0;background:#050403;color:#f2eadb;font-family:Tahoma,sans-serif;text-align:center;padding:14px}'
+                                'img{display:block;width:100%%;max-width:1100px;margin:0 auto;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5)}'
+                                'a{display:inline-block;margin:16px 6px 4px;padding:12px 22px;border-radius:12px;background:#d9b872;color:#1a1205;text-decoration:none;font-weight:700}</style></head>'
+                                '<body><img src="%s.png" alt="فاتورة %s"><a href="%s.pdf">تحميل الفاتورة PDF</a></body></html>'
+                                % (inv["number"], base, inv["number"], base))
+                        return self._send(200, page.encode(), "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
                     if path in ("/c", "/C", "/c/", "/C/"):    # «تواصل معنا»: reached only from the QR on the printed invoice
                         with open(os.path.join(SITE_DIR, "contact.html"), "rb") as f:
                             html = f.read()

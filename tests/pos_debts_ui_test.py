@@ -32,7 +32,7 @@ async def m():
         await pg.evaluate("custAcct('771234567')"); await pg.wait_for_timeout(500)
         await pg.fill('#acA', '50000'); await pg.click("text=سداد وطباعة سند القبض"); await pg.wait_for_timeout(900)
         check('6 paying creates a receipt voucher and lowers the debt', abs(ledger.owed(s, '771234567') - (total - 150000)) < 1 and s.one("SELECT 1 FROM vouchers WHERE number='RC-00001'"), ledger.owed(s, '771234567'))
-        check('7 the receipt voucher is shown ready to print (A4 layout by default)', 'سند قبض' in await pg.inner_text('#print') and await pg.evaluate("!!document.querySelector('#print .inv.a4')"))
+        check('7 the receipt voucher is shown ready to print (A5 layout by default)', 'سند قبض' in await pg.inner_text('#print') and await pg.evaluate("!!document.querySelector('#print .inv.a5')"))
         # thermal 80 mm chosen in settings
         await pg.evaluate("closeModal()")
         await pg.click('#nav a[data-v=set]'); await pg.wait_for_timeout(600)

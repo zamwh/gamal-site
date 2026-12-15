@@ -2,6 +2,7 @@
 """Entry point: opens the staff program window and starts the local website for QR scans and the assistant."""
 import json
 import os
+import re
 import sys
 import threading
 
@@ -877,8 +878,97 @@ class Api:
     def invoice(self, number):
         return self._run(lambda: (self._need_login(), self._s.invoice(number))[1])
 
-    def list_invoices(self, kind=None):
-        return self._run(lambda: (self._need_login(), self._s.list_invoices(kind or None))[1])
+    def list_invoices(self, kind=None, q="", day=""):
+        return self._run(lambda: (self._need_login(), self._s.list_invoices(kind or None, q=q or "", day=day or ""))[1])
+
+    # ---- the sale invoice on the approved A5 design (invoice_render.py): picture, print, share
+    def _invoice_data(self, number):
+        with self._app.lock:
+            self._need_login()
+            return self._s.invoice(number)
+
+    def invoice_png(self, number):
+        """The customer's copy as a picture, for the invoice window."""
+        try:
+            import base64, invoice_render
+            return {"ok": True, "data": "data:image/png;base64," + base64.b64encode(invoice_render.png(self._invoice_data(number), "customer", 1700)).decode()}
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
+
+    def print_invoice(self, number, opts=None):
+        """Print the sale invoice on A5, straight to the printer (never through the screen's engine): the customer's copy and
+        the shop's copy as two pages. True, or a reason (no_printer / busy / printer_unavailable / error / not_windows)."""
+        if not self._uid:
+            return {"ok": False, "error": "سجّل الدخول أولاً"}
+        if sys.platform != "win32":
+            return {"ok": True, "data": "not_windows"}
+        if not Api._print_gate.acquire(blocking=False):
+            return {"ok": True, "data": "busy"}
+        import time as _t
+        t0, res, o = _t.time(), "error", opts or {}
+        try:
+            import invoice_render, label_print
+            inv = self._invoice_data(number)
+            which = {"customer": ("customer",), "shop": ("shop",)}.get(str(o.get("copies") or ""), ("customer", "shop"))
+            pr = str(o.get("pr") or "").strip() or label_print.default_printer()
+            if not pr:
+                raise OSError("no_printer")
+            pages = invoice_render.render(inv, 300, which)
+            dx, dy = float(o.get("dx") or 0), float(o.get("dy") or 0)
+            if dx or dy:
+                from PIL import Image
+                k = 300 / 25.4
+                moved = []
+                for p in pages:
+                    m = Image.new("RGB", p.size, (255, 255, 255))
+                    m.paste(p, (int(round(dx * k)), int(round(dy * k))))
+                    moved.append(m)
+                pages = moved
+            color = o.get("color")
+            label_print.gdi_pages(pr, pages, 210.0, 148.5, paper=11, landscape=True,
+                                  color=None if color in (None, "", "auto") else bool(int(color)) if str(color).isdigit() else bool(color),
+                                  title="Gamal invoice " + str(number))
+            res = True
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except OSError as e:
+            res = str(e) if str(e) in ("no_printer", "printer_unavailable") else "error"
+            self._print_log("invoice %s on %r: %s" % (number, o.get("pr") or "default", e))
+        except Exception as e:
+            self._print_log("invoice %s on %r: %r" % (number, o.get("pr") or "default", e))
+        finally:
+            Api._print_gate.release()
+        self._print_log("invoice %s (%s) on %r -> %s in %.1fs" % (number, o.get("copies") or "both", o.get("pr") or "default", res, _t.time() - t0))
+        return {"ok": True, "data": res}
+
+    def invoice_share(self, number):
+        """WhatsApp: the customer's chat (or WhatsApp's contact picker) with a short message and the invoice link, which
+        opens the same invoice picture on the shop's site. Without a link to the server: the old text message."""
+        def f():
+            import invoice_link, sync_client
+            inv = self._invoice_data(number)
+            with self._app.lock:
+                c = sync_client._cfg(self._s)
+                shop = (self._s.setting("shop", {}) or {}).get("name") or "جمال المشرقي للذهب والمجوهرات"
+            ph = re.sub(r"\D", "", str(inv.get("customer_phone") or ""))
+            if ph.startswith("00"):
+                ph = ph[2:]
+            elif ph.startswith("0"):
+                ph = "967" + ph[1:]
+            elif len(ph) == 9:
+                ph = "967" + ph
+            key = c.get("key") or ""
+            lines = [shop, "فاتورة رقم %s" % inv["number"], ""]
+            if key:
+                lines += ["فاتورتك بنفس شكلها المطبوع:", invoice_link.url(core.SITE_DEFAULT, key, inv["number"]), ""]
+            else:
+                lines += ["الإجمالي: {:,.0f} ريال يمني".format(float(inv.get("total") or 0)), ""]
+            lines.append("شكراً لثقتكم، نتشرف بخدمتكم دائماً.")
+            import urllib.parse as _u
+            return ("https://wa.me/%s?text=" % ph if ph else "https://wa.me/?text=") + _u.quote("\n".join(lines))
+        return self._run(f)
 
     def void_invoice(self, number, reason):
         return self._run(lambda: self._s.void_invoice(self._need_login(), number, reason))

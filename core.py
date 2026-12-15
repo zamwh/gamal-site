@@ -12,6 +12,7 @@ import hmac
 import io
 import json
 import os
+import re
 import sys
 import time
 import secrets
@@ -1012,14 +1013,26 @@ class Store:
             inv["debt_rest"], inv["debt_voucher"] = dr["a"], dr["v"]           # sold on credit: this part was left as a debt
         return inv
 
-    def list_invoices(self, kind=None, limit=200):
-        sql = ("SELECT i.number,i.kind,i.total,i.status,i.created_at,i.customer_name,b.name AS branch_name,"
+    def list_invoices(self, kind=None, limit=200, q="", day=""):
+        """Invoices, newest first; `q` finds a number (or part of it) or a customer's name/phone, `day` (YYYY-MM-DD or YYYY-MM)."""
+        sql = ("SELECT i.number,i.kind,i.total,i.status,i.created_at,i.customer_name,i.customer_phone,b.name AS branch_name,"
                "u.name AS user_name FROM invoices i JOIN branches b ON b.id=i.branch_id "
                "JOIN users u ON u.id=i.user_id")
-        args = []
+        where, args = [], []
         if kind:
-            sql += " WHERE i.kind=?"
+            where.append("i.kind=?")
             args.append(kind)
+        q = str(q or "").strip()[:40]
+        if q:
+            like = "%" + q.replace("%", "").replace("_", "") + "%"
+            where.append("(i.number LIKE ? OR i.customer_name LIKE ? OR i.customer_phone LIKE ?)")
+            args += [like, like, like]
+        day = str(day or "").strip()
+        if re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", day):
+            where.append("substr(i.created_at,1,%d)=?" % len(day))
+            args.append(day)
+        if where:
+            sql += " WHERE " + " AND ".join(where)
         return self.q(sql + " ORDER BY i.created_at DESC, i.rowid DESC LIMIT ?", args + [limit])
 
     def void_invoice(self, uid, number, reason):

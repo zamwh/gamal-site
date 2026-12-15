@@ -1,0 +1,157 @@
+"""The sale invoice on the shop's approved A5 design (Dec 2026): «الفاتورة المعتمدة».
+
+The design itself (gold frame, logo, table, QR to the «تواصل معنا» page) is two pictures in assets/ — the customer's copy and the
+shop's copy — drawn from the approved PDF at 300 dots per inch. Here the sale is written onto them: date, time, number, the
+customer, up to 8 lines (type and code, weight in grams and «ملي», count, total), the total, the amount in words, the currency.
+More than 8 pieces continue on another pair of pages. The same pictures are printed (two A5 pages per print: customer + shop),
+sent on Telegram, and shown behind the invoice link a customer opens on WhatsApp — the same look everywhere.
+
+All positions are in the PDF's points (1/72 inch) of one copy, the copy sitting 6.37 points from the top of the A5 page."""
+import io
+import os
+
+from PIL import Image, ImageDraw
+
+import label_print
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+BG = {"customer": os.path.join(BASE, "assets", "invoice_a5_customer.png"), "shop": os.path.join(BASE, "assets", "invoice_a5_shop.png")}
+PAGE_MM = (210.0, 148.5)                 # A5 on its side
+TOP = 6.37                               # where the copy starts on the page (points)
+ROWS = [167.2, 183.5, 199.8, 216.1, 232.4, 248.7, 265.0, 281.3, 297.6]      # the 8 lines of the table
+COL = {"n": (549.8, 582.9), "total": (459.6, 549.8), "milli": (425.1, 459.6), "gram": (390.6, 425.1), "count": (359.8, 390.6),
+       "karat": (324.4, 359.8), "item": (66.6, 324.4), "kasr": (12.4, 66.6)}
+INK = (24, 20, 14)
+AR, LAT = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf"
+PER_PAGE = 8
+
+
+def _money(v):
+    v = float(v or 0)
+    return ("{:,.0f}".format(v) if abs(v - round(v)) < 1e-9 else "{:,.2f}".format(v))
+
+
+def _weight_parts(w):
+    """12.35 g -> ('12', '350'): grams, and the rest in thousandths of a gram (ملي)."""
+    w = round(float(w or 0) + 1e-9, 3)
+    g = int(w)
+    m = int(round((w - g) * 1000))
+    if m == 1000:
+        g, m = g + 1, 0
+    return str(g), ("%03d" % m if m else "000")
+
+
+class _Page:
+    def __init__(self, which, dpi):
+        self.k = dpi / 72.0
+        self.img = Image.open(BG[which]).convert("RGB")
+        if abs(dpi - 300) > .5:
+            w, h = int(round(PAGE_MM[0] / 25.4 * dpi)), int(round(PAGE_MM[1] / 25.4 * dpi))
+            self.img = self.img.resize((w, h), Image.LANCZOS)
+        self.d = ImageDraw.Draw(self.img)
+
+    def px(self, x, y):
+        return x * self.k, (y + TOP) * self.k
+
+    def text(self, s, x0, x1, y0, y1, size_pt, align="center", fill=INK, ar=AR, shrink=True):
+        """Write `s` inside the box (points), right-to-left, shrinking a long text to fit."""
+        s = str(s or "").strip()
+        if not s:
+            return
+        box_w = (x1 - x0) * self.k
+        px = max(6, int(round(size_pt * self.k)))
+        for _ in range(12):
+            ln = label_print._line(s, ar, LAT, px)
+            if ln.width <= box_w - 4 or not shrink or px <= 8:
+                break
+            px = int(px * .9)
+        ln = ln.crop((0, 0, min(ln.width, int(box_w)), ln.height))
+        X0, Y0 = self.px(x0, y0)
+        X1, Y1 = self.px(x1, y1)
+        y = int(round(Y0 + ((Y1 - Y0) - ln.height) / 2))
+        if align == "right":
+            x = int(round(X1 - ln.width - 2))
+        elif align == "left":
+            x = int(round(X0 + 2))
+        else:
+            x = int(round(X0 + ((X1 - X0) - ln.width) / 2))
+        mask = ln.point(lambda v: 255 - v)
+        self.img.paste(Image.new("RGB", ln.size, fill), (x, y), mask)
+
+    def tick(self, x0, y0, x1, y1):
+        X0, Y0 = self.px(x0, y0)
+        X1, Y1 = self.px(x1, y1)
+        w = max(2, int(self.k * .9))
+        self.d.line([(X0 + (X1 - X0) * .18, Y0 + (Y1 - Y0) * .52), (X0 + (X1 - X0) * .42, Y0 + (Y1 - Y0) * .8),
+                     (X0 + (X1 - X0) * .88, Y0 + (Y1 - Y0) * .16)], fill=INK, width=w, joint="curve")
+
+    def stamp(self, s, color):
+        """A big slanted word across the copy (ملغاة / تجريبية)."""
+        px = int(46 * self.k)
+        ln = label_print._line(s, AR, LAT, px)
+        mask = ln.point(lambda v: int((255 - v) * .55))
+        lay = Image.new("RGBA", ln.size, color + (0,))
+        lay.putalpha(mask)
+        lay = lay.rotate(18, expand=True, resample=Image.BICUBIC)
+        cx, cy = self.px(297.6, 230)
+        self.img.paste(lay, (int(cx - lay.width / 2), int(cy - lay.height / 2)), lay)
+
+
+def render(inv, dpi=300, copies=("customer", "shop")):
+    """[pictures]: for each page of up to 8 pieces, one picture per copy (customer first, then shop)."""
+    items = list(inv.get("items") or [])
+    chunks = [items[i:i + PER_PAGE] for i in range(0, len(items), PER_PAGE)] or [[]]
+    when = str(inv.get("created_at") or "")
+    date, time_ = (when[:10], when[11:16]) if len(when) >= 16 else (when[:10], "")
+    if time_:
+        h, mi = int(time_[:2]), time_[3:5]
+        time_ = "%d:%s %s" % ((h % 12) or 12, mi, "م" if h >= 12 else "ص")
+    out = []
+    for ci, chunk in enumerate(chunks):
+        last = ci == len(chunks) - 1
+        for which in copies:
+            pg = _Page(which, dpi)
+            pg.text(date, 470, 545, 95, 108, 9.5, "right")
+            pg.text(time_, 470, 545, 108.5, 121.5, 9.5, "right")
+            pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
+            pg.text(inv.get("customer_name") or "", 125, 530, 121, 136, 10.5, "right")
+            for r, it in enumerate(chunk):
+                y0, y1 = ROWS[r], ROWS[r + 1]
+                g, m = _weight_parts(it.get("weight"))
+                desc = str(it.get("description") or "").strip()
+                code = str(it.get("code") or "").strip()
+                pg.text(desc + ("  " + code if code else ""), COL["item"][0] + 3, COL["item"][1] - 3, y0, y1, 8.6, "right")
+                pg.text(g, *COL["gram"], y0, y1, 9)
+                pg.text(m, *COL["milli"], y0, y1, 9)
+                pg.text("1", *COL["count"], y0, y1, 9)
+                pg.text(_money(it.get("line_total")), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
+            if last:
+                pg.text(_money(inv.get("total")), 461.6, 547.8, 298.5, 318, 10.5)
+                pg.text(inv.get("words") or "", 168, 408, 299.5, 317, 8, "right")
+                pg.tick(111.9, 304.5, 118.5, 311.1)                                   # paid in Yemeni rial
+            else:
+                pg.text("يتبع في الصفحة التالية", 168, 408, 299.5, 317, 8, "right")
+            if inv.get("status") == "void":
+                pg.stamp("ملغاة", (176, 20, 20))
+            elif inv.get("demo"):
+                pg.stamp("نسخة تجريبية", (150, 110, 30))
+            out.append(pg.img)
+    return out
+
+
+def png(inv, which="customer", width=1600):
+    """One copy as a PNG (first page), for Telegram and the invoice link."""
+    img = render(inv, 300, (which,))[0]
+    if width and img.width > width:
+        img = img.resize((width, int(img.height * width / img.width)), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=False)
+    return buf.getvalue()
+
+
+def pdf(inv, copies=("customer", "shop")):
+    """All pages as one A5 PDF (the same pictures that are printed)."""
+    pages = render(inv, 300, copies)
+    buf = io.BytesIO()
+    pages[0].save(buf, "PDF", resolution=300.0, save_all=True, append_images=pages[1:])
+    return buf.getvalue()
