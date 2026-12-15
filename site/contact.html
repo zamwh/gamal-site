@@ -32,10 +32,24 @@ h1 b{display:block;color:var(--gold2);font-weight:600;font-size:21px;margin-bott
 .go{color:var(--gold);opacity:.75;font-size:18px}
 .wa .ic{background:var(--gold);color:#1a1205}
 .empty{color:var(--mut);font-size:14px;text-align:center;padding:20px}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.sweep{position:fixed;inset:-20% -60%;z-index:0;pointer-events:none;background:linear-gradient(105deg,transparent 42%,rgba(243,220,162,.07) 50%,transparent 58%);animation:sweep 9s ease-in-out infinite}
+@keyframes sweep{0%{transform:translateX(-35%)}55%,100%{transform:translateX(35%)}}
+main{position:relative;z-index:1}
+.logo{animation:float 6s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.links a{opacity:0;transform:translateY(14px);animation:rise .7s cubic-bezier(.2,.7,.2,1) forwards;position:relative;overflow:hidden}
+.links a::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(243,220,162,.13),transparent);animation:shine 6s ease-in-out infinite;animation-delay:inherit}
+@keyframes rise{to{opacity:1;transform:none}}
+@keyframes shine{0%,70%{left:-60%}100%{left:130%}}
+h1,footer{animation:fade 1.1s ease both}
+@keyframes fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.sweep,.logo,.links a::after{animation:none}.links a{animation:none;opacity:1;transform:none}#bg{display:none}}
 footer{margin-top:28px;color:rgba(242,234,219,.38);font-size:12px;text-align:center;line-height:1.8}
 </style>
 </head>
 <body>
+<canvas id="bg" aria-hidden="true"></canvas><div class="sweep" aria-hidden="true"></div>
 <main>
   <img class="logo" src="/assets/logo_cut_dark.png" alt="جمال المشرقي للذهب والمجوهرات">
   <h1><b>تواصل معنا وتابع جديدنا</b>شكراً لزيارتكم، يسعدنا تواصلكم</h1>
@@ -61,14 +75,43 @@ footer{margin-top:28px;color:rgba(242,234,219,.38);font-size:12px;text-align:cen
     ['', ok(L.tiktok) ? L.tiktok : '', 'note', 'تيك توك', 'شاهد قطعنا بالفيديو'],
     ['', ok(L.instagram) ? L.instagram : '', 'cam', 'إنستغرام', 'صور القطع والتشكيلات']
   ];
-  var box = document.getElementById('links'), html = '';
+  var box = document.getElementById('links'), html = '', n = 0;
   rows.forEach(function(r){
     if (!r[1]) return;
-    html += '<a class="' + r[0] + '" href="' + r[1].replace(/"/g, '&quot;') + '" target="_blank" rel="noopener">' +
+    html += '<a style="animation-delay:' + (0.25 + (n++) * 0.11).toFixed(2) + 's" class="' + r[0] + '" href="' + r[1].replace(/"/g, '&quot;') + '" target="_blank" rel="noopener">' +
       '<span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + I[r[2]] + '</svg></span>' +
       '<span class="t"><b>' + r[3] + '</b><small>' + r[4] + '</small></span><span class="go" aria-hidden="true">‹</span></a>';
   });
   box.innerHTML = html || '<div class="empty">روابط التواصل تُضاف قريباً</div>';
+})();
+/* golden lights drifting slowly in the background: soft glows that rise, sway and twinkle */
+(function(){
+  var c = document.getElementById('bg'); if (!c || !c.getContext) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var x = c.getContext('2d'), W = 0, H = 0, D = Math.min(2, window.devicePixelRatio || 1), P = [], run = true, last = 0;
+  function size(){ W = innerWidth; H = innerHeight; c.width = W * D; c.height = H * D; x.setTransform(D, 0, 0, D, 0, 0); }
+  function make(top){ var big = Math.random() < .22; return { x: Math.random() * W, y: top ? Math.random() * H : H + 20,
+    r: big ? 22 + Math.random() * 40 : 1.4 + Math.random() * 3.4, v: big ? .08 + Math.random() * .16 : .18 + Math.random() * .45,
+    s: Math.random() * 6.28, w: .3 + Math.random() * .9, a: big ? .09 + Math.random() * .12 : .5 + Math.random() * .5, big: big,
+    t: Math.random() * 6.28, tw: .6 + Math.random() * 1.6 }; }
+  function init(){ size(); P = []; var n = Math.round(Math.min(80, Math.max(40, W * H / 7000))); for (var i = 0; i < n; i++) P.push(make(true)); }
+  function draw(now){
+    if (!run) return; requestAnimationFrame(draw);
+    var dt = Math.min(50, now - (last || now)) / 16.7; last = now;
+    x.clearRect(0, 0, W, H); x.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < P.length; i++){
+      var p = P[i]; p.y -= p.v * dt; p.s += .006 * dt; p.t += .03 * p.tw * dt; p.x += Math.sin(p.s) * p.w * .35 * dt;
+      if (p.y < -60) P[i] = p = make(false);
+      var a = p.a * (p.big ? 1 : .55 + .45 * Math.sin(p.t)), R = p.big ? p.r : p.r * 4.5;
+      var g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+      g.addColorStop(0, 'rgba(255,226,160,' + a + ')'); g.addColorStop(p.big ? .5 : .25, 'rgba(217,170,80,' + a * .45 + ')'); g.addColorStop(1, 'rgba(217,170,80,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(p.x, p.y, R, 0, 6.2832); x.fill();
+    }
+    x.globalCompositeOperation = 'source-over';
+  }
+  addEventListener('resize', init);
+  document.addEventListener('visibilitychange', function(){ run = !document.hidden; if (run){ last = 0; requestAnimationFrame(draw); } });
+  init(); requestAnimationFrame(draw);
 })();
 </script>
 </body>

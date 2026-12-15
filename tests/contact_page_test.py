@@ -44,7 +44,7 @@ async def m():
         await pg.goto(U + '/c')
         names = await pg.eval_on_selector_all('#links a .t b', 'e=>e.map(x=>x.textContent)')
         check('9 after the owner saves the channel link it appears second; an empty TikTok is left out', st == 200 and names == ['واتساب', 'قناة الواتساب', 'فيسبوك', 'إنستغرام'], (st, names))
-        await pg.screenshot(path='/tmp/contact_phone2.png', full_page=True)
+        await pg.wait_for_timeout(2500); await pg.screenshot(path='/tmp/contact_phone2.png')
         await b.close()
 try:
     asyncio.run(m())
