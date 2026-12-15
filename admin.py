@@ -276,7 +276,7 @@ def post(app, u, path, d):
                 s.set_setting("voice", vs)
             if "links" in d:
                 s.set_setting("links", {k: str(d["links"].get(k, ""))[:200] for k in
-                                        ("tiktok", "facebook", "instagram", "whatsapp", "telegram")})
+                                        ("tiktok", "facebook", "instagram", "whatsapp", "telegram", "wa_channel")})
             if "payments" in d:
                 s.set_setting("payments", [{k: str(a.get(k, ""))[:80] for k in ("name", "holder", "account")}
                                            for a in d["payments"]][:8])

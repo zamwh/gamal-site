@@ -542,39 +542,123 @@ class Api:
         real = [x for x in lst if not x["virtual"]]
         return real[0]["name"] if real else None     # None = no real printer at all
 
-    def print_silent(self, paper="a4", height_mm=0, width_mm=0, printer=""):
-        """Print the invoice straight to the default printer, no dialog (Windows WebView2).
-        Returns False when not possible here, and the screen falls back to the normal print window."""
-        def f():
+    # ---- piece labels: drawn here and sent straight to the printer (label_print.py), never through the screen's engine
+    def _label_data(self, code):
+        with self._app.lock:
             self._need_login()
-            if sys.platform != "win32":
-                return False
-            import webview
-            pick = self._pick_printer(str(printer or "").strip())
-            if pick is None:
-                return "no_printer"          # only PDF «printers» here: nothing real to print on
-            printer_ = pick
-            w = webview.windows[0]
-            form = w.native
-            wv = getattr(getattr(form, "browser", None), "webview", None)
-            if wv is None or wv.CoreWebView2 is None:
-                return "no_webview"
-            from System import Action
-            done = {"ok": False}
+            return self._s.label(code)
 
-            def go():
+    def label_png(self, code, opts=None):
+        """The tail label exactly as the printer will get it (a 300-dpi picture), for the label window."""
+        def f():
+            import base64, io, label_print
+            o = opts or {}
+            img = label_print.render_tail(self._label_data(code), 300, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")))
+            buf = io.BytesIO()
+            img.convert("L").save(buf, "PNG")
+            return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        try:
+            return {"ok": True, "data": f()}
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
+
+    def print_label(self, code, copies=1, opts=None):
+        """Print `copies` tail labels of one piece. True, or a reason the screen says in Arabic (no_printer / busy /
+        printer_unavailable / error / not_windows). One print at a time; the shop lock is held only to read the piece."""
+        if not self._uid:
+            return {"ok": False, "error": "سجّل الدخول أولاً"}
+        if sys.platform != "win32":
+            return {"ok": True, "data": "not_windows"}
+        if not Api._print_gate.acquire(blocking=False):
+            return {"ok": True, "data": "busy"}
+        import time as _t
+        t0, how, res = _t.time(), "", "error"
+        o = opts or {}
+        try:
+            import label_print
+            lab = self._label_data(code)
+            pr = str(o.get("pr") or "").strip()
+            how = label_print.print_tail(lab, pr, int(copies or 1), float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
+                                         str(o.get("kind") or "auto"), int(o.get("dpi") or 0))
+            res = True
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except OSError as e:
+            res = str(e) if str(e) in ("no_printer", "printer_unavailable") else "error"
+            self._print_log("label %s x%s on %r: %s" % (code, copies, o.get("pr") or "default", e))
+        except Exception as e:
+            self._print_log("label %s x%s on %r: %r" % (code, copies, o.get("pr") or "default", e))
+        finally:
+            Api._print_gate.release()
+        self._print_log("label %s x%s on %r via %s -> %s in %.1fs" % (code, copies, o.get("pr") or "default", how or "-", res, _t.time() - t0))
+        return {"ok": True, "data": res}
+
+    def _print_log(self, line):
+        """print.log beside the shop data: one line per label job, so a problem can be read instead of guessed."""
+        try:
+            import datetime as _dt
+            p = os.path.join(getattr(self._s, "base_dir", "") or core.BASE_DIR, "print.log")
+            if os.path.exists(p) and os.path.getsize(p) > 300_000:
+                os.replace(p, p + ".old")
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(_dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
+        except Exception:
+            pass
+
+    _print_gate = threading.Lock()       # one print at a time: WebView2 refuses a second job while one is running
+
+    def print_silent(self, paper="a4", height_mm=0, width_mm=0, printer=""):
+        """Print straight to the printer, no dialog (Windows WebView2), and WAIT for the printer's real answer.
+        Never holds the shop lock (the sale, the screen and the photos keep working while the printer works).
+        Returns True, or a short reason the screen turns into an Arabic message:
+        no_printer / no_webview / busy / printer_unavailable / timeout / error. False = not Windows (the screen uses the browser's print)."""
+        if not self._uid:
+            return {"ok": False, "error": "سجّل الدخول أولاً"}
+        if sys.platform != "win32":
+            return {"ok": True, "data": False}
+        if not Api._print_gate.acquire(blocking=False):
+            return {"ok": True, "data": "busy"}
+        try:
+            return {"ok": True, "data": self._print_now(paper, height_mm, width_mm, printer)}
+        except Exception as e:
+            print("print:", e, flush=True)
+            return {"ok": True, "data": "error"}     # never block a sale on printing
+        finally:
+            Api._print_gate.release()
+
+    def _print_now(self, paper, height_mm, width_mm, printer):
+        import webview
+        pick = self._pick_printer(str(printer or "").strip())       # may ask Windows for its printers (a few seconds): no lock held
+        if pick is None:
+            return "no_printer"              # only PDF «printers» here: nothing real to print on
+        w = webview.windows[0]
+        form = w.native
+        wv = getattr(getattr(form, "browser", None), "webview", None)
+        if wv is None or wv.CoreWebView2 is None:
+            return "no_webview"
+        from System import Action
+        box = {}
+
+        def go():                            # on the window's own thread: only start the job, never wait here
+            try:
                 core2 = wv.CoreWebView2
                 ps = core2.Environment.CreatePrintSettings()
                 ps.ShouldPrintBackgrounds = True
                 ps.ShouldPrintHeaderAndFooter = False
-                if printer_:
+                if pick:
                     try:
-                        ps.PrinterName = str(printer_)          # a named printer (the label printer); empty = the default one
+                        ps.PrinterName = str(pick)              # a named printer (the label printer); empty = the default one
                     except Exception:
                         pass
-                if paper == "label":         # one label: its own size, no margins
-                    ps.PageWidth, ps.PageHeight = max(15.0, float(width_mm or 62)) / 25.4, max(10.0, float(height_mm or 14)) / 25.4
+                if paper == "label":         # labels: the label's own size, no margins, no shrinking
+                    ps.PageWidth, ps.PageHeight = max(15.0, float(width_mm or 75)) / 25.4, max(10.0, float(height_mm or 13)) / 25.4
                     ps.MarginTop = ps.MarginBottom = ps.MarginLeft = ps.MarginRight = 0
+                    try:
+                        ps.ScaleFactor = 1.0
+                    except Exception:
+                        pass
                 elif paper in ("th80", "th58"):   # a thermal roll: 80 or 58 mm wide, as long as the content
                     ps.PageWidth, ps.PageHeight = (58 if paper == "th58" else 80) / 25.4, max(60.0, float(height_mm or 0)) / 25.4
                     ps.MarginTop = ps.MarginBottom = 0.04
@@ -583,14 +667,28 @@ class Api:
                     ps.PageWidth, ps.PageHeight = 5.83, 8.27
                 else:
                     ps.PageWidth, ps.PageHeight = 8.27, 11.69
-                core2.PrintAsync(ps)
-                done["ok"] = True
-            form.Invoke(Action(go))
-            return done["ok"]
-        r = self._run(f)
-        if not r.get("ok"):
-            return {"ok": True, "data": "error"}     # never block a sale on printing
-        return r
+                box["task"] = core2.PrintAsync(ps)
+            except Exception as e:
+                box["err"] = e
+        form.Invoke(Action(go))
+        if box.get("err") is not None:
+            msg = str(box["err"]).lower()
+            return "busy" if "progress" in msg else "error"
+        t = box.get("task")
+        if t is None:
+            return "error"
+        try:
+            if not t.Wait(90000):            # the printer's answer comes back on the window's thread; this thread only waits
+                return "timeout"
+            st = str(t.Result)
+        except Exception as e:
+            msg = str(e).lower()
+            return "busy" if "progress" in msg else "error"
+        if st.endswith("Succeeded"):
+            return True
+        if st.endswith("PrinterUnavailable"):
+            return "printer_unavailable"
+        return "error"
 
     def open_url(self, url):
         """Open a WhatsApp chat in the computer's browser/app (only wa.me links)."""

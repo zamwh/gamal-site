@@ -17,7 +17,7 @@ async def m():
         check('1 devices listed with their kind and state', 'POS80 Printer' in t and 'يحتاج تعريف' in t and 'قارئ QR' in t, t)
         check('2 install button shown when a driver is missing', await pg.evaluate("$('devInst').style.display") == '')
         o = await pg.evaluate("[PRINT_SIZE, lbGet().doc, lbGet().pr, lbGet().sz]")
-        check('3 printing set by itself: 58 mm paper, invoice and label printers, label size', o == ['th58', 'POS-58', 'Xprinter XP-365B', '40x30'], o)
+        check('3 printing set by itself: 58 mm paper, invoice and label printers, label size stays the 75x13 tail label', o == ['th58', 'POS-58', 'Xprinter XP-365B', 'tail75'], o)
         await pg.evaluate("$('print').innerHTML=invHTML({number:'X1',kind:'sale',items:[],total:1000,created_at:'2026-12-02',customer_name:'a',lines:[],shop:{}})"); 
         w = await pg.evaluate("(()=>{TH();const e=document.querySelector('#print .inv.th');return e?getComputedStyle(e).width:null})()")
         check('4 the invoice is laid out for 58 mm', w is not None and float(w[:-2]) < 200, w)

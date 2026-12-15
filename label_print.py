@@ -1,0 +1,329 @@
+"""Piece labels printed STRAIGHT to the label printer (Dec 2026), never through the screen's engine.
+
+Why: printing through the screen's engine (WebView2) could leave a print job hanging inside it, and then the whole screen froze
+until the program was closed. Here the label is drawn as an exact black-and-white picture at the printer's own resolution
+(203, 300 or 600 dots per inch) and handed to Windows' print queue:
+  * a Zebra (ZPL) printer gets the picture as ZPL commands, sent raw: every dot exactly where it was drawn, nothing scaled;
+  * any other printer gets the same picture through Windows' ordinary printing (GDI), on a page the label's size.
+Nothing here touches the window, and nothing holds the shop lock.
+
+The 75×13 mm tail label (the shop's roll): a 31 mm tail left bare, face 1 (21.5 mm) the QR, a 1 mm fold left bare,
+face 2 (21.5 mm) «مجوهرات / جمال المشرقي», a line, «type · ع21», the piece code, the weight.
+"""
+import os
+import re
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+FONTS = os.path.join(BASE, "assets", "fonts")
+try:
+    import arabic_reshaper
+except ImportError:                       # running from the source folder: the pure-python libraries sit in pos_lib
+    sys.path.insert(0, os.path.join(BASE, "pos_lib"))
+    import arabic_reshaper
+
+TAIL = {"w": 75.0, "h": 13.0, "tail": 31.0, "face": 21.5, "fold": 1.0}
+SHOP_TOP, SHOP_NAME = "مجوهرات", "جمال المشرقي"
+_fonts = {}
+
+
+def _font(name, px):
+    key = (name, px)
+    if key not in _fonts:
+        _fonts[key] = ImageFont.truetype(os.path.join(FONTS, name), px, layout_engine=ImageFont.Layout.BASIC)
+    return _fonts[key]
+
+
+def _is_ar(ch):
+    return "؀" <= ch <= "ۿ" or "ﭐ" <= ch <= "﻿"
+
+
+def _runs(text):
+    """Logical runs: (kind, text), kind 'A' Arabic, 'L' digits/Latin, 'N' spaces and dots between them.
+    A dot between digits belongs to the number (148.6)."""
+    cls = []
+    for ch in text:
+        cls.append("A" if _is_ar(ch) else ("N" if ch.isspace() or ch in "·.-" else "L"))
+    for i, ch in enumerate(text):                       # 148.6: the dot is part of the number
+        if cls[i] == "N" and ch in ".-" and 0 < i < len(text) - 1 and cls[i - 1] == "L" and cls[i + 1] == "L":
+            cls[i] = "L"
+    out = []
+    for ch, c in zip(text, cls):
+        if out and out[-1][0] == c:
+            out[-1] = (c, out[-1][1] + ch)
+        else:
+            out.append((c, ch))
+    return out
+
+
+def _line(text, ar_font, lat_font, px):
+    """One right-to-left line as a tight grey picture (ink only)."""
+    parts = []
+    for kind, t in reversed(_runs(text)):                  # right-to-left: the last logical run is drawn leftmost
+        if kind == "A":
+            parts.append((arabic_reshaper.reshape(t)[::-1], _font(ar_font, px)))
+        else:
+            parts.append((t, _font(lat_font, px)))
+    widths = [max(1, int(round(f.getlength(t)))) for t, f in parts]
+    asc = max(f.getmetrics()[0] for _, f in parts)
+    dsc = max(f.getmetrics()[1] for _, f in parts)
+    img = Image.new("L", (sum(widths) + 4, asc + dsc + 4), 255)
+    d = ImageDraw.Draw(img)
+    x = 2
+    for (t, f), w in zip(parts, widths):
+        d.text((x, 2 + asc - f.getmetrics()[0]), t, font=f, fill=0)
+        x += w
+    box = Image.eval(img, lambda v: 255 - v).getbbox()
+    return img.crop(box) if box else img.crop((0, 0, 1, 1))
+
+
+def _qr_matrix(link):
+    import qrcode
+    q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, box_size=1, border=1)
+    q.add_data(link)
+    q.make(fit=True)
+    return q.get_matrix()
+
+
+def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False):
+    """The tail label as a black-and-white picture, exactly 75×13 mm at `dpi` dots per inch. dx/dy (mm) nudge the whole print."""
+    k = dpi / 25.4
+    W, H = int(round(TAIL["w"] * k)), int(round(TAIL["h"] * k))
+    can = Image.new("L", (W, H), 255)
+    # face 1: the QR, every square a whole number of dots (sharp on any printer)
+    m = _qr_matrix(label["link"])
+    n = len(m)
+    face1_x = TAIL["tail"] * k
+    side = min(11.5 * k, (TAIL["h"] - 1.2) * k)
+    mod = max(1, int(side // n))
+    q = n * mod
+    qx, qy = int(round(face1_x + (TAIL["face"] * k - q) / 2)), int(round((H - q) / 2))
+    d = ImageDraw.Draw(can)
+    for r, row in enumerate(m):
+        for c, v in enumerate(row):
+            if v:
+                d.rectangle([qx + c * mod, qy + r * mod, qx + (c + 1) * mod - 1, qy + (r + 1) * mod - 1], fill=0)
+    # face 2: the shop, a line, type · karat, code, weight — fitted to the face, shrinking together if a long type needs it
+    f2x = (TAIL["tail"] + TAIL["face"] + TAIL["fold"]) * k
+    f2w = TAIL["face"] * k
+    pad_x, top, bottom = 0.9 * k, 0.45 * k, H - 0.45 * k
+    typ = str(label.get("type") or "").strip()
+    weight = ("%g" % float(label.get("weight") or 0))
+    sizes = {"top": 1.8, "name": 3.15, "type": 2.5, "code": 3.0, "w": 2.45}        # font size, mm
+    for scale in (1.0, .95, .9, .85, .8, .75, .7, .65, .6):
+        px = {key: max(6, int(round(v * scale * k))) for key, v in sizes.items()}
+        lines = [
+            _line(SHOP_TOP, "label-messiri-600.ttf", "label-plex-lat-700.ttf", px["top"]),
+            _line(SHOP_NAME, "label-messiri-700.ttf", "label-plex-lat-700.ttf", px["name"]),
+            "rule",
+            _line("%s · ع%s" % (typ, label.get("karat")) if typ else "ع%s" % label.get("karat"), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["type"]),
+            _line(str(label["code"]), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["code"]),
+            _line(weight + " جم", "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["w"]),
+        ]
+        ink = [x for x in lines if x != "rule"]
+        rule_h = max(1, int(round(.2 * k)))
+        need = sum(x.height for x in ink) + rule_h
+        widest = max(x.width for x in ink)
+        if widest <= f2w - 2 * pad_x and need <= (bottom - top) * .86:
+            break
+    gaps = len(lines) - 1
+    gap = ((bottom - top) - need) / gaps
+    y = top
+    name_w = lines[1].width
+    for x in lines:
+        if x == "rule":
+            rw = min(f2w - 2 * pad_x, name_w + 1.6 * k)
+            x0 = f2x + (f2w - rw) / 2
+            d.rectangle([int(round(x0)), int(round(y)), int(round(x0 + rw)), int(round(y)) + rule_h - 1], fill=0)
+            y += rule_h + gap
+            continue
+        px0 = int(round(f2x + (f2w - x.width) / 2))
+        can.paste(x, (px0, int(round(y))), Image.eval(x, lambda v: 255 - v))
+        y += x.height + gap
+    # black and white only: a thermal printer has no grey
+    out = can.point(lambda v: 0 if v < 185 else 255, "1")       # edges count as ink: strokes stay full, as on screen
+    if flip:
+        out = out.transpose(Image.Transpose.ROTATE_180)
+    sx, sy = int(round(dx * k)), int(round(dy * k))
+    if sx or sy:
+        moved = Image.new("1", out.size, 1)
+        moved.paste(out, (sx, sy))
+        out = moved
+    return out
+
+
+# ---------------------------------------------------------------- ZPL (Zebra): the picture as one graphic field
+def zpl(img, copies=1):
+    """^GF with the picture's own dots: 1 = black in ZPL; Pillow's '1' mode stores 1 = white, so the bits are flipped."""
+    img = img.convert("1")
+    w, h = img.size
+    row = (w + 7) // 8
+    raw = bytes(255 - b for b in img.tobytes())
+    if w % 8:                                          # the padding dots at the end of each row stay white
+        keep = (0xFF << (8 - w % 8)) & 0xFF
+        b = bytearray(raw)
+        for r in range(h):
+            b[r * row + row - 1] &= keep
+        raw = bytes(b)
+    total = row * h
+    return ("^XA^CI28^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^PQ%d,0,1,Y^XZ"
+            % (w, h, total, total, row, raw.hex().upper(), max(1, min(50, int(copies))))).encode("ascii")
+
+
+def zpl_picture(data):
+    """Back from ZPL to the picture (for the tests: what the printer will draw)."""
+    s = data.decode("ascii")
+    m = re.search(r"\^PW(\d+)\^LL(\d+).*?\^GFA,(\d+),\d+,(\d+),([0-9A-F]+)\^FS", s)
+    w, h, total, row, hx = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), m.group(5)
+    raw = bytes(255 - b for b in bytes.fromhex(hx))
+    return Image.frombytes("1", (row * 8, total // row), raw).crop((0, 0, w, h))
+
+
+def is_zpl_printer(name):
+    n = (name or "").lower()
+    return "zebra" in n or "zdesigner" in n or " zpl" in n or n.endswith("zpl")
+
+
+def dpi_from_name(name):
+    m = re.search(r"(203|300|600)\s*dpi", name or "", re.I)
+    return int(m.group(1)) if m else 0
+
+
+# ---------------------------------------------------------------- Windows: the print queue, through winspool / gdi32
+def _win():
+    import ctypes
+    from ctypes import wintypes
+    return ctypes, wintypes
+
+
+def default_printer():
+    ctypes, wintypes = _win()
+    n = wintypes.DWORD(0)
+    ctypes.windll.winspool.GetDefaultPrinterW(None, ctypes.byref(n))
+    if not n.value:
+        return ""
+    buf = ctypes.create_unicode_buffer(n.value)
+    ok = ctypes.windll.winspool.GetDefaultPrinterW(buf, ctypes.byref(n))
+    return buf.value if ok else ""
+
+
+def printer_dpi(name):
+    """What the printer's driver says about its dots per inch (0 when it cannot say)."""
+    ctypes, wintypes = _win()
+    g = ctypes.windll.gdi32
+    g.CreateDCW.restype = wintypes.HDC
+    g.CreateDCW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
+    hdc = g.CreateDCW("WINSPOOL", name, None, None)
+    if not hdc:
+        return 0
+    try:
+        return int(g.GetDeviceCaps(hdc, 88))            # LOGPIXELSX
+    finally:
+        g.DeleteDC(hdc)
+
+
+def send_raw(name, data, title="Gamal label"):
+    """Bytes straight into the printer's queue, untouched by the driver (how ZPL is meant to be sent)."""
+    ctypes, wintypes = _win()
+    ws = ctypes.windll.winspool
+
+    class DOC_INFO_1(ctypes.Structure):
+        _fields_ = [("pDocName", wintypes.LPWSTR), ("pOutputFile", wintypes.LPWSTR), ("pDatatype", wintypes.LPWSTR)]
+    h = wintypes.HANDLE()
+    if not ws.OpenPrinterW(name, ctypes.byref(h), None):
+        raise OSError("printer_unavailable")
+    try:
+        di = DOC_INFO_1(title, None, "RAW")
+        if not ws.StartDocPrinterW(h, 1, ctypes.byref(di)):
+            raise OSError("printer_unavailable")
+        try:
+            ws.StartPagePrinter(h)
+            done = wintypes.DWORD(0)
+            buf = ctypes.create_string_buffer(data, len(data))
+            if not ws.WritePrinter(h, buf, len(data), ctypes.byref(done)) or done.value != len(data):
+                raise OSError("error")
+            ws.EndPagePrinter(h)
+        finally:
+            ws.EndDocPrinter(h)
+    finally:
+        ws.ClosePrinter(h)
+
+
+def gdi_print(name, img, w_mm, h_mm, copies=1, title="Gamal label"):
+    """Any other printer: a page the label's size, the picture placed dot for dot at the printer's resolution."""
+    ctypes, wintypes = _win()
+    g, ws = ctypes.windll.gdi32, ctypes.windll.winspool
+    g.CreateDCW.restype = wintypes.HDC
+    g.CreateDCW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
+    # the printer's own settings, with the paper set to the label's size (tenths of a millimetre)
+    h = wintypes.HANDLE()
+    dm = None
+    if ws.OpenPrinterW(name, ctypes.byref(h), None):
+        try:
+            size = ws.DocumentPropertiesW(None, h, name, None, None, 0)
+            if size > 0:
+                dm = ctypes.create_string_buffer(size)
+                if ws.DocumentPropertiesW(None, h, name, dm, None, 2) < 0:       # DM_OUT_BUFFER
+                    dm = None
+                else:
+                    # DEVMODEW: dmFields at 72, dmOrientation 76, dmPaperSize 78, dmPaperLength 80, dmPaperWidth 82
+                    fields = int.from_bytes(dm.raw[72:76], "little") | 0x2 | 0x4 | 0x8 | 0x1
+                    ctypes.memmove(ctypes.addressof(dm) + 72, fields.to_bytes(4, "little"), 4)
+                    ctypes.memmove(ctypes.addressof(dm) + 76, (1).to_bytes(2, "little"), 2)                     # portrait
+                    ctypes.memmove(ctypes.addressof(dm) + 78, (256).to_bytes(2, "little"), 2)                   # DMPAPER_USER
+                    ctypes.memmove(ctypes.addressof(dm) + 80, int(round(h_mm * 10)).to_bytes(2, "little", signed=True), 2)
+                    ctypes.memmove(ctypes.addressof(dm) + 82, int(round(w_mm * 10)).to_bytes(2, "little", signed=True), 2)
+        finally:
+            ws.ClosePrinter(h)
+    hdc = g.CreateDCW("WINSPOOL", name, None, dm)
+    if not hdc:
+        raise OSError("printer_unavailable")
+    try:
+        dx, dy = g.GetDeviceCaps(hdc, 88), g.GetDeviceCaps(hdc, 90)
+        offx, offy = g.GetDeviceCaps(hdc, 112), g.GetDeviceCaps(hdc, 113)      # the edge the printer cannot reach
+        tw, th = int(round(w_mm / 25.4 * dx)), int(round(h_mm / 25.4 * dy))
+        pic = img.convert("1").resize((tw, th), Image.NEAREST)
+        rgb = pic.convert("RGB")
+        bmp = rgb.tobytes("raw", "BGR", (tw * 3 + 3) & ~3, -1)
+
+        class BIH(ctypes.Structure):
+            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
+                        ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                        ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long), ("biYPelsPerMeter", ctypes.c_long),
+                        ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+        bi = BIH(ctypes.sizeof(BIH), tw, th, 1, 24, 0, len(bmp), 0, 0, 0, 0)
+
+        class DOCINFOW(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_int), ("lpszDocName", wintypes.LPCWSTR), ("lpszOutput", wintypes.LPCWSTR),
+                        ("lpszDatatype", wintypes.LPCWSTR), ("fwType", wintypes.DWORD)]
+        doc = DOCINFOW(ctypes.sizeof(DOCINFOW), title, None, None, 0)
+        if g.StartDocW(hdc, ctypes.byref(doc)) <= 0:
+            raise OSError("printer_unavailable")
+        try:
+            for _ in range(max(1, min(50, int(copies)))):
+                g.StartPage(hdc)
+                g.StretchDIBits(hdc, -offx, -offy, tw, th, 0, 0, tw, th, bmp, ctypes.byref(bi), 0, 0x00CC0020)   # SRCCOPY
+                g.EndPage(hdc)
+        finally:
+            g.EndDoc(hdc)
+    finally:
+        g.DeleteDC(hdc)
+
+
+def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="auto", dpi=0):
+    """Print `copies` tail labels on `printer` (empty = Windows' default). Returns 'zpl' or 'gdi' (how it was sent).
+    Raises OSError('printer_unavailable' / 'no_printer' / 'error') when the printer cannot take it."""
+    name = printer or default_printer()
+    if not name:
+        raise OSError("no_printer")
+    zebra = kind == "zpl" or (kind == "auto" and is_zpl_printer(name))
+    if zebra:
+        res = int(dpi or 0) or dpi_from_name(name) or printer_dpi(name) or 203
+        res = min((203, 300, 600), key=lambda v: abs(v - res))
+        send_raw(name, zpl(render_tail(label, res, dx, dy, flip), copies))
+        return "zpl"
+    res = int(dpi or 0) or printer_dpi(name) or 300
+    gdi_print(name, render_tail(label, res, dx, dy, flip), TAIL["w"], TAIL["h"], copies)
+    return "gdi"

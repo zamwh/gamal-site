@@ -421,6 +421,17 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                     m = re.fullmatch(r"/assets/((?:fonts/)?[A-Za-z0-9_.-]+\.(png|woff2|jpg))", path)
                     if m:
                         return self._file(os.path.join(BASE, "assets", m.group(1)), CTYPES[m.group(2)])
+                    if path in ("/c", "/C", "/c/", "/C/"):    # «تواصل معنا»: reached only from the QR on the printed invoice
+                        with open(os.path.join(SITE_DIR, "contact.html"), "rb") as f:
+                            html = f.read()
+                        try:
+                            with app.lock:
+                                lk = dict(app.store.setting("links", {}) or {})
+                        except Exception:
+                            lk = {}
+                        lk = {k: str(v) for k, v in lk.items() if k in ("whatsapp", "wa_channel", "facebook", "tiktok", "instagram")}
+                        html = html.replace(b"__LINKS__", json.dumps(lk).replace("</", "<\\/").encode())
+                        return self._send(200, html, "text/html; charset=utf-8", "no-cache", {"X-Robots-Tag": "noindex, nofollow"})
                     if path == "/scene":        # standalone cinematic scroll prototype
                         with open(os.path.join(SITE_DIR, "scene.html"), "rb") as f:
                             return self._send(200, f.read(), "text/html; charset=utf-8", "no-store")

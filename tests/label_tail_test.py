@@ -1,0 +1,189 @@
+"""The 75×13 mm tail label, printed straight to the printer (Dec 2026).
+The label is drawn here as a black-and-white picture at the printer's own resolution and sent to Windows' print queue — raw ZPL
+for a Zebra, ordinary Windows printing for any other printer — never through the screen's engine, so a stuck printer can no
+longer freeze the screen. Checked: every part sits on its face of the die-cut at 203/300/600 dpi, the QR reads back, nothing is
+printed on the tail, the fold or the edges, the ZPL holds exactly the picture, the raw job reaches the queue as RAW, one print at
+a time with the shop lock free, a plain Arabic answer for every failure, a log line per job, and the label window shows the
+exact picture and prints it with one press."""
+import asyncio, ctypes, os, sys, threading, time, types
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pos_harness as H
+from playwright.async_api import async_playwright
+import cv2, numpy as np
+import app as appmod
+import label_print as LP
+res = []
+def check(n, ok, i=''): res.append(bool(ok)); print(('PASS ' if ok else 'FAIL ') + n, '' if ok else str(i)[:300])
+app, api = H.make_app()
+s = app.store
+lab = s.label(s.one("SELECT code FROM pieces ORDER BY id LIMIT 1")["code"])
+
+def ink(img):
+    return np.array(img.convert("L")) < 128
+
+def qr_read(a):
+    g = np.where(a, 0, 255).astype(np.uint8)
+    for f in (2, 3, 4, 6):
+        x = cv2.copyMakeBorder(cv2.resize(g, None, fx=f, fy=f, interpolation=cv2.INTER_LINEAR), 60, 60, 60, 60, cv2.BORDER_CONSTANT, value=255)
+        v = cv2.QRCodeDetector().detectAndDecode(x)[0]
+        if v:
+            return v
+    return ''
+
+# ---- the picture
+for dpi in (203, 300, 600):
+    k = dpi / 25.4
+    im = LP.render_tail(lab, dpi)
+    a = ink(im)
+    W, Hh = im.size
+    ok_size = abs(W / k - 75) < .1 and abs(Hh / k - 13) < .1
+    cols = lambda x0, x1: a[:, int(round(x0 * k)):int(round(x1 * k))]
+    tail, face1, fold, face2 = cols(0, 31), cols(31, 52.5), cols(52.5, 53.5), cols(53.5, 75)
+    edge = a[:int(.3 * k), :].sum() + a[-int(.3 * k):, :].sum()
+    side = a[:, int(round(53.5 * k)):int(round(54.2 * k))].sum() + a[:, int(round(74.3 * k)):].sum()
+    check(f'1.{dpi} the picture is exactly 75×13 mm at {dpi} dpi', ok_size, (W / k, Hh / k))
+    check(f'2.{dpi} nothing on the tail, the fold line, the top/bottom 0.3 mm or the face-2 sides', tail.sum() == 0 and fold.sum() == 0 and edge == 0 and side == 0, (tail.sum(), fold.sum(), edge, side))
+    ys, xs = np.where(face1)
+    qmm = ((xs.max() - xs.min() + 1) / k, (ys.max() - ys.min() + 1) / k)
+    check(f'3.{dpi} the QR fills face 1 (9–11.6 mm square, whole dots per square), centred', 9 <= qmm[0] <= 11.6 and abs(qmm[0] - qmm[1]) < .05 and abs((xs.min() + xs.max()) / 2 / k + 31 - 41.75) < .3, qmm)
+    v = qr_read(face1)
+    check(f'4.{dpi} the QR reads back as the piece link', v.upper().endswith('/P/' + lab['code'].upper()), v)
+    rows = face2.any(1)
+    bands = np.diff(np.concatenate([[0], rows.astype(int), [0]]))
+    n_lines = (bands == 1).sum()
+    check(f'5.{dpi} face 2 holds its six rows (two-line shop name, the line, type·karat, code, weight)', n_lines >= 6, n_lines)
+    if dpi == 300:
+        im.convert('L').save('/tmp/label_tail_300.png')
+check('6 pure black and white (a thermal printer has no grey)', LP.render_tail(lab, 300).mode == '1')
+lab_long = dict(lab, type='سلسلة طويلة مع تعليقة')
+a = ink(LP.render_tail(lab_long, 203))
+check('7 a long piece type shrinks to fit, still off the fold and the edges', a[:, int(52.5 * 8):int(53.5 * 8) + 1].sum() == 0 and a[:, int(74.3 * 203 / 25.4):].sum() == 0)
+m0 = ink(LP.render_tail(lab, 300)); m1 = ink(LP.render_tail(lab, 300, dx=2, dy=-.5))
+y0, x0 = np.argwhere(m0).min(0); y1, x1 = np.argwhere(m1).min(0)
+check('8 «move 2 mm right, 0.5 mm up» moves the print by exactly that', abs((x1 - x0) / (300 / 25.4) - 2) < .1 and abs((y1 - y0) / (300 / 25.4) + .5) < .1, ((x1 - x0), (y1 - y0)))
+fl = ink(LP.render_tail(lab, 300, flip=True))
+check('9 «turn the label» puts the QR on the other end', fl[:, :int(31 * 300 / 25.4)].sum() > 0 and fl[:, int(44.1 * 300 / 25.4):].sum() == 0 and np.array_equal(fl, np.rot90(m0, 2)))
+
+# ---- ZPL for a Zebra
+img = LP.render_tail(lab, 203)
+z = LP.zpl(img, 3)
+back = LP.zpl_picture(z)
+check('10 the ZPL carries the picture dot for dot', np.array_equal(ink(back), ink(img)))
+zs = z.decode()
+check('11 the ZPL sets the label width/length in dots and the number of copies', zs.startswith('^XA') and '^PW%d^LL%d' % img.size in zs and '^PQ3,' in zs and zs.endswith('^XZ'), zs[:60])
+check('12 a Zebra is known by its Windows name, and its sharpness too', LP.is_zpl_printer('ZDesigner ZD421-300dpi ZPL') and LP.is_zpl_printer('Zebra GK420t')
+      and not LP.is_zpl_printer('Xprinter XP-365B') and LP.dpi_from_name('ZDesigner ZD421-300dpi ZPL') == 300 and LP.dpi_from_name('ZDesigner GK420t') == 0)
+
+# ---- the Windows print queue (the calls Windows gets, recorded)
+from ctypes import wintypes
+calls = []
+class DI(ctypes.Structure):
+    _fields_ = [("pDocName", wintypes.LPWSTR), ("pOutputFile", wintypes.LPWSTR), ("pDatatype", wintypes.LPWSTR)]
+class _WS:
+    def __getattr__(self, n):
+        def f(*a):
+            calls.append((n, a))
+            if n == 'StartDocPrinterW':
+                calls.append(('datatype', a[2]._obj.pDatatype))
+                return 7
+            if n == 'WritePrinter':
+                a[3]._obj.value = a[2]; calls.append(('bytes', a[1].raw[:a[2]])); return 1
+            return 1
+        return f
+fake = types.SimpleNamespace(**{n: getattr(ctypes, n) for n in dir(ctypes) if not n.startswith('__')})
+fake.windll = types.SimpleNamespace(winspool=_WS(), gdi32=_WS())
+LP._win = lambda: (fake, wintypes)
+LP.send_raw('ZDesigner ZD421-300dpi ZPL', z)
+names = [c[0] for c in calls]
+check('13 the ZPL goes into the queue as a RAW job, whole, and the printer is closed after', names[:2] == ['OpenPrinterW', 'StartDocPrinterW'] and ('datatype', 'RAW') in calls
+      and ('bytes', z) in calls and names[-1] == 'ClosePrinter' and 'EndDocPrinter' in names, names)
+sent = {}
+LP.send_raw = lambda name, data, title='': sent.update(name=name, data=data)
+LP.printer_dpi = lambda name: 0
+how = LP.print_tail(lab, 'ZDesigner ZD421-300dpi ZPL', 2)
+check('14 a Zebra named «300dpi» gets a 300-dpi picture as ZPL', how == 'zpl' and b'^PW886^LL154' in sent['data'] and b'^PQ2,' in sent['data'], sent.get('data', b'')[:40])
+LP.printer_dpi = lambda name: 203
+LP.print_tail(lab, 'Zebra GK420t', 1)
+check('15 a Zebra without dpi in its name asks the driver (203)', b'^PW599^LL104' in sent['data'], sent['data'][:40])
+gd = {}
+LP.gdi_print = lambda name, im, w, h, n=1, title='': gd.update(name=name, size=im.size, w=w, h=h, n=n)
+LP.printer_dpi = lambda name: 300
+how = LP.print_tail(lab, 'Xprinter XP-365B', 4)
+check('16 any other printer gets the picture through ordinary Windows printing, on a 75×13 page', how == 'gdi' and gd['size'] == (886, 154) and (gd['w'], gd['h'], gd['n']) == (75.0, 13.0, 4), gd)
+LP.default_printer = lambda: ''
+try:
+    LP.print_tail(lab, '', 1); nop = False
+except OSError as e:
+    nop = str(e) == 'no_printer'
+check('17 no printer at all is said as «no_printer»', nop)
+
+# ---- the program: one at a time, lock free, plain answers, a log line
+api._uid = 1
+real = appmod.sys.platform
+appmod.sys.platform = 'win32'
+seen = {}
+def slow(*a, **k):
+    seen['args'] = a; time.sleep(.6); return 'zpl'
+LP.print_tail = slow
+def other():
+    got = app.lock.acquire(timeout=.2); seen['other'] = got
+    if got: app.lock.release()
+t = threading.Thread(target=lambda: seen.setdefault('first', api.print_label(lab['code'], 2, {'pr': 'ZDesigner', 'dx': 1, 'dy': 0, 'r': 0}))); t.start(); time.sleep(.15)
+th = threading.Thread(target=other); th.start(); th.join()
+second = api.print_label(lab['code'], 1, {})
+t.join()
+check('18 a second label while one is printing answers «busy» at once', second == {'ok': True, 'data': 'busy'}, second)
+check('19 the first one prints with its copies, printer and nudge', seen.get('first') == {'ok': True, 'data': True} and seen['args'][1:4] == ('ZDesigner', 2, 1.0), seen)
+check('20 the shop lock is free while the label prints (sales and screens keep working)', seen.get('other') is True)
+LP.print_tail = lambda *a, **k: (_ for _ in ()).throw(OSError('printer_unavailable'))
+r1 = api.print_label(lab['code'], 1, {})
+LP.print_tail = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('boom'))
+r2 = api.print_label(lab['code'], 1, {})
+check('21 a stopped printer and an unexpected failure come back as answers, and the next print is allowed',
+      r1 == {'ok': True, 'data': 'printer_unavailable'} and r2 == {'ok': True, 'data': 'error'} and appmod.Api._print_gate.acquire(blocking=False) and (appmod.Api._print_gate.release() or True), (r1, r2))
+log = open(os.path.join(s.base_dir, 'print.log'), encoding='utf-8').read()
+check('22 each label job leaves one line in print.log (printer, copies, how, answer, seconds)', 'via zpl -> True' in log and 'printer_unavailable' in log and 'boom' in log, log[-300:])
+appmod.sys.platform = real
+check('23 off Windows the program says so instead of pretending', api.print_label(lab['code'], 1, {}) == {'ok': True, 'data': 'not_windows'})
+pv = api.label_png(lab['code'], {})
+check('24 the label window gets the exact picture (300 dpi PNG)', pv['ok'] and pv['data'].startswith('data:image/png;base64,'))
+
+# ---- the screen
+api._uid = None
+STUB = """(()=>{const real=window.pywebview.api;window.__calls=[];window.__psr=true;window.__psd=0;
+ window.pywebview={api:new Proxy({},{get:(_,m)=>m==='print_label'||m==='print_silent'?(...a)=>{window.__calls.push([m,...a]);return new Promise(r=>setTimeout(()=>r({ok:true,data:window.__psr}),window.__psd))}:real[m]})}})()"""
+async def m():
+    async with async_playwright() as p:
+        b, pg, errs = await H.open_ui(p, api)
+        await pg.evaluate("localStorage.removeItem('gm_label')")
+        check('25 a fresh program uses the 75×13 tail label', await pg.evaluate("lbGet().sz") == 'tail75')
+        await pg.evaluate("localStorage.setItem('gm_label', JSON.stringify({sz:'62x14', pr:'ZDesigner ZD421', szSet:1}))")
+        o = await pg.evaluate("lbGet()")
+        check('26 a shop on the old 62×14 moves to the tail label once, its printer kept', o['sz'] == 'tail75' and o['pr'] == 'ZDesigner ZD421', o)
+        code = lab['code']
+        await pg.evaluate(f"printLabel('{code}', 3)"); await pg.wait_for_timeout(900)
+        src = await pg.evaluate("($('lbPv')||{}).src||''")
+        check('27 the label window shows the picture the printer will get', src.startswith('data:image/png;base64,'), src[:40])
+        await pg.evaluate(STUB)
+        await pg.evaluate("window.__opened=0;window.print=()=>{window.__opened++};0")
+        await pg.evaluate("window.__psd=700; doPrint(); doPrint()"); await pg.wait_for_timeout(150)
+        c = await pg.evaluate("__calls")
+        check('28 «print» sends this piece, 3 copies and the settings straight to the program, once',
+              len(c) == 1 and c[0][0] == 'print_label' and c[0][1] == code and c[0][2] == 3 and c[0][3]['pr'] == 'ZDesigner ZD421', c)
+        check('29 a second press meanwhile says «wait» and sends nothing', 'لسه' in await pg.inner_text('#toast'))
+        await pg.wait_for_timeout(800)
+        check('30 done: «printed» and the button is back', 'انطبعت 3' in await pg.inner_text('#toast') and not await pg.evaluate("document.body.classList.contains('printing')"))
+        await pg.evaluate("window.__psd=0; window.__psr='printer_unavailable'; doPrint()"); await pg.wait_for_timeout(300)
+        check('31 a stopped printer is said plainly; the screen never opens a print window', 'مطفأة' in await pg.inner_text('#toast') and await pg.evaluate("__opened") == 0)
+        await pg.evaluate("localStorage.setItem('gm_label', JSON.stringify(Object.assign(lbGet(), {sz:'40x30'})))")
+        await pg.evaluate(f"printLabel('{code}', 1)"); await pg.wait_for_timeout(500)
+        await pg.evaluate("window.__calls=[]; window.__psr=true; doPrint()"); await pg.wait_for_timeout(300)
+        c = await pg.evaluate("__calls")
+        check('32 other label sizes keep their old way', c and c[0][0] == 'print_silent' and c[0][1] == 'label', c)
+        await pg.emulate_media(media='print')
+        vis = await pg.evaluate("""[...document.body.children].filter(e=>e.id!=='print'&&getComputedStyle(e).display!=='none').map(e=>e.id||e.className)""")
+        check('33 when anything is printed through the screen, only the print area prints (never the window bar)', vis == [], vis)
+        check('34 no script errors', not errs, errs[:3])
+        await b.close()
+asyncio.run(m())
+print('%d/%d passed' % (sum(res), len(res))); sys.exit(0 if all(res) else 1)
