@@ -63,6 +63,7 @@ class Updater:
         self.status = "idle"
         self.ready = None              # "code" | "installer" when something waits for an idle moment
         self.started = time.time()
+        self._lk = threading.Lock()     # one check at a time: the minute loop and the «إحضار التحديثات» button
 
     # ---------------------------------------------------------------- talking to the server
     def _cfg(self):
@@ -233,14 +234,28 @@ class Updater:
             print("update health:", e, flush=True)
         while True:
             try:
-                if self.ready is None:
-                    self.check_once()
+                with self._lk:
+                    if self.ready is None:
+                        self.check_once()
             except Exception as e:
                 self.status = "error: %s" % str(e)[:100]
                 print("update:", e, flush=True)
             if self.ready and self.idle():
                 self.apply()
             time.sleep(60 if self.ready else EVERY)
+
+    def check_now(self):
+        """The login screen's «إحضار التحديثات الآن»: ask the server now and download what is new (waits for a check
+        already running). 'ready' / 'installer_ready' mean the caller may switch at once (apply)."""
+        with self._lk:
+            if self.ready:
+                return "installer_ready" if self.ready == "installer" else "ready"
+            try:
+                return self.check_once()
+            except Exception as e:
+                self.status = "error: %s" % str(e)[:100]
+                print("update now:", e, flush=True)
+                return "error"
 
     def start(self):
         threading.Thread(target=self.loop, daemon=True, name="pos-update").start()

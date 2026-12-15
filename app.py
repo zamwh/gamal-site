@@ -542,6 +542,22 @@ class Api:
         real = [x for x in lst if not x["virtual"]]
         return real[0]["name"] if real else None     # None = no real printer at all
 
+    # ---- «إحضار التحديثات الآن» on the login screen
+    def update_now(self):
+        """Ask the server for a new version now, download it, and restart into it (from the login screen: no sale is open)."""
+        import pos_update
+        try:
+            r = pos_update.running_r()
+        except Exception:
+            r = 0
+        upd = getattr(self._app, "_upd", None)
+        if upd is None:
+            return {"ok": True, "data": {"res": "not_launcher", "r": r}}
+        res = upd.check_now()
+        if res in ("ready", "installer_ready"):
+            threading.Timer(2.5, upd.apply).start()      # the screen first says «يعيد التشغيل», then the program switches
+        return {"ok": True, "data": {"res": res, "r": r}}
+
     # ---- piece labels: drawn here and sent straight to the printer (label_print.py), never through the screen's engine
     def _label_data(self, code):
         with self._app.lock:

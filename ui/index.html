@@ -470,6 +470,8 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
         <button type="button" class="go" onclick="doLogin()" aria-label="دخول"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
       </div>
       <p style="margin-top:10px"><a href="#" onclick="event.preventDefault();forgotPw()" style="color:var(--gold,#c9a227);font-size:14px">نسيت كلمة السر؟</a></p>
+      <p style="margin-top:8px"><a href="#" id="updBtn" onclick="event.preventDefault();updNow()" style="color:var(--gold,#c9a227);font-size:14px">⟳ إحضار التحديثات الآن</a></p>
+      <p class="mut" id="updSt" style="font-size:13px;margin-top:4px;min-height:1em"></p>
       <p class="mut" id="demoHint" style="font-size:13px;margin-top:14px"></p>
     </div>
     <div id="setupForm" style="display:none;text-align:right">
@@ -764,6 +766,14 @@ const $=id=>document.getElementById(id);
 const fmt=n=>n==null?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
 const ST={available:'متاحة',reserved:'محجوزة',sold:'مباعة',transfer:'تحت النقل',inactive:'موقوفة',pending:'بانتظار التأكيد',active:'مؤكد',expired:'منتهي',cancelled:'ملغي',completed:'تم البيع',ok:'سارية',void:'ملغاة'};
 const RL={owner:'صاحب المحل',manager:'مدير',accountant:'محاسب',seller:'بائع'};
+const UPD_MSG={up_to_date:'البرنامج على آخر نسخة ✓',ready:'نزل التحديث. البرنامج يعيد التشغيل الآن…',installer_ready:'نزلت نسخة كاملة جديدة. يتم التثبيت الآن، والبرنامج يرجع لحاله…',
+  not_linked:'البرنامج مو مربوط بالسيرفر.',not_launcher:'التحديث يشتغل في البرنامج المثبّت فقط.',no_release:'ما فيه نسخة على السيرفر بعد.',
+  bad_release:'النسخة الجديدة ما اشتغلت على هذا الجهاز من قبل، فبقي على النسخة الحالية.',error:'تعذّر الاتصال بالسيرفر. تأكد من الإنترنت وجرّب بعد شوي.'};
+async function updNow(){const b=$('updBtn'),s=$('updSt');if(!b||b.dataset.busy)return;b.dataset.busy=1;b.style.opacity=.5;
+  s.textContent='جاري البحث عن تحديث… إذا فيه تحديث ينزل الآن، انتظر شوي.';let d={res:'error'};
+  try{const r=await window.pywebview.api.update_now();if(r&&r.ok)d=r.data}catch(e){}
+  s.textContent=(UPD_MSG[d.res]||UPD_MSG.error)+(d.r&&d.res!=='ready'&&d.res!=='installer_ready'?' (النسخة '+d.r+')':'');
+  if(d.res!=='ready'&&d.res!=='installer_ready'){delete b.dataset.busy;b.style.opacity=''}}
 async function api(m,...a){const r=await window.pywebview.api[m](...a);if(!r.ok){toast(r.error,true);throw r.error}return r.data}
 function toast(t,bad){const e=$('toast');e.textContent=t;e.style.display='block';e.style.borderColor=bad?'var(--bad)':'var(--gold)';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3800)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
