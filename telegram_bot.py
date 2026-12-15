@@ -382,14 +382,23 @@ class Bot(threading.Thread):
         import invoices_tg as V
         with self.app.lock:
             inv, cap, buttons = V.card(self.app.store, server_number)
-        p = V.picture_file(inv)                  # drawn outside the lock: sales never wait for a picture
-        try:
-            self.send_photo(token, chat, p, cap, buttons)
-        finally:
+        return self.send(token, chat, cap, markup={"inline_keyboard": [[b] for b in buttons]})
+
+    def invoice_notice(self, server_number):
+        """After every sale from the shop: the invoice card with «📤 واتساب العميل» to each staff member (in the background)."""
+        def go():
             try:
-                os.remove(p)
-            except OSError:
-                pass
+                with self.app.lock:
+                    c = cfg(self.app.store)
+                token = (c.get("token") or "").strip()
+                if not token or not c.get("enabled", True):
+                    return
+                for chat in list((c.get("staff") or {}).keys()):
+                    if chat not in (c.get("muted") or []):
+                        self._invoice_card(token, chat, server_number)
+            except Exception as e:
+                print("telegram invoice notice:", e, flush=True)
+        threading.Thread(target=go, daemon=True).start()
 
     def _invoice_search(self, token, chat, text):
         import invoices_tg as V

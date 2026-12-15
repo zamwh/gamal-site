@@ -218,6 +218,12 @@ def _settle_sale(store, uid, branch_id, ref, codes, s):
                   "total": float(inv.get("total") or 0), "codes": codes[:12]})
         store.set_setting("wa_invoice_pending", q[-200:])
     store.db.commit()
+    cb = getattr(store, "invoice_cb", None)       # the staff get the invoice card with «📤 واتساب العميل» (server.py)
+    if cb:
+        try:
+            cb(inv["number"])
+        except Exception as e:
+            print("invoice card:", e, flush=True)
     return {"invoice": inv["number"], "notes": notes}
 
 

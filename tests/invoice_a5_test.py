@@ -138,11 +138,13 @@ check('26b a sale named «-PS000777-7599b6de71» still shows as PS000777', IL.sh
 num, msg, _ = V.search(s, 'ps000777')
 check('27 typing the paper\'s number finds the invoice', num == inv['number'], (num, msg))
 iv, cap, btn = V.card(s, inv['number'])
-share = [b for b in btn if b.get('url', '').startswith('https://wa.me/')]
-link = urllib.parse.unquote(share[0]['url']) if share else ''
-check('28 the card: paper number, customer, total, PDF button, WhatsApp share with the signed link',
-      iv['number'] == 'PS000777' and 'محمد أحمد' in cap and share and share[0]['url'].startswith('https://wa.me/967777123456?text=')
-      and '/i/PS000777/' + IL.sig('BRANCHKEY123', 'PS000777') in link and any(b.get('callback_data', '').startswith('v:p:') for b in btn), (cap, btn))
+wab = [b for b in btn if b.get('web_app')]
+check('28 the card: paper number, customer, total, one «📤 واتساب العميل» button that opens the signed copy page (no picture, no link)',
+      iv['number'] == 'PS000777' and 'محمد أحمد' in cap and wab and wab[0]['text'] == '📤 واتساب العميل'
+      and wab[0]['web_app']['url'] == 'https://almshrqigold.com/w/%s/%s' % (inv['number'], IL.sig(s.setting('secret'), 'w:' + inv['number'])), (cap, btn))
+t = V.wa_text(iv)
+check('28b the WhatsApp message: thanks, «ملبوس العافية», the invoice number, the follow link, no invoice link',
+      'شكراً لزيارتكم' in t and 'ملبوس العافية' in t and 'PS000777' in t and 'almshrqigold.com/c' in t and '/i/' not in t and V.wa_url(iv).startswith('https://wa.me/967777123456?text='), t)
 class App2: pass
 a2 = App2(); a2.lock = threading.RLock(); a2.store = s; a2.public_url = 'https://x'
 bot = telegram_bot.Bot.__new__(telegram_bot.Bot); bot.app = a2; bot.inv_wait = {}
@@ -152,13 +154,19 @@ bot.upload = lambda token, method, fields, files: out.append(('upload:' + method
 bot.send = lambda token, chat, text, buttons=None, markup=None: out.append(('send', text, markup))
 for cb in ('v:menu', 'v:cal', 'v:m:' + today[:7], 'v:d:' + today, 'v:last', 'v:i:' + inv['number'], 'v:p:' + inv['number'], 'v:m:junk', 'v:d:junk', 'v:i:NOPE'):
     bot._invoices('T', 111, cb, 9)
-ph = [o for o in out if o[0] == 'upload:sendPhoto']
-docs = [o for o in out if o[0] == 'upload:sendDocument']
-check('29 pressing the buttons: the invoice comes as a picture with its buttons, the PDF as a document, junk never crashes',
-      ph and ph[0][2]['photo'] > 50000 and 'reply_markup' in ph[0][1] and docs and docs[0][2]['document'] > 50000
-      and out[-1][0] == 'send' and 'ما قدرت' in out[-1][1], [o[0] for o in out])
+cards = [o for o in out if o[0] == 'send' and 'web_app' in json.dumps(o[2] or {})]
+check('29 pressing the buttons: the invoice comes as a card with the WhatsApp button (no picture in the chat), junk never crashes',
+      cards and not [o for o in out if o[0] == 'upload:sendPhoto'] and out[-1][0] == 'send' and 'ما قدرت' in out[-1][1], [o[0] for o in out])
 out.clear(); bot.inv_wait[111] = time.time(); bot._invoice_search('T', 111, 'PS000777')
-check('30 a typed number opens the invoice picture', out and out[0][0] == 'upload:sendPhoto')
+check('30 a typed number opens the invoice card', out and out[0][0] == 'send' and 'web_app' in json.dumps(out[0][2]))
+got_cb = []
+s.invoice_cb = got_cb.append
+import pos_sync
+k0 = pos_sync.keys(s, own)[0]['key']
+c9 = s.one("SELECT code FROM pieces WHERE status='available' LIMIT 1")['code']
+pos_sync.sync(s, {'key': k0, 'sales': [{'ref': '-PS000888-abcdef1234', 'codes': [c9], 'items': [{'code': c9}], 'customer': 'ج', 'phone': '', 'number': 'PS000888'}]})
+check('30b every sale from the shop sends its invoice card to the staff', len(got_cb) == 1 and IL.shop_number(s, got_cb[0]) == 'PS000888', got_cb)
+del s.invoice_cb
 check('31 the staff keyboard has «🧾 الفواتير» and staff get the new keyboard', any('الفواتير' in t for row in staff_menu.SECTIONS for t in row) and staff_menu.VERSION >= 6
       and staff_menu.section_name('🧾 الفواتير') == 'الفواتير')
 
@@ -187,6 +195,13 @@ try:
     check('32 the invoice link opens the invoice picture page (hidden from search engines)', st1[0] == 200 and b'.png' in st1[2] and b'noindex' in st1[2], st1[:2])
     check('33 ...the picture and the PDF', st2[0] == 200 and st2[1] == 'image/png' and st2[2][:4] == b'\x89PNG' and st3[0] == 200 and st3[2][:4] == b'%PDF', (st2[:2], st3[:2]))
     check('34 a wrong signature or another number: not found', get('/i/PS000123/000000000000')[0] == 404 and get('/i/PS000124/' + sg)[0] == 404)
+    sec = core.Store('demo', DATA).setting('secret')
+    wsig = IL.sig(sec, 'w:' + iv2['number'])
+    w1 = get('/w/%s/%s' % (iv2['number'], wsig)); w2 = get('/w/%s/%s.png' % (iv2['number'], wsig))
+    check('35b the staff page: the picture, «انسخ الفاتورة وافتح واتساب», and the customer\'s chat with the thank-you message',
+          w1[0] == 200 and 'انسخ الفاتورة وافتح واتساب'.encode() in w1[2] and b'wa.me/967777000111' in w1[2] and b'ClipboardItem' in w1[2]
+          and w2[0] == 200 and w2[2][:4] == b'\x89PNG', (w1[:2], w2[:2]))
+    check('35c a wrong signature: not found', get('/w/%s/000000000000' % iv2['number'])[0] == 404)
     sg9 = IL.sig('KEY-XYZ', 'PS009999')
     w = get('/i/PS009999/' + sg9)
     check('35 a sale not synced yet: «it arrives in minutes», the page refreshes itself', w[0] == 200 and 'دقائق'.encode() in w[2] and b'refresh' in w[2])

@@ -152,8 +152,30 @@ def restart():
     subprocess.run(cmd if cmd else ["systemctl", "restart", SERVICE], shell=bool(cmd), capture_output=True, timeout=60)
 
 
+def ensure_libs():
+    """Dec 2026: the invoice pictures need Pillow. A server without it gets the system's own package, once an hour at most
+    while it is missing (the updater already runs as root). Nothing else is ever installed here."""
+    import importlib.util
+    if importlib.util.find_spec("PIL") is not None or os.geteuid() != 0:
+        return
+    mark = os.path.join(DATA, "pil_try.json")
+    if time.time() - load(mark, {}).get("t", 0) < 3600:
+        return
+    save(mark, {"t": time.time()})
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+    r = subprocess.run(["apt-get", "install", "-y", "-q", "python3-pil"], capture_output=True, text=True, timeout=600, env=env)
+    if r.returncode:
+        subprocess.run(["apt-get", "update", "-q"], capture_output=True, timeout=600, env=env)
+        r = subprocess.run(["apt-get", "install", "-y", "-q", "python3-pil"], capture_output=True, text=True, timeout=600, env=env)
+    log("python3-pil", "installed" if r.returncode == 0 else "failed: " + (r.stdout + r.stderr)[-300:])
+
+
 def main():
     os.makedirs(DATA, exist_ok=True)
+    try:
+        ensure_libs()
+    except Exception as e:
+        log("libs", e)
     lockf = open(os.path.join(DATA, "update.lock"), "w")
     try:
         fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)

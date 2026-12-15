@@ -421,6 +421,52 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                     m = re.fullmatch(r"/assets/((?:fonts/)?[A-Za-z0-9_.-]+\.(png|woff2|jpg))", path)
                     if m:
                         return self._file(os.path.join(BASE, "assets", m.group(1)), CTYPES[m.group(2)])
+                    mw = re.fullmatch(r"/w/([A-Za-z0-9-]{1,30})/([0-9a-f]{12})(\.png)?", path)
+                    if mw:                              # staff (inside Telegram): copy the invoice picture, open the customer's WhatsApp
+                        import invoice_link, invoices_tg
+                        if server.limited(self._ip(), "api"):
+                            return self._send(429, {"error": "too many requests"})
+                        with app.lock:
+                            ok = invoice_link.check([str(app.store.setting("secret", "") or "")], "w:" + mw.group(1), mw.group(2))
+                            inv = None
+                            if ok:
+                                try:
+                                    inv = dict(app.store.invoice(mw.group(1)))
+                                    inv["number"] = invoice_link.shop_number(app.store, mw.group(1))
+                                except Exception:
+                                    inv = None
+                        if not ok or not inv:
+                            return self._send(404, {"error": "not found"})
+                        if mw.group(3):
+                            import invoice_render
+                            return self._send(200, invoice_render.png(inv, "customer", 1600), "image/png", "no-store", {"X-Robots-Tag": "noindex"})
+                        wa = invoices_tg.wa_url(inv)
+                        page = ('''<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<title>فاتورة %(no)s</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>body{margin:0;background:#0b0906;color:#f2eadb;font-family:Tahoma,sans-serif;text-align:center;padding:12px 12px max(18px,env(safe-area-inset-bottom))}
+img{display:block;width:100%%;border-radius:10px;margin:0 auto 14px;-webkit-touch-callout:default}
+button{display:block;width:100%%;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;font-family:inherit;background:linear-gradient(145deg,#f3dca2,#d9b872);color:#1a1205;margin-top:10px}
+button.alt{background:#1f1a12;color:#f3dca2;border:1px solid rgba(217,184,114,.35);font-size:16px}
+#msg{min-height:1.4em;margin-top:12px;font-size:15px;line-height:1.7}</style></head><body>
+<img id="im" src="%(png)s" alt="فاتورة %(no)s">
+<button id="go">📋 انسخ الفاتورة وافتح واتساب</button>
+<button id="wa" class="alt">افتح واتساب فقط</button>
+<div id="msg">الفاتورة %(no)s · %(who)s</div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;try{tg&&tg.ready();tg&&tg.expand()}catch(e){}
+const WA=%(wa)s,IMG=%(pngj)s,msg=document.getElementById('msg');
+const blobP=fetch(IMG,{cache:'no-store'}).then(r=>r.blob()).then(b=>b.type==='image/png'?b:new Blob([b],{type:'image/png'}));
+function openWA(){try{if(tg&&tg.openLink){tg.openLink(WA);return}}catch(e){}location.href=WA}
+document.getElementById('go').onclick=async()=>{let ok=false;
+  try{if(navigator.clipboard&&window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'image/png':blobP})]);ok=true}}catch(e){}
+  if(ok){msg.textContent='✓ انتسخت الفاتورة. في محادثة العميل: الصق ثم أرسل.';setTimeout(openWA,250)}
+  else{msg.textContent='جوالك ما سمح بالنسخ من هنا: اضغط مطولاً على صورة الفاتورة ← نسخ، ثم «افتح واتساب فقط».'}};
+document.getElementById('wa').onclick=openWA;
+</script></body></html>''') % {"no": inv["number"], "png": "/w/%s/%s.png" % (mw.group(1), mw.group(2)),
+                                    "pngj": json.dumps("/w/%s/%s.png" % (mw.group(1), mw.group(2))), "wa": json.dumps(wa),
+                                    "who": (str(inv.get("customer_name") or "") or "بدون اسم").replace("<", "").replace("&", "")}
+                        return self._send(200, page.encode(), "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
                     mi = re.fullmatch(r"/i/([A-Za-z0-9-]{1,30})/([0-9a-f]{12})(\.pdf|\.png)?", path)
                     if mi:                              # the invoice a customer got on WhatsApp: the same look as the paper
                         import invoice_link

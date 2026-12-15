@@ -103,12 +103,17 @@ def _has_refs(store):
     return bool(store.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pos_refs'"))
 
 
-def card(store, server_number):
-    """(invoice with the paper's number, caption, buttons) for one invoice."""
-    inv = dict(store.invoice(server_number))
-    no = invoice_link.shop_number(store, server_number)
-    inv["number"] = no
-    key = invoice_link.branch_key(store, inv.get("branch_id"))
+def wa_text(inv):
+    """The message the customer gets with the invoice picture (agreed with the owner, Dec 2026)."""
+    name = str(inv.get("customer_name") or "").strip()
+    return ("أهلاً%s 🌹\n"
+            "شكراً لزيارتكم مجوهرات جمال المشرقي، ملبوس العافية ✨\n"
+            "مرفقة لك فاتورتك رقم %s.\n"
+            "تابع أحدث التصاميم والعروض أول بأول: %s/c\n"
+            "نتشرف بزيارتكم مرة ثانية قريباً.") % ((" " + name) if name else "", inv["number"], core.SITE_DEFAULT)
+
+
+def wa_url(inv):
     ph = re.sub(r"\D", "", str(inv.get("customer_phone") or ""))
     if ph.startswith("00"):
         ph = ph[2:]
@@ -116,17 +121,27 @@ def card(store, server_number):
         ph = "967" + ph[1:]
     elif len(ph) == 9:
         ph = "967" + ph
+    return ("https://wa.me/%s?text=" % ph if ph else "https://wa.me/?text=") + urllib.parse.quote(wa_text(inv))
+
+
+def staff_page(store, server_number):
+    """The staff's «📤 واتساب العميل» page (inside Telegram): copies the invoice picture and opens the customer's chat."""
+    secret = str(store.setting("secret", "") or "")
+    return "%s/w/%s/%s" % (core.SITE_DEFAULT, server_number, invoice_link.sig(secret, "w:" + server_number))
+
+
+def card(store, server_number):
+    """(invoice with the paper's number, text, buttons) for one invoice: no picture in the chat, one button that copies it
+    and opens the customer's WhatsApp with the thank-you message."""
+    inv = dict(store.invoice(server_number))
+    no = invoice_link.shop_number(store, server_number)
+    inv["number"] = no
     cap = ["🧾 فاتورة %s%s" % (no, " (ملغاة)" if inv.get("status") == "void" else ""),
-           "العميل: %s" % (inv.get("customer_name") or "—") + (" · %s" % inv["customer_phone"] if inv.get("customer_phone") else ""),
+           "العميل: %s" % (inv.get("customer_name") or "—") + (" · %s" % inv["customer_phone"] if inv.get("customer_phone") else " · (ما فيه جوال: تختار المحادثة بنفسك)"),
            "القطع: %d · الإجمالي: %s ريال" % (len(inv.get("items") or []), _n(inv.get("total"))),
-           "التاريخ: %s" % str(inv.get("created_at") or "")[:16]]
-    buttons = [{"text": "📄 PDF (نسخة العميل + نسخة المحل)", "callback_data": "v:p:" + server_number}]
-    if key:
-        link = invoice_link.url(core.SITE_DEFAULT, key, no)
-        msg = "جمال المشرقي للذهب والمجوهرات\nفاتورة رقم %s\n\nفاتورتك بنفس شكلها المطبوع:\n%s\n\nشكراً لثقتكم، نتشرف بخدمتكم دائماً." % (no, link)
-        buttons.append({"text": "📤 مشاركة واتساب" + ("" if ph else " (اختر جهة الاتصال)"),
-                        "url": ("https://wa.me/%s?text=" % ph if ph else "https://wa.me/?text=") + urllib.parse.quote(msg)})
-        buttons.append({"text": "🔗 رابط الفاتورة", "url": link})
+           "التاريخ: %s" % str(inv.get("created_at") or "")[:16],
+           "", "📤 اضغط «واتساب العميل» ← «انسخ الفاتورة وافتح واتساب» ← الصق وأرسل."]
+    buttons = [{"text": "📤 واتساب العميل", "web_app": {"url": staff_page(store, server_number)}}]
     day = str(inv.get("created_at") or "")[:10]
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         buttons.append({"text": "↩️ فواتير %s" % day, "callback_data": "v:d:" + day})
