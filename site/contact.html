@@ -12,25 +12,27 @@
 @font-face{font-family:Alx;src:url(/fonts/alexandria-latin-500-normal.woff2) format("woff2");font-weight:500;unicode-range:U+0000-00FF;font-display:swap}
 :root{--bg:#050403;--card:#0e0b07;--line:rgba(217,184,114,.22);--gold:#d9b872;--gold2:#f3dca2;--ink:#f2eadb;--mut:rgba(242,234,219,.62)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{min-height:100%;background:var(--bg);color:var(--ink);font-family:Alx,Tahoma,sans-serif}
-body{display:flex;justify-content:center;padding:max(28px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom));
+html,body{min-height:100%;background:var(--bg);color:var(--ink);font-family:Alx,Tahoma,sans-serif;-webkit-text-size-adjust:100%}
+body{display:flex;justify-content:center;min-height:100vh;min-height:100dvh;
+  padding:max(clamp(12px,3vh,28px),env(safe-area-inset-top)) clamp(14px,4.5vw,20px) max(clamp(12px,3vh,28px),env(safe-area-inset-bottom));
   background:radial-gradient(120% 60% at 50% -10%,rgba(217,184,114,.16),transparent 60%),var(--bg)}
-main{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center}
-.logo{width:168px;height:auto;margin:6px 0 14px;filter:drop-shadow(0 8px 30px rgba(217,184,114,.18))}
-h1{font-size:15px;font-weight:500;color:var(--mut);letter-spacing:.02em;margin-bottom:26px;text-align:center}
-h1 b{display:block;color:var(--gold2);font-weight:600;font-size:21px;margin-bottom:6px}
-.links{width:100%;display:flex;flex-direction:column;gap:12px}
-.links a{display:flex;align-items:center;gap:14px;min-height:62px;padding:12px 16px;border-radius:16px;text-decoration:none;color:var(--ink);
+main{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.logo{width:clamp(88px,19vh,168px);height:auto;margin:0 0 clamp(8px,1.6vh,14px);filter:drop-shadow(0 8px 30px rgba(217,184,114,.18))}
+h1{font-size:clamp(12.5px,1.9vh,15px);font-weight:500;color:var(--mut);letter-spacing:.02em;margin-bottom:clamp(12px,2.6vh,26px);text-align:center}
+h1 b{display:block;color:var(--gold2);font-weight:600;font-size:clamp(17px,2.7vh,21px);margin-bottom:clamp(3px,.7vh,6px)}
+.links{width:100%;display:flex;flex-direction:column;gap:clamp(7px,1.3vh,12px)}
+.links a{display:flex;align-items:center;gap:clamp(10px,3.4vw,14px);min-height:clamp(48px,7.4vh,62px);padding:clamp(7px,1.2vh,12px) clamp(12px,3.8vw,16px);border-radius:16px;text-decoration:none;color:var(--ink);
   background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01)),var(--card);border:1px solid var(--line);
   transition:transform .15s ease,border-color .15s ease}
 .links a:active{transform:scale(.985);border-color:var(--gold)}
-.ic{flex:0 0 40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(217,184,114,.1);color:var(--gold)}
-.ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic{flex:0 0 auto;width:clamp(36px,5.4vh,42px);height:clamp(36px,5.4vh,42px);border-radius:12px;display:flex;align-items:center;justify-content:center;
+  background:rgba(217,184,114,.1);border:1px solid rgba(217,184,114,.18);color:var(--gold)}
+.ic svg{display:block;width:48%;height:48%;fill:currentColor}
 .t{flex:1;min-width:0}
-.t b{display:block;font-weight:600;font-size:16px}
-.t small{display:block;color:var(--mut);font-size:12.5px;margin-top:3px}
+.t b{display:block;font-weight:600;font-size:clamp(14.5px,2.1vh,16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t small{display:block;color:var(--mut);font-size:clamp(11.5px,1.6vh,12.5px);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .go{color:var(--gold);opacity:.75;font-size:18px}
-.wa .ic{background:var(--gold);color:#1a1205}
+.wa .ic{background:linear-gradient(145deg,var(--gold2),var(--gold));border-color:transparent;color:#1a1205}
 .empty{color:var(--mut);font-size:14px;text-align:center;padding:20px}
 #bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 .sweep{position:fixed;inset:-20% -60%;z-index:0;pointer-events:none;background:linear-gradient(105deg,transparent 42%,rgba(243,220,162,.07) 50%,transparent 58%);animation:sweep 9s ease-in-out infinite}
@@ -45,41 +47,39 @@ main{position:relative;z-index:1}
 h1,footer{animation:fade 1.1s ease both}
 @keyframes fade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.sweep,.logo,.links a::after{animation:none}.links a{animation:none;opacity:1;transform:none}#bg{display:none}}
-footer{margin-top:28px;color:rgba(242,234,219,.38);font-size:12px;text-align:center;line-height:1.8}
+footer{margin-top:clamp(12px,2.6vh,28px);color:rgba(242,234,219,.38);font-size:clamp(11px,1.5vh,12px);text-align:center;line-height:1.7}
+@media (max-height:600px){h1{margin-bottom:10px}h1 span{display:none}}
 </style>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas><div class="sweep" aria-hidden="true"></div>
 <main>
   <img class="logo" src="/assets/logo_cut_dark.png" alt="جمال المشرقي للذهب والمجوهرات">
-  <h1><b>تواصل معنا وتابع جديدنا</b>شكراً لزيارتكم، يسعدنا تواصلكم</h1>
+  <h1><b>تواصل معنا وتابع جديدنا</b><span>شكراً لزيارتكم، يسعدنا تواصلكم</span></h1>
   <nav class="links" id="links"></nav>
   <footer>جمال المشرقي للذهب والمجوهرات<br>Gamal Almshrqi Gold and Jewelry</footer>
 </main>
 <script>
 (function(){
   var L = __LINKS__;
-  var I = {
-    chat: '<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19.1z"/><path d="M9 10.5c.4 1.6 1.9 3.1 3.5 3.5l1.2-1.1 2 .8-.4 1.8c-3.6.2-7.1-3.3-6.9-6.9l1.8-.4.8 2z"/>',
-    cast: '<path d="M4 9.5v5h3l5 4v-13l-5 4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
-    page: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M14.5 20.5v-7h2.6M12 13.5h5M14.5 20.5V11a2.5 2.5 0 0 1 2.5-2.5h1"/>',
-    note: '<path d="M14 3.5v11.2a3.3 3.3 0 1 1-3.3-3.3"/><path d="M14 3.5c.6 2.6 2.4 4.3 5 4.6"/>',
-    cam:  '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r=".6" fill="currentColor"/>'
-  };
+  /* icons: Font Awesome Free 6.7.2 by @fontawesome (fontawesome.com), icons CC BY 4.0 */
+  var I = {"wa": ["0 0 448 512", "M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"], "ch": ["0 0 512 512", "M480 32c0-12.9-7.8-24.6-19.8-29.6s-25.7-2.2-34.9 6.9L381.7 53c-48 48-113.1 75-181 75l-8.7 0-32 0-96 0c-35.3 0-64 28.7-64 64l0 96c0 35.3 28.7 64 64 64l0 128c0 17.7 14.3 32 32 32l64 0c17.7 0 32-14.3 32-32l0-128 8.7 0c67.9 0 133 27 181 75l43.6 43.6c9.2 9.2 22.9 11.9 34.9 6.9s19.8-16.6 19.8-29.6l0-147.6c18.6-8.8 32-32.5 32-60.4s-13.4-51.6-32-60.4L480 32zm-64 76.7L416 240l0 131.3C357.2 317.8 280.5 288 200.7 288l-8.7 0 0-96 8.7 0c79.8 0 156.5-29.8 215.3-83.3z"], "fb": ["0 0 320 512", "M80 299.3V512H196V299.3h86.5l18-97.8H196V166.9c0-51.7 20.3-71.5 72.7-71.5c16.3 0 29.4 .4 37 1.2V7.9C291.4 4 256.4 0 236.2 0C129.3 0 80 50.5 80 159.4v42.1H14v97.8H80z"], "tt": ["0 0 448 512", "M448,209.91a210.06,210.06,0,0,1-122.77-39.25V349.38A162.55,162.55,0,1,1,185,188.31V278.2a74.62,74.62,0,1,0,52.23,71.18V0l88,0a121.18,121.18,0,0,0,1.86,22.17h0A122.18,122.18,0,0,0,381,102.39a121.43,121.43,0,0,0,67,20.14Z"], "ig": ["0 0 448 512", "M224.1 141c-63.6 0-114.9 51.3-114.9 114.9s51.3 114.9 114.9 114.9S339 319.5 339 255.9 287.7 141 224.1 141zm0 189.6c-41.1 0-74.7-33.5-74.7-74.7s33.5-74.7 74.7-74.7 74.7 33.5 74.7 74.7-33.6 74.7-74.7 74.7zm146.4-194.3c0 14.9-12 26.8-26.8 26.8-14.9 0-26.8-12-26.8-26.8s12-26.8 26.8-26.8 26.8 12 26.8 26.8zm76.1 27.2c-1.7-35.9-9.9-67.7-36.2-93.9-26.2-26.2-58-34.4-93.9-36.2-37-2.1-147.9-2.1-184.9 0-35.8 1.7-67.6 9.9-93.9 36.1s-34.4 58-36.2 93.9c-2.1 37-2.1 147.9 0 184.9 1.7 35.9 9.9 67.7 36.2 93.9s58 34.4 93.9 36.2c37 2.1 147.9 2.1 184.9 0 35.9-1.7 67.7-9.9 93.9-36.2 26.2-26.2 34.4-58 36.2-93.9 2.1-37 2.1-147.8 0-184.8zM398.8 388c-7.8 19.6-22.9 34.7-42.6 42.6-29.5 11.7-99.5 9-132.1 9s-102.7 2.6-132.1-9c-19.6-7.8-34.7-22.9-42.6-42.6-11.7-29.5-9-99.5-9-132.1s-2.6-102.7 9-132.1c7.8-19.6 22.9-34.7 42.6-42.6 29.5-11.7 99.5-9 132.1-9s102.7-2.6 132.1 9c19.6 7.8 34.7 22.9 42.6 42.6 11.7 29.5 9 99.5 9 132.1s2.7 102.7-9 132.1z"], "web": ["0 0 512 512", "M352 256c0 22.2-1.2 43.6-3.3 64l-185.3 0c-2.2-20.4-3.3-41.8-3.3-64s1.2-43.6 3.3-64l185.3 0c2.2 20.4 3.3 41.8 3.3 64zm28.8-64l123.1 0c5.3 20.5 8.1 41.9 8.1 64s-2.8 43.5-8.1 64l-123.1 0c2.1-20.6 3.2-42 3.2-64s-1.1-43.4-3.2-64zm112.6-32l-116.7 0c-10-63.9-29.8-117.4-55.3-151.6c78.3 20.7 142 77.5 171.9 151.6zm-149.1 0l-176.6 0c6.1-36.4 15.5-68.6 27-94.7c10.5-23.6 22.2-40.7 33.5-51.5C239.4 3.2 248.7 0 256 0s16.6 3.2 27.8 13.8c11.3 10.8 23 27.9 33.5 51.5c11.6 26 20.9 58.2 27 94.7zm-209 0L18.6 160C48.6 85.9 112.2 29.1 190.6 8.4C165.1 42.6 145.3 96.1 135.3 160zM8.1 192l123.1 0c-2.1 20.6-3.2 42-3.2 64s1.1 43.4 3.2 64L8.1 320C2.8 299.5 0 278.1 0 256s2.8-43.5 8.1-64zM194.7 446.6c-11.6-26-20.9-58.2-27-94.6l176.6 0c-6.1 36.4-15.5 68.6-27 94.6c-10.5 23.6-22.2 40.7-33.5 51.5C272.6 508.8 263.3 512 256 512s-16.6-3.2-27.8-13.8c-11.3-10.8-23-27.9-33.5-51.5zM135.3 352c10 63.9 29.8 117.4 55.3 151.6C112.2 482.9 48.6 426.1 18.6 352l116.7 0zm358.1 0c-30 74.1-93.6 130.9-171.9 151.6c25.5-34.2 45.2-87.7 55.3-151.6l116.7 0z"], "rate": ["0 0 576 512", "M316.9 18C311.6 7 300.4 0 288.1 0s-23.4 7-28.8 18L195 150.3 51.4 171.5c-12 1.8-22 10.2-25.7 21.7s-.7 24.2 7.9 32.7L137.8 329 113.2 474.7c-2 12 3 24.2 12.9 31.3s23 8 33.8 2.3l128.3-68.5 128.3 68.5c10.8 5.7 23.9 4.9 33.8-2.3s14.9-19.3 12.9-31.3L438.5 329 542.7 225.9c8.6-8.5 11.7-21.2 7.9-32.7s-13.7-19.9-25.7-21.7L381.2 150.3 316.9 18z"]};
   function wa(n){ n = String(n || '').replace(/\D/g, ''); return n ? 'https://wa.me/' + n : ''; }
   function ok(u){ return /^https:\/\//.test(u || ''); }
   var rows = [
-    ['wa', wa(L.whatsapp), 'chat', 'واتساب', 'راسلنا مباشرة'],
-    ['', ok(L.wa_channel) ? L.wa_channel : '', 'cast', 'قناة الواتساب', 'جديد القطع والعروض أولاً بأول'],
-    ['', ok(L.facebook) ? L.facebook : '', 'page', 'فيسبوك', 'صفحتنا على فيسبوك'],
-    ['', ok(L.tiktok) ? L.tiktok : '', 'note', 'تيك توك', 'شاهد قطعنا بالفيديو'],
-    ['', ok(L.instagram) ? L.instagram : '', 'cam', 'إنستغرام', 'صور القطع والتشكيلات']
+    ['wa', wa(L.whatsapp), 'wa', 'واتساب', 'راسلنا مباشرة'],
+    ['', ok(L.wa_channel) ? L.wa_channel : '', 'ch', 'قناة الواتساب', 'جديد القطع والعروض أولاً بأول'],
+    ['', ok(L.facebook) ? L.facebook : '', 'fb', 'فيسبوك', 'صفحتنا على فيسبوك'],
+    ['', ok(L.tiktok) ? L.tiktok : '', 'tt', 'تيك توك', 'شاهد قطعنا بالفيديو'],
+    ['', ok(L.instagram) ? L.instagram : '', 'ig', 'إنستغرام', 'صور القطع والتشكيلات'],
+    ['', ok(L.gmaps) ? L.gmaps : '', 'rate', 'قيّمنا على جوجل ماب', 'رأيك يهمنا ويساعد غيرك يعرفنا'],
+    ['', ok(L.site) ? L.site : '', 'web', 'الموقع الإلكتروني', 'تصفّح القطع وأسعار اليوم']
   ];
   var box = document.getElementById('links'), html = '', n = 0;
   rows.forEach(function(r){
     if (!r[1]) return;
     html += '<a style="animation-delay:' + (0.25 + (n++) * 0.11).toFixed(2) + 's" class="' + r[0] + '" href="' + r[1].replace(/"/g, '&quot;') + '" target="_blank" rel="noopener">' +
-      '<span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + I[r[2]] + '</svg></span>' +
+      '<span class="ic"><svg viewBox="' + I[r[2]][0] + '" aria-hidden="true"><path d="' + I[r[2]][1] + '"/></svg></span>' +
       '<span class="t"><b>' + r[3] + '</b><small>' + r[4] + '</small></span><span class="go" aria-hidden="true">‹</span></a>';
   });
   box.innerHTML = html || '<div class="empty">روابط التواصل تُضاف قريباً</div>';

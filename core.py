@@ -276,6 +276,9 @@ class Store:
         lk = self.setting("links")                       # Dec 2026: the shop's WhatsApp channel (the invoice QR page shows it), once
         if isinstance(lk, dict) and "wa_channel" not in lk:
             self.set_setting("links", dict(lk, wa_channel="https://whatsapp.com/channel/0029VaU5e8tDJ6GwKXTWsl1O"))
+        lk = self.setting("links")                       # Dec 2026: the shop's Google Maps review link («قيّمنا» on the invoice QR page), once
+        if isinstance(lk, dict) and "gmaps" not in lk:
+            self.set_setting("links", dict(lk, gmaps="https://g.page/r/CcUpgJJuy5v3EAE/review"))
         if self.setting("reservation") is None:          # a brand-new live database has none: the site must still open (it answered 500 before)
             self.set_setting("reservation", {"hours": 24, "deposit_pct": 10, "free_cancel_hours": 2,
                                              "noshow_deduct_pct": 10, "noshow_min": 0, "refund_days": 3})
@@ -283,7 +286,7 @@ class Store:
 
     def _init_web_settings(self):
         self.set_setting("payments", [])          # [{"name": "بنك ...", "holder": "...", "account": "..."}]
-        self.set_setting("links", {"tiktok": "https://www.tiktok.com/@almashraqi.gold8", "facebook": "https://www.facebook.com/share/1JkbaD2t5t/", "instagram": "https://www.instagram.com/almashreqi_gold", "whatsapp": "+967770088801", "wa_channel": "https://whatsapp.com/channel/0029VaU5e8tDJ6GwKXTWsl1O"})
+        self.set_setting("links", {"tiktok": "https://www.tiktok.com/@almashraqi.gold8", "facebook": "https://www.facebook.com/share/1JkbaD2t5t/", "instagram": "https://www.instagram.com/almashreqi_gold", "whatsapp": "+967770088801", "wa_channel": "https://whatsapp.com/channel/0029VaU5e8tDJ6GwKXTWsl1O", "gmaps": "https://g.page/r/CcUpgJJuy5v3EAE/review"})
         self.set_setting("purchase", {"lock_note": "السعر يثبت بسعر الذهب وقت وصول التحويل كاملاً"})
 
     def _init_settings(self):
@@ -992,7 +995,7 @@ class Store:
         inv["words"] = amount_in_words(inv["total"])
         codes = [it["code"] for it in inv["items"] if it.get("code")]
         if inv["kind"] == "sale" and codes:      # the customer's phone opens the pieces' certificate on the shop's site
-            inv["cert"] = self.label_link(".".join(codes[:12])).replace("/P/", "/C/")
+            inv["cert"] = self.label_link(".".join(codes[:12])).replace("/p/", "/c/")
             inv["qr"] = svg_data_uri(qr_svg(inv["cert"], small=True))
         else:
             qr_text = f"GAM|{inv['number']}|{int(round(inv['total']))}|{inv['created_at']}|{inv['signature']}"
@@ -1236,7 +1239,8 @@ class Store:
         if not base:
             pu = (self.setting("public_url", "") or "").strip().rstrip("/")
             base = pu if pu.startswith("https://") and "trycloudflare" not in pu else SITE_DEFAULT
-        return (base.replace("https://www.", "https://") + "/P/" + code).upper()      # all capitals: a smaller QR
+        # small letters: some phones' scanners do not take «HTTPS://...» in capitals as a link (Dec 2026)
+        return base.replace("https://www.", "https://").lower() + "/p/" + code.upper()
 
     def label(self, code):
         p = self.piece(code)
@@ -1487,7 +1491,7 @@ def _seed_demo(s):
         s.create_user("accountant", "المحاسب (تجريبي)", "accountant", "123456", None, by=owner, demo=True)
     s.set_prices(owner, 51500, 49500, usd_rate=535, sar_rate=140)
     s.set_prices(owner, 52000, 50000, usd_rate=535, sar_rate=140)
-    s.set_setting("links", {"tiktok": "https://www.tiktok.com/@almashraqi.gold8", "facebook": "https://www.facebook.com/share/1JkbaD2t5t/", "instagram": "https://www.instagram.com/almashreqi_gold", "whatsapp": "+967770088801", "wa_channel": "https://whatsapp.com/channel/0029VaU5e8tDJ6GwKXTWsl1O"})
+    s.set_setting("links", {"tiktok": "https://www.tiktok.com/@almashraqi.gold8", "facebook": "https://www.facebook.com/share/1JkbaD2t5t/", "instagram": "https://www.instagram.com/almashreqi_gold", "whatsapp": "+967770088801", "wa_channel": "https://whatsapp.com/channel/0029VaU5e8tDJ6GwKXTWsl1O", "gmaps": "https://g.page/r/CcUpgJJuy5v3EAE/review"})
     s.set_setting("payments", [{"name": "بنك الكريمي", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "0000 0000 0000"}, {"name": "النجم للحوالات", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "000000000"}, {"name": "محفظة جيب", "holder": "جمال المشرقي", "account": "770 000 000"}, {"name": "محفظة ون كاش", "holder": "جمال المشرقي", "account": "770 000 000"}])
     _seed_demo_pieces(s, owner, ids)
     s.add_piece(owner, "أسورة مستعملة نظيفة", 21, 9.6, "fixed", 0, ids[0], category="clean_scrap",

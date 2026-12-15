@@ -26,16 +26,28 @@ async def m():
         check('1 the QR address (capital /C) opens the page', r.status == 200 and 'تواصل معنا' in await pg.inner_text('body'), r.status)
         check('2 hidden from search engines (header and page)', 'noindex' in (r.headers.get('x-robots-tag') or '') and await pg.locator('meta[name=robots][content*=noindex]').count() == 1)
         names = await pg.eval_on_selector_all('#links a .t b', 'e=>e.map(x=>x.textContent)')
-        check('3 the shop shows WhatsApp, its channel, Facebook, TikTok, Instagram in that order', names == ['واتساب', 'قناة الواتساب', 'فيسبوك', 'تيك توك', 'إنستغرام'], names)
+        hrefs0 = await pg.eval_on_selector_all('#links a', 'e=>e.map(x=>x.href)')
+        check('3 the shop shows WhatsApp, its channel, Facebook, TikTok, Instagram, the Google Maps review, the website, in that order', names == ['واتساب', 'قناة الواتساب', 'فيسبوك', 'تيك توك', 'إنستغرام', 'قيّمنا على جوجل ماب', 'الموقع الإلكتروني'] and any('g.page/r/CcUpgJJuy5v3EAE/review' in h for h in hrefs0), names)
         hrefs = await pg.eval_on_selector_all('a', 'e=>e.map(x=>x.href)')
         check('4 WhatsApp opens a chat with the shop number; the channel button opens the shop channel', hrefs and hrefs[0].startswith('https://wa.me/967') and 'whatsapp.com/channel/0029VaU5e8tDJ6GwKXTWsl1O' in hrefs[1], hrefs[:2])
-        check('5 nothing leads back to the site (no link to the shop\'s own pages, no menu)', not [h for h in hrefs if '127.0.0.1' in h or 'almshrqigold' in h], hrefs)
+        check('5 the only way to the site is its own button (the shop\'s fixed address), no menu', [h for h in hrefs if '127.0.0.1' in h or 'almshrqigold' in h] == ['https://almshrqigold.com/'], hrefs)
         check('6 every button opens outside', await pg.eval_on_selector_all('a', 'e=>e.every(x=>x.target==="_blank"&&x.rel.includes("noopener"))'))
         await pg.wait_for_timeout(400)
         check('7 the logo and fonts load, no errors', not bad and not errs, (bad, errs))
         sw = await pg.evaluate('document.documentElement.scrollWidth')
         check('8 fits a phone, no sideways scroll', sw <= 375, sw)
         await pg.screenshot(path='/tmp/contact_phone.png', full_page=True)
+        await pg.set_viewport_size({'width': 375, 'height': 760}); await pg.wait_for_timeout(2500); await pg.screenshot(path='/tmp/contact_all.png')
+        fits = []
+        for w, h in ((320, 568), (360, 640), (375, 667), (390, 844), (393, 852), (412, 915), (430, 932), (360, 780)):
+            await pg.set_viewport_size({'width': w, 'height': h}); await pg.wait_for_timeout(1300)
+            g = await pg.evaluate('''(()=>{const a=[...document.querySelectorAll('#links a')],L=a[a.length-1].getBoundingClientRect(),d=document.documentElement;
+              return {sw:d.scrollWidth,sh:d.scrollHeight,bottom:L.bottom,trunc:a.some(x=>x.querySelector('.t b').scrollWidth>x.querySelector('.t b').clientWidth+1),
+                      icons:a.every(x=>{const r=x.querySelector('.ic svg').getBoundingClientRect();return r.width>=14&&r.height>=14})}})()''')
+            fits.append((w, h, g['sw'] <= w, h < 640 or g['bottom'] <= h, not g['trunc'], g['icons']))
+            if (w, h) == (320, 568): await pg.screenshot(path='/tmp/contact_320.png')
+        check('10 every phone from 320×568 to 430×932: no sideways scroll, every button on the first screen (640 px tall and up), names whole, icons drawn', all(all(f[2:]) for f in fits), [f for f in fits if not all(f[2:])])
+        await pg.set_viewport_size({'width': 375, 'height': 760})
         # the owner adds the channel in the admin panel
         ap = await b.new_page()
         await ap.goto(U + '/admin'); await ap.wait_for_timeout(600)
@@ -43,7 +55,7 @@ async def m():
           r=await fetch('/api/admin/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({links:{whatsapp:'+967770088801',wa_channel:'https://whatsapp.com/channel/TEST123',facebook:'https://www.facebook.com/x',tiktok:'',instagram:'https://www.instagram.com/y'}})});return r.status}""")
         await pg.goto(U + '/c')
         names = await pg.eval_on_selector_all('#links a .t b', 'e=>e.map(x=>x.textContent)')
-        check('9 after the owner saves the channel link it appears second; an empty TikTok is left out', st == 200 and names == ['واتساب', 'قناة الواتساب', 'فيسبوك', 'إنستغرام'], (st, names))
+        check('9 after the owner saves the channel link it appears second; an empty TikTok is left out', st == 200 and names == ['واتساب', 'قناة الواتساب', 'فيسبوك', 'إنستغرام', 'الموقع الإلكتروني'], (st, names))
         await pg.wait_for_timeout(2500); await pg.screenshot(path='/tmp/contact_phone2.png')
         await b.close()
 try:

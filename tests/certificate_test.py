@@ -5,7 +5,7 @@ from feat_kit import kit, check, done
 k = kit()
 s = k.store
 inv = s.create_sale(k.owner, [{"code": "D000002"}, {"code": "D000004"}], customer_name="أم خالد", customer_phone="967771234567")
-check("1 a sale invoice's QR holds the certificate link with its pieces", inv.get("cert") == "HTTPS://ALMSHRQIGOLD.COM/C/D000002.D000004", inv.get("cert"))
+check("1 a sale invoice's QR holds the certificate link with its pieces", inv.get("cert") == "https://almshrqigold.com/c/D000002.D000004", inv.get("cert"))
 page = k.server.certificate("d000002.D000004")
 check("2 the certificate shows each piece, its weight and karat, and the day it was sold", all(x in page for x in ("D000002", "D000004", "جم", "عيار", "بيعت من محلنا بتاريخ")), page[:300])
 check("3 nothing about the buyer", "أم خالد" not in page and "4567" not in page)

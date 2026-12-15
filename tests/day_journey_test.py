@@ -53,7 +53,7 @@ try:
     inv = api.create_sale({'items': [{'code': code}], 'customer_name': 'عميل اليوم', 'customer_phone': '777123456', 'pay_method': 'cash'})
     check('7 sale by scanned code goes through', inv.get('ok'), inv)
     data = inv.get('data') or {}
-    check('8 the invoice carries the piece certificate link', '/C/' in str(data.get('cert') or (data.get('invoice') or {}).get('cert') or json.dumps(data, ensure_ascii=False)), str(data)[:200])
+    check('8 the invoice carries the piece certificate link', '/c/' in str(data.get('cert') or (data.get('invoice') or {}).get('cert') or json.dumps(data, ensure_ascii=False)), str(data)[:200])
     out = sync_client.run_once(s, timeout=20, lock=app.lock)
     st, pc = call(f'/api/piece/{code}')
     check('9 the site shows the piece sold right after the sync', pc.get('status') == 'sold', (st, pc.get('status'), out))

@@ -81,7 +81,7 @@ def _line(text, ar_font, lat_font, px):
 
 def _qr_matrix(link):
     import qrcode
-    q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, box_size=1, border=1)
+    q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, box_size=1, border=0)    # the white face around is the quiet zone
     q.add_data(link)
     q.make(fit=True)
     return q.get_matrix()

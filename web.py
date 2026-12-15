@@ -429,7 +429,8 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                                 lk = dict(app.store.setting("links", {}) or {})
                         except Exception:
                             lk = {}
-                        lk = {k: str(v) for k, v in lk.items() if k in ("whatsapp", "wa_channel", "facebook", "tiktok", "instagram")}
+                        lk = {k: str(v) for k, v in lk.items() if k in ("whatsapp", "wa_channel", "facebook", "tiktok", "instagram", "gmaps")}
+                        lk["site"] = "https://" + core.SITE_DOMAINS[0]
                         html = html.replace(b"__LINKS__", json.dumps(lk).replace("</", "<\\/").encode())
                         return self._send(200, html, "text/html; charset=utf-8", "no-cache", {"X-Robots-Tag": "noindex, nofollow"})
                     if path == "/scene":        # standalone cinematic scroll prototype

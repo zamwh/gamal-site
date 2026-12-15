@@ -10,7 +10,7 @@ AR = {'q': 'ض', 'w': 'ص', 'e': 'ث', 'r': 'ق', 't': 'ف', 'y': 'غ', 'u': 'ع
 def arabic(txt):
     return ''.join(AR.get(ch, ch) for ch in txt)
 link = k.store.label('D000003')['link']
-check('1 the label holds the piece link on the shop domain, in capitals', link == 'HTTPS://ALMSHRQIGOLD.COM/P/D000003', link)
+check('1 the label holds the piece link on the shop domain, in small letters (every phone takes it as a link)', link == 'https://almshrqigold.com/p/D000003', link)
 js = """(async()=>{
   const out = {};
   async function scan(t){ const e=document.getElementById('scan'); e.focus(); e.value=''; for (const ch of t){ e.value+=ch; e.dispatchEvent(new Event('input',{bubbles:true})); await new Promise(r=>setTimeout(r,8)) } await new Promise(r=>setTimeout(r,1200)) }
