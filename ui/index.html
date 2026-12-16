@@ -1687,7 +1687,7 @@ setInterval(()=>{if(typeof USER!=='undefined'&&USER&&($('v-sale').classList.cont
 let MIC=null;
 const MIC_ICON='<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg>';
 const STOP_ICON='<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" style="fill:currentColor;stroke:none"/></svg>';
-/* the name by voice: press, speak (the words appear while you speak), press again — stops by itself after 12 s */
+/* the name by voice: press and speak — the words appear while you speak, and it stops by itself a second after you finish (pressing again stops it at once) */
 async function micName(btn,id){
   if(MIC&&MIC.btn===btn){clearTimeout(MIC.t);clearInterval(MIC.p);MIC=null;btn.classList.remove('rec');btn.classList.add('busy');
     try{const t=await api('voice_stop');if(t){$(id).value=t;$(id).dispatchEvent(new Event('input',{bubbles:true}));$(id).focus()}else toast('ما سمعت اسم — قله مرة ثانية',true)}catch(e){}
@@ -1696,8 +1696,9 @@ async function micName(btn,id){
   try{await api('voice_start')}catch(e){return}
   btn.classList.add('rec');btn.innerHTML=STOP_ICON;const inp=$(id);const before=inp.value;inp.value='';inp.placeholder='تكلّم الآن…';
   MIC={btn,t:setTimeout(()=>{if(MIC&&MIC.btn===btn)micName(btn,id)},12000),
-    p:setInterval(async()=>{try{const r=await window.pywebview.api.voice_poll();const d=r&&r.ok&&r.data;if(!d||!MIC)return;
-      if(d.text&&inp.value!==d.text){inp.value=d.text;inp.dispatchEvent(new Event('input',{bubbles:true}))}}catch(e){}},150)};
+    p:setInterval(async()=>{try{const r=await window.pywebview.api.voice_poll();const d=r&&r.ok&&r.data;if(!d||!MIC||MIC.btn!==btn)return;
+      if(d.text&&inp.value!==d.text){inp.value=d.text;inp.dispatchEvent(new Event('input',{bubbles:true}))}
+      if(d.stopped)micName(btn,id)}catch(e){}},150)};          // he stopped talking: it finishes by itself
   if(before&&!inp.value)inp.dataset.before=before}
 /* the barcode reader: whatever is focused on the cashier screen, a scan goes to the invoice.
    A reader types a whole code in a few milliseconds and ends with Enter; a person never types that fast. */

@@ -18,7 +18,8 @@ st = {"n": 0}
 api.voice_start = lambda: {"ok": True, "data": True}
 def poll():
     st["n"] += 1
-    return {"ok": True, "data": {"text": said[min(len(said) - 1, st["n"] // 3)], "live": True, "ended": False}}
+    return {"ok": True, "data": {"text": said[min(len(said) - 1, st["n"] // 3)], "live": True, "ended": False,
+                                 "stopped": st["n"] >= 14, "auto": st["n"] >= 14}}
 api.voice_poll = poll
 api.voice_stop = lambda: {"ok": True, "data": "محمد احمد علي"}
 
@@ -39,8 +40,9 @@ async def m():
         check('3 the words appear in the name box while speaking (live)', early and len(later) > len(early), (early, later))
         hits = await pg.inner_text('#pcList')
         check('4 the list searches by name as the words come: «محمد احمد» finds «محمد أحمد علي» (أ/ا the same)', 'محمد أحمد علي' in hits and 'فاطمة' not in hits, hits)
-        await pg.click('#modal .micb'); await pg.wait_for_timeout(500)
-        check('5 stop: the final words stay in the box', await pg.input_value('#pcN') == 'محمد احمد علي')
+        await pg.wait_for_timeout(1500)
+        check('5 he stops talking: it finishes by itself (no second press) and the final words stay in the box',
+              await pg.input_value('#pcN') == 'محمد احمد علي' and not await pg.evaluate("document.querySelector('#modal .micb').classList.contains('rec')"))
         await pg.evaluate("pcConfirm()"); await pg.wait_for_timeout(600)
         check('6 «اعتماد» on a registered name takes the customer with his number, and payment follows',
               await pg.evaluate("$('cp').value") == '777111222' and (await pg.inner_text('#modal')).startswith('الدفع'), await pg.evaluate("[$('cn').value,$('cp').value]"))

@@ -101,6 +101,38 @@ lv.start(); time.sleep(.05)
 wavs = []
 check('8 a press-and-release with no speech writes nothing (and sends nothing)', lv.stop(lambda wav: wavs.append(wav) or "?") == "" and not wavs)
 
+# ---- 3b. it stops by itself: a second of quiet after the name; nothing said at all: after 6 s
+import array
+def tone(amp):
+    a = array.array("h", [amp if i % 2 else -amp for i in range(mic.CHUNK // 2)]); return a.tobytes()
+class Speaker(FakeRec):
+    def __init__(self, talk_from=0.0, talk_to=1.2, amp=3000):
+        super().__init__(); self.a, self.b, self.amp = talk_from, talk_to, amp
+    def read(self, timeout=.5):
+        p = super().read(timeout)
+        if p is None: return None
+        t = self.n * .1
+        return tone(self.amp) if self.a <= t < self.b else tone(120)
+lv = mic.Live("x", "k", recorder_factory=lambda: Speaker(0.0, 1.2), opener=opener_refused)
+lv.start(); t0 = time.time()
+while not lv.poll()["stopped"] and time.time() - t0 < 6:
+    time.sleep(.05)
+took = time.time() - t0
+check('8b speaking from the first moment for 1.2 s then quiet: it stops by itself about a second later', lv.poll()["stopped"] and lv.poll()["auto"] and 1.8 <= took <= 3.2, took)
+check('8c the screen is told it stopped by itself, and the recording keeps the whole name', lv.stop(lambda wav: "علي") == "علي")
+lv = mic.Live("x", "k", recorder_factory=lambda: Speaker(0.6, 2.0), opener=opener_refused)
+lv.start(); t0 = time.time()
+while not lv.poll()["stopped"] and time.time() - t0 < 6:
+    time.sleep(.05)
+check('8d a pause before speaking is fine: it waits for him, then stops a second after he finishes', 2.6 <= time.time() - t0 <= 4.2, time.time() - t0)
+lv.stop(None)
+lv = mic.Live("x", "k", recorder_factory=lambda: Speaker(99, 99), opener=opener_refused)
+lv.start(); t0 = time.time()
+while not lv.poll()["stopped"] and time.time() - t0 < 9:
+    time.sleep(.1)
+check('8e nothing said at all: it gives up by itself after about 6 s (no cost running on)', lv.poll()["auto"] and 5.5 <= time.time() - t0 <= 7.5, time.time() - t0)
+lv.stop(None)
+
 # ---- 4. the server's pass: the right session asked of OpenAI
 import voice as V
 sent = []

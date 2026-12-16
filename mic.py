@@ -21,7 +21,20 @@ import wave
 
 RATE = 24000
 CHUNK = RATE * 2 // 10          # 100 ms of 16-bit mono
-MAX_S = 15
+MAX_S = 12
+QUIET_S = 1.0                   # after speech, this much quiet ends the dictation by itself
+NO_SPEECH_S = 6.0               # nothing said at all: stop
+
+
+def level(piece):
+    """How loud a piece is (average size of every 8th sample) — enough to tell speech from a quiet shop."""
+    import array
+    a = array.array("h")
+    a.frombytes(piece[: len(piece) // 2 * 2])
+    if not a:
+        return 0
+    smp = a[::8]
+    return sum(abs(x) for x in smp) / len(smp)
 LIVE_URL = "wss://api.openai.com/v1/realtime?intent=transcription"
 
 
@@ -204,6 +217,8 @@ class Live:
         self.ws = None
         self.final = threading.Event()
         self.t0 = time.time()
+        self.auto = False                          # stopped by itself (quiet after speech, or nothing said)
+        self.spoke = False
 
     # the pass from the shop's server (the key stays there)
     def _pass(self):
@@ -256,12 +271,27 @@ class Live:
     def _run(self):
         threading.Thread(target=self._connect, daemon=True).start()
         sent = 0
+        floor, quiet, n = None, 0.0, 0
         try:
             while not self.stop_ev.is_set() and time.time() - self.t0 < MAX_S:
                 piece = self.rec.read(0.3)
                 if not piece:
                     continue
                 self.pcm += piece
+                # by itself: the room's own noise is learnt from the first pieces; speech is clearly above it; once he has
+                # spoken, a second of quiet means he finished
+                lv, n = level(piece), n + 1
+                floor = min(400.0, lv if floor is None else (min(floor, lv) if n <= 3 else floor))   # never above a quiet room's level
+                if lv > max(floor * 3, 450):
+                    self.spoke, quiet = True, 0.0
+                elif self.spoke:
+                    quiet += len(piece) / (RATE * 2)
+                    if quiet >= QUIET_S:
+                        self.auto = True
+                        self.stop_ev.set()
+                elif time.time() - self.t0 > NO_SPEECH_S:
+                    self.auto = True
+                    self.stop_ev.set()
                 if self.live and self.ws:          # catch up on what was recorded while the line was opening
                     try:
                         while sent < len(self.pcm):
@@ -287,6 +317,7 @@ class Live:
 
     def poll(self):
         return {"text": self.text.strip(), "live": self.live, "secs": round(time.time() - self.t0, 1),
+                "stopped": self.stop_ev.is_set() or self.done.is_set(), "auto": self.auto,
                 "ended": self.done.is_set() and (self.final.is_set() or not self.live)}
 
     def stop(self, fallback=None):
