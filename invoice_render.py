@@ -24,6 +24,8 @@ COL = {"n": (549.8, 582.9), "total": (459.6, 549.8), "milli": (425.1, 459.6), "g
 INK = (24, 20, 14)
 AR, LAT = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf"
 PER_PAGE = 8
+STAMP = os.path.join(BASE, "assets", "stamp_ring.png")
+STAMP_INK = (28, 56, 148)                # stamp-pad blue
 
 
 def _money(v):
@@ -85,6 +87,30 @@ class _Page:
         self.d.line([(X0 + (X1 - X0) * .18, Y0 + (Y1 - Y0) * .52), (X0 + (X1 - X0) * .42, Y0 + (Y1 - Y0) * .8),
                      (X0 + (X1 - X0) * .88, Y0 + (Y1 - Y0) * .16)], fill=INK, width=w, joint="curve")
 
+    def seal(self, date):
+        """The electronic invoice: the two signature boxes give way to the shop's round stamp, dated the day of the sale."""
+        k = self.k * 72 / 300.0                          # the design's own pixels (300 dpi) to this picture's
+        self.d.rectangle((38 * k, 1366 * k, 878 * k, 1636 * k), fill=(255, 255, 255))
+        ring = Image.open(STAMP).getchannel("A")
+        n = ring.width
+        if date:
+            y, m, dd = (date.split("-") + ["", "", ""])[:3]
+            ln = label_print._line("%s/%s/%s" % (dd, m, y) if dd else date, AR, LAT, int(n * .1))
+            if ln.width > n * .56:
+                ln = ln.resize((int(n * .56), max(1, int(ln.height * n * .56 / ln.width))), Image.LANCZOS)
+            ring = ring.copy()
+            ring.paste(255, (int(n / 2 - ln.width / 2), int(n / 2 - ln.height / 2)), ln.point(lambda v: 255 - v))
+        size = int(300 * k)
+        ring = ring.resize((size, size), Image.LANCZOS)
+        grain = Image.effect_noise((size, size), 90).point(lambda v: 255 if v > 40 else 120)    # a little worn, like real ink
+        alpha = Image.eval(ring, lambda v: int(v * .9))
+        alpha = Image.composite(alpha, Image.eval(alpha, lambda v: int(v * .55)), grain)
+        lay = Image.new("RGBA", (size, size), STAMP_INK + (0,))
+        lay.putalpha(alpha)
+        lay = lay.rotate(-8, expand=True, resample=Image.BICUBIC)
+        cx, cy = 470 * k, 1502 * k
+        self.img.paste(lay, (int(cx - lay.width / 2), int(cy - lay.height / 2)), lay)
+
     def stamp(self, s, color):
         """A big slanted word across the copy (ملغاة / تجريبية)."""
         px = int(46 * self.k)
@@ -97,8 +123,9 @@ class _Page:
         self.img.paste(lay, (int(cx - lay.width / 2), int(cy - lay.height / 2)), lay)
 
 
-def render(inv, dpi=300, copies=("customer", "shop")):
-    """[pictures]: for each page of up to 8 pieces, one picture per copy (customer first, then shop)."""
+def render(inv, dpi=300, copies=("customer", "shop"), e=False):
+    """[pictures]: for each page of up to 8 pieces, one picture per copy (customer first, then shop).
+    e=True is the electronic invoice (WhatsApp, link, share): no signature boxes, the shop's stamp with the sale's date instead."""
     items = list(inv.get("items") or [])
     chunks = [items[i:i + PER_PAGE] for i in range(0, len(items), PER_PAGE)] or [[]]
     when = str(inv.get("created_at") or "")
@@ -131,6 +158,8 @@ def render(inv, dpi=300, copies=("customer", "shop")):
                 pg.tick(111.9, 304.5, 118.5, 311.1)                                   # paid in Yemeni rial
             else:
                 pg.text("يتبع في الصفحة التالية", 168, 408, 299.5, 317, 8, "right")
+            if e:
+                pg.seal(date)
             if inv.get("status") == "void":
                 pg.stamp("ملغاة", (176, 20, 20))
             elif inv.get("demo"):
@@ -141,7 +170,7 @@ def render(inv, dpi=300, copies=("customer", "shop")):
 
 def png(inv, which="customer", width=1600):
     """One copy as a PNG (first page), for Telegram and the invoice link."""
-    img = render(inv, 300, (which,))[0]
+    img = render(inv, 300, (which,), e=True)[0]
     if width and img.width > width:
         img = img.resize((width, int(img.height * width / img.width)), Image.LANCZOS)
     buf = io.BytesIO()
@@ -151,7 +180,7 @@ def png(inv, which="customer", width=1600):
 
 def pdf(inv, copies=("customer", "shop")):
     """All pages as one A5 PDF (the same pictures that are printed)."""
-    pages = render(inv, 300, copies)
+    pages = render(inv, 300, copies, e=True)
     buf = io.BytesIO()
     pages[0].save(buf, "PDF", resolution=300.0, save_all=True, append_images=pages[1:])
     return buf.getvalue()

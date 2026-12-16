@@ -167,6 +167,11 @@ def ensure_libs():
     if r.returncode:
         subprocess.run(["apt-get", "update", "-q"], capture_output=True, timeout=600, env=env)
         r = subprocess.run(["apt-get", "install", "-y", "-q", "python3-pil"], capture_output=True, text=True, timeout=600, env=env)
+    if r.returncode:                                      # no system package: the plain pip route
+        r2 = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "Pillow"], capture_output=True, text=True, timeout=600, env=env)
+        if r2.returncode:
+            r2 = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "Pillow"], capture_output=True, text=True, timeout=600, env=env)
+        r = r2 if r2.returncode == 0 else r
     log("python3-pil", "installed" if r.returncode == 0 else "failed: " + (r.stdout + r.stderr)[-300:])
 
 
