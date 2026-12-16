@@ -659,14 +659,20 @@ class Voice:
         key = self.agent.cfg().get("api_key")
         if not key:
             return "", "ما فيه مفتاح OpenAI في إعدادات الذكاء الاصطناعي"
-        prompt = "اسم شخص يمني (اسم العميل في فاتورة محل ذهب)، مثل: محمد أحمد علي، أم سالم، فاطمة عبدالله. اكتب الاسم فقط بالعربي."
+        prompt = {"name": "اسم شخص يمني (اسم العميل في فاتورة محل ذهب)، مثل: محمد أحمد علي، أم سالم، فاطمة عبدالله. اكتب الاسم فقط بالعربي.",
+                  "piece": "وصف قطعة ذهب في محل مجوهرات يمني، مثل: حلق على شكل هلال، طقم الوردة مع الحزام، خاتم فص، أسورة مبرومة، وزنه 12.5 جرام. اكتب الكلام كما قيل وبالأرقام.",
+                  "ask": "صاحب محل ذهب يسأل برنامج المحل بلهجة يمنية: فواتير، ديون، مبيعات بالجرام، الوردية، الجرد، الطباعة. اكتب الكلام كما قيل وبالأرقام."}.get(kind, "")
         last = ""
-        for m in ("gpt-4o-transcribe", "gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-1"):
+        models = ("gpt-4o-transcribe", "gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-1") if kind == "name" else \
+                 ("gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1")      # the cheaper one first
+        for m in models:
             code, d = self._multipart(STT_URL, key, {"model": m, "language": "ar", "response_format": "json", "prompt": prompt},
                                       "name.wav", raw, "audio/wav")
             if code == 200:
-                t = re.sub(r"[^\w\s\u0600-\u06FF'-]", " ", str(d.get("text") or ""))
-                t = " ".join(t.split())[:60]
+                t = str(d.get("text") or "")
+                if kind == "name":
+                    t = re.sub(r"[^\w\s\u0600-\u06FF'-]", " ", t)
+                t = " ".join(t.split())[:60 if kind == "name" else 600]
                 return (t, None) if t else ("", "ما سمعت اسم — قربه من الميكروفون وقله مرة ثانية")
             msg = str((d.get("error") or {}).get("message") or "")[:200]
             last = ("%s %s" % (code, msg)).strip()

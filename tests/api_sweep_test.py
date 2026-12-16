@@ -13,7 +13,7 @@ ADMIN_POST = ['agent', 'ai_test', 'branches', 'close', 'confirm', 'demand_resolv
               'piece_photos', 'piece_status', 'pos_keys', 'prices', 'sell', 'settings', 'login', 'logout']
 PUBLIC_GET = ['/', '/api/site', '/api/avail', '/api/terms', '/api/voice/status', '/robots.txt', '/sitemap.xml', '/nope', '/p/D000001', '/p/ZZZ']
 PUBLIC_POST = ['/api/chat', '/api/request', '/api/terms', '/api/ev', '/api/voice/open', '/api/voice/turn', '/api/voice/beat',
-               '/api/voice/close', '/api/voice/delegate', '/api/pos/sync', '/api/phone/webhook', '/api/wa/webhook']
+               '/api/voice/close', '/api/voice/delegate', '/api/pos/sync', '/api/pos/ai', '/api/pos/voice_live', '/api/pos/voice_name', '/api/phone/webhook', '/api/wa/webhook']
 HOSTILE = [{}, {'x': None}, {'codes': 'D000001'}, {'codes': [None, 1, {}]}, {'code': "' OR 1=1 --"}, {'code': '../../etc/passwd'},
            {'message': 'A' * 20000}, {'message': '<script>alert(1)</script>'}, {'phone': '١٢٣', 'name': '\u0000\ud83d'},
            {'codes': ['D000001'] * 500}, {'budget': 'abc', 'weight': -5}, {'sales': 'x', 'key': 5}, [], 'str', 12345]

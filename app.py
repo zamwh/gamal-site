@@ -932,7 +932,8 @@ class Api:
         return self._run(f)
 
     # ---- the customer's name by voice: live words while speaking (the microphone button next to the name)
-    def voice_start(self):
+    def voice_start(self, live=True, kind="name"):
+        kind = kind if kind in ("name", "ask", "piece") else "name"
         def f():
             self._need_login()
             import sync_client
@@ -945,7 +946,7 @@ class Api:
             return r
         import mic
         try:
-            mic.start(r["data"]["url"], r["data"]["key"])
+            mic.start(r["data"]["url"], r["data"]["key"], live=bool(live), kind=kind)
         except Exception as e:
             return {"ok": False, "error": "ما قدرت أفتح الميكروفون: %s" % e}
         return {"ok": True, "data": True}
@@ -964,7 +965,9 @@ class Api:
             return r
         c = r["data"]
         try:
-            return {"ok": True, "data": mic.finish(lambda wav: mic.transcribe(c.get("url", ""), c.get("key", ""), wav))}
+            cur = mic.current()
+            kind = getattr(cur, "kind", "name") if cur else "name"
+            return {"ok": True, "data": mic.finish(lambda wav: mic.transcribe(c.get("url", ""), c.get("key", ""), wav, kind))}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
@@ -975,6 +978,110 @@ class Api:
         except Exception:
             pass
         return {"ok": True}
+
+    # ---- «مساعد المحل»: the owner's assistant (shop_ai.py); its tools read this computer's data, the model is reached
+    #      through the shop's server (the key stays there). Owner only.
+    def _assistant(self):
+        import shop_ai, sync_client
+        with self._app.lock:
+            uid = self._need_login()
+            self._s.require(uid, "owner")
+            c = sync_client._cfg(self._s)
+        if not (c.get("url") and c.get("key")):
+            raise GoldError("المساعد يحتاج البرنامج مربوط بالموقع (الإعدادات ← الربط بالموقع)")
+        a = getattr(self._app, "assistant", None)
+        if a is None or getattr(a, "_link", None) != (c["url"], c["key"]):
+            a = shop_ai.ShopAssistant(self._s, self._app.lock, shop_ai.server_model(c["url"], c["key"]))
+            a._link = (c["url"], c["key"])
+            self._app.assistant = a
+        return a
+
+    def assistant_ask(self, message, context=None):
+        """One question; the answer text and its cards. The model call happens outside the program's lock."""
+        try:
+            a = self._assistant()
+            return {"ok": True, "data": a.ask(message, context)}
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:200] or "المساعد ما رد"}
+
+    def assistant_reset(self):
+        a = getattr(self._app, "assistant", None)
+        if a:
+            a.reset()
+        return {"ok": True}
+
+    def assistant_do(self, do, params=None, fields=None):
+        """A card the owner confirmed in the assistant: the things that change the shop's data run here, with the manager's
+        password where it is needed (the password never goes to the model)."""
+        p, fl = dict(params or {}), dict(fields or {})
+        pw = str(fl.get("password") or "")
+
+        def need_pw():
+            if not self._s.check_manager_password(pw):
+                raise GoldError("كلمة السر غير صحيحة")
+
+        def f():
+            import ops
+            uid = self._need_login()
+            self._s.require(uid, "owner")
+            if do == "shift_open":
+                r = ops.open_shift(self._s, uid, float(fl.get("cash") if fl.get("cash") not in (None, "") else p.get("cash") or 0))
+                return {"text": "انفتحت الوردية، والدرج %s ريال." % "{:,.0f}".format(r["opening_cash"])}
+            if do == "shift_close":
+                need_pw()
+                r = ops.close_shift(self._s, uid, float(fl.get("cash") or 0), "من المساعد")
+                diff = float(r.get("counted_cash") or 0) - float(r.get("expected_cash") or 0)
+                return {"text": "انقفلت الوردية. المتوقع %s · المعدود %s · %s" % ("{:,.0f}".format(r.get("expected_cash") or 0), "{:,.0f}".format(r.get("counted_cash") or 0),
+                                                                              "مطابق" if abs(diff) < 1 else ("زيادة " if diff > 0 else "عجز ") + "{:,.0f}".format(abs(diff)))}
+            if do == "stocktake_start":
+                need_pw()
+                cur = self._s.one("SELECT id FROM stocktakes WHERE status='open' ORDER BY started_at DESC LIMIT 1")
+                t = ops.stocktake_get(self._s, cur["id"]) if cur else ops.stocktake_start(self._s, uid, None)
+                return {"text": "بدأ الجرد. امسح القطع هنا.", "stocktake": t}
+            if do == "stocktake_scan":
+                return {"stocktake": ops.stocktake_scan(self._s, uid, p.get("id"), str(fl.get("code") or p.get("code") or ""))}
+            if do == "stocktake_close":
+                r = ops.stocktake_close(self._s, uid, p.get("id"))
+                res = r.get("result") if isinstance(r.get("result"), dict) else json.loads(r.get("result") or "{}")
+                miss = res.get("missing") or []
+                return {"text": "انتهى الجرد: %s من %s%s" % (res.get("found_n", 0), res.get("expected_n", 0),
+                                                              " — كله موجود" if not miss else " — ناقص %d: %s" % (len(miss), "، ".join(m.get("code", "") for m in miss[:12]))),
+                        "stocktake": r}
+            if do == "close_day":
+                need_pw()
+                r = ops.close_day(self._s, uid)
+                return {"text": "انقفل اليوم وانرسل التقرير.\n" + "\n".join(r.get("lines") or []), "closed": True}
+            if do == "set_prices":
+                need_pw()
+                prm = {k: float(p[k]) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy") if p.get(k)}
+                self._s.set_prices(uid, **prm)
+                import sync_client
+                sync_client.mark_price_changed(self._s)
+                return {"text": "اعتمدت أسعار اليوم: بيع %s · شراء %s. توصل للموقع والقناة." % ("{:,.0f}".format(prm["k21_sell"]), "{:,.0f}".format(prm["k21_buy"]))}
+            if do == "restock_done":
+                r = ops.restock_done(self._s, uid)
+                return {"text": "تمام، بدأ عدّ الجرامات من جديد (التنبيه عند %s جرام)." % "{:,.0f}".format(r["threshold_g"])}
+            if do == "restock_limit":
+                r = ops.set_restock_threshold(self._s, uid, p.get("grams") or 0)
+                return {"text": "تنبيه الشراء صار كل %s جرام." % "{:,.0f}".format(r["threshold_g"])}
+            if do == "backup":
+                self._s.backup()
+                return {"text": "تمت النسخة الاحتياطية."}
+            if do == "whatsapp":
+                return {"text": "انفتح واتساب العميل، اضغط إرسال.", "url": None, "number": p.get("number")}
+            raise GoldError("أمر غير معروف")
+        r = self._run(f)
+        if r.get("ok") and do == "whatsapp":                    # the link is made outside the lock (same as the share button)
+            u = self.invoice_share(p.get("number"))
+            if not u.get("ok"):
+                return u
+            r["data"]["url"] = u["data"]
+        a = getattr(self._app, "assistant", None)
+        if r.get("ok") and a and r["data"].get("text"):
+            a.note(r["data"]["text"])
+        return r
 
     def till_lock(self):
         """Why the cashier is closed right now ("" when open) — the cashier screen shows it."""
@@ -1138,6 +1245,12 @@ class Api:
             d["pending_res"] = self._s.one("SELECT COUNT(*) n FROM reservations WHERE status='pending'")["n"]
             return d
         return self._run(f)
+
+    def report(self, period="day", anchor=None, date_to=None):
+        """«التقارير»: a day / month / year / range, with the period before and the log."""
+        import reports
+        return self._run(lambda: (self._s.require(self._need_login(), "owner", "manager", "accountant"),
+                                  reports.report(self._s, period, anchor, date_to))[1])
 
     def audit(self):
         return self._run(lambda: (self._s.require(self._need_login(), "owner", "manager"), self._s.audit_log())[1])

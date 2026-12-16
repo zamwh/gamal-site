@@ -15,7 +15,7 @@ ops.save_customer(s, own, {"name": "فاطمة عبدالله", "phone": "777333
 # the microphone stand-in: words grow while «speaking»
 said = ["محمد", "محمد احمد", "محمد احمد علي"]
 st = {"n": 0}
-api.voice_start = lambda: {"ok": True, "data": True}
+api.voice_start = lambda *a: {"ok": True, "data": True}
 def poll():
     st["n"] += 1
     return {"ok": True, "data": {"text": said[min(len(said) - 1, st["n"] // 3)], "live": True, "ended": False,

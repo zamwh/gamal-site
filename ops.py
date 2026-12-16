@@ -51,7 +51,7 @@ def _norm_phone(p):
 
 
 # ---------------- notifications
-OUTBOX_KINDS = ("stocktake", "closeday", "shift")
+OUTBOX_KINDS = ("stocktake", "closeday", "shift", "restock")
 
 
 def notify(s, kind, title, body="", ref=None):
@@ -84,7 +84,7 @@ def mark_seen(s):
 
 def restock_cfg(s):
     c = dict(s.setting("restock", {}) or {})
-    c.setdefault("threshold_g", 250)
+    c.setdefault("threshold_g", 300)
     c.setdefault("since", None)
     c.setdefault("alerted", 0)
     return c
@@ -143,6 +143,10 @@ def on_sale(s, inv):
         c = restock_cfg(s)
         g = grams_since(s, c["since"])
         th = float(c["threshold_g"] or 0)
+        # one counter only: when the shop program is linked, it counts and its alert reaches Telegram through the sync;
+        # the server (which receives the same sales) stays quiet so the owner never gets it twice
+        if getattr(s, "notify_cb", None) and (s.setting("pos_keys", {}) or {}) and s.setting("pos_last_sync"):
+            th = 0
         if th and g >= th and int(g // th) > int(c.get("alerted") or 0):
             c["alerted"] = int(g // th)
             s.set_setting("restock", c)

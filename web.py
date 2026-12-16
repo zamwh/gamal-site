@@ -621,7 +621,7 @@ document.getElementById('wa').onclick=openWA;
                 ip = self._ip()
                 limit = (MAX_SYNC if path == "/api/pos/sync" else
                          MAX_UPLOAD if path in ("/api/request", "/api/admin/photo") else
-                         MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name") else MAX_BODY)
+                         MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name", "/api/pos/ai") else MAX_BODY)
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
@@ -761,6 +761,12 @@ document.getElementById('wa').onclick=openWA;
                         except GoldError as e:
                             return self._send(400, {"error": str(e)})
                         return self._send(200, res)
+                    if path == "/api/pos/ai":           # «مساعد المحل» in the shop program: the model call only (key stays here)
+                        if server.limited(ip, "api"):
+                            return self._send(429, {"error": "too many requests"})
+                        import pos_ai
+                        code, body = pos_ai.handle(app, data)
+                        return self._send(code, body, cache="no-store")
                     if path == "/api/pos/voice_live":   # a short-lived pass for live dictation at the cashier (key stays here)
                         if server.limited(ip, "api"):
                             return self._send(429, {"error": "too many requests"})

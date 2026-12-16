@@ -21,7 +21,8 @@ import wave
 
 RATE = 24000
 CHUNK = RATE * 2 // 10          # 100 ms of 16-bit mono
-MAX_S = 12
+MAX_S = 12                      # the name; a question to the assistant may run longer (MAX_ASK_S)
+MAX_ASK_S = 30
 QUIET_S = 1.0                   # after speech, this much quiet ends the dictation by itself
 NO_SPEECH_S = 6.0               # nothing said at all: stop
 
@@ -205,7 +206,7 @@ class WS:
 
 # ---------------------------------------------------------------- one live dictation
 class Live:
-    def __init__(self, server_url, branch_key, recorder_factory=Recorder, live_url=LIVE_URL, opener=None):
+    def __init__(self, server_url, branch_key, recorder_factory=Recorder, live_url=LIVE_URL, opener=None, live=True, kind="name"):
         self.server, self.key = server_url.rstrip("/"), branch_key
         self.rec_factory, self.live_url = recorder_factory, live_url
         self.opener = opener or urllib.request.urlopen
@@ -217,6 +218,7 @@ class Live:
         self.ws = None
         self.final = threading.Event()
         self.t0 = time.time()
+        self.want_live, self.kind = live, kind      # live=False: no words while speaking, written once at the end (cheaper)
         self.auto = False                          # stopped by itself (quiet after speech, or nothing said)
         self.spoke = False
 
@@ -269,11 +271,13 @@ class Live:
                 self.final.set()
 
     def _run(self):
-        threading.Thread(target=self._connect, daemon=True).start()
+        if self.want_live:
+            threading.Thread(target=self._connect, daemon=True).start()
         sent = 0
         floor, quiet, n = None, 0.0, 0
         try:
-            while not self.stop_ev.is_set() and time.time() - self.t0 < MAX_S:
+            limit = MAX_S if self.kind == "name" else MAX_ASK_S
+            while not self.stop_ev.is_set() and time.time() - self.t0 < limit:
                 piece = self.rec.read(0.3)
                 if not piece:
                     continue
@@ -286,7 +290,7 @@ class Live:
                     self.spoke, quiet = True, 0.0
                 elif self.spoke:
                     quiet += len(piece) / (RATE * 2)
-                    if quiet >= QUIET_S:
+                    if quiet >= (QUIET_S if self.kind == "name" else 1.4):
                         self.auto = True
                         self.stop_ev.set()
                 elif time.time() - self.t0 > NO_SPEECH_S:
