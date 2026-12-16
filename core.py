@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   karat INTEGER NOT NULL, weight REAL NOT NULL, base_gram_price REAL NOT NULL,
   gram_price REAL NOT NULL, making REAL NOT NULL DEFAULT 0, line_total REAL NOT NULL,
   as_scrap INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS trade_ins (
+  id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, karat INTEGER NOT NULL, weight REAL NOT NULL,
+  base_gram_price REAL NOT NULL, gram_price REAL NOT NULL, line_total REAL NOT NULL, note TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS scrap_lots (
   id TEXT PRIMARY KEY, karat INTEGER NOT NULL, weight REAL NOT NULL,
   cost_per_gram REAL NOT NULL, branch_id TEXT NOT NULL, invoice_id TEXT, created_at TEXT NOT NULL);
@@ -72,6 +75,10 @@ CREATE TABLE IF NOT EXISTS reservations (
 CREATE INDEX IF NOT EXISTS ix_pieces_status ON pieces(status);
 CREATE INDEX IF NOT EXISTS ix_inv_created ON invoices(created_at);
 """
+
+
+SET_SLOTS = ["سلسلة", "حلق", "خاتم", "كف", "أسورة", "حزام"]      # the parts a set can have; none of them is required except the base
+SET_BASE = ("سلسلة", "حلق")                                        # without these in stock it is no longer a set
 
 
 class GoldError(Exception):
@@ -247,12 +254,13 @@ class Store:
         "pieces": [("title", "TEXT"), ("photos", "TEXT NOT NULL DEFAULT '[]'"), ("style", "TEXT"),
                    ("occasion", "TEXT"), ("description", "TEXT"), ("traits", "TEXT"),
                    ("title_en", "TEXT"), ("media", "TEXT"), ("new_until", "TEXT"), ("featured", "INTEGER NOT NULL DEFAULT 0"),
-                   ("featured_until", "TEXT"), ("media_at", "TEXT")],
+                   ("featured_until", "TEXT"), ("media_at", "TEXT"),
+                   ("set_code", "TEXT"), ("set_title", "TEXT"), ("set_slot", "TEXT")],
         "reservations": [("kind", "TEXT NOT NULL DEFAULT 'deposit'"), ("payer_name", "TEXT"),
                          ("receipt", "TEXT"), ("amount", "REAL"), ("source", "TEXT"), ("session", "TEXT"),
                          ("pickup", "TEXT"), ("grp", "TEXT")],
-        "invoice_items": [("std_making", "REAL"), ("making_discount", "REAL NOT NULL DEFAULT 0")],
-        "invoices": [("pay_method", "TEXT")],
+        "invoice_items": [("std_making", "REAL"), ("making_discount", "REAL NOT NULL DEFAULT 0"), ("resize", "REAL NOT NULL DEFAULT 0")],
+        "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0")],
     }
 
     def _migrate(self):
@@ -734,6 +742,67 @@ class Store:
             raise GoldError("ما فيه قطعة بهذا الرقم")
         return p
 
+    # ---- sets (Dec 2026): a set is its own pieces, each with its own barcode, sold alone or together. It stays a set
+    # (on the site too) while its base is still in stock: the chain and the earrings; without them it just separates.
+    def create_set(self, uid, title, parts, karat=21, making_mode="gram", making_value=0, branch_id=None, show_online=True,
+                   style="", occasion="", description=""):
+        """parts: [{"slot": one of SET_SLOTS, "weight": grams, "title": optional, "making_value": optional}]"""
+        title = str(title or "").strip()[:60]
+        if not title:
+            raise GoldError("اكتب اسم الطقم")
+        parts = [dict(x) for x in (parts or []) if x and float(x.get("weight") or 0) > 0]
+        if not parts:
+            raise GoldError("أضف قطع الطقم")
+        for x in parts:
+            if x.get("slot") not in SET_SLOTS:
+                raise GoldError("نوع قطعة غير معروف في الطقم")
+            try:
+                w = float(x["weight"])
+            except (TypeError, ValueError):
+                raise GoldError("وزن غير صحيح")
+            if not (0 < w < 2000):
+                raise GoldError("وزن غير صحيح")
+        have = {x["slot"] for x in parts}
+        miss = [b for b in SET_BASE if b not in have]
+        if miss:
+            raise GoldError("الطقم لازم فيه على الأقل: " + " و".join(SET_BASE) + " (ناقص: " + "، ".join(miss) + ")")
+        u = self.user(uid)
+        branch_id = branch_id or u["branch_id"] or self.main_branch_id() or self.branches()[0]["id"]
+        made, code = [], None
+        for x in sorted(parts, key=lambda x: SET_SLOTS.index(x["slot"])):
+            mv = x.get("making_value")
+            p = self.add_piece(uid, x["slot"], karat, x["weight"], making_mode, making_value if mv in (None, "") else mv, branch_id,
+                               show_online=show_online, title=(str(x.get("title") or "").strip() or (x["slot"] + " — " + title))[:80],
+                               style=style, occasion=occasion, description=description)
+            code = code or ("SET" + p["code"])
+            self.db.execute("UPDATE pieces SET set_code=?, set_title=?, set_slot=? WHERE id=?", (code, title, x["slot"], p["id"]))
+            made.append(p["code"])
+        self.log(uid, "set_add", "set", code, {"title": title, "pieces": made})
+        self.db.commit()
+        return self.set_info(code)
+
+    def set_info(self, code):
+        code = str(code or "").strip().upper()
+        rows = self.q("SELECT * FROM pieces WHERE set_code=? ORDER BY created_at, code", (code,))
+        if not rows:
+            raise GoldError("الطقم غير موجود")
+        avail = [r for r in rows if r["status"] in ("available", "reserved")]
+        alive = all(any(r["set_slot"] == b for r in avail) for b in SET_BASE)
+        return {"code": code, "title": rows[0]["set_title"], "alive": alive,
+                "pieces": [dict(r, price=self.piece_price(r)["total"] if r["status"] in ("available", "reserved") else None) for r in rows],
+                "available": [r["code"] for r in avail], "weight": round(sum(r["weight"] for r in avail), 3),
+                "missing": [r["set_slot"] for r in rows if r["status"] not in ("available", "reserved")]}
+
+    def list_sets(self):
+        codes = [r["set_code"] for r in self.q("SELECT set_code, MAX(created_at) t FROM pieces WHERE set_code IS NOT NULL GROUP BY set_code ORDER BY t DESC LIMIT 300")]
+        out = []
+        for c in codes:
+            try:
+                out.append(self.set_info(c))
+            except GoldError:
+                pass
+        return out
+
     def piece_price(self, p, gram_price=None, making_value=None):
         """making_value: optional lower making (per gram, or per piece for fixed) given to the customer as a discount"""
         gp = float(gram_price) if gram_price is not None else self.gram_price(p["karat"], "sell")
@@ -755,8 +824,8 @@ class Store:
             sql += " AND p.branch_id=?"
             args.append(branch_id)
         if search:
-            sql += " AND (p.code LIKE ? OR p.type LIKE ? OR p.notes LIKE ?)"
-            args += [f"%{search}%"] * 3
+            sql += " AND (p.code LIKE ? OR p.type LIKE ? OR p.notes LIKE ? OR p.title LIKE ? OR p.set_title LIKE ? OR p.set_code LIKE ?)"
+            args += [f"%{search}%"] * 6
         sql += " ORDER BY p.created_at DESC LIMIT 500"
         rows = self.q(sql, args)
         has_price = self.current_prices() is not None
@@ -811,7 +880,7 @@ class Store:
         return inv
 
     def _create_sale(self, uid, items, customer_name="", customer_phone="", adjust_amount=0,
-                    adjust_reason="", deposit=0, pay_method=None, synced=False):
+                    adjust_reason="", deposit=0, pay_method=None, synced=False, trade_in=None):
         """synced: a sale already made in the shop program, sent by its sync. It happened: its own prices, making and deposit are
         recorded as they were (the shop already applied the rules and the manager's approvals)."""
         """items: [{"code": str, "gram_price": optional, "making": optional lower making}]
@@ -868,6 +937,14 @@ class Store:
                 auto_deposit += 0 if synced else res["deposit"]
             # one shop now: pieces entered under another branch's name must not block a sale; the invoice takes the first piece's branch
             branch_id = branch_id or p["branch_id"]
+            # Dec 2026: lengthened or shortened for the customer (a chain made longer/shorter): sold at its new weight.
+            # Shortening: the cut gold stays with the shop (into its scrap); lengthening: the added gold is charged like the rest.
+            rz = round(float(item.get("resize") or 0), 3)
+            if rz:
+                nw = round(p["weight"] + rz, 3)
+                if nw <= 0 or abs(rz) > max(p["weight"], 1) * .6:
+                    raise GoldError(f"تعديل المقاس للقطعة {p['code']} غير منطقي ({rz:+g} جم)")
+                p = dict(p, weight=nw, _resize=rz, _w0=p["weight"])
             override = item.get("gram_price")
             try:
                 base = self.gram_price(p["karat"], "sell")
@@ -904,9 +981,13 @@ class Store:
             lines.append((p, base, price))
             subtotal += price["total"]
         deposit = float(deposit or 0) + auto_deposit
-        total = round(subtotal + adjust_amount - deposit)
+        trades = self._trade_lines(u, trade_in, synced)
+        trade_total = sum(t["line_total"] for t in trades)
+        total = round(subtotal + adjust_amount - deposit - trade_total)
         if total < 0 and synced:
             total = 0
+        elif total < 0 and trades:
+            raise GoldError(f"ذهب العميل ({trade_total:,.0f}) أكثر من قيمة الفاتورة بـ {-total:,.0f}. خله يختار قطعة زيادة، أو سجّل الفرق سند شراء")
         elif total < 0:
             raise GoldError("الإجمالي لا يمكن أن يكون بالسالب")
         inv_id, ts = new_id(), now()
@@ -918,17 +999,39 @@ class Store:
                          None, None, ts))
         if pay_method:
             self.db.execute("UPDATE invoices SET pay_method=? WHERE id=?", (str(pay_method)[:20], inv_id))
+        if trades:            # the customer's old gold, taken against this invoice: into the shop's scrap at the price given
+            self.db.execute("UPDATE invoices SET trade_in=? WHERE id=?", (trade_total, inv_id))
+            for t in trades:
+                self.db.execute("INSERT INTO trade_ins VALUES (?,?,?,?,?,?,?,?,?)",
+                                (new_id(), inv_id, t["karat"], t["weight"], t["base_gram_price"], t["gram_price"], t["line_total"], t["note"], ts))
+                self.db.execute("INSERT INTO scrap_lots VALUES (?,?,?,?,?,?,?)", (new_id(), t["karat"], t["weight"], t["gram_price"], branch_id, inv_id, ts))
+                if t["gram_price"] != t["base_gram_price"]:
+                    self.log(uid, "price_override", "trade_in", inv_id, {"invoice": number, "base": t["base_gram_price"], "used": t["gram_price"]})
         disc = sum(pr["making_discount"] for _, _, pr in lines)
         if disc:
             self.log(uid, "making_discount", "invoice", inv_id, {"invoice": number, "amount": disc})
         for p, base, price in lines:
+            rz = p.get("_resize") or 0
+            desc = p.get("title") or p["type"]
+            if rz:
+                desc += " (%s %s جم)" % ("تطويل" if rz > 0 else "تقصير", ("%.2f" % abs(rz)).rstrip("0").rstrip("."))
             self.db.execute("""INSERT INTO invoice_items (id, invoice_id, piece_id, description, karat, weight,
-                               base_gram_price, gram_price, making, line_total, as_scrap, std_making, making_discount)
-                               VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?)""",
-                            (new_id(), inv_id, p["id"], p.get("title") or p["type"], p["karat"], p["weight"], base,
+                               base_gram_price, gram_price, making, line_total, as_scrap, std_making, making_discount, resize)
+                               VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?)""",
+                            (new_id(), inv_id, p["id"], desc, p["karat"], p["weight"], base,
                              price["gram_price"], price["making"], price["total"], price["std_making"],
-                             price["making_discount"]))
+                             price["making_discount"], rz))
             self.db.execute("UPDATE pieces SET status='sold', updated_at=? WHERE id=?", (ts, p["id"]))
+            if rz:
+                self.db.execute("UPDATE pieces SET weight=? WHERE id=?", (p["weight"], p["id"]))
+                if rz < 0:                     # the cut gold is the shop's: into its scrap, at today's buying price
+                    try:
+                        cost = self.gram_price(p["karat"], "buy")
+                    except GoldError:
+                        cost = 0
+                    self.db.execute("INSERT INTO scrap_lots VALUES (?,?,?,?,?,?,?)",
+                                    (new_id(), p["karat"], round(-rz, 3), cost, branch_id, inv_id, ts))
+                self.log(uid, "resize", "piece", p["id"], {"invoice": number, "code": p["code"], "from": p["_w0"], "to": p["weight"], "grams": rz})
             if price["gram_price"] != base:
                 self.log(uid, "price_override", "piece", p["id"],
                          {"invoice": number, "base": base, "used": price["gram_price"]})
@@ -941,6 +1044,36 @@ class Store:
         self.log(uid, "sale", "invoice", inv_id, {"number": number, "total": total})
         self.db.commit()
         return self.invoice(number)
+
+    def _trade_lines(self, u, trade_in, synced=False):
+        """The customer's old gold against the sale: [{karat, weight, gram_price?, note?}] -> checked lines. The price is
+        today's buying price unless the owner or a manager gives another (up to today's selling price)."""
+        out = []
+        for t in (trade_in or [])[:20]:
+            try:
+                k, w = int(t.get("karat") or 21), round(float(t.get("weight") or 0), 3)
+            except (TypeError, ValueError):
+                raise GoldError("وزن ذهب العميل غير صحيح")
+            if k not in KARATS or not (0 < w <= 5000):
+                raise GoldError("وزن أو عيار ذهب العميل غير صحيح")
+            try:
+                base = self.gram_price(k, "buy")
+            except GoldError:
+                if not synced:
+                    raise
+                base = float(t.get("gram_price") or 0)
+            gp = t.get("gram_price")
+            gp = base if gp in (None, "") else float(gp)
+            if not synced:
+                if gp <= 0:
+                    raise GoldError("سعر جرام ذهب العميل غير صحيح")
+                if abs(gp - base) > .5 and u["role"] not in ("owner", "manager"):
+                    raise GoldError("تغيير سعر ذهب العميل لصاحب المحل أو المدير")
+                if gp > self.gram_price(k, "sell"):
+                    raise GoldError("سعر ذهب العميل ما يزيد عن سعر البيع اليوم")
+            out.append({"karat": k, "weight": w, "base_gram_price": base, "gram_price": round(gp, 2), "line_total": round(w * gp),
+                        "note": str(t.get("note") or "")[:80]})
+        return out
 
     def create_purchase(self, uid, items, customer_name, customer_phone="", customer_id_note=""):
         """Buy used gold. items: [{"type","karat","weight","gram_price", "as_scrap": bool}]"""
@@ -993,6 +1126,7 @@ class Store:
             raise GoldError("الفاتورة غير موجودة")
         inv["items"] = self.q("""SELECT ii.*, p.code FROM invoice_items ii
                                  LEFT JOIN pieces p ON p.id=ii.piece_id WHERE invoice_id=?""", (inv["id"],))
+        inv["trade_ins"] = self.q("SELECT karat, weight, gram_price, base_gram_price, line_total, note FROM trade_ins WHERE invoice_id=? ORDER BY rowid", (inv["id"],))
         inv["words"] = amount_in_words(inv["total"])
         codes = [it["code"] for it in inv["items"] if it.get("code")]
         if inv["kind"] == "sale" and codes:      # the customer's phone opens the pieces' certificate on the shop's site
@@ -1048,6 +1182,9 @@ class Store:
             if it["piece_id"]:
                 self.db.execute("UPDATE pieces SET status='available', updated_at=? WHERE id=?",
                                 (now(), it["piece_id"]))
+                if it.get("resize"):          # lengthened/shortened for this sale: the piece goes back as it was
+                    self.db.execute("UPDATE pieces SET weight=ROUND(weight-?,3) WHERE id=?", (it["resize"], it["piece_id"]))
+        self.db.execute("DELETE FROM scrap_lots WHERE invoice_id=?", (inv["id"],))
         self.db.execute("UPDATE invoices SET status='void', void_reason=?, voided_by=? WHERE id=?",
                         (reason, uid, inv["id"]))
         self.log(uid, "invoice_void", "invoice", inv["id"], {"number": number, "reason": reason})

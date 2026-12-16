@@ -197,11 +197,13 @@ def _settle_sale(store, uid, branch_id, ref, codes, s):
             it["gram_price"] = float(ln["gram_price"])
         if ln.get("making_total") is not None:
             it["making_total"] = float(ln["making_total"])
+        if ln.get("resize"):
+            it["resize"] = float(ln["resize"])
         items.append(it)
     try:
         inv = store.create_sale(uid, items, str(s.get("customer", ""))[:80], str(s.get("phone", ""))[:20],
                                 float(s.get("adjust") or 0), str(s.get("adjust_reason") or "")[:120] or ("من برنامج المحل" if s.get("adjust") else ""),
-                                float(s.get("deposit") or 0), synced=True)
+                                float(s.get("deposit") or 0), synced=True, trade_in=s.get("trade_in") if isinstance(s.get("trade_in"), list) else None)
     except GoldError as e:                            # should not happen; the owner hears of it, the shop does not
         store.db.rollback()
         store.log(uid, "pos_unsettled", "piece", None, {"ref": ref, "codes": sell, "error": str(e)})
@@ -275,6 +277,10 @@ def sync(store, data):
                             str(np.get("description", ""))[:400], code=code, media=roles or None)
             if isinstance(np.get("showcase"), dict):
                 _apply_show(store, code, np["showcase"], keep_new=True)
+            if np.get("set_code") and str(np.get("set_slot") or "") in core.SET_SLOTS:
+                store.db.execute("UPDATE pieces SET set_code=?, set_title=?, set_slot=? WHERE code=?",
+                                 (str(np["set_code"])[:40].upper(), str(np.get("set_title") or "")[:60], np["set_slot"], code))
+                store.db.commit()
             pieces_in.append({"code": code, "ok": True})
         except Exception as e:
             pieces_in.append({"code": code, "error": str(e)[:120]})
@@ -325,7 +331,8 @@ def sync(store, data):
               "media": core.piece_roles(p),
               "full": {"making_mode": p["making_mode"], "making_value": p["making_value"], "category": p["category"],
                        "show_online": bool(p["show_online"]), "style": p.get("style") or "", "occasion": p.get("occasion") or "",
-                       "description": p.get("description") or "", "own_title": p.get("title") or ""}}
+                       "description": p.get("description") or "", "own_title": p.get("title") or "",
+                       "set_code": p.get("set_code") or "", "set_title": p.get("set_title") or "", "set_slot": p.get("set_slot") or ""}}
              for p in store.list_pieces() if p["status"] in ("available", "reserved")]
     notices_ok = False
     if data.get("notices"):                  # the branch's stocktake and close-day reports: to the owner's Telegram, once each

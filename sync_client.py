@@ -236,12 +236,15 @@ def _snapshot(s, c):
         if waiting & set(codes):            # a piece of this sale is not on the server yet: send it first, the sale next round
             need += [x for x in codes if x in waiting]
             continue
-        lines = s.q("""SELECT p.code, ii.gram_price, ii.making FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+        lines = s.q("""SELECT p.code, ii.gram_price, ii.making, ii.resize FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                         JOIN pieces p ON p.id=ii.piece_id WHERE i.id=?""", (inv["id"],))
         sales.append({"ref": _ref(c, inv), "codes": codes,
-                      "items": [{"code": l["code"], "gram_price": l["gram_price"], "making_total": l["making"]} for l in lines],
+                      "items": [dict({"code": l["code"], "gram_price": l["gram_price"], "making_total": l["making"]},
+                                **({"resize": l["resize"]} if l.get("resize") else {})) for l in lines],
                       "adjust": inv["adjust_amount"] or 0, "adjust_reason": inv["adjust_reason"] or "", "deposit": inv["deposit"] or 0,
-                      "customer": inv["customer_name"] or "", "phone": inv["customer_phone"] or "", "number": inv["number"], "_n": inv["id"]})
+                      "customer": inv["customer_name"] or "", "phone": inv["customer_phone"] or "", "number": inv["number"], "_n": inv["id"],
+                      "trade_in": [{"karat": t["karat"], "weight": t["weight"], "gram_price": t["gram_price"]}
+                                   for t in s.q("SELECT karat, weight, gram_price FROM trade_ins WHERE invoice_id=? ORDER BY rowid", (inv["id"],))]})
         if len(sales) <= 5:                  # the electronic invoice (with the stamp) goes along: the server shows this very picture
             try:
                 import base64, invoice_render
@@ -274,7 +277,8 @@ def _round(s, c, snap, timeout, L):
                         "making_mode": p["making_mode"], "making_value": p["making_value"], "category": p["category"],
                         "show_online": bool(p["show_online"]), "title": p.get("title") or "", "style": p.get("style") or "",
                         "occasion": p.get("occasion") or "", "description": p.get("description") or "", "photo": _photo(s, p),
-                        "media": _media(s, p), "showcase": _show(p)}
+                        "media": _media(s, p), "showcase": _show(p),
+                        "set_code": p.get("set_code") or "", "set_title": p.get("set_title") or "", "set_slot": p.get("set_slot") or ""}
                        for p in pieces]}
     if upd:
         sigs0 = c.get("sent_media", {})
@@ -340,6 +344,9 @@ def _pull_new_pieces(s, c, stock):
             s.add_piece(owner["id"], x["type"], x["karat"], x["weight"], f.get("making_mode", "gram"), f.get("making_value", 0), br["id"],
                         f.get("category", "new"), None, "", bool(f.get("show_online", True)), str(f.get("own_title") or "")[:80], [],
                         str(f.get("style") or "")[:20], str(f.get("occasion") or "")[:20], str(f.get("description") or "")[:400], code=code)
+            if f.get("set_code"):
+                s.db.execute("UPDATE pieces SET set_code=?, set_title=?, set_slot=? WHERE code=?",
+                             (str(f["set_code"])[:40], str(f.get("set_title") or "")[:60], str(f.get("set_slot") or "")[:20], code))
             if x.get("status") == "reserved":
                 s.db.execute("UPDATE pieces SET status='reserved' WHERE code=?", (code,))
             done.append(code)

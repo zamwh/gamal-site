@@ -468,9 +468,66 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 
 /* ---------- مساعد المحل ---------- */
 .ic16{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;vertical-align:-3px;margin-left:6px}
-#v-ai.on{display:flex;height:100%}
-.ai-wrap{display:flex;flex-direction:column;width:100%;max-width:1060px;margin:0 auto;height:calc(100vh - 150px);min-height:520px}
-.ai-head{display:flex;align-items:center;gap:14px;padding:4px 4px 14px}
+/* the assistant's panel: beside the screens (never over them), opened and minimized from its own button in the menu */
+header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
+.ai-dock{display:none;grid-column:3;grid-row:1/3;min-height:0;border-radius:24px;padding:14px 14px 12px;overflow:hidden}
+#appv.ai-on{grid-template-columns:96px minmax(0,1fr) clamp(330px,27vw,420px)}
+#appv.ai-on .ai-dock{display:flex;animation:aiDockIn .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes aiDockIn{from{opacity:0;transform:translateX(-24px)}}
+#navAI.on{background:var(--gg);color:var(--ggt)}
+.ai-wrap{display:flex;flex-direction:column;width:100%;height:100%;min-height:0}
+.ai-head{display:flex;align-items:center;gap:10px;padding:0 2px 10px;border-bottom:1px solid rgba(214,168,78,.2)}
+.ai-hb{width:38px;height:38px;border-radius:12px;border:1px solid rgba(214,168,78,.4);background:var(--glass2);display:grid;place-items:center;cursor:pointer;flex:none;color:var(--txt)}
+.ai-hb:hover{background:rgba(214,168,78,.14)}.ai-hb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.ai-dock .ai-orb{width:44px;height:44px}.ai-dock .ai-tt h2{font-size:18px}.ai-dock .ai-tt p{font-size:12.5px}
+.ai-dock .ai-b{max-width:90%;font-size:15px;padding:11px 14px}
+.ai-dock .ai-cards{max-width:100%}
+.ai-dock .ai-kpis{grid-template-columns:1fr 1fr}
+.ai-dock .ai-r{flex-wrap:wrap}.ai-dock .ai-r .acts{width:100%;justify-content:flex-end}
+.ai-dock .ai-in{border-radius:20px;padding:6px}.ai-dock .ai-in input{font-size:15.5px}
+.ai-big{display:flex;flex-direction:column;gap:12px;max-width:330px;margin:0 auto}
+.ai-bigb{display:flex;align-items:center;gap:14px;padding:18px 20px;border-radius:18px;border:1px solid rgba(214,168,78,.45);background:var(--glass2);cursor:pointer;font:700 17px inherit;font-family:inherit;color:var(--txt);text-align:right;transition:transform .15s,border-color .15s}
+.ai-bigb:hover{transform:translateY(-2px);border-color:rgba(214,168,78,.85)}
+.ai-bigb svg{width:30px;height:30px;flex:none;fill:none;stroke:var(--gold);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ai-bigb.gold{background:linear-gradient(145deg,#f3dca2,#d9b872);color:#1a1205;border:0}.ai-bigb.gold svg{stroke:#1a1205}
+.ai-inv{border-radius:14px;padding:12px 14px;background:rgba(214,168,78,.07);border:1px solid rgba(214,168,78,.25);margin-top:8px}
+.ai-inv .hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.ai-inv .hd .n{font:700 15px Plex;color:var(--gold)}.ai-inv .hd b{font-size:15.5px}.ai-inv .hd small{color:var(--mut);font-size:12.5px;margin-inline-start:auto}
+.ai-inv ul{list-style:none;margin:8px 0 0;padding:0}.ai-inv li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px dashed var(--line);font-size:13.5px}
+.ai-inv .tot{display:flex;justify-content:space-between;margin-top:6px;font:700 16px Plex}
+.ai-inv .row{margin-top:10px;gap:8px;flex-wrap:wrap}
+.setrows{display:flex;flex-direction:column;gap:8px;margin:10px 0 6px}
+.setrow{display:grid;grid-template-columns:110px 150px 1fr;gap:8px;align-items:center}
+.setrow b{font-size:15px;display:flex;flex-direction:column}.setrow b small{font-size:11px;color:var(--gold);font-weight:600}
+.setrow.base input[data-sw]{border-color:rgba(214,168,78,.6)}
+.setsum{font-size:14px;color:var(--mut);margin:4px 0 8px}.setsum b{color:var(--txt);font:700 16px Plex}
+.set-p{cursor:pointer;background:rgba(214,168,78,.14);color:var(--gold)}
+.ln .rz{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.ln .rz .lb{flex:1;min-width:150px}.ln .rz small{width:100%;color:var(--gold);font-size:12.5px}
+.ln .rz .stp{display:inline-flex;align-items:center;gap:4px}.ln .rz .stp input{width:80px;text-align:center}
+.ln .rz .stp button{width:34px;height:34px;border-radius:10px;border:1px solid rgba(214,168,78,.45);background:var(--glass2);font:700 18px Plex;cursor:pointer;color:var(--txt)}
+.trsum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.trsum>div{border-radius:14px;padding:12px 14px;background:rgba(214,168,78,.08);border:1px solid rgba(214,168,78,.22)}
+.trsum small{display:block;color:var(--mut);font-size:12.5px}.trsum b{font:700 21px Plex}.trsum .bad b{color:#c0453a}
+.trg{margin:10px 0 0;font-size:14px;color:var(--mut)}.trg b{color:var(--txt)}
+#trChip.on{background:var(--gg);color:var(--ggt)}
+/* the customers page: the list, and the opened customer beside it on the same page */
+#v-cust{container-type:inline-size}
+.cu-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.cu-wrap.open{grid-template-columns:minmax(0,1fr) minmax(320px,400px)}
+.cu-pane{display:none;border-radius:22px;padding:18px;position:sticky;top:0;max-height:calc(100vh - 150px);overflow:auto}
+.cu-wrap.open .cu-pane{display:block;animation:aiIn .25s ease}
+#custT tr[data-p]{cursor:pointer}#custT tr[data-p]:hover td{background:rgba(214,168,78,.07)}#custT tr.sel td{background:rgba(214,168,78,.16)}
+.cu-hd{display:flex;align-items:flex-start;gap:10px}.cu-hd h2{margin:0;font-size:21px}.cu-hd small{color:var(--mut);direction:ltr;display:inline-block}
+.cu-av{width:46px;height:46px;border-radius:50%;background:var(--gg);color:var(--ggt);display:grid;place-items:center;font:700 19px Plex;flex:none}
+.cu-owe{margin:14px 0 4px;padding:14px 16px;border-radius:16px;background:rgba(214,168,78,.08);border:1px solid rgba(214,168,78,.25)}
+.cu-owe b{font:700 30px Plex}.cu-owe.bad b{color:#c0453a}.cu-owe small{display:block;color:var(--mut);font-size:13px}
+.cu-pane h3{font-size:15px;margin:18px 0 8px;color:var(--gold)}
+.cu-pane .row{gap:8px;flex-wrap:wrap}
+.cu-it{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:rgba(127,127,127,.06);margin-bottom:6px}
+.cu-it .n{font:600 13px Plex;color:var(--gold);min-width:74px}.cu-it .w{flex:1;min-width:0;font-size:13px;color:var(--mut)}.cu-it .v{font:700 14px Plex}
+.cu-back{display:none}
+@container (max-width:760px){.cu-wrap.open{grid-template-columns:1fr}.cu-wrap.open .cu-list{display:none}.cu-back{display:inline-flex}}
+.flash{animation:flash 2.2s ease}@keyframes flash{0%,40%{background:rgba(214,168,78,.32)}}
 .ai-orb{width:58px;height:58px;flex:none;filter:drop-shadow(0 6px 18px rgba(214,168,78,.45))}
 .ai-orb svg{width:100%;height:100%;animation:aiFloat 6s ease-in-out infinite}
 @keyframes aiFloat{50%{transform:translateY(-3px) rotate(8deg)}}
@@ -607,7 +664,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 <div id="appv">
   <aside class="rail glass">
     <div id="nav" style="display:contents"></div><div class="sp"></div>
-    <a data-v="ai" onclick="go('ai')" id="navAI"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>المساعد</a>
+    <a onclick="aiDock()" id="navAI"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>المساعد</a>
     <a onclick="toggleTheme()" id="themeBtn"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg><span id="themeLbl">ليلي</span></a>
   </aside>
   <header class="top glass">
@@ -631,6 +688,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
         <div class="cchips">
           <button class="cchip" id="custChip" onclick="pickCustomer()"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0113 0M19 8v6M16 11h6"/></svg><span id="custLbl">عميل</span><span class="kbd">F3</span></button>
           <button class="cchip" id="wChip" onclick="setMode(SMODE==='weight'?'code':'weight')"><svg viewBox="0 0 24 24"><path d="M5 20h14l-2-11H7zM9 9a3 3 0 016 0"/></svg><span>بيع بالوزن</span></button>
+          <button class="cchip" id="trChip" onclick="tradeOpen()" title="العميل يعطي ذهب مستعمل يتخصم من الفاتورة"><svg viewBox="0 0 24 24"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg><span>ذهب العميل</span></button>
           <span class="sp"></span><span class="mut" id="cartN" style="font-size:13px"></span>
         </div>
         <input type="hidden" id="cn"><input type="hidden" id="cp">
@@ -670,7 +728,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
     </section>
     <!-- pieces -->
     <section class="view" id="v-pieces">
-      <div class="vh"><h2>القطع</h2><span class="sp"></span><button class="btn gold" onclick="openAddPiece()">+ قطعة جديدة</button></div>
+      <div class="vh"><h2>القطع</h2><span class="sp"></span><button class="btn" onclick="openSets()">الأطقم</button><button class="btn gold" onclick="openAddSet()">+ طقم جديد</button><button class="btn gold" onclick="openAddPiece()">+ قطعة جديدة</button></div>
       <div class="glass card">
         <div class="row"><input id="ps" placeholder="بحث بالرقم أو النوع أو الاسم" oninput="loadPieces()"><select id="pst" onchange="loadPieces()" style="width:170px"><option value="">كل الحالات</option><option value="available">متاحة</option><option value="reserved">محجوزة</option><option value="sold">مباعة</option><option value="inactive">موقوفة</option></select><select id="pbr" class="brx" onchange="loadPieces()" style="width:170px"></select></div>
         <div class="tw"><table id="piecesT" style="margin-top:10px"></table></div>
@@ -705,7 +763,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
     <!-- customers -->
     <section class="view" id="v-cust">
       <div class="vh"><h2>العملاء</h2><span class="sp"></span><input id="cuq" placeholder="بحث بالاسم أو الجوال" style="width:260px" oninput="loadCustomers()"><button class="btn gold" onclick="editCustomer()">+ عميل</button></div>
-      <div class="glass card"><div class="tw"><table id="custT"></table></div></div>
+      <div class="cu-wrap" id="cuWrap"><div class="glass card cu-list"><div class="tw"><table id="custT"></table></div></div><aside class="cu-pane glass" id="cuPane"></aside></div>
     </section>
     <!-- NFC cards: VIP and gift -->
     <section class="view" id="v-cards">
@@ -762,26 +820,6 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
         <p class="mut" id="lastPrice" style="font-size:13.5px"></p>
       </div>
     </section>
-    <!-- assistant -->
-    <section class="view" id="v-ai">
-      <div class="ai-wrap">
-        <div class="ai-head">
-          <div class="ai-orb"><svg viewBox="0 0 64 64"><defs><radialGradient id="aio" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#fff6d8"/><stop offset=".45" stop-color="#e7c47a"/><stop offset="1" stop-color="#8a6420"/></radialGradient></defs><circle cx="32" cy="32" r="22" fill="url(#aio)"/><path d="M32 18l3.2 8.6L44 30l-8.8 3.4L32 42l-3.2-8.6L20 30l8.8-3.4z" fill="#fffbe9" opacity=".92"/></svg></div>
-          <div class="ai-tt"><h2>مساعد المحل</h2><p>اسألني عن أي شي في المحل — بالكلام أو بالكتابة</p></div>
-          <span class="sp"></span>
-          <button class="btn sm" onclick="aiNew()"><svg viewBox="0 0 24 24" class="ic16"><path d="M12 5v14M5 12h14"/></svg>محادثة جديدة</button>
-        </div>
-        <div class="ai-feed" id="aiFeed"></div>
-        <div class="ai-bar">
-          <div class="ai-state" id="aiState"></div>
-          <div class="ai-in">
-            <button class="ai-mic" id="aiMic" type="button" title="اسأل بالصوت" onclick="aiMic(this)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg></button>
-            <input id="aiIn" placeholder="مثلاً: كم بعنا جرام اليوم؟ · كم على محمد؟ · يلا نقفل اليوم" autocomplete="off" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();aiSend()}">
-            <button class="ai-send" type="button" title="إرسال" onclick="aiSend()"><svg viewBox="0 0 24 24"><path d="M19 12H6M11 6l-6 6 6 6"/></svg></button>
-          </div>
-        </div>
-      </div>
-    </section>
     <!-- log -->
     <section class="view" id="v-log"><div class="vh"><h2>سجل العمليات</h2></div><div class="glass card"><div class="tw"><table id="logT"></table></div></div></section>
     <!-- settings -->
@@ -810,11 +848,12 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
                 <div><label>حجم الفاتورة</label><div class="stp"><button type="button" onclick="invStep('scale',-1)">−</button><b id="ivSc">100%</b><button type="button" onclick="invStep('scale',1)">+</button></div></div>
                 <div><label>تحريك يمين / يسار</label><div class="stp"><button type="button" title="يمين" onclick="invStep('dx',0.5)">▶</button><b id="ivDxV">0</b><button type="button" title="يسار" onclick="invStep('dx',-0.5)">◀</button></div></div>
                 <div><label>تحريك فوق / تحت</label><div class="stp"><button type="button" title="فوق" onclick="invStep('dy',-0.5)">▲</button><b id="ivDyV">0</b><button type="button" title="تحت" onclick="invStep('dy',0.5)">▼</button></div></div>
+                <div><label>قوة الحبر</label><div class="stp"><button type="button" title="أفتح" onclick="invStep('ink',-10)">−</button><b id="ivInk">عادي</b><button type="button" title="أغمق" onclick="invStep('ink',10)">+</button></div></div>
                 <div><label>&nbsp;</label><button class="btn sm" type="button" onclick="invReset()">رجوع للافتراضي</button></div>
               </div>
               <div class="ivprev"><img id="ivPrev" alt="معاينة الطباعة"><small class="mut">الشريط الأحمر = حافة الورقة اللي ما توصلها طابعة الحبر (تقريباً 3 مم). خلّ الإطار الذهبي داخل الأبيض.</small></div>
               <p class="mut" style="font-size:13px;margin-top:8px">الفاتورة تطلع على ورق A5 بالعرض، مباشرة من البرنامج إلى الطابعة، والبرنامج يضبط الورق والألوان في تعريف الطابعة بنفسه.</p>
-              <div class="row"><button class="btn" onclick="invTestPrint()">جرّب طباعة آخر فاتورة</button><button class="btn" onclick="api('invoice_folder').then(d=>toast('مجلد الفواتير: '+d))">مجلد الفواتير الإلكترونية</button><span id="ivTst" class="mut" style="font-size:13px"></span></div>
+              <div class="row"><button class="btn gold" onclick="prefsSave()">حفظ إعدادات الطباعة</button><button class="btn" onclick="invTestPrint()">جرّب طباعة آخر فاتورة</button><button class="btn" onclick="api('invoice_folder').then(d=>toast('مجلد الفواتير: '+d))">مجلد الفواتير الإلكترونية</button><span id="ivTst" class="mut" style="font-size:13px"></span></div>
               <p class="mut" style="font-size:13px">كل فاتورة بيع تنحفظ PDF بالختم في مجلد «فواتير جمال المشرقي» داخل المستندات، مرتبة بالشهر. رابط العميل على الموقع يبقى 60 يوم، والنسخة هنا تبقى دائماً.</p>
             </div>
             <p class="mut" id="invOther" style="font-size:13px;margin-top:12px">الطابعة المستخدمة هي طابعة الفواتير في «الأجهزة والملصقات»، أو الافتراضية في ويندوز.</p>
@@ -830,13 +869,14 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
             <h3 style="margin-top:18px">ملصق القطعة وطابعة الملصقات</h3>
             <div class="grid g2"><div><label>مقاس الملصق</label><select id="lbSz" onchange="lbSave()"><option value="tail75">ذيل 75×13 مم (ملصق الذهب بالذيل)</option><option value="62x14">62×14 مم (ملصق خاتم/ذهب طويل)</option><option value="50x30">50×30 مم</option><option value="40x30">40×30 مم</option><option value="30x20">30×20 مم</option><option value="custom">مقاس آخر...</option></select></div>
             <div><label>اسم طابعة الملصقات (فاضي = الطابعة الافتراضية)</label><input id="lbPr" list="prnList" onchange="lbSave()" placeholder="اختر من القائمة أو اكتب الاسم"><datalist id="prnList"></datalist></div></div>
+            <div class="row" style="align-items:center;gap:10px;margin:8px 0"><label style="margin:0">قوة طباعة الملصق</label><div class="stp"><button type="button" title="أفتح" onclick="lbInk(-10)">−</button><b id="lbInkV">عادي</b><button type="button" title="أغمق" onclick="lbInk(10)">+</button></div><input id="lbInk" type="hidden" value="0"></div>
             <div class="grid g2" id="lbAdj"><div><label>تحريك يمين/يسار (مم، الموجب لليمين)</label><input id="lbDx" type="number" step="0.5" value="0" onchange="lbSave()"></div><div><label>تحريك فوق/تحت (مم، الموجب لتحت)</label><input id="lbDy" type="number" step="0.5" value="0" onchange="lbSave()"></div></div>
             <div class="grid g2" id="lbZw"><div><label>نوع طابعة الملصقات</label><select id="lbKind" onchange="lbSave()"><option value="auto">تلقائي (زيبرا تُعرف من اسمها)</option><option value="zpl">زيبرا (ZPL)</option><option value="gdi">طابعة عادية</option></select></div>
               <div><label>دقة الطابعة</label><select id="lbDpi" onchange="lbSave()"><option value="0">تلقائي (من الطابعة)</option><option value="203">203</option><option value="300">300</option><option value="600">600</option></select></div></div>
             <label class="row" id="lbRw" style="margin:6px 0 0;color:var(--txt)"><input type="checkbox" id="lbR" style="width:auto" onchange="lbSave()"> اقلب الملصق (إذا طلع الذيل في الجهة الغلط)</label>
             <div class="grid g2" id="lbCu" style="display:none"><div><label>العرض (مم)</label><input id="lbW" type="number" value="50" onchange="lbSave()"></div><div><label>الارتفاع (مم)</label><input id="lbH" type="number" value="30" onchange="lbSave()"></div></div>
             <div class="row" style="margin-top:10px"><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbQ" checked style="width:auto" onchange="lbSave()"> رمز QR</label><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbB" style="width:auto" onchange="lbSave()"> باركود</label></div>
-            <div class="row" style="margin-top:12px"><button class="btn" onclick="lbTest()">طباعة ملصق تجريبي</button></div>
+            <div class="row" style="margin-top:12px"><button class="btn gold" onclick="lbSave();prefsSave()">حفظ إعدادات الملصقات</button><button class="btn" onclick="lbTest()">طباعة ملصق تجريبي</button></div>
             <label style="margin-top:14px">اسم طابعة الفواتير والإيصالات (فاضي = الطابعة الافتراضية)</label><input id="lbDoc" list="prnList" onchange="lbSave()" placeholder="اختر من القائمة أو اكتب الاسم"><div id="prnNote" class="mut sub" style="margin-top:6px"></div>
           </div>
           <div class="sp-p" data-p="ai">
@@ -905,6 +945,26 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
       </div>
     </section>
   </main>
+  <aside id="aiDock" class="ai-dock glass" aria-hidden="true">
+    <div class="ai-wrap">
+        <div class="ai-head">
+          <div class="ai-orb"><svg viewBox="0 0 64 64"><defs><radialGradient id="aio" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#fff6d8"/><stop offset=".45" stop-color="#e7c47a"/><stop offset="1" stop-color="#8a6420"/></radialGradient></defs><circle cx="32" cy="32" r="22" fill="url(#aio)"/><path d="M32 18l3.2 8.6L44 30l-8.8 3.4L32 42l-3.2-8.6L20 30l8.8-3.4z" fill="#fffbe9" opacity=".92"/></svg></div>
+          <div class="ai-tt"><h2>مساعد المحل</h2><p>اسألني بالكلام أو بالكتابة</p></div>
+          <span class="sp"></span>
+          <button class="ai-hb" onclick="aiNew()" title="محادثة جديدة"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="ai-hb" onclick="aiDock(false)" title="تصغير (المحادثة تبقى)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        </div>
+        <div class="ai-feed" id="aiFeed"></div>
+        <div class="ai-bar">
+          <div class="ai-state" id="aiState"></div>
+          <div class="ai-in">
+            <button class="ai-mic" id="aiMic" type="button" title="اسأل بالصوت" onclick="aiMic(this)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg></button>
+            <input id="aiIn" placeholder="اكتب أو اضغط المايك وتكلم" autocomplete="off" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();aiSend()}">
+            <button class="ai-send" type="button" title="إرسال" onclick="aiSend()"><svg viewBox="0 0 24 24"><path d="M19 12H6M11 6l-6 6 6 6"/></svg></button>
+          </div>
+        </div>
+      </div>
+  </aside>
 </div>
 
 
@@ -913,6 +973,22 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 <div id="print"></div>
 
 <script>
+/* Dec 2026: the screen's settings live in the program's database too (the window forgets them when it closes):
+   every change is written there, and on start they come back from there */
+const PREF_KEYS=['gm_inv','gm_label','gm_paper','gm_autoprint','gm_a5','theme'];
+const _lsSet=Storage.prototype.setItem;let PREF_Q={};
+function prefFlush(){try{if(window.pywebview&&window.pywebview.api&&window.pywebview.api.ui_pref_set){const q=PREF_Q;PREF_Q={};for(const x in q)window.pywebview.api.ui_pref_set(x,q[x])}}catch(e){}}
+function prefPush(k,v){PREF_Q[k]=v;prefFlush()}
+Storage.prototype.setItem=function(k,v){_lsSet.call(this,k,v);if(this===window.localStorage&&PREF_KEYS.includes(k))prefPush(k,String(v))};
+async function prefsLoad(){try{const r=await window.pywebview.api.ui_prefs();const d=(r&&r.ok&&r.data)||{};
+    for(const k of PREF_KEYS){if(typeof d[k]==='string'){if(localStorage.getItem(k)!==d[k])_lsSet.call(localStorage,k,d[k])}else{const v=localStorage.getItem(k);if(v!==null)prefPush(k,v)}}
+    prefFlush();
+  }catch(e){}
+  try{PRINT_SIZE=localStorage.getItem('gm_paper')||'a5';AUTO_PRINT=localStorage.getItem('gm_autoprint')!=='0';applyTheme()}catch(e){}}
+/* «حفظ»: everything written again and read back from the database, so «انحفظت» is only said when it really is */
+async function prefsSave(){try{for(const k of PREF_KEYS){const v=localStorage.getItem(k);if(v===null)continue;const r=await window.pywebview.api.ui_pref_set(k,v);if(!r||!r.ok)throw 0}
+    toast('انحفظت الإعدادات، وتبقى حتى لو انقفل البرنامج');return true}catch(e){toast('ما انحفظت الإعدادات، جرّب مرة ثانية',true);return false}}
+
 let INFO=null, USER=null, BR=[], CART=[], ONE=true;
 const BC=h=>ONE?'':h;   /* a branch column, shown only when the shop runs several branches */
 function oneMode(){ONE=BR.length<=1;document.body.classList.toggle('one',ONE)}
@@ -933,7 +1009,7 @@ function toast(t,bad){const e=$('toast');e.textContent=t;e.style.display='block'
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 
-async function boot(){INFO=await api('info');const demo=INFO.mode==='demo';
+async function boot(){await prefsLoad();INFO=await api('info');const demo=INFO.mode==='demo';
   $('modeBadge').innerHTML=`<span class="badge ${demo?'demo':'live'}">${demo?'وضع التجربة':'الوضع الحقيقي'}</span>`;
   $('modeLink').textContent=demo?'الانتقال للوضع الحقيقي':'الانتقال لوضع التجربة';
   $('demoHint').innerHTML=demo?'وضع التجربة — كلمة السر لكل الحسابات: 123456':'';loadUserPick();
@@ -1090,19 +1166,28 @@ function renderGrid(){const q=($('scan').value||'').trim().toUpperCase();
     return `<div class="pcd glass ${inC?'sel':''} ${p.status==='reserved'?'rs':''}" onclick="addCode('${p.code}')"><div class="im" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc(p.type[0]||'')}<span class="cd">${p.code}</span>${inC?'<span class="inc">في الفاتورة ✓</span>':p.status==='reserved'?'<span class="inc">محجوزة</span>':''}</div>
       <h4>${esc(titleOf(p))}</h4><div class="m">عيار ${p.karat} · ${p.weight} جم</div><div class="pr">${p.price!=null?fmt(p.price):'—'}</div></div>`}).join('')||`<div class="empty">${q?'ما فيه قطعة بهذا الرقم أو الاسم':'ما فيه قطع متاحة'}</div>`}
 async function addToCart(){const v=$('scan').value.trim().toUpperCase();if(!v)return;
+  if(/^SET[A-Z0-9]+$/.test(v)){$('scan').value='';return setToCart(v)}
   const exact=PIECES.find(p=>p.code===v);const list=PIECES.filter(p=>p.code.includes(v));
   await addCode(exact?exact.code:(list.length===1?list[0].code:v))}
-async function addCode(code){
-  if(CART.find(c=>c.code===code)){const i=CART.findIndex(c=>c.code===code);OPEN=i;renderCart();$('scan').value='';     // scanned again: offer to take it out
+async function addCode(code,quiet){
+  if(CART.find(c=>c.code===code)){if(quiet)return;const i=CART.findIndex(c=>c.code===code);OPEN=i;renderCart();$('scan').value='';     // scanned again: offer to take it out
     return modal(`<h2>القطعة ${esc(code)} موجودة في الفاتورة</h2><p class="mut">مسحتها مرة ثانية. تبي تشيلها من الفاتورة؟</p><div class="row"><button class="btn red" id="rmYes" onclick="CART.splice(${i},1);OPEN=-1;closeModal();renderGrid();renderCart();$('scan').focus()">إزالة من الفاتورة</button><button class="btn" onclick="closeModal();$('scan').focus()">تبقى</button></div>`)}
   let p;try{p=await api('piece',code)}catch(e){return}
   if(p.status==='reserved'&&!p.reservation)return toast('القطعة محجوزة',true);
   if(p.reservation&&p.reservation.web&&p.reservation.status==='pending')return toast('محجوزة من الموقع للعميل '+(p.reservation.name||'')+' ('+(p.reservation.order||'')+') — بانتظار تأكيد التحويل',true);
   if(p.reservation&&p.reservation.web)toast('طلب الموقع '+(p.reservation.order||'')+' للعميل '+(p.reservation.name||'')+' '+(p.reservation.phone||'')+(p.reservation.kind==='full'?' — مدفوعة بالكامل':' — العربون يُخصم'));
   if(p.status!=='available'&&p.status!=='reserved')return toast('القطعة '+(ST[p.status]||p.status),true);
-  CART.push({code:p.code,title:titleOf(p),karat:p.karat,weight:p.weight,gp:p.pricing.gram_price,mode:p.making_mode,std:p.making_value,mv:p.making_value,photo:photoOf(p),
-    deposit:p.reservation?p.reservation.deposit:0,res:p.reservation?p.reservation.number:null});
-  OPEN=CART.length-1;$('scan').value='';renderGrid();renderCart();$('scan').focus()}
+  CART.push({code:p.code,title:titleOf(p),karat:p.karat,weight:p.weight,w0:p.weight,rz:0,gp:p.pricing.gram_price,mode:p.making_mode,std:p.making_value,mv:p.making_value,photo:photoOf(p),
+    deposit:p.reservation?p.reservation.deposit:0,res:p.reservation?p.reservation.number:null,set:p.set_code||'',setTitle:p.set_title||''});
+  if(quiet)return;OPEN=CART.length-1;$('scan').value='';renderGrid();renderCart();$('scan').focus();
+  if(p.set_code)setHint(p.set_code)}
+/* a piece of a set was scanned: offer the rest of the set */
+async function setHint(code){let st;try{st=await api('set_info',code)}catch(e){return}const rest=st.pieces.filter(p=>p.status==='available'&&!CART.find(c=>c.code===p.code));
+  const c=CART.find(x=>x.set===code);if(c){c.setRest=rest.length?rest.map(p=>p.set_slot).join('، '):'';renderCart()}}
+/* lengthened or shortened for the customer: the new weight is what is sold (the cut gold stays with the shop) */
+function setRz(i,v){const c=CART[i];v=Math.round((+v||0)*100)/100;const lim=Math.max(c.w0,1)*.6;if(v>lim)v=Math.round(lim*100)/100;if(v<-lim)v=-Math.round(lim*100)/100;
+  if(c.w0+v<=0.01)v=-(c.w0-0.01);c.rz=v;c.weight=Math.round((c.w0+v)*1000)/1000;renderCart()}
+function rzStep(i,d){setRz(i,(CART[i].rz||0)+d)}
 function lineParts(c){const gold=Math.round(c.weight*c.gp);const mk=Math.round(c.mode==='gram'?c.mv*c.weight:c.mv);const std=Math.round(c.mode==='gram'?c.std*c.weight:c.std);
   return {gold,mk,disc:Math.max(0,std-mk),total:gold+mk}}
 function setMk(i,v){const c=CART[i];v=+v;if(isNaN(v)||v<0)v=0;if(v>c.std)v=c.std;c.mv=v;renderCart(true)}
@@ -1110,10 +1195,12 @@ function renderCart(keepFocus){
   $('cartN').textContent=CART.length?CART.length+(CART.length===1?' قطعة':' قطع'):'';
   if(!keepFocus)$('cart').innerHTML=CART.map((c,i)=>{const L=lineParts(c);const op=i===OPEN;
     const th=c.weighed?'<div class="th gold">جم</div>':`<div class="th" style="${c.photo?`background-image:url('${c.photo}')`:''}">${c.photo?'':esc((c.title||'')[0]||'')}</div>`;
-    return `<div class="ln ${op?'op':''}" onclick="if(!event.target.closest('.mk,.x')){OPEN=${op?-1:i};renderCart()}">${th}<div class="t"><b>${esc(c.title)}</b><span>${c.weighed?'بالوزن · غير مسجلة':c.code} · عيار ${c.karat} · ${c.weight} جم${c.res?' · حجز '+c.res:''}</span></div><div class="v" id="lv${i}">${fmt(L.total)}</div><span class="x" onclick="CART.splice(${i},1);OPEN=-1;renderGrid();renderCart()">×</span>
+    return `<div class="ln ${op?'op':''}" onclick="if(!event.target.closest('.mk,.x')){OPEN=${op?-1:i};renderCart()}">${th}<div class="t"><b>${esc(c.title)}</b><span>${c.weighed?'بالوزن · غير مسجلة':c.code} · عيار ${c.karat} · ${c.weight} جم${c.rz?(c.rz>0?' · تطويل ':' · تقصير ')+Math.abs(c.rz)+' جم':''}${c.res?' · حجز '+c.res:''}</span></div><div class="v" id="lv${i}">${fmt(L.total)}</div><span class="x" onclick="CART.splice(${i},1);OPEN=-1;renderGrid();renderCart()">×</span>
       ${op?`<div class="mk"><div><span class="lb">الذهب ${c.weight} × ${fmt(c.gp)}</span><b>${fmt(L.gold)}</b></div>
       <div><span class="lb">المصنعية ${c.mode==='gram'?'للجرام':'للقطعة'}</span>${c.mv<c.std?`<s>${fmt(c.std)}</s>`:''}<input type="number" value="${c.mv}" oninput="setMk(${i},this.value)" onclick="this.select()"><b id="lm${i}">${fmt(L.mk)}</b></div>
-      <div class="ds" id="ld${i}" style="${L.disc?'':'display:none'}"><span class="lb">خصم المصنعية للزبون</span><b>− ${fmt(L.disc)}</b></div></div>`:''}</div>`}).join('')||'<div class="empty" style="padding:50px 0">امسح أول قطعة أو اضغط عليها</div>';
+      <div class="ds" id="ld${i}" style="${L.disc?'':'display:none'}"><span class="lb">خصم المصنعية للزبون</span><b>− ${fmt(L.disc)}</b></div>
+      ${c.weighed?'':`<div class="rz"><span class="lb">تطويل / تقصير (جرام)</span><div class="stp"><button type="button" onclick="rzStep(${i},-0.5)">−</button><input type="number" step="0.01" value="${c.rz||0}" onchange="setRz(${i},this.value)" onclick="this.select()"><button type="button" onclick="rzStep(${i},0.5)">+</button></div>${c.rz?`<small>${c.rz>0?'تطويل':'تقصير'} ${Math.abs(c.rz)} جم · الوزن ${c.w0} ← ${c.weight} جم${c.rz<0?' · المقصوص يبقى للمحل':''}</small>`:''}</div>`}
+      ${c.setRest?`<div class="rz"><span class="lb">من طقم «${esc(c.setTitle)}» · باقي: ${esc(c.setRest)}</span><button class="btn sm gold" onclick="setToCart('${c.set}')">أضف باقي الطقم</button></div>`:''}</div>`:''}</div>`}).join('')||'<div class="empty" style="padding:50px 0">امسح أول قطعة أو اضغط عليها</div>';
   else CART.forEach((c,i)=>{const L=lineParts(c);if($('lv'+i))$('lv'+i).textContent=fmt(L.total);if($('lm'+i))$('lm'+i).textContent=fmt(L.mk);const d=$('ld'+i);if(d){d.style.display=L.disc?'':'none';d.querySelector('b').textContent='− '+fmt(L.disc)}});
   let gold=0,mk=0,disc=0,w=0;CART.forEach(c=>{const L=lineParts(c);gold+=L.gold;mk+=L.mk;disc+=L.disc;w+=c.weight});
   const dep=CART.reduce((a,c)=>a+(c.deposit||0),0);const total=gold+mk-dep;
@@ -1122,7 +1209,7 @@ function renderCart(keepFocus){
 document.addEventListener('click',e=>{const s=e.target.closest('#cpay span');if(s){PAY=s.dataset.v;document.querySelectorAll('#cpay span').forEach(x=>x.classList.toggle('on',x===s))}});
 let SELLING=false;
 async function checkout(){if(!CART.length||SELLING)return;SELLING=true;$('sellBtn').disabled=true;
-  try{const items=CART.map(c=>c.weighed?{weighed:{type:c.wtype,weight:c.weight,karat:21,making_mode:c.mode,making_value:c.mv,note:c.note}}:{code:c.code,making:c.mv<c.std?c.mv:null});
+  try{const items=CART.map(c=>c.weighed?{weighed:{type:c.wtype,weight:c.weight,karat:21,making_mode:c.mode,making_value:c.mv,note:c.note}}:{code:c.code,making:c.mv<c.std?c.mv:null,resize:c.rz||0});
     const inv=await api('create_sale',{items,customer_name:$('cn').value,customer_phone:$('cp').value,pay_method:PAY});
     CART=[];OPEN=-1;setCust('','',true);toast('تمت الفاتورة '+inv.number);printInvoice(inv,true);loadSale()}
   catch(e){}finally{SELLING=false;renderCart()}}
@@ -1156,7 +1243,7 @@ const IC_QR='<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="
  IC_EYE='<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
  IC_MORE='<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>';
 async function loadPieces(){const rows=await api('list_pieces',$('pst').value,$('pbr').value,$('ps').value);
-  $('piecesT').innerHTML='<tr><th>الرقم</th><th>النوع</th><th>العيار</th><th>الوزن</th><th>المصنعية</th><th>السعر الآن</th>'+BC('<th>الفرع</th>')+'<th class="c-ph">الصور</th><th>العرض في الموقع</th><th>الاهتمام</th><th>الحالة</th><th></th></tr>'+rows.map(p=>`<tr><td>${p.code}</td><td>${esc(p.type)}${p.category==='clean_scrap'?' <span class="pill">كسر نظيف</span>':''}</td><td>${p.karat}</td><td>${p.weight}</td><td>${fmt(p.making_value)}${p.making_mode==='gram'?'/جم':''}</td><td class="gold-t">${fmt(p.price)}</td>${BC('<td>'+esc(p.branch_name)+'</td>')}<td class="c-ph">${photoState(p)}</td><td>${showState(p)}</td><td>${intr(p)}</td><td><span class="pill ${p.status}">${ST[p.status]}</span></td><td><div class="pacts"><button class="ib" title="الملصق و QR" onclick="printLabel('${p.code}')">${IC_QR}</button>${['owner','manager'].includes(USER.role)?`<button class="ib" title="الصور" onclick="openPhotos('${p.code}')">${IC_PH}</button><button class="ib" title="العرض في الموقع" onclick="openShowcase('${p.code}')">${IC_EYE}</button>`:''}${p.status==='available'||p.status==='inactive'?`<button class="ib" title="المزيد" onclick="pieceMenu('${p.code}','${p.status}')">${IC_MORE}</button>`:''}</div></td></tr>`).join('');intrNote()}
+  $('piecesT').innerHTML='<tr><th>الرقم</th><th>النوع</th><th>العيار</th><th>الوزن</th><th>المصنعية</th><th>السعر الآن</th>'+BC('<th>الفرع</th>')+'<th class="c-ph">الصور</th><th>العرض في الموقع</th><th>الاهتمام</th><th>الحالة</th><th></th></tr>'+rows.map(p=>`<tr><td>${p.code}</td><td>${esc(p.type)}${p.category==='clean_scrap'?' <span class="pill">كسر نظيف</span>':''}${p.set_title?` <span class="pill set-p" onclick="openSet('${p.set_code}')" title="افتح الطقم">طقم ${esc(p.set_title)}</span>`:''}</td><td>${p.karat}</td><td>${p.weight}</td><td>${fmt(p.making_value)}${p.making_mode==='gram'?'/جم':''}</td><td class="gold-t">${fmt(p.price)}</td>${BC('<td>'+esc(p.branch_name)+'</td>')}<td class="c-ph">${photoState(p)}</td><td>${showState(p)}</td><td>${intr(p)}</td><td><span class="pill ${p.status}">${ST[p.status]}</span></td><td><div class="pacts"><button class="ib" title="الملصق و QR" onclick="printLabel('${p.code}')">${IC_QR}</button>${['owner','manager'].includes(USER.role)?`<button class="ib" title="الصور" onclick="openPhotos('${p.code}')">${IC_PH}</button><button class="ib" title="العرض في الموقع" onclick="openShowcase('${p.code}')">${IC_EYE}</button>`:''}${p.status==='available'||p.status==='inactive'?`<button class="ib" title="المزيد" onclick="pieceMenu('${p.code}','${p.status}')">${IC_MORE}</button>`:''}</div></td></tr>`).join('');intrNote()}
 /* new stock: details + three photos (velvet card shot, real close-up, untouched original) */
 const KIND_LIST=['طقم','عقد','سلسلة','حلق','خاتم','أسورة','كف','حزام','جنيه'];
 const PROLES=[['card','صورة العرض (مخمل)','تظهر في بطاقة الموقع'],['macro','لقطة قريبة (ماكرو)','تظهر داخل التفاصيل'],['orig','الصورة الأصلية','حقيقية بدون تعديل، داخل التفاصيل']];
@@ -1179,6 +1266,46 @@ function openAddPiece(){PH={};APK='طقم';const bo=BR.map(b=>`<option value="${
   <p class="mut" style="font-size:12.5px;margin:6px 0 0">تقدر تحفظ القطعة بالصورة الأصلية بس، وتضيف صورة المخمل والماكرو بعدين من زر "الصور".</p>
   <label class="row" style="color:var(--txt)"><input type="checkbox" id="ap_o" checked style="width:auto"> تظهر في الموقع</label>
   <div class="row" style="margin-top:16px"><button class="btn gold" id="apSave" onclick="savePiece()">حفظ وطباعة الملصق</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`)}
+function lbInk(d){const v=Math.max(-50,Math.min(50,(+$('lbInk').value||0)+d));$('lbInk').value=v;$('lbInkV').textContent=inkTxt(v);lbSave()}
+/* Dec 2026: a set = its own pieces (each with its own barcode and label), under one name. Only the chain and the
+   earrings are needed; the rest are optional. Sold together or piece by piece. */
+const SET_SLOTS=['سلسلة','حلق','خاتم','كف','أسورة','حزام'],SET_BASE=['سلسلة','حلق'];
+function openAddSet(){const bo=BR.map(b=>`<option value="${b.id}" ${USER.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('');
+  modal(`<h2>تسجيل طقم جديد</h2><p class="mut" style="margin:-4px 0 10px">كل قطعة في الطقم لها باركود وملصق خاص، وتنباع مع الطقم أو لحالها. اكتب وزن القطع اللي في الطقم بس، والباقي اتركه فاضي.</p>
+  <label>اسم الطقم</label><div class="nmrow"><input id="as_ti" placeholder="مثل: طقم الوردة الطويل"><button class="micb" type="button" title="قل اسم الطقم" onclick="micName(this,'as_ti',{live:false,kind:'piece'})"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg></button></div>
+  <div class="setrows">${SET_SLOTS.map(k=>`<div class="setrow${SET_BASE.includes(k)?' base':''}"><b>${k}${SET_BASE.includes(k)?'<small>أساسي</small>':''}</b><input type="number" step="0.001" min="0" data-sw="${k}" placeholder="الوزن (جم)" oninput="asSum()"><input data-st="${k}" placeholder="اسم القطعة (اختياري)"></div>`).join('')}</div>
+  <div class="setsum" id="asSum">الوزن الكلي: 0 جم</div>
+  <div class="grid g2"><div><label>المصنعية</label><select id="as_mm"><option value="gram">على الجرام</option><option value="fixed">مبلغ ثابت لكل قطعة</option></select></div><div><label>قيمة المصنعية</label><input id="as_mv" type="number"></div>
+  <div><label>المناسبة (اختياري)</label><select id="as_oc"><option value="">—</option><option>عرس</option><option>خطوبة</option><option>هدية</option><option>يومي</option></select></div><div class="brx"><label>الفرع</label><select id="as_b">${bo}</select></div></div>
+  <label>وصف مختصر (يقرأه المستشار في الموقع)</label><input id="as_d" placeholder="مثل: سلسلة طويلة بوردة، حلق متدلي، خاتم فص">
+  <label class="row" style="color:var(--txt)"><input type="checkbox" id="as_o" checked style="width:auto"> يظهر في الموقع</label>
+  <div class="row" style="margin-top:16px"><button class="btn gold" id="asSave" onclick="saveSet()">حفظ الطقم وطباعة الملصقات</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`);setTimeout(()=>$('as_ti').focus(),60)}
+function asParts(){return SET_SLOTS.map(k=>({slot:k,weight:+(document.querySelector(`[data-sw="${k}"]`).value||0),title:document.querySelector(`[data-st="${k}"]`).value.trim()})).filter(x=>x.weight>0)}
+function asSum(){const ps=asParts(),w=ps.reduce((a,x)=>a+x.weight,0),miss=SET_BASE.filter(b=>!ps.some(x=>x.slot===b));
+  $('asSum').innerHTML=`الوزن الكلي: <b>${Math.round(w*1000)/1000}</b> جم · ${ps.length} قطع`+(miss.length?` · <span class="bad-t">ناقص: ${miss.join(' و')}</span>`:'')}
+async function saveSet(){const b=$('asSave');if(b.disabled)return;const title=$('as_ti').value.trim(),parts=asParts();
+  if(!title){$('as_ti').focus();return toast('اكتب اسم الطقم',true)}
+  const miss=SET_BASE.filter(x=>!parts.some(p=>p.slot===x));if(miss.length)return toast('الطقم لازم فيه '+SET_BASE.join(' و')+' على الأقل',true);
+  b.disabled=true;b.textContent='جاري الحفظ...';
+  try{const st=await api('create_set',{title,parts,making_mode:$('as_mm').value,making_value:+$('as_mv').value||0,occasion:$('as_oc').value,branch_id:$('as_b').value,description:$('as_d').value.trim(),show_online:$('as_o').checked});
+    toast('انحفظ الطقم: '+st.pieces.length+' قطع');loadPieces();openSet(st.code,true)}
+  catch(e){b.disabled=false;b.textContent='حفظ الطقم وطباعة الملصقات'}}
+async function openSet(code,justMade){let st;try{st=await api('set_info',code)}catch(e){return}window._set=st;
+  const SN={available:'متاحة',reserved:'محجوزة',sold:'مباعة',inactive:'موقوفة'};
+  modal(`<h2>${esc(st.title)}</h2><p class="mut" style="margin:-4px 0 10px">${st.alive?`طقم · ${st.available.length} قطع متاحة · ${st.weight} جم`:'انفصل: راحت '+SET_BASE.filter(b=>!st.pieces.some(p=>p.set_slot===b&&['available','reserved'].includes(p.status))).join(' و')+'، والقطع الباقية تنباع لحالها'}</p>
+  <table><tr><th>القطعة</th><th>الرقم</th><th>الوزن</th><th>السعر الآن</th><th>الحالة</th><th></th></tr>${st.pieces.map(p=>`<tr><td><b>${esc(p.set_slot)}</b> <span class="mut">${esc(p.title||'')}</span></td><td>${p.code}</td><td>${p.weight}</td><td class="gold-t">${p.price?fmt(p.price):'—'}</td><td><span class="pill ${p.status==='sold'?'inactive':'available'}">${SN[p.status]||p.status}</span></td><td style="white-space:nowrap">${p.status==='available'?`<button class="btn sm" onclick="printLabel('${p.code}')">الملصق</button> <button class="btn sm" onclick="closeModal();openPhotos('${p.code}')">الصور</button>`:''}</td></tr>`).join('')}</table>
+  ${justMade?'<p class="mut" style="font-size:13px;margin-top:10px">ملصق لكل قطعة ينرسل للطابعة الحين. أضف صور كل قطعة من زر «الصور».</p>':''}
+  <div class="row" style="margin-top:14px">${st.available.length?`<button class="btn gold" onclick="closeModal();setToCart('${st.code}')">بيع الطقم (كل المتاح)</button><button class="btn" onclick="setLabels()">اطبع كل الملصقات</button>`:''}<button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+  if(justMade)setLabels()}
+/* the set's labels go straight to the label printer one after another (the set's window stays open) */
+async function setLabels(){const st=window._set;if(!st)return;let n=0;for(const c of st.available){let ok=false;try{ok=await directLabel(c,1,lbGet())}catch(e){}if(!ok)break;n++}
+  if(n)toast(n===st.available.length?'انطبعت ملصقات الطقم ('+n+')':'انطبع '+n+' من '+st.available.length+' ملصقات')}
+async function openSets(){const rows=await api('list_sets');
+  modal(`<h2>الأطقم</h2>${rows.length?`<table><tr><th>الطقم</th><th>القطع</th><th>المتاح</th><th>الحالة</th><th></th></tr>${rows.map(r=>`<tr><td><b>${esc(r.title)}</b></td><td>${r.pieces.map(p=>esc(p.set_slot)).join('، ')}</td><td>${r.available.length} · ${r.weight} جم</td><td>${r.alive?'<span class="pill available">طقم</span>':'<span class="pill inactive">انفصل</span>'}</td><td><button class="btn sm" onclick="openSet('${r.code}')">فتح</button></td></tr>`).join('')}</table>`:'<p class="mut">ما فيه أطقم مسجلة. سجّل طقم من «+ طقم جديد».</p>'}<div class="row" style="margin-top:14px"><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
+/* the cashier: the whole set at once, or the rest of it after one of its pieces */
+async function setToCart(code){let st;try{st=await api('set_info',code)}catch(e){return}if(!$('v-sale').classList.contains('on'))go('sale');
+  for(const c of st.pieces.filter(p=>p.status==='available').map(p=>p.code))if(!CART.find(x=>x.code===c))await addCode(c,true);
+  toast('انضاف الطقم «'+st.title+'» للفاتورة');renderCart()}
 /* the kind from the words: «حلق على شكل هلال» → حلق, «طقم عقد وحلق» → طقم (a set first), «وزنه 12.5 جرام» → the weight */
 const KIND_WORDS=[['طقم',['طقم','اطقم','أطقم','سيت','بدلة ذهب']],['حزام',['حزام','احزمه','أحزمة','حزم']],['جنيه',['جنيه','جنية','ليره','ليرة','سبيكه','سبيكة']],
   ['حلق',['حلق','حلقان','اقراط','أقراط','قرط','تراكي','ترك','خرص','حلقه']],['خاتم',['خاتم','خواتم','محبس','دبله','دبلة','فص']],['كف',['كف','كفوف','حنه','حنة']],
@@ -1256,7 +1383,7 @@ function invHTML(inv){const sale=inv.kind==='sale',s=inv.shop||{};const disc=(in
   <table class="itb"><thead><tr><th>#</th><th>الصنف</th><th>الرمز</th><th>العيار</th><th>الوزن (جم)</th><th>سعر الجرام</th>${sale?'<th>المصنعية</th>':''}<th>المبلغ</th></tr></thead><tbody>
   ${inv.items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.description)}</td><td>${esc(i.code||'—')}</td><td>${i.karat}</td><td>${(+i.weight).toFixed(2)}</td><td>${fmt(i.gram_price)}</td>${sale?`<td>${fmt(i.making)}</td>`:''}<td><b>${fmt(i.line_total)}</b></td></tr>`).join('')}</tbody></table>
   <div class="ifoot"><div class="iqr"><img src="${inv.qr}" alt=""><small>${inv.cert?'امسح لشهادة القطعة':'امسح للتحقق من الفاتورة'}</small></div>
-  <div class="itot">${disc?`<div><span>خصم المصنعية</span><b>${fmt(disc)}</b></div>`:''}${inv.adjust_amount?`<div><span>${inv.adjust_amount>0?'إضافة':'خصم'}${inv.adjust_reason?' ('+esc(inv.adjust_reason)+')':''}</span><b>${fmt(Math.abs(inv.adjust_amount))}</b></div>`:''}${inv.deposit?`<div><span>العربون المخصوم</span><b>${fmt(inv.deposit)}</b></div>`:''}
+  <div class="itot">${disc?`<div><span>خصم المصنعية</span><b>${fmt(disc)}</b></div>`:''}${inv.adjust_amount?`<div><span>${inv.adjust_amount>0?'إضافة':'خصم'}${inv.adjust_reason?' ('+esc(inv.adjust_reason)+')':''}</span><b>${fmt(Math.abs(inv.adjust_amount))}</b></div>`:''}${inv.deposit?`<div><span>العربون المخصوم</span><b>${fmt(inv.deposit)}</b></div>`:''}${(inv.trade_ins||[]).map(t=>`<div><span>ذهب العميل عيار ${t.karat} (${(+t.weight).toFixed(2)} جم × ${fmt(t.gram_price)})</span><b>− ${fmt(t.line_total)}</b></div>`).join('')}
   <div class="igr"><span>الإجمالي</span><b>${fmt(inv.total)} ريال يمني</b></div><div class="iwd">${esc(inv.words)}</div></div></div>
   ${sale?'<div class="ipol">البيع نهائي، ولا يوجد إرجاع أو استبدال بعد الشراء. الضمان: العيار والوزن المذكوران في هذه الفاتورة.</div>':''}
   <div class="isig"><div>توقيع ${sale?'العميل':'البائع'}<span></span></div><div>توقيع الموظف<span></span></div></div>
@@ -1269,16 +1396,17 @@ function waLink(inv){let ph=String(inv.customer_phone||'').replace(/[^0-9]/g,'')
   return 'https://wa.me/'+ph+'?text='+encodeURIComponent(L.join('\n'))}
 async function sendWA(){const inv=window._lastInv;if(inv&&inv.kind==='sale')return shareInvoice(inv.number);const u=waLink(inv);if(!u){toast('ما فيه رقم جوال للعميل في الفاتورة');return}try{await api('open_url',u)}catch(e){}}
 async function shareInvoice(no){try{const u=await api('invoice_share',no);await api('open_url',u);toast('انفتح واتساب: أرسل الرسالة للعميل')}catch(e){}}
-const INV_DEF={copies:'both',color:'1',dx:0,dy:0,margin:3,scale:100};
+const INV_DEF={copies:'both',color:'1',dx:0,dy:0,margin:3,scale:100,ink:0};
+const inkTxt=v=>(v=Math.round(+v||0))?(v<0?'أفتح '+(-v)+'٪':'أغمق '+v+'٪'):'عادي';
 function invGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_inv')||'{}')}catch(e){}return Object.assign({},INV_DEF,o)}
 function invOptsShow(){const a5=PRINT_SIZE==='a5';if($('invOpts'))$('invOpts').style.display=a5?'':'none';if($('invOther'))$('invOther').style.display=a5?'none':''}
 function invOptsLoad(){if(!$('ivCp'))return;const o=invGet(),l=lbGet();$('ivPr').value=l.doc||'';$('ivCp').value=o.copies;$('ivCl').value=String(o.color);invAdjShow(o);invOptsShow();
   try{window.pywebview.api.list_printers().then(r=>{if(r&&r.ok)$('prnList2').innerHTML=(r.data||[]).filter(x=>!x.virtual).map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('')})}catch(e){}}
 function invAdjShow(o){$('ivSc').textContent=Math.round(o.scale)+'%';$('ivDxV').textContent=(o.dx>0?'يمين ':o.dx<0?'يسار ':'')+Math.abs(o.dx)+' مم';$('ivDyV').textContent=(o.dy>0?'تحت ':o.dy<0?'فوق ':'')+Math.abs(o.dy)+' مم';
-  document.querySelectorAll('#ivMg span').forEach(x=>x.classList.toggle('on',+x.dataset.v===+o.margin));invPrev()}
+  document.querySelectorAll('#ivMg span').forEach(x=>x.classList.toggle('on',+x.dataset.v===+o.margin));if($('ivInk'))$('ivInk').textContent=inkTxt(o.ink);invPrev()}
 function invPut(o){try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}invAdjShow(o)}
-function invStep(k,d){const o=invGet();const lim={scale:[80,105],dx:[-10,10],dy:[-10,10]}[k];o[k]=Math.max(lim[0],Math.min(lim[1],Math.round((+o[k]+d)*10)/10));invPut(o)}
-function invReset(){const o=invGet();Object.assign(o,{dx:0,dy:0,margin:3,scale:100});invPut(o);toast('رجعت الإعدادات الافتراضية')}
+function invStep(k,d){const o=invGet();const lim={scale:[80,105],dx:[-10,10],dy:[-10,10],ink:[-50,50]}[k];o[k]=Math.max(lim[0],Math.min(lim[1],Math.round((+o[k]+d)*10)/10));invPut(o)}
+function invReset(){const o=invGet();Object.assign(o,{dx:0,dy:0,margin:3,scale:100,ink:0});invPut(o);toast('رجعت الإعدادات الافتراضية')}
 document.addEventListener('click',e=>{const m=e.target.closest('#ivMg span');if(!m)return;const o=invGet();o.margin=+m.dataset.v;invPut(o)});
 let _ivT=0;function invPrev(){clearTimeout(_ivT);_ivT=setTimeout(async()=>{if(!$('ivPrev')||!(window.pywebview&&window.pywebview.api))return;
   try{const r=await window.pywebview.api.invoice_print_preview(invGet());if(r&&r.ok)$('ivPrev').src=r.data}catch(e){}},250)}
@@ -1289,7 +1417,7 @@ function invStepDay(n){const v=$('iday').value||new Date().toISOString().slice(0
 async function directInvoice(no){if(!(window.pywebview&&window.pywebview.api))return false;
   if(document.body.classList.contains('printing')){printFail('busy');return false}
   const o=invGet(),l=lbGet();document.body.classList.add('printing');let r;
-  try{const x=await window.pywebview.api.print_invoice(no,{pr:l.doc||'',copies:o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale});r=x&&x.ok?x.data:'error'}
+  try{const x=await window.pywebview.api.print_invoice(no,{pr:l.doc||'',copies:o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});r=x&&x.ok?x.data:'error'}
   catch(e){r='error'}finally{document.body.classList.remove('printing')}
   if(r===true)return true;if(r==='not_windows'){toast('الطباعة المباشرة تعمل على ويندوز فقط',true);return false}printFail(r);return false}
 async function invTestPrint(){const rows=await api('list_invoices','sale','','');if(!rows.length)return toast('ما فيه فواتير بيع للتجربة',true);
@@ -1315,16 +1443,26 @@ const AI_IC={chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',inv:'<path d=
   list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',box:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   book:'<path d="M4 4h7a3 3 0 013 3v13a2 2 0 00-2-2H4z"/><path d="M20 4h-7a3 3 0 00-3 3v13a2 2 0 012-2h8z"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
   moon:'<path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/>',print:'<path d="M6 9V3h12v6M6 17H4v-6h16v6h-2M7 14h10v7H7z"/>',wa:'<path d="M3.5 20.5l1.3-4A8.5 8.5 0 1112 20.5a8.4 8.4 0 01-4-1z"/>',
-  open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',check:'<path d="M4 12.5l5 5L20 6.5"/>',lock:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/>',
+  open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',check:'<path d="M4 12.5l5 5L20 6.5"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/>',lock:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/>',
   scan:'<path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/>',gold:'<path d="M3 18l3-7h12l3 7z"/><path d="M8 11l2-5h4l2 5"/>'};
 const aic=k=>`<svg viewBox="0 0 24 24">${AI_IC[k]||''}</svg>`;
-const AI_SUG=[['chart','كم بعنا جرام اليوم؟'],['list','مين عليهم ديون متأخرة؟'],['inv','اعرض فواتير اليوم'],['clock','يلا نقفل اليوم'],['book','كيف أسكّر الوردية؟'],['moon','حوّل للوضع الليلي']];
 let AI_BUSY=false;
-function aiEmpty(){const n=(USER&&USER.name)||'';$('aiFeed').innerHTML=`<div class="ai-empty"><div class="ai-orb" style="margin:0 auto;width:84px;height:84px">${$('v-ai').querySelector('.ai-orb').innerHTML}</div>
-  <h3>أهلاً ${esc(n)}، كيف أخدمك اليوم؟</h3><p>أعرف المحل والبرنامج كامل: الفواتير، الديون، المبيعات، الوردية، الجرد، الطباعة.</p>
-  <div class="ai-sugs">${AI_SUG.map(x=>`<button class="ai-sug" onclick="aiAsk(this.textContent.trim())">${aic(x[0])}<span>${x[1]}</span></button>`).join('')}</div></div>`}
+function aiEmpty(){const n=(USER&&USER.name)||'';$('aiFeed').innerHTML=`<div class="ai-empty"><div class="ai-orb" style="margin:0 auto;width:72px;height:72px">${$('aiDock').querySelector('.ai-orb').innerHTML}</div>
+  <h3>أهلاً ${esc(n)}</h3><p>اسألني عن أي شي في المحل</p>
+  <div class="ai-big"><button class="ai-bigb gold" onclick="aiAsk('كم بعنا اليوم؟')">${aic('chart')}<span>مبيعات اليوم</span></button>
+  <button class="ai-bigb" onclick="aiMic($('aiMic'))">${aic('mic')}<span>اسأل بالصوت</span></button></div></div>`}
 function loadAI(){if(!USER||USER.role!=='owner'){$('aiFeed').innerHTML='<p class="mut" style="text-align:center;padding:40px">المساعد لصاحب المحل فقط</p>';return}
   if(!$('aiFeed').children.length)aiEmpty();setTimeout(()=>$('aiIn').focus(),60)}
+/* the panel beside the screens: the menu button opens it, «تصغير» hides it, the conversation stays */
+function aiDock(open){const a=$('appv'),on=open===undefined?!a.classList.contains('ai-on'):!!open;
+  if(on&&(!USER||USER.role!=='owner'||FEAT.ai===false))return;
+  a.classList.toggle('ai-on',on);$('navAI').classList.toggle('on',on);$('aiDock').setAttribute('aria-hidden',on?'false':'true');if(on)loadAI()}
+const aiDay=t=>{t=t||'';const d=new Date(t.slice(0,10)+'T12:00:00');return isNaN(d)?esc(t.slice(0,16)):DAY_AR[d.getDay()]+' '+d.getDate()+' '+MON_AR[d.getMonth()]+' '+d.getFullYear()+(t.length>11?' · '+esc(t.slice(11,16)):'')};
+/* from the assistant to the invoices screen: that one invoice found and opened, or that customer's / that day's list */
+async function aiOpenInv(no){go('inv');$('iq').value=no;$('iday').value='';$('imon').value='';$('ik').value='';await loadInvoices();
+  const tr=[...$('invT').querySelectorAll('tr')].find(r=>r.cells[0]&&r.cells[0].textContent.trim()===no);if(tr){tr.classList.add('flash');tr.scrollIntoView({block:'center'})}
+  try{printInvoice(await api('invoice',no))}catch(e){}}
+async function aiOpenInvList(q,day){go('inv');$('iq').value=q||'';$('iday').value=day||'';$('imon').value='';$('ik').value='';await loadInvoices()}
 function aiNew(){api('assistant_reset').catch(()=>{});aiEmpty();$('aiIn').focus()}
 function aiState(h){$('aiState').innerHTML=h||''}
 function aiScroll(){const f=$('aiFeed');requestAnimationFrame(()=>f.scrollTop=f.scrollHeight)}
@@ -1354,16 +1492,24 @@ function aiCard(box,c){const el=document.createElement('div');el.className='ai-c
       <div class="ai-k"><small>شراء كسر</small><b>${(+a.scrap_bought.grams).toFixed(2)} جم</b><i>${k0(a.scrap_bought.amount)} ريال</i></div></div>
       <div class="ai-note">نقد ${k0(a.cash)} · تحويل ${k0(a.transfer)} · آجل ${k0(a.credit)}${a.voided?' · ملغاة '+a.voided:''}</div>
       ${c.by.length>1?`<div class="ai-bars" style="margin-bottom:22px">${c.by.map(x=>`<div title="${esc(x.k)}: ${(+x.grams).toFixed(2)} جم" style="height:${Math.max(3,(x.grams||0)/mx*100)}%"><span>${lab(x)}</span></div>`).join('')}</div>`:''}`}
-  else if(c.type==='invoices'){el.innerHTML=`<h4>${aic('inv')} ${c.rows.length} فاتورة · ${k0(c.total)} ريال</h4><div class="ai-rows">${c.rows.slice(0,12).map(i=>`<div class="ai-r"><span class="n">${esc(i.number)}</span>
-      <div class="w"><b>${esc(i.customer_name||'بدون اسم')}</b><small>${esc((i.created_at||'').slice(0,16))}${i.status==='void'?' · <span class="ai-pill bad">ملغاة</span>':''}</small></div><span class="v">${k0(i.total)}</span>
-      <div class="acts"><button class="ai-btn" onclick="api('invoice','${i.number}').then(printInvoice)">${aic('open')}فتح</button>${c.kind==='sale'&&i.status!=='void'?`<button class="ai-btn" onclick="aiPrint('${i.number}',this)">${aic('print')}طباعة</button><button class="ai-btn" onclick="shareInvoice('${i.number}')">${aic('wa')}واتساب</button>`:''}</div></div>`).join('')}</div>${c.rows.length>12?`<div class="ai-note">و${c.rows.length-12} غيرها في شاشة الفواتير</div>`:''}`}
+  else if(c.type==='invoices'){const few=c.rows.length<=3&&c.rows.every(i=>i.items);
+    const acts=i=>c.kind==='sale'&&i.status!=='void'?`<button class="ai-btn" onclick="aiPrint('${i.number}',this)">${aic('print')}طباعة</button><button class="ai-btn" onclick="shareInvoice('${i.number}')">${aic('wa')}واتساب</button>`:'';
+    el.innerHTML=!c.rows.length?`<h4>${aic('inv')} ما لقيت فواتير</h4>`:few
+     ?`${c.note?`<div class="ai-note" style="margin:0 0 4px">${esc(c.note)}</div>`:''}${c.rows.map(i=>`<div class="ai-inv"><div class="hd"><span class="n">${esc(i.number)}</span><b>${esc(i.customer_name||'بدون اسم')}</b><small>${aiDay(i.created_at)}</small></div>
+        <ul>${(i.items||[]).map(x=>`<li><span>${esc(x.description)} · ع${x.karat}</span><span>${(+x.weight).toFixed(2)} جم · ${k0(x.line_total)}</span></li>`).join('')}</ul>
+        <div class="tot"><span>الإجمالي${i.status==='void'?' <span class="ai-pill bad">ملغاة</span>':''}</span><span class="gold-t">${k0(i.total)} ريال</span></div>
+        <div class="row"><button class="ai-btn gold" onclick="aiOpenInv('${i.number}')">${aic('open')}افتح الفاتورة</button>${acts(i)}</div></div>`).join('')}`
+     :`<h4>${aic('inv')} ${c.rows.length} فاتورة · ${k0(c.total)} ريال</h4>${c.note?`<div class="ai-note" style="margin:0 0 6px">${esc(c.note)}</div>`:''}<div class="ai-rows">${c.rows.slice(0,12).map(i=>`<div class="ai-r"><span class="n">${esc(i.number)}</span>
+      <div class="w"><b>${esc(i.customer_name||'بدون اسم')}</b><small>${aiDay(i.created_at)}${i.status==='void'?' · <span class="ai-pill bad">ملغاة</span>':''}</small></div><span class="v">${k0(i.total)}</span>
+      <div class="acts"><button class="ai-btn" onclick="aiOpenInv('${i.number}')">${aic('open')}افتح</button>${acts(i)}</div></div>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button class="ai-btn gold" onclick="aiOpenInvList(${JSON.stringify(c.customer||'').replace(/"/g,'&quot;')},'${c.day||''}')">${aic('inv')}افتحها كلها في شاشة الفواتير</button></div>`}
   else if(c.type==='customer'){const late=c.days_late>0;el.innerHTML=`<h4>${aic('user')} ${esc(c.name||'عميل')} ${c.phone?'<span class="mut" style="font-weight:400">· '+esc(c.phone)+'</span>':''}</h4><div class="ai-kpis">
       <div class="ai-k"><small>المتبقي عليه</small><b class="${c.owes>0?(late?'dn':''):'up'}">${k0(c.owes)}</b><i>${c.owes>0?(late?'متأخر '+c.days_late+' يوم':'ما تأخر'):'ما عليه شي'}</i></div>
       <div class="ai-k"><small>آخر يوم للسداد</small><b style="font-size:18px">${esc(c.due_date||'—')}</b><i>${c.last_payment?'آخر سداد '+esc(c.last_payment):'ما سدد بعد'}</i></div>
       <div class="ai-k"><small>مشترياته</small><b>${c.purchases}</b><i>${k0(c.purchases_total)} ريال</i></div>
       <div class="ai-k"><small>آخر شراء</small><b style="font-size:18px">${esc(c.last_purchase||'—')}</b></div></div>
       ${(c.debt_lines||[]).length?`<div class="ai-rows" style="margin-top:10px">${c.debt_lines.slice(0,6).map(l=>`<div class="ai-r"><span class="n">${esc(l.date)}</span><div class="w"><b>${l.kind}${l.invoice?' · فاتورة '+esc(l.invoice):''}</b><small>${l.due?'آخر يوم '+esc(l.due)+' · ':''}الرصيد ${k0(l.balance)}</small></div><span class="v ${l.kind==='سداد'?'up':''}">${k0(l.amount)}</span></div>`).join('')}</div>`:''}
-      <div class="row" style="margin-top:12px;gap:8px">${c.phone?`<button class="ai-btn gold" onclick="custAcct('${c.phone}')">${aic('list')}كشف الحساب والسداد</button><button class="ai-btn" onclick="custInv('${c.phone}','${esc(c.name||'').replace(/'/g,'')}')">${aic('inv')}فواتيره</button>`:''}</div>`}
+      <div class="row" style="margin-top:12px;gap:8px">${c.phone?`<button class="ai-btn gold" onclick="custOpen('${c.phone}')">${aic('user')}افتح حسابه</button><button class="ai-btn" onclick="aiOpenInvList('${c.phone}','')">${aic('inv')}فواتيره</button>`:''}</div>`}
   else if(c.type==='choose'){el.innerHTML=`<h4>${aic('user')} أي واحد تقصد؟</h4><div class="row" style="gap:8px;flex-wrap:wrap">${c.rows.map(x=>`<button class="ai-btn" onclick="aiAsk('حساب ${esc(x.name).replace(/'/g,'')} ${x.phone||''}')">${esc(x.name)}${x.phone?' · '+x.phone.slice(-4):''}</button>`).join('')}</div>`}
   else if(c.type==='debtors'){el.innerHTML=`<h4>${aic('list')} ${c.rows.length} عليهم ديون · المجموع ${k0(c.total)} ريال</h4><div class="ai-rows">${c.rows.slice(0,12).map(x=>`<div class="ai-r"><div class="w"><b>${esc(x.name||x.phone)}</b><small>${esc(x.phone)}${x.due_date?' · آخر يوم '+esc(x.due_date):''}</small></div>
       ${x.days_late?`<span class="ai-pill bad">متأخر ${x.days_late} يوم</span>`:''}<span class="v">${k0(x.owes)}</span><div class="acts"><button class="ai-btn" onclick="custAcct('${x.phone}')">${aic('list')}الحساب</button></div></div>`).join('')}</div>`}
@@ -1376,12 +1522,12 @@ function aiCard(box,c){const el=document.createElement('div');el.className='ai-c
       <div class="ai-k"><small>من آخر شراء</small><b>${(+rs.grams_since_last_purchase).toFixed(0)} جم</b><div class="ai-prog"><i style="width:${Math.min(100,rs.grams_since_last_purchase/Math.max(1,rs.alert_at_grams)*100)}%"></i></div><i>التنبيه عند ${k0(rs.alert_at_grams)}</i></div></div>`}
   else if(c.type==='guide'){el.innerHTML=c.rows.map((g,i)=>`<h4 style="${i?'margin-top:14px':''}">${aic('book')} ${esc(g.title)}</h4><ol class="ai-steps">${g.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>${(g.notes||[]).map(n=>`<div class="ai-note">${esc(n)}</div>`).join('')}${g.view?`<div class="row" style="margin-top:10px"><button class="ai-btn" onclick="aiOpen('${g.view}')">${aic('open')}افتح الشاشة</button></div>`:''}`).join('')}
   else if(c.type==='action')return aiAction(box,c);
-  else if(c.type==='closeday'){el.className='ai-c ai-wiz';box.appendChild(el);return aiWizard(el)}
-  else if(c.type==='stocktake'){el.className='ai-c';box.appendChild(el);return aiStock(el,c.open_id,null)}
+  else if(c.type==='closeday'){box.appendChild(el);return aiCloseDayCard(el)}
+  else if(c.type==='stocktake'){box.appendChild(el);return aiStockCard(el,c.open_id)}
   else return;
   box.appendChild(el)}
 async function aiPrint(no,btn,copies){btn&&(btn.disabled=true);const o=invGet();let ok=false;
-  try{const x=await window.pywebview.api.print_invoice(no,{pr:lbGet().doc||'',copies:copies||o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale});
+  try{const x=await window.pywebview.api.print_invoice(no,{pr:lbGet().doc||'',copies:copies||o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});
     ok=x&&x.ok&&x.data===true;if(!ok)printFail(x&&x.ok?x.data:'error');else toast('انرسلت الفاتورة '+no+' للطابعة')}catch(e){}btn&&(btn.disabled=false);return ok}
 async function aiLabel(code,n,btn){btn&&(btn.disabled=true);const ok=await directLabel(code,n||1,lbGet());btn&&(btn.disabled=false);return ok}
 function aiOpen(v){const m={settings_invoice:'invoice',settings_devices:'devices',settings_users:'users',settings_backup:'backup',settings_shop:'shop',settings_look:'look',settings_link:'link',settings_alerts:'alerts'}[v];
@@ -1394,9 +1540,10 @@ async function aiRun(c,fields){const p=c.params||{};
   if(c.do==='open'){aiOpen(p.screen);return 'انفتحت الشاشة'}
   if(c.do==='sync'){try{await api('sync_now')}catch(e){return null}return 'تمت المزامنة مع الموقع'}
   if(c.do==='adjust_print'){const o=invGet();if(p.reset){Object.assign(o,{dx:0,dy:0,margin:3,scale:100})}else{o.dx=Math.max(-10,Math.min(10,Math.round(((+o.dx||0)+(+p.dx||0))*2)/2));o.dy=Math.max(-10,Math.min(10,Math.round(((+o.dy||0)+(+p.dy||0))*2)/2));
-      o.scale=Math.max(80,Math.min(105,(+o.scale||100)+(+p.scale||0)));if(p.margin!=null)o.margin=p.margin}
+      o.scale=Math.max(80,Math.min(105,(+o.scale||100)+(+p.scale||0)));if(p.margin!=null)o.margin=p.margin;if(p.ink)o.ink=Math.max(-50,Math.min(50,(+o.ink||0)+(+p.ink)))}
+    if(p.label_ink){const l=lbGet();l.ink=Math.max(-50,Math.min(50,(+l.ink||0)+(+p.label_ink)));try{localStorage.setItem('gm_label',JSON.stringify(l))}catch(e){}if(!p.ink&&!p.dx&&!p.dy&&!p.scale&&p.margin==null&&!p.reset)return 'قوة طباعة الملصقات: '+inkTxt(l.ink)}
     try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}
-    return `ضبط الطباعة: يمين/يسار ${o.dx} مم · فوق/تحت ${o.dy} مم · الحجم ${o.scale}٪ · الهامش ${o.margin} مم`}
+    return `ضبط الطباعة: يمين/يسار ${o.dx} مم · فوق/تحت ${o.dy} مم · الحجم ${o.scale}٪ · الهامش ${o.margin} مم · الحبر ${inkTxt(o.ink)}`}
   let r;try{r=await api('assistant_do',c.do,p,fields||{})}catch(e){return null}
   if(c.do==='whatsapp'&&r.url){try{await api('open_url',r.url)}catch(e){}}
   if(['shift_open','shift_close','close_day'].includes(c.do)){shiftChip();tillCheck()}
@@ -1414,38 +1561,19 @@ function aiAction(box,c){
   $(id+'x').onclick=()=>{el.remove();aiDone(box,'تم الإلغاء')}}
 function aiTestOffer(box){const d=document.createElement('div');d.className='row';d.style.cssText='gap:8px;margin:4px 0';
   d.innerHTML=`<button class="ai-btn gold">${aic('print')}اطبع ورقة تجريبية</button>`;d.firstChild.onclick=async()=>{const rows=await api('list_invoices','sale','','');if(!rows.length)return toast('ما فيه فواتير للتجربة',true);d.remove();if(await aiPrint(rows[0].number))aiDone(box,'انطبعت ورقة تجريبية (آخر فاتورة)')};box.appendChild(d)}
-/* the stocktake inside the conversation: password, then the reader's scans land here, then finish */
-async function aiStock(el,openId,next){let T=null;const id='s'+Math.random().toString(36).slice(2,8);
-  const draw=()=>{if(!T){el.innerHTML=`<h4>${aic('scan')} الجرد</h4><div class="row" style="gap:8px"><input id="${id}p" type="password" placeholder="كلمة سر المدير" autocomplete="off" style="max-width:220px"><button class="ai-btn gold" id="${id}g">${aic('lock')}${openId?'كمّل الجرد المفتوح':'ابدأ الجرد'}</button></div>`;
-      $(id+'g').onclick=start;$(id+'p').onkeydown=e=>{if(e.key==='Enter')start()};setTimeout(()=>$(id+'p').focus(),60);return}
-    const pct=T.expected_n?Math.round(T.found_n/T.expected_n*100):0;
-    el.innerHTML=`<h4>${aic('scan')} الجرد شغّال</h4><div style="font:700 26px Plex">${T.found_n} <small style="font-size:14px" class="mut">من ${T.expected_n} قطعة · ${(+T.found_g).toFixed(2)} من ${(+T.expected_g).toFixed(2)} جم</small></div>
-      <div class="ai-prog"><i style="width:${pct}%"></i></div><div class="ai-scan"><input id="${id}s" placeholder="امسح باركود القطعة هنا…" autocomplete="off"><button class="ai-btn gold" id="${id}f">${aic('check')}إنهاء الجرد</button></div>
-      <div class="ai-note" id="${id}l">${T.last?(T.last.dup?'القطعة '+esc(T.last.code)+' ممسوحة من قبل':'تمام: '+esc(T.last.code)):'الناقص الحين: '+(T.missing||[]).length}</div>`;
-    const sc=$(id+'s');sc.focus();sc.onkeydown=async e=>{if(e.key!=='Enter')return;e.preventDefault();const v=sc.value.trim();sc.value='';if(!v)return;
-      try{const r=await api('assistant_do','stocktake_scan',{id:T.id},{code:v});T=r.stocktake;draw()}catch(e){sc.focus()}};
-    $(id+'f').onclick=fin};
-  const start=async()=>{const pw=$(id+'p').value;if(!pw)return toast('اكتب كلمة السر',true);try{const r=await api('assistant_do','stocktake_start',{},{password:pw});T=r.stocktake;draw()}catch(e){$(id+'p').value='';$(id+'p').focus()}};
-  const fin=async()=>{if(T.missing&&T.missing.length&&!confirm('فيه '+T.missing.length+' قطعة ما انمسحت. أنهي الجرد؟'))return;
-    try{const r=await api('assistant_do','stocktake_close',{id:T.id},{});el.innerHTML=`<h4>${aic('check')} انتهى الجرد</h4><div class="ai-done">${aic('check')}<span>${esc(r.text)}</span></div>`;if(next)next(r)}catch(e){}};
-  draw();aiScroll()}
-/* «يلا نقفل اليوم»: the three steps in one card */
-async function aiWizard(el){let d;try{d=await api('day_status')}catch(e){return}
-  const st=(n,ok,cur,title,body)=>`<div class="stp ${ok?'ok':cur?'cur':''}"><div class="k">${ok?'✓':n}</div><div class="w"><b>${title}</b>${body||''}</div></div>`;
-  const s1=d.count==='closed',s2=s1&&!d.shift,s3=d.closed,id='w'+Math.random().toString(36).slice(2,8);
-  el.innerHTML=`<h4>${aic('clock')} إقفال اليوم</h4>
-    ${st(1,s1,!s1,'الجرد',s1?'<div class="ai-note">انتهى الجرد'+(d.count_missing?' — ناقص '+d.count_missing:' — كله موجود')+'</div>':`<div id="${id}a"></div>`)}
-    ${st(2,!d.shift&&s1,s1&&d.shift,'عدّ الدرج وإغلاق الوردية',s1&&d.shift?`<div class="ai-note">المتوقع في الدرج ${k0(d.expected_cash)} ريال</div><div class="row"><input id="${id}c" type="number" placeholder="المعدود في الدرج" style="max-width:180px"><input id="${id}p" type="password" placeholder="كلمة سر المدير" autocomplete="off" style="max-width:180px"><button class="ai-btn gold" id="${id}g">${aic('lock')}اعتماد</button></div>`:'')}
-    ${st(3,s3,s2&&!s3,'الإقفال والتقرير والنسخة الاحتياطية',s2&&!s3?`<div class="row"><input id="${id}q" type="password" placeholder="كلمة سر المدير" autocomplete="off" style="max-width:200px"><button class="ai-btn gold" id="${id}z">${aic('lock')}إقفال اليوم</button></div>`:s3?'<div class="ai-note">انقفل اليوم وانرسل التقرير</div>':'')}`;
-  if(!s1){const sub=document.createElement('div');$(id+'a').appendChild(sub);aiStock(sub,null,()=>setTimeout(()=>aiWizard(el),700))}
-  if(s1&&d.shift){const go2=async()=>{const c=$(id+'c').value,p=$(id+'p').value;if(c==='')return $(id+'c').focus();if(!p)return $(id+'p').focus();
-      try{const r=await api('assistant_do','shift_close',{},{cash:c,password:p});toast(r.text);shiftChip();aiWizard(el)}catch(e){$(id+'p').value=''}};
-    $(id+'g').onclick=go2;$(id+'p').onkeydown=e=>{if(e.key==='Enter')go2()};setTimeout(()=>$(id+'c').focus(),60)}
-  if(s2&&!s3){const go3=async()=>{const p=$(id+'q').value;if(!p)return $(id+'q').focus();
-      try{const r=await api('assistant_do','close_day',{},{password:p});aiWizard(el).then(()=>aiDone(el.parentElement,r.text))}catch(e){$(id+'q').value=''}};
-    $(id+'z').onclick=go3;$(id+'q').onkeydown=e=>{if(e.key==='Enter')go3()};setTimeout(()=>$(id+'q').focus(),60)}
-  aiScroll()}
-
+/* «ابدأ الجرد» from the assistant: the password here, then the official stocktake screen opens with the count started */
+function aiStockCard(el,openId){const id='s'+Math.random().toString(36).slice(2,8);
+  if(openId){el.innerHTML=`<h4>${aic('scan')} الجرد مفتوح</h4><p style="margin:0">فيه جرد مفتوح، فتحت لك شاشة الجرد تكمّل المسح هناك.</p>`;go('count');return}
+  el.innerHTML=`<h4>${aic('scan')} بدء الجرد</h4><p style="margin:0">اكتب كلمة السر، وبفتح لك شاشة الجرد تمسح القطع هناك.</p>
+    <div class="row" style="margin-top:10px;gap:8px"><input id="${id}p" type="password" placeholder="كلمة السر" autocomplete="off" style="max-width:190px" onkeydown="if(event.key==='Enter')$('${id}g').click()"><button class="ai-btn gold" id="${id}g">${aic('scan')}ابدأ الجرد</button></div>`;
+  setTimeout(()=>{const pi=$(id+'p');if(pi)pi.focus()},80);
+  $(id+'g').onclick=async()=>{const pw=$(id+'p').value;if(!pw){$(id+'p').focus();return toast('اكتب كلمة السر',true)}
+    try{await api('assistant_do','stocktake_start',{},{password:pw})}catch(e){return}
+    el.innerHTML=`<h4>${aic('check')} بدأ الجرد</h4><p style="margin:0">فتحت لك شاشة الجرد. امسح القطع بالقارئ وحدة وحدة، ولما تخلص اضغط «إنهاء الجرد».</p>`;
+    COUNT=null;go('count');aiScroll()}}
+/* «يلا نقفل اليوم»: the official close-day window, with a short guide here */
+function aiCloseDayCard(el){el.innerHTML=`<h4>${aic('clock')} إقفال اليوم</h4><ol class="ai-steps"><li>الجرد: امسح القطع في شاشة الجرد.</li><li>عدّ الدرج واكتب المبلغ وكلمة السر.</li><li>اضغط «إقفال اليوم وإرسال التقرير».</li></ol>
+  <div class="row" style="margin-top:10px"><button class="ai-btn gold" onclick="closeDay()">${aic('open')}افتح نافذة إقفال اليوم</button></div>`;closeDay()}
 /* log & settings */
 async function loadLog(){const rows=await api('audit');$('logT').innerHTML='<tr><th>الوقت</th><th>الموظف</th><th>العملية</th><th>التفاصيل</th></tr>'+rows.map(a=>`<tr><td class="mut">${esc(a.ts)}</td><td>${esc(a.user_name||'—')}</td><td>${esc(a.action)}</td><td class="mut" style="font-size:12px">${esc(a.details||'')}</td></tr>`).join('')}
 async function loadSync(){const st=await api('sync_status');$('syUrl').value=st.url||'';$('syPre').value=st.prefix||'';
@@ -1500,11 +1628,12 @@ enter=async function(){$('login').style.display='none';$('appv').style.display='
   try{const r=await window.pywebview.api.features();FEAT=(r&&r.data)||{}}catch(e){FEAT={}}
   $('nav').innerHTML=NAV2.filter(n=>(!n[2]||n[2].includes(USER.role))&&FEAT[n[0]]!==false).map(n=>`<a data-v="${n[0]}" onclick="go('${n[0]}')"><svg viewBox="0 0 24 24">${IC[n[0]]}</svg>${n[1]}</a>`).join('');
   $('navAI').style.display=USER.role==='owner'&&FEAT.ai!==false?'':'none';applyFeat();
+  if(window._aiUser!==USER.id){window._aiUser=USER.id;$('appv').classList.remove('ai-on');$('navAI').classList.remove('on');$('aiFeed').innerHTML='';api('assistant_reset').catch(()=>{})}
   const bo=BR.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
   $('pbr').innerHTML='<option value="">كل الفروع</option>'+bo;$('nuB').innerHTML='<option value="">كل الفروع</option>'+bo;$('stBr').innerHTML=bo;
   shopHeader();ticker();syncChip();setInterval(syncChip,20000);clock();setInterval(clock,20000);shiftChip();bellCount();setInterval(bellCount,30000);heldCount();themeLabel();go('sale')};
-go=function(v){document.querySelectorAll('.view').forEach(e=>e.classList.remove('on'));$('v-'+v).classList.add('on');
-  document.querySelectorAll('#nav a,#navAI').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
+go=function(v){if(v==='ai')return aiDock(true);if(!$('v-'+v))return;document.querySelectorAll('.view').forEach(e=>e.classList.remove('on'));$('v-'+v).classList.add('on');
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   $('mainv').classList.toggle('fit',v==='sale');(LOADERS[v]||(()=>{}))()};
 function shopHeader(){const s=INFO.shop||{};$('shopName').textContent=s.name||'جمال المشرقي للذهب والمجوهرات';
   if(s.logo){$('topLogo').src=MB()+s.logo}}
@@ -1519,7 +1648,7 @@ function applyFeat(){const off=k=>FEAT[k]===false;
   if($('wChip'))$('wChip').style.display=off('weight')?'none':'';if($('shiftChip'))$('shiftChip').style.display=off('shifts')?'none':'';
   let st=$('featCss');if(!st){st=document.createElement('style');st.id='featCss';document.head.appendChild(st)}
   st.textContent=(off('debts')?'#creditBtn{display:none!important}':'')+(off('labels')?'button[onclick^="printLabel"]{display:none!important}':'')+(off('cards')?'#cardChip{display:none!important}':'')}
-setInterval(async()=>{if(typeof USER==='undefined'||!USER)return;try{const r=await window.pywebview.api.features();const f=(r&&r.data)||{};if(JSON.stringify(f)!==JSON.stringify(FEAT)){FEAT=f;$('nav').innerHTML=NAV2.filter(n=>(!n[2]||n[2].includes(USER.role))&&FEAT[n[0]]!==false).map(n=>`<a data-v="${n[0]}" onclick="go('${n[0]}')"><svg viewBox="0 0 24 24">${IC[n[0]]}</svg>${n[1]}</a>`).join('');$('navAI').style.display=USER.role==='owner'&&FEAT.ai!==false?'':'none';applyFeat()}}catch(e){}},60000);
+setInterval(async()=>{if(typeof USER==='undefined'||!USER)return;try{const r=await window.pywebview.api.features();const f=(r&&r.data)||{};if(JSON.stringify(f)!==JSON.stringify(FEAT)){FEAT=f;$('nav').innerHTML=NAV2.filter(n=>(!n[2]||n[2].includes(USER.role))&&FEAT[n[0]]!==false).map(n=>`<a data-v="${n[0]}" onclick="go('${n[0]}')"><svg viewBox="0 0 24 24">${IC[n[0]]}</svg>${n[1]}</a>`).join('');$('navAI').style.display=USER.role==='owner'&&FEAT.ai!==false?'':'none';if(FEAT.ai===false)aiDock(false);applyFeat()}}catch(e){}},60000);
 function userMenu(){modal(`<h2>${esc(USER.name)}</h2><p class="mut">${RL[USER.role]||''}</p><div class="row" style="flex-wrap:wrap">${FEAT.shifts!==false?'<button class="btn" onclick="closeModal();go(\'shifts\')">ورديتي</button>':''}${['owner','manager'].includes(USER.role)&&FEAT.count!==false?'<button class="btn" onclick="closeModal();go(\'count\')">الجرد</button>':''}${['owner','manager'].includes(USER.role)?'<button class="btn gold" onclick="closeModal();closeDay()"><svg viewBox="0 0 24 24" class="ic16"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>إقفال اليوم</button>':''}<button class="btn" onclick="closeModal();openSettings('users')">حسابي</button><button class="btn red" onclick="doLogout()">تسجيل خروج</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 /* shift chip + KPIs */
 let SHIFT=null;
@@ -1667,11 +1796,27 @@ async function supStatement(id){const d=await api('supplier_statement',id);const
   modal(`<h2>كشف حساب: ${esc(d.supplier.name)}</h2><div class="tw" style="max-height:60vh"><table><tr><th>التاريخ</th><th>الحركة</th><th>الوزن</th><th>المبلغ</th><th>رصيد الذهب</th><th>المتبقي له</th><th>ملاحظة</th></tr>${d.rows.map(r=>`<tr><td class="mut">${esc(r.ts)}</td><td>${K[r.kind]}</td><td>${r.grams?fmt(r.grams)+' جم':''}</td><td>${fmt(r.amount)}</td><td>${fmt(r.bal_grams)}</td><td>${fmt(r.bal_due)}</td><td class="mut">${esc(r.note||'')}</td></tr>`).join('')}</table></div>
   <p><b>الإجمالي:</b> ${fmt(d.balance.grams)} جم مستلم · المتبقي له ${fmt(d.balance.due)} ر.ي</p><div class="row"><button class="btn" onclick="window.print()">طباعة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 /* customers */
-async function loadCustomers(){const rows=await api('customers',$('cuq').value||'');
-  $('custT').innerHTML='<tr><th>الاسم</th><th>الجوال</th><th>الفواتير</th><th>إجمالي المشتريات</th><th>عليه (دين)</th><th>موعد السداد</th><th>آخر شراء</th><th></th></tr>'+rows.map(c=>`<tr><td><b>${esc(c.name||'—')}</b></td><td style="direction:ltr;text-align:right">${c.phone}</td><td>${c.invoices}</td><td class="gold-t">${fmt(c.amount)}</td><td>${c.owed>0?`<b style="color:#c0453a">${fmt(c.owed)}</b>`:'—'}</td><td>${c.owed>0&&c.due?`<span class="due-b${c.late?' late':''}">${esc(c.due)}${c.late?' · متأخر':''}</span>`:'—'}</td><td class="mut">${esc(c.last||'')}</td><td><button class="btn sm" onclick="custAcct('${c.phone}')">كشف الحساب</button> <button class="btn sm" onclick="custInv('${c.phone}','${esc(c.name||'').replace(/'/g,'')}')">الفواتير</button> <button class="btn sm" onclick="editCustomer('${c.phone}','${esc(c.name||'').replace(/'/g,'')}')">تعديل</button></td></tr>`).join('')||'<tr><td class="mut">العملاء ينضافون تلقائياً لما يتكتب جوالهم في الفاتورة</td></tr>'}
+async function loadCustomers(){const rows=await api('customers',$('cuq').value||'');const sel=window._cuOpen||'';
+  $('custT').innerHTML='<tr><th>الاسم</th><th>الجوال</th><th>الفواتير</th><th>إجمالي المشتريات</th><th>عليه (دين)</th><th>موعد السداد</th><th>آخر شراء</th></tr>'+rows.map(c=>`<tr data-p="${esc(c.phone)}" class="${c.phone===sel?'sel':''}" onclick="custOpen('${c.phone}')"><td><b>${esc(c.name||'—')}</b></td><td style="direction:ltr;text-align:right">${c.phone}</td><td>${c.invoices}</td><td class="gold-t">${fmt(c.amount)}</td><td>${c.owed>0?`<b style="color:#c0453a">${fmt(c.owed)}</b>`:'—'}</td><td>${c.owed>0&&c.due?`<span class="due-b${c.late?' late':''}">${esc(c.due)}${c.late?' · متأخر':''}</span>`:'—'}</td><td class="mut">${esc(c.last||'')}</td></tr>`).join('')||'<tr><td class="mut">العملاء ينضافون تلقائياً لما يتكتب جوالهم في الفاتورة</td></tr>'}
+/* one customer, opened beside the list on the same page: his account, debt and invoices, pay and print here */
+async function custOpen(phone,focus){if(!$('v-cust').classList.contains('on')){go('cust')}
+  window._cuOpen=phone;let d,inv;try{[d,inv]=await Promise.all([api('debt_statement',phone),api('customer_invoices',phone)])}catch(e){return}window._acct=d;
+  document.querySelectorAll('#custT tr[data-p]').forEach(r=>r.classList.toggle('sel',r.dataset.p===phone));
+  const today=new Date().toISOString().slice(0,10),due=(d.lines||[]).filter(l=>l.due).map(l=>l.due).sort()[0]||'',late=d.owed>0&&due&&due<today;
+  const nm=(d.name||'').replace(/'/g,'');
+  $('cuPane').innerHTML=`<div class="cu-hd"><div class="cu-av">${esc((d.name||'?')[0])}</div><div style="flex:1;min-width:0"><h2>${esc(d.name||'بدون اسم')}</h2><small>${esc(d.phone||phone)}</small></div>
+      <button class="ai-hb cu-back" onclick="custClose()" title="رجوع للقائمة"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><button class="ai-hb" onclick="custClose()" title="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="cu-owe ${d.owed>0?'bad':''}"><small>عليه الآن</small><b>${fmt(d.owed||0)}</b> <span class="mut">ر.ي</span>${d.owed>0&&due?`<small>آخر يوم للسداد ${esc(due)}${late?' · <b style="font-size:13px;color:#c0453a">متأخر</b>':''}</small>`:d.owed>0?'':'<small>ما عليه شي</small>'}</div>
+    ${d.owed>0?`<div class="row" style="margin-top:10px"><input id="acA" type="number" placeholder="المبلغ المسدد" style="flex:1;min-width:120px"><input id="acN" placeholder="ملاحظة (اختياري)" style="flex:1;min-width:120px"></div><button class="btn gold" style="width:100%;margin-top:8px" onclick="payDebt()">سداد وطباعة سند القبض</button>`:''}
+    <div class="row" style="margin-top:10px"><button class="btn sm" onclick="$('print').innerHTML=stmtHTML(window._acct);doPrint()">طباعة الكشف</button><button class="btn sm" onclick="editCustomer('${phone}','${esc(nm)}')">تعديل البيانات</button><button class="btn sm" onclick="aiOpenInvList('${phone}','')">في شاشة الفواتير</button></div>
+    <h3 id="cuInvH">الفواتير (${inv.length})</h3>${inv.slice(0,30).map(r=>`<div class="cu-it"><span class="n">${esc(r.number)}</span><span class="w">${esc((r.created_at||'').slice(0,16))}</span><span class="v">${fmt(r.total)}</span><button class="btn sm" onclick="api('invoice','${r.number}').then(printInvoice)">عرض</button></div>`).join('')||'<p class="mut">ما فيه فواتير</p>'}
+    <h3>حركات الحساب</h3>${(d.lines||[]).slice().reverse().slice(0,30).map(l=>`<div class="cu-it"><span class="n">${esc((l.ts||'').slice(0,10))}</span><span class="w">${esc(l.note||'')}${l.due?' · موعد '+esc(l.due):''}</span><span class="v" style="${l.amount<0?'color:#2e9e5b':''}">${l.amount>0?'+':''}${fmt(l.amount)}</span>${l.voucher?`<button class="btn sm" onclick="printVoucher('${l.voucher}')">السند</button>`:''}</div>`).join('')||'<p class="mut">لا توجد حركات</p>'}`;
+  $('cuWrap').classList.add('open');$('cuPane').scrollTop=0;
+  if(focus==='inv'){const h=$('cuInvH');if(h)h.scrollIntoView({block:'start'})}else if(d.owed>0){setTimeout(()=>{const a=$('acA');if(a)a.focus()},60)}}
+function custClose(){window._cuOpen='';$('cuWrap').classList.remove('open');document.querySelectorAll('#custT tr.sel').forEach(r=>r.classList.remove('sel'))}
 function editCustomer(p,n){modal(`<h2>${p?'تعديل عميل':'عميل جديد'}</h2><label>الاسم</label><input id="ecN" value="${esc(n||'')}"><label>الجوال</label><input id="ecP" value="${esc(p||'')}" style="direction:ltr;text-align:right"><label>ملاحظات</label><input id="ecO">
   <div class="row" style="margin-top:14px"><button class="btn gold" onclick="api('save_customer',{name:$('ecN').value,phone:$('ecP').value,notes:$('ecO').value}).then(()=>{closeModal();loadCustomers()})">حفظ</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`)}
-async function custInv(p,n){const rows=await api('customer_invoices',p);modal(`<h2>فواتير ${esc(n||p)}</h2><table><tr><th>الرقم</th><th>المبلغ</th><th>التاريخ</th><th></th></tr>${rows.map(r=>`<tr><td>${r.number}</td><td>${fmt(r.total)}</td><td class="mut">${esc(r.created_at)}</td><td><button class="btn sm" onclick="api('invoice','${r.number}').then(printInvoice)">عرض</button></td></tr>`).join('')}</table><div style="margin-top:12px"><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
+function custInv(p,n){custOpen(p,'inv')}
 /* shifts */
 async function loadShifts(){await shiftChip();const s=SHIFT;
   $('shiftBox').innerHTML=s?`<div class="glass card"><h3>الوردية مفتوحة من ${esc(s.opened_at)}${s.opened_by?' · فتحها '+esc(s.opened_by):''}</h3><div class="cnt">${[['المبيعات',fmt(s.sales_amount)+' ر.ي'],['الفواتير',s.sales_n],['الجرامات',fmt(s.grams)+' جم']].map(x=>`<div class="kpi glass"><div><small>${x[0]}</small><b>${x[1]}</b></div></div>`).join('')}</div>
@@ -1755,7 +1900,7 @@ function thInv(inv){const sale=inv.kind==='sale';const disc=(inv.items||[]).redu
   return `<div class="inv th">${inv.demo?'<div class="thc"><b>نسخة تجريبية</b></div>':''}${thHead(inv,sale?'فاتورة بيع':'سند شراء ذهب',inv.number)}
   <div class="thr"><span>التاريخ</span><span>${esc(inv.created_at)}</span></div><div class="thr"><span>${sale?'العميل':'البائع'}</span><span>${esc(inv.customer_name||'—')}${inv.customer_phone?' '+esc(inv.customer_phone):''}</span></div><div class="thr"><span>الموظف</span><span>${esc(inv.user_name)}</span></div>
   <div class="thsep"></div>${inv.items.map(i=>`<div class="thit"><b>${esc(i.description)}${i.code?' ('+esc(i.code)+')':''}</b><div class="thr"><span>عيار ${i.karat} · ${(+i.weight).toFixed(2)} جم × ${fmt(i.gram_price)}</span><span></span></div>${sale&&i.making?`<div class="thr"><span>المصنعية</span><span>${fmt(i.making)}</span></div>`:''}<div class="thr"><span></span><b>${fmt(i.line_total)}</b></div></div>`).join('')}
-  <div class="thsep"></div>${disc?`<div class="thr"><span>خصم المصنعية</span><span>${fmt(disc)}</span></div>`:''}${inv.adjust_amount?`<div class="thr"><span>${inv.adjust_amount>0?'إضافة':'خصم'}${inv.adjust_reason?' ('+esc(inv.adjust_reason)+')':''}</span><span>${fmt(Math.abs(inv.adjust_amount))}</span></div>`:''}${inv.deposit?`<div class="thr"><span>العربون</span><span>${fmt(inv.deposit)}</span></div>`:''}
+  <div class="thsep"></div>${disc?`<div class="thr"><span>خصم المصنعية</span><span>${fmt(disc)}</span></div>`:''}${inv.adjust_amount?`<div class="thr"><span>${inv.adjust_amount>0?'إضافة':'خصم'}${inv.adjust_reason?' ('+esc(inv.adjust_reason)+')':''}</span><span>${fmt(Math.abs(inv.adjust_amount))}</span></div>`:''}${inv.deposit?`<div class="thr"><span>العربون</span><span>${fmt(inv.deposit)}</span></div>`:''}${(inv.trade_ins||[]).map(t=>`<div class="thr"><span>ذهب العميل ع${t.karat} · ${(+t.weight).toFixed(2)} جم</span><span>− ${fmt(t.line_total)}</span></div>`).join('')}
   <div class="thr thtot"><span>الإجمالي</span><b>${fmt(inv.total)} ريال يمني</b></div><div class="thw">${esc(inv.words)}</div>
   ${inv.card_paid?`<div class="thr"><span>من بطاقة الهدية ${esc(inv.card_number||'')}</span><span>${fmt(inv.card_paid)}</span></div>`:''}${inv.debt_rest?`<div class="thr"><b>المتبقي دين عليه</b><b>${fmt(inv.debt_rest)}</b></div>`:''}
   <div class="thc"><img class="thqr" src="${inv.qr}" alt=""><small>${inv.cert?'امسح لشهادة القطعة':'امسح للتحقق من الفاتورة'}</small></div>${sale?'<div class="thw">البيع نهائي ولا يوجد إرجاع أو استبدال.</div>':''}${inv.status==='void'?'<div class="thc"><b>ملغاة</b></div>':''}</div>`}
@@ -1774,12 +1919,8 @@ function stmtHTML(d){const s=d.shop||{};const rows=d.lines.slice().reverse();
   return `<div class="inv ${TH()?'th':PRINT_SIZE}"><div class="thc"><b class="thn">${esc(s.name||'جمال المشرقي للذهب والمجوهرات')}</b><b>كشف حساب عميل</b></div><div class="thr"><span>العميل</span><b>${esc(d.name||'—')} ${esc(d.phone)}</b></div><div class="thsep"></div>
   <table class="itb"><thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>${rows.map(l=>`<tr><td>${esc((l.ts||'').slice(0,10))}</td><td>${esc(l.note||'')}${l.due?' · موعد السداد '+esc(l.due):''}</td><td>${l.amount>0?fmt(l.amount):''}</td><td>${l.amount<0?fmt(-l.amount):''}</td><td>${fmt(l.running)}</td></tr>`).join('')}</tbody></table>
   <div class="thr thtot"><span>المتبقي على العميل</span><b>${fmt(d.owed)} ريال يمني</b></div></div>`}
-async function custAcct(phone){const d=await api('debt_statement',phone);window._acct=d;
-  modal(`<h2>كشف حساب ${esc(d.name||d.phone)}</h2><div style="font:700 30px Plex;margin:4px 0 10px" class="${d.owed>0?'':'gold-t'}">${d.owed>0?`<span style="color:#c0453a">${fmt(d.owed)}</span>`:'0'} <small style="font-size:14px">ر.ي عليه</small></div>
-  ${d.owed>0?`<div class="row"><input id="acA" type="number" placeholder="المبلغ المسدد" style="width:170px"><input id="acN" placeholder="ملاحظة (اختياري)" style="width:200px"><button class="btn gold" onclick="payDebt()">سداد وطباعة سند القبض</button></div>`:''}
-  <div class="row" style="margin-top:10px"><button class="btn" onclick="$('print').innerHTML=stmtHTML(window._acct);doPrint()">طباعة الكشف</button><button class="btn" onclick="closeModal()">إغلاق</button></div>
-  <table style="margin-top:12px"><tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th><th>الرصيد</th><th></th></tr>${d.lines.map(l=>`<tr><td class="mut">${esc((l.ts||'').slice(0,16))}</td><td>${esc(l.note||'')}${l.due?` <span class="due-b${l.due<new Date().toISOString().slice(0,10)&&d.owed>0?' late':''}">موعد السداد ${esc(l.due)}</span>`:''}</td><td>${l.amount>0?'+':''}${fmt(l.amount)}</td><td>${fmt(l.running)}</td><td>${l.voucher?`<button class="btn sm" onclick="printVoucher('${l.voucher}')">${esc(l.voucher)}</button>`:''}</td></tr>`).join('')||'<tr><td class="mut" colspan="5">لا توجد حركات</td></tr>'}</table>`)}
-async function payDebt(){const a=+$('acA').value;if(!(a>0))return toast('اكتب المبلغ',true);const v=await api('debt_pay',window._acct.phone,a,$('acN').value);toast('تم تسجيل السداد '+v.number);loadCustomers();bellCount();await printVoucher(v.number);if(AUTO_PRINT){doPrint()}}
+function custAcct(phone){custOpen(phone)}
+async function payDebt(){const a=+$('acA').value;if(!(a>0))return toast('اكتب المبلغ',true);const v=await api('debt_pay',window._acct.phone,a,$('acN').value);toast('تم تسجيل السداد '+v.number);loadCustomers();if($('cuWrap').classList.contains('open'))custOpen(window._acct.phone);bellCount();await printVoucher(v.number);if(AUTO_PRINT){doPrint()}}
 /* selling on credit from the pay window */
 let CREDIT=null;
 const _pm=payModal;payModal=function(){_pm();const g=document.querySelector('#modal .grid.g3');if(g)g.insertAdjacentHTML('afterend','<button class="btn" id="creditBtn" style="width:100%;margin-top:10px;padding:14px 0;font-size:16px" onclick="creditModal()">آجل (دين على العميل) <span class="kbd">4</span></button>')};
@@ -1834,7 +1975,7 @@ function lbGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_label')||'{}
   if(!o.m75&&(!o.sz||o.sz==='62x14')){o.sz='tail75';o.m75=1;try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}}    // the shop's real label is the 75×13 tail
   return Object.assign({sz:'tail75',w:50,h:30,q:1,b:0,p:0,pr:'',doc:'',dx:0,dy:0,r:0,m75:1,kind:'auto',dpi:0},o)}
 function lbDims(o){o=o||lbGet();if(o.sz==='tail75')return[75,13];if(o.sz==='custom')return[Math.max(15,+o.w||50),Math.max(10,+o.h||30)];const a=o.sz.split('x');return[+a[0],+a[1]]}
-function lbSave(){const o={szSet:1,m75:1,kind:($('lbKind')||{}).value||'auto',dpi:+(($('lbDpi')||{}).value||0),dx:Math.max(-10,Math.min(10,+$('lbDx').value||0)),dy:Math.max(-5,Math.min(5,+$('lbDy').value||0)),r:$('lbR').checked?1:0,sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim()};
+function lbSave(){const o={szSet:1,m75:1,kind:($('lbKind')||{}).value||'auto',dpi:+(($('lbDpi')||{}).value||0),dx:Math.max(-10,Math.min(10,+$('lbDx').value||0)),dy:Math.max(-5,Math.min(5,+$('lbDy').value||0)),r:$('lbR').checked?1:0,sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim(),ink:Math.max(-50,Math.min(50,+(($('lbInk')||{}).value||0)))};
   try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}$('lbCu').style.display=o.sz==='custom'?'':'none';lbTailRows(o)}
 function lbTailRows(o){const t=o.sz==='tail75';if($('lbAdj'))$('lbAdj').style.display=t?'':'none';if($('lbRw'))$('lbRw').style.display=t?'':'none';if($('lbZw'))$('lbZw').style.display=t?'':'none'}
 async function loadPrinters(){try{const r=await window.pywebview.api.list_printers();if(!r||!r.ok)return;const L=r.data||[],real=L.filter(x=>!x.virtual);
@@ -1842,7 +1983,7 @@ async function loadPrinters(){try{const r=await window.pywebview.api.list_printe
   const d=L.find(x=>x.default);let t=real.length?'طابعات مكتشفة: '+real.map(x=>x.name).join('، '):'ما لقيت طابعة حقيقية (فقط طابعات PDF).';
   if(d&&d.virtual)t+=' — تنبيه: الطابعة الافتراضية عندك «'+d.name+'» وهي ليست طابعة ورق. اختر الطابعة الحقيقية أعلاه، أو غيّر الافتراضية من ويندوز.';
   $('prnNote').textContent=t}catch(e){}}
-function lbLoad(){if(!$('lbSz'))return;loadPrinters();if($('devT')&&!lbLoad._s){lbLoad._s=1;devScan()}const o=lbGet();$('lbSz').value=o.sz;$('lbW').value=o.w;$('lbH').value=o.h;$('lbQ').checked=!!o.q;$('lbB').checked=!!o.b;$('lbPr').value=o.pr;$('lbDoc').value=o.doc;$('lbDx').value=o.dx||0;$('lbDy').value=o.dy||0;$('lbR').checked=!!o.r;if($('lbKind'))$('lbKind').value=o.kind||'auto';if($('lbDpi'))$('lbDpi').value=String(o.dpi||0);$('lbCu').style.display=o.sz==='custom'?'':'none';lbTailRows(o)}
+function lbLoad(){if(!$('lbSz'))return;loadPrinters();if($('devT')&&!lbLoad._s){lbLoad._s=1;devScan()}const o=lbGet();$('lbSz').value=o.sz;$('lbW').value=o.w;$('lbH').value=o.h;$('lbQ').checked=!!o.q;$('lbB').checked=!!o.b;$('lbPr').value=o.pr;$('lbDoc').value=o.doc;$('lbDx').value=o.dx||0;if($('lbInk')){$('lbInk').value=o.ink||0;$('lbInkV').textContent=inkTxt(o.ink)}$('lbDy').value=o.dy||0;$('lbR').checked=!!o.r;if($('lbKind'))$('lbKind').value=o.kind||'auto';if($('lbDpi'))$('lbDpi').value=String(o.dpi||0);$('lbCu').style.display=o.sz==='custom'?'':'none';lbTailRows(o)}
 const _ls2=loadSettings;loadSettings=async function(){await _ls2();lbLoad()};
 function tailHTML(l,o){const ty=String(l.type||'');
   return `<div class="label lt"><div class="lti" style="transform:translate(${+o.dx||0}mm,${+o.dy||0}mm)${o.r?' rotate(180deg)':''}"><div class="ltf lq">${o.q===0?'':`<img src="${l.qr}" alt="">`}</div><div class="ltf ld"><span class="lts"><i>مجوهرات</i><b>جمال المشرقي</b></span><b class="ltt">${esc(ty)} · ع${l.karat}</b><b class="ltc">${esc(l.code)}</b><span class="ltw">${+l.weight} جم</span></div></div></div>`}
@@ -1879,7 +2020,7 @@ function printFail(r){const m={no_printer:'ما لقيت طابعة حقيقية
 async function directLabel(code,n,o){if(!(window.pywebview&&window.pywebview.api))return false;
   if(document.body.classList.contains('printing')){printFail('busy');return false}
   document.body.classList.add('printing');let r;
-  try{const x=await window.pywebview.api.print_label(code,n,{pr:o.pr||'',dx:o.dx||0,dy:o.dy||0,r:o.r||0,kind:o.kind||'auto',dpi:o.dpi||0});r=x&&x.ok?x.data:'error'}
+  try{const x=await window.pywebview.api.print_label(code,n,{pr:o.pr||'',dx:o.dx||0,dy:o.dy||0,r:o.r||0,kind:o.kind||'auto',dpi:o.dpi||0,ink:o.ink||0});r=x&&x.ok?x.data:'error'}
   catch(e){r='error'}finally{document.body.classList.remove('printing')}
   if(r===true){toast(n>1?'انطبعت '+n+' ملصقات':'انطبع الملصق');return true}
   if(r==='not_windows'){toast('الطباعة المباشرة للملصقات تعمل على ويندوز فقط',true);return false}
@@ -2000,6 +2141,40 @@ document.addEventListener('keydown',e=>{
 /* a click anywhere on the cashier that is not a field brings the scan box back, so the next scan lands there */
 document.addEventListener('click',e=>{if(!$('v-sale').classList.contains('on')||$('mbg').style.display==='flex'||SMODE!=='code')return;
   if(e.target.closest('input,textarea,select,[contenteditable]'))return;setTimeout(()=>{const a=document.activeElement;if(!a||!a.closest('input,textarea,select'))$('scan').focus()},0)});
+
+/* Dec 2026: the customer's old gold against the invoice. Today's buying price by default; the owner or a manager can
+   give more (never above today's selling price). The gold goes into the shop's scrap with the sale. */
+let TRADE=[],TPR=null,TRK=21,TRP_EDIT=false;
+const tradeVal=()=>TRADE.reduce((a,t)=>a+Math.round(t.w*t.p),0);
+async function tradeOpen(){if(!CART.length)return toast('أضف قطع الفاتورة أول، بعدين ذهب العميل',true);
+  try{TPR=await api('trade_prices')}catch(e){return}if(!TPR[String(TRK)])TRK=21;TRP_EDIT=false;tradeDraw();setTimeout(()=>{const w=$('trW');if(w)w.focus()},60)}
+function tradeDraw(){const can=['owner','manager'].includes(USER.role),pr=TPR[String(TRK)]||{buy:0,sell:0};
+  const tv=tradeVal(),tw=TRADE.reduce((a,t)=>a+t.w,0),eq=TRADE.reduce((a,t)=>a+t.w*t.k/21,0),sw=CART.reduce((a,c)=>a+c.weight,0);
+  _trTotal();const bill=window._trBill||0,rest=bill-tv;
+  modal(`<h2>ذهب العميل مقابل الفاتورة</h2><p class="mut" style="margin:-4px 0 10px">العميل يعطيك ذهب مستعمل، وقيمته تنخصم من الفاتورة بسعر شراء اليوم${can?'، وتقدر ترفع السعر لو حبيت':''}. الذهب يدخل كسر المحل.</p>
+  <label>العيار</label><div class="pills" id="trK">${Object.keys(TPR).sort((a,b)=>(a==='21'?-1:b==='21'?1:a-b)).map(k=>`<span class="${+k===TRK?'on':''}" onclick="TRK=${k};TRP_EDIT=false;tradeDraw()">عيار ${k}</span>`).join('')}</div>
+  <div class="grid g3" style="margin-top:8px;align-items:end"><div><label>الوزن (جرام) من الميزان</label><input id="trW" type="number" step="0.001" style="font-size:20px;font-weight:700" onkeydown="if(event.key==='Enter')tradeAdd()"></div>
+    <div><label>سعر الجرام${can?' (تقدر ترفعه)':''}</label><input id="trP" type="number" value="${pr.buy}" ${can?'':'readonly'} oninput="TRP_EDIT=true" onkeydown="if(event.key==='Enter')tradeAdd()"><small class="mut">شراء اليوم ${fmt(pr.buy)}</small></div>
+    <div><button class="btn gold" style="width:100%" onclick="tradeAdd()">إضافة</button></div></div>
+  ${TRADE.length?`<table style="margin-top:12px"><tr><th>العيار</th><th>الوزن</th><th>سعر الجرام</th><th>القيمة</th><th></th></tr>${TRADE.map((t,i)=>`<tr><td>${t.k}</td><td>${t.w} جم</td><td>${fmt(t.p)}${t.p>t.base?' <span class="pill">سعر خاص</span>':''}</td><td class="gold-t">${fmt(Math.round(t.w*t.p))}</td><td><span class="x" style="cursor:pointer" onclick="TRADE.splice(${i},1);tradeDraw()">×</span></td></tr>`).join('')}</table>`:''}
+  <div class="trsum"><div><small>الفاتورة</small><b>${fmt(bill)}</b></div><div><small>ذهب العميل</small><b class="ok-t">− ${fmt(tv)}</b></div><div class="${rest<0?'bad':''}"><small>${rest<0?'ذهب العميل أكثر من الفاتورة بـ':'الباقي على العميل'}</small><b>${fmt(Math.abs(rest))}</b></div></div>
+  ${TRADE.length?`<p class="trg">يعطي <b>${Math.round(tw*1000)/1000} جم</b>${TRADE.some(t=>t.k!==21)?' (يعادل '+Math.round(eq*1000)/1000+' جم عيار 21)':''} · يأخذ <b>${Math.round(sw*1000)/1000} جم</b> · الفرق <b>${Math.round((sw-eq)*1000)/1000} جم</b></p>`:''}
+  ${rest<0?'<p class="bad-t" style="font-size:13.5px">خله يختار قطعة زيادة، أو سجّل الفرق من «شراء ذهب».</p>':''}
+  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="closeModal();renderCart()">تم</button>${TRADE.length?'<button class="btn red" onclick="TRADE=[];tradeDraw()">مسح الكل</button>':''}</div>`)}
+function _trTotal(){const save=TRADE;TRADE=[];renderCart();window._trBill=+($('ctotal').textContent.replace(/[^0-9]/g,'')||0);TRADE=save;renderCart()}
+function tradeAdd(){const w=Math.round((+$('trW').value||0)*1000)/1000,p=+$('trP').value||0,pr=TPR[String(TRK)]||{};
+  if(!(w>0)){$('trW').focus();return toast('اكتب وزن ذهب العميل',true)}if(!(p>0))return toast('اكتب سعر الجرام',true);
+  if(p>pr.sell)return toast('سعر ذهب العميل ما يزيد عن سعر البيع اليوم ('+fmt(pr.sell)+')',true);
+  TRADE.push({k:TRK,w,p,base:pr.buy});tradeDraw();setTimeout(()=>{const x=$('trW');if(x)x.focus()},60)}
+const _rcT=renderCart;renderCart=function(k){_rcT(k);const tv=tradeVal(),c=$('trChip');
+  if(c){c.classList.toggle('on',!!TRADE.length);c.querySelector('span').textContent=TRADE.length?'ذهب العميل '+fmt(tv):'ذهب العميل'}
+  if(tv&&CART.length){const t=+($('ctotal').textContent.replace(/[^0-9]/g,'')||0)-tv,g=TRADE.reduce((a,x)=>a+x.w,0);
+    $('ctotal').textContent=fmt(Math.max(0,t));$('payAmt').textContent=$('ctotal').textContent;
+    $('csum').insertAdjacentHTML('beforeend',`<div class="d"><span>ذهب العميل (${Math.round(g*1000)/1000} جم)</span><span>− ${fmt(tv)}</span></div>`+(t<0?`<div class="d bad-t"><span>ذهب العميل أكثر من الفاتورة</span><span>${fmt(-t)}</span></div>`:''))}};
+const _apiT=api;api=async function(m,...a){if(m==='create_sale'&&TRADE.length&&a[0])a[0].trade_in=TRADE.map(t=>({karat:t.k,weight:t.w,gram_price:t.p}));
+  const r=await _apiT(m,...a);if(m==='create_sale'){TRADE=[]}return r};
+const _ccT=cancelCart;cancelCart=function(){_ccT();if(!CART.length&&TRADE.length){TRADE=[];renderCart()}};
+const _hcT=holdCart;holdCart=function(...a){const r=_hcT(...a);if(!CART.length&&TRADE.length){TRADE=[];renderCart()}return r};
 </script>
 </body>
 </html>

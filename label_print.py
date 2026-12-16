@@ -156,8 +156,9 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False):
 
 
 # ---------------------------------------------------------------- ZPL (Zebra): the picture as one graphic field
-def zpl(img, copies=1):
-    """^GF with the picture's own dots: 1 = black in ZPL; Pillow's '1' mode stores 1 = white, so the bits are flipped."""
+def zpl(img, copies=1, ink=0.0):
+    """^GF with the picture's own dots: 1 = black in ZPL; Pillow's '1' mode stores 1 = white, so the bits are flipped.
+    ink −50…+50 %: the Zebra's own darkness, relative to its setting (^MD −30…+30)."""
     img = img.convert("1")
     w, h = img.size
     row = (w + 7) // 8
@@ -169,8 +170,12 @@ def zpl(img, copies=1):
             b[r * row + row - 1] &= keep
         raw = bytes(b)
     total = row * h
-    return ("^XA^CI28^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^PQ%d,0,1,Y^XZ"
-            % (w, h, total, total, row, raw.hex().upper(), max(1, min(50, int(copies))))).encode("ascii")
+    try:
+        md = int(round(max(-50.0, min(50.0, float(ink or 0))) * 30 / 50))
+    except (TypeError, ValueError):
+        md = 0
+    return ("^XA^CI28%s^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^PQ%d,0,1,Y^XZ"
+            % ("^MD%d" % md if md else "", w, h, total, total, row, raw.hex().upper(), max(1, min(50, int(copies))))).encode("ascii")
 
 
 def zpl_picture(data):
@@ -344,7 +349,7 @@ def gdi_pages(name, pages, w_mm, h_mm, paper=0, landscape=False, color=None, tit
         g.DeleteDC(hdc)
 
 
-def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="auto", dpi=0):
+def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="auto", dpi=0, ink=0.0):
     """Print `copies` tail labels on `printer` (empty = Windows' default). Returns 'zpl' or 'gdi' (how it was sent).
     Raises OSError('printer_unavailable' / 'no_printer' / 'error') when the printer cannot take it."""
     name = printer or default_printer()
@@ -354,7 +359,7 @@ def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="au
     if zebra:
         res = int(dpi or 0) or dpi_from_name(name) or printer_dpi(name) or 203
         res = min((203, 300, 600), key=lambda v: abs(v - res))
-        send_raw(name, zpl(render_tail(label, res, dx, dy, flip), copies))
+        send_raw(name, zpl(render_tail(label, res, dx, dy, flip), copies, ink))
         return "zpl"
     res = int(dpi or 0) or printer_dpi(name) or 300
     gdi_print(name, render_tail(label, res, dx, dy, flip), TAIL["w"], TAIL["h"], copies)

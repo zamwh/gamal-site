@@ -26,10 +26,17 @@ def figures(s, a, b):
                               WHERE j.kind='purchase' AND j.status='ok' AND substr(j.created_at,1,10) BETWEEN ? AND ?),0) grams
                     FROM invoices WHERE kind='purchase' AND status='ok' AND {w}""", (a, b, a, b))
     void = s.one(f"SELECT COUNT(*) n FROM invoices WHERE kind='sale' AND status='void' AND {w}", (a, b))
+    try:                                     # Dec 2026: the customers' old gold taken against sales counts as scrap bought too
+        tr = s.one("""SELECT COUNT(DISTINCT t.invoice_id) n, COALESCE(SUM(t.line_total),0) amount, COALESCE(SUM(t.weight),0) grams
+                      FROM trade_ins t JOIN invoices i ON i.id=t.invoice_id WHERE i.status='ok' AND substr(i.created_at,1,10) BETWEEN ? AND ?""", (a, b))
+    except Exception:
+        tr = {"n": 0, "amount": 0, "grams": 0}
     return {"invoices": sale["n"], "amount": _n(sale["amount"]), "grams": round(float(g["grams"] or 0), 3), "pieces": g["pieces"],
             "cash": _n(sale["cash"]), "transfer": _n(sale["transfer"]), "credit": _n(sale["credit"]), "gift": _n(sale["gift"]),
             "making_discount": _n(g["disc"]), "voided": void["n"],
-            "scrap_bought": {"invoices": buy["n"], "amount": _n(buy["amount"]), "grams": round(float(buy["grams"] or 0), 3)}}
+            "scrap_bought": {"invoices": buy["n"] + tr["n"], "amount": _n((buy["amount"] or 0) + (tr["amount"] or 0)),
+                             "grams": round(float(buy["grams"] or 0) + float(tr["grams"] or 0), 3)},
+            "trade_in": {"invoices": tr["n"], "amount": _n(tr["amount"]), "grams": round(float(tr["grams"] or 0), 3)}}
 
 
 def bounds(period, anchor=None, date_to=None):

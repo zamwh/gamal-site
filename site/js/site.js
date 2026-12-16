@@ -570,17 +570,20 @@
       var gal = (p.gallery && p.gallery.length ? p.gallery : (p.photos && p.photos.length ? p.photos : [p.photo]).filter(Boolean).map(function (u) { return { role: '', url: u } }));
       var photos = gal.map(function (g) { return g.url }), pct = SITE.deposit_pct || 10;
       var RL = {};   // no photo labels: every photo on the site is the shop's own studio photo
-      var sim = SITE.pieces.filter(function (x) { return x.code !== p.code && (x.kind === p.kind || x.style === p.style) }).slice(0, 4);
+      var sim = SITE.pieces.filter(function (x) { return x.code !== p.code && !(p.items && p.items.indexOf(x.code) >= 0) && (x.kind === p.kind || x.style === p.style) }).slice(0, 4);
       $('#pieceWrap').innerHTML = '<div class="pd"><div class="gal"><div class="main" id="gm" data-role="' + esc(gal[0] ? gal[0].role : '') + '"><img src="' + esc(photos[0] || '') + '" alt="' + esc(p.title) + '">' + (gal.length > 1 ? '<span class="gcnt" id="gcnt">1 / ' + gal.length + '</span>' : '') + '</div>' +
         (photos.length > 1 ? '<div class="th">' + gal.map(function (g, i) { return '<button' + (i ? '' : ' class="on"') + ' data-ph="' + esc(g.url) + '" data-i="' + i + '"><img src="' + esc(g.url) + '" alt="">' + (RL[g.role] ? '<small>' + RL[g.role] + '</small>' : '') + '</button>' }).join('') + '</div>' : '') + '</div>' +
         '<div class="pi"><div class="crumbs"><a href="#home">الرئيسية</a><span>/</span><a href="#collections">المجموعات</a><span>/</span><span>' + esc(p.kind) + '</span></div>' +
         '<h1>' + esc(p.title) + '</h1>' + (p.status === 'sold' ? '<span class="avail" style="color:var(--mut,#999)"><i></i>نفذ من المخزون · عليها طلب</span>' : p.status === 'reserved' ? '<span class="avail" style="color:var(--warn)"><i></i>محجوزة حالياً</span>' : '<span class="avail"><i></i>متوفرة · ' + ((SITE.branches || []).length === 1 ? 'تستلمها من المحل' : 'تستلمها من الفرع اللي يريحك') + '</span>') +
-        '<div class="specs"><div><small>الوزن</small><b class="num">' + p.weight.toFixed(2) + '</b> جم</div><div><small>العيار</small><b class="num">21K</b></div><div><small>رقم القطعة</small><b class="num">' + esc(p.code) + '</b></div></div>' +
+        '<div class="specs"><div><small>الوزن</small><b class="num">' + p.weight.toFixed(2) + '</b> جم</div><div><small>العيار</small><b class="num">21K</b></div>' + (p.set ? '<div><small>القطع</small><b class="num">' + (p.items || []).length + '</b></div>' : '<div><small>رقم القطعة</small><b class="num">' + esc(p.code) + '</b></div>') + '</div>' +
+        (p.set ? '<p class="desc">يتكون من: ' + esc((p.parts || []).join('، ')) + '. وتقدر تاخذ أي قطعة منه لحالها.</p>' : '') +
+        (!p.set && p.set_code && BY[p.set_code] ? '<a class="setlink" href="#p-' + esc(p.set_code) + '">من طقم «' + esc(BY[p.set_code].title) + '» — شاهد الطقم كامل</a>' : '') +
         (p.description ? '<p class="desc">' + esc(p.description) + '</p>' : '') +
         (p.status === 'sold' ? '' : '<div class="price">' + moneyH(p.price) + '</div><div class="pnote">' + (CUR === 'YER' ? 'تقريباً ' + esc(money(p.price, 'USD')) + ' · ' + esc(money(p.price, 'SAR')) : esc(money(p.price, 'YER'))) + '</div><div class="pnote2">على سعر ذهب اليوم، والسعر النهائي بسعر يوم الشراء</div>') +
-        '<div class="acts">' + (p.status === 'available' ? '<button class="btn g" data-buy="full">اشترها بتحويل كامل</button><button class="btn btn2l" data-buy="deposit">احجزها بعربون ' + pct + '%<small>تنحفظ ' + (SITE.deposit_hours || 24) + ' ساعة، وما يثبت السعر</small></button>' : '') +
+        '<div class="acts">' + (p.status === 'available' ? '<button class="btn g" data-buy="full">' + (p.set ? 'اشترِ الطقم كامل بتحويل' : 'اشترها بتحويل كامل') + '</button><button class="btn btn2l" data-buy="deposit">' + (p.set ? 'احجز الطقم بعربون ' : 'احجزها بعربون ') + pct + '%<small>تنحفظ ' + (SITE.deposit_hours || 24) + ' ساعة، وما يثبت السعر</small></button>' : '') +
         '<button class="btn" data-fav2>' + (inList(p.code) ? 'في اختياراتي' : 'أضف لاختياراتي') + '</button><button class="btn" data-open-chat="أبغى أعرف أكثر عن ' + esc(p.title) + ' (' + p.code + ')"><svg class="b"><use href="#s-spark"/></svg>اسأل المستشار</button>' +
         '<a class="btn wide" href="#" data-ask><svg class="b"><use href="#s-wa"/></svg>استفسر عنها على واتساب</a><a class="btn wide" href="#" data-share>شاركها مع أحد</a></div></div></div>' +
+        (p.set ? '<section class="band" style="padding-top:20px"><div class="sh"><div><span class="eyebrow">الطقم قطعة قطعة</span><h2 class="ttl">قطع <em>الطقم</em></h2></div></div><div class="grid" id="setGrid">' + (p.items || []).map(function (c) { return BY[c] ? card(BY[c]) : '' }).join('') + '</div></section>' : '') +
         (sim.length ? '<section class="band" style="padding-top:20px"><div class="sh"><div><span class="eyebrow">تنسجم معها</span><h2 class="ttl">قطع <em>مشابهة</em></h2></div></div><div class="grid" id="simGrid">' + sim.map(function (x) { return card(x) }).join('') + '</div></section>' : '');
       var gi = 0;
       function showG(i) {
@@ -599,11 +602,11 @@
       }, { passive: true });
       gm.onclick = function () { if (swiped) { swiped = false; return } gm.classList.toggle('zoom'); if (!gm.classList.contains('zoom')) $('#gm img').style.transform = '' };
       gm.onmousemove = function (e) { if (!gm.classList.contains('zoom')) return; var r = gm.getBoundingClientRect(); $('#gm img').style.transform = 'scale(2.2)'; $('#gm img').style.transformOrigin = ((e.clientX - r.left) / r.width * 100) + '% ' + ((e.clientY - r.top) / r.height * 100) + '%' };
-      $$('[data-buy]').forEach(function (b) { b.onclick = function () { checkout(p, b.dataset.buy, via) } });
+      $$('[data-buy]').forEach(function (b) { b.onclick = function () { checkout(p.set ? groupOf([p], p.title) : p, b.dataset.buy, via) } });
       $('[data-fav2]').onclick = function () { toggleList(p.code, via); this.textContent = inList(p.code) ? 'في اختياراتي' : 'أضف لاختياراتي' };
       $('[data-ask]').onclick = function (e) { e.preventDefault(); var u = wa('السلام عليكم، شدّتني القطعة «' + p.title + '» (رقم ' + p.code + ') في موقعكم، ويا ليت أعرف تفاصيل أكثر عنها.\n' + location.origin + '/p/' + p.code); T('whatsapp_click', p.code, 'piece'); if (u) window.open(u, '_blank', 'noopener'); else toast('رقم الواتساب يُضاف قريباً') };
       $('[data-share]').onclick = function (e) { e.preventDefault(); window.open('https://wa.me/?text=' + encodeURIComponent(p.title + ' — جمال المشرقي للذهب\n' + location.origin + location.pathname + '#p-' + p.code), '_blank', 'noopener') };
-      bindChatBtns($('#pieceWrap')); var sg = $('#simGrid'); if (sg) bindCards(sg);
+      bindChatBtns($('#pieceWrap')); var sg = $('#simGrid'); if (sg) bindCards(sg); var stg = $('#setGrid'); if (stg) bindCards(stg);
     }
     draw(base);
     if (ONLINE) fetch('/api/piece/' + encodeURIComponent(code)).then(function (r) { return r.ok ? r.json() : null }).then(function (d) { if (!d || d.code !== openCode) return; if (d.status === 'hidden' || d.status === 'inactive' || (d.status === 'sold' && !(BY[code] && BY[code].status === 'sold'))) { $('#pieceWrap').innerHTML = '<div class="empty" style="margin:160px 0">هذه القطعة بيعت أو لم تعد متاحة. <a class="link" href="#collections">شاهد القطع المتوفرة</a></div>'; return } draw(Object.assign({}, base, d)) }).catch(function () { });
@@ -613,7 +616,7 @@
   var BR = [], bKind = '', BBUD = 0;
   var BORDER = ['طقم', 'عقد', 'كردان', 'حلق', 'كف', 'أسورة', 'حزام', 'خاتم', 'سلسلة'];
   var BHINT = { 'طقم': 'ابدأ بطقم كامل، أو تخطّاه واختر القطع وحدة وحدة', 'عقد': 'قلب الطقم: اختر العقد أولاً', 'حلق': 'حلق ينسجم مع العقد', 'كف': 'كف بخواتمه', 'أسورة': 'أسورة أو أكثر', 'حزام': 'حزام العروس', 'خاتم': 'الخاتم', 'سلسلة': 'سلسلة ناعمة', 'كردان': 'كردان فخم' };
-  function bKinds() { var k = []; SITE.pieces.forEach(function (p) { if (k.indexOf(p.kind) < 0) k.push(p.kind) }); return k.sort(function (a, b) { var x = BORDER.indexOf(a), y = BORDER.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) }) }
+  function bKinds() { var k = []; SITE.pieces.forEach(function (p) { if (!p.set && k.indexOf(p.kind) < 0) k.push(p.kind) }); return k.sort(function (a, b) { var x = BORDER.indexOf(a), y = BORDER.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) }) }
   function bPicked() { return BR.map(function (c) { return BY[c] }).filter(Boolean) }
   function bFromHash() {                       // a shared set: #bride?c=CODE1,CODE2&b=BUDGET
     var q = (location.hash.split('?')[1] || ''); if (!q) return;
@@ -626,7 +629,7 @@
     var have = pk.map(function (p) { return p.kind }); if (have.indexOf('طقم') >= 0) have = have.concat(['عقد', 'حلق']);
     bKinds().forEach(function (k) {
       if (have.indexOf(k) >= 0) return;
-      var c = SITE.pieces.filter(function (p) { return p.kind === k && p.status === 'available' && BR.indexOf(p.code) < 0 && p.price <= left });
+      var c = SITE.pieces.filter(function (p) { return !p.set && p.kind === k && p.status === 'available' && BR.indexOf(p.code) < 0 && p.price <= left });
       c.sort(function (a, b) { return ((b.style === style) - (a.style === style)) || (a.price - b.price) });
       if (c[0]) { BR.push(c[0].code); left -= c[0].price; added++ }
     });
@@ -640,7 +643,7 @@
     $('#bSteps').innerHTML = kinds.map(function (k, i) { return '<button class="' + (k === bKind ? 'on' : '') + (done(k) ? ' dn' : '') + '" data-k="' + esc(k) + '"><i>' + (done(k) ? '✓' : i + 1) + '</i>' + esc(k) + '</button>' }).join('');
     $$('#bSteps button').forEach(function (b) { b.onclick = function () { bKind = b.dataset.k; renderBride() } });
     var idx = kinds.indexOf(bKind), next = kinds[idx + 1];
-    var items = SITE.pieces.filter(function (p) { return p.kind === bKind });
+    var items = SITE.pieces.filter(function (p) { return !p.set && p.kind === bKind });
     $('#bGrid').innerHTML = '<div class="bhint" style="grid-column:1/-1"><span>' + esc(BHINT[bKind] || 'اختر ما يعجبك') + '</span>' + (next ? '<button class="link" id="bNext">' + (done(bKind) ? 'التالي: ' : 'تخطَّ إلى ') + esc(next) + ' ‹</button>' : '') + '</div>' +
       items.map(function (p) {
         var res = p.status !== 'available', over = BBUD && BR.indexOf(p.code) < 0 && tot + p.price > BBUD;
@@ -892,6 +895,8 @@
     if (!$('#drawer').classList.contains('open')) $('#ov').classList.remove('open');
   }
   function groupOf(items, label) {             // several pieces bought or reserved with one transfer
+    var flat = []; items.forEach(function (p) { if (p.set) (p.items || []).forEach(function (c) { if (BY[c] && flat.indexOf(BY[c]) < 0) flat.push(BY[c]) }); else if (flat.indexOf(p) < 0) flat.push(p) });
+    items = flat;
     if (items.length === 1) return items[0];
     var codes = items.map(function (p) { return p.code });
     return { code: codes.join(','), codes: codes, title: label + ' — ' + items.length + ' قطع', price: items.reduce(function (a, p) { return a + p.price }, 0), items: items, group: true };
@@ -1648,7 +1653,9 @@
       var live = {}; d.available.forEach(function (c) { live[c] = 'available' }); d.reserved.forEach(function (c) { live[c] = 'reserved' });
       var before = SITE.pieces.length, changed = false;
       var soldNow = {}; (d.sold || []).forEach(function (c) { soldNow[c] = 1 }); SITE.soldout = SITE.soldout || [];
-      SITE.pieces = SITE.pieces.filter(function (p) { if (!live[p.code]) { changed = true; if (soldNow[p.code]) { p.status = 'sold'; SITE.soldout.unshift(p) } return false } if (p.status !== live[p.code]) { p.status = live[p.code]; changed = true } return true });
+      var setTouched = SITE.pieces.some(function (p) { return p.set && (p.items || []).some(function (c) { return live[c] !== 'available' }) });
+      if (setTouched) fetch('/api/site', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null }).then(function (x) { if (!x || !x.pieces) return; SITE.pieces = x.pieces; SITE.soldout = x.soldout || SITE.soldout; BY = {}; (SITE.soldout || []).forEach(function (p) { BY[p.code] = p }); SITE.pieces.forEach(function (p) { BY[p.code] = p }); renderAll(); if (ROUTE === 'collections' || ROUTE === 'piece') route() }).catch(function () { });
+      SITE.pieces = SITE.pieces.filter(function (p) { if (p.set) return true; if (!live[p.code]) { changed = true; if (soldNow[p.code]) { p.status = 'sold'; SITE.soldout.unshift(p) } return false } if (p.status !== live[p.code]) { p.status = live[p.code]; changed = true } return true });
       var haveSo = {}; SITE.soldout.forEach(function (p) { haveSo[p.code] = 1 }); if ((d.sold || []).some(function (c) { return !haveSo[c] })) { changed = true; fetch('/api/site', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null }).then(function (x) { if (x && x.soldout) { SITE.soldout = x.soldout; BY = {}; SITE.soldout.forEach(function (p) { BY[p.code] = p }); SITE.pieces.forEach(function (p) { BY[p.code] = p }); renderAll(); if (ROUTE === 'collections') route() } }).catch(function () { }) }
       if (first && !changed) return;
       BY = {}; (SITE.soldout || []).forEach(function (p) { BY[p.code] = p }); SITE.pieces.forEach(function (p) { BY[p.code] = p });

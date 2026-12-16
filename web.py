@@ -177,7 +177,40 @@ class Server:
             d = dict(self.app.agent._public(p, p.get("price")), gallery=self.gallery(p))
             if p["code"] in held or p["status"] == "reserved":
                 d["status"] = "reserved"
+            if p.get("set_code"):
+                d["set_code"], d["set_slot"], d["_set_title"] = p["set_code"], p.get("set_slot") or "", p.get("set_title") or ""
             out.append(d)
+        return out + self.live_sets(out)
+
+    @staticmethod
+    def live_sets(pieces):
+        """Dec 2026: a set on the site is its pieces still on offer, shown together as one set (with no word about what
+        went); each piece also stays on sale by itself. Once its base (chain and earrings) is gone it is no longer a set."""
+        groups = {}
+        for d in pieces:
+            if d.get("set_code") and d.get("status") == "available":
+                groups.setdefault(d["set_code"], []).append(d)
+        out = []
+        for code, ps in groups.items():
+            if not all(any(x.get("set_slot") == b for x in ps) for b in core.SET_BASE):
+                for x in ps:
+                    x.pop("set_code", None)            # separated: plain pieces now
+                continue
+            ps.sort(key=lambda x: core.SET_SLOTS.index(x["set_slot"]) if x.get("set_slot") in core.SET_SLOTS else 9)
+            gal = []
+            for x in ps:
+                gal += [g for g in (x.get("gallery") or []) if g not in gal][:2]
+            title = ps[0].get("_set_title") or ""
+            out.append({"code": code, "set": True, "title": title, "kind": "طقم", "karat": ps[0]["karat"],
+                        "weight": round(sum(x["weight"] for x in ps), 3), "price": sum(x["price"] or 0 for x in ps),
+                        "photo": next((x["photo"] for x in ps if x.get("photo")), None), "gallery": gal[:8], "status": "available",
+                        "style": ps[0].get("style"), "occasion": ps[0].get("occasion"), "is_new": any(x.get("is_new") for x in ps),
+                        "featured": any(x.get("featured") for x in ps), "items": [x["code"] for x in ps],
+                        "parts": [x.get("set_slot") for x in ps]})
+            for x in ps:
+                x["set_title"] = title
+        for d in pieces:
+            d.pop("_set_title", None)
         return out
 
     def soldout(self, s, bid=False):
@@ -812,7 +845,8 @@ document.getElementById('wa').onclick=openWA;
                         with app.lock:
                             res = pos_sync.sync(app.store, data)
                             due = app.store.setting("owner_report_due")
-                        if (app.store.setting("wa_invoice_pending", []) or []) and getattr(app, "wa", None):   # invoices to customers on WhatsApp
+                            wa_pending = app.store.setting("wa_invoice_pending", []) or []     # read under the lock: the site may be using the database
+                        if wa_pending and getattr(app, "wa", None):   # invoices to customers on WhatsApp
                             threading.Thread(target=app.wa.flush_invoices, daemon=True).start()
                         if due:                                # a stocktake just came in: the day's report now, not at the next guard round
                             import guard as _guard

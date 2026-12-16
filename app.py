@@ -393,6 +393,34 @@ class Api:
             p.get("show_online", True), p.get("title", ""), p.get("photos") or [], p.get("style", ""),
             p.get("occasion", ""), p.get("description", ""), media=p.get("media") or None))
 
+    def trade_prices(self):
+        """Today's buying and selling price per gram for each karat: the customer's old gold against a sale."""
+        def f():
+            self._need_login()
+            out = {}
+            for k in core.KARATS:
+                try:
+                    out[str(k)] = {"buy": self._s.gram_price(k, "buy"), "sell": self._s.gram_price(k, "sell")}
+                except GoldError:
+                    pass
+            return out
+        return self._run(f)
+
+    # ---- sets: each part its own piece and barcode; one set name over them
+    def create_set(self, d):
+        def f():
+            uid = self._need_login()
+            return self._s.create_set(uid, d.get("title", ""), d.get("parts") or [], 21, d.get("making_mode", "gram"),
+                                      d.get("making_value") or 0, d.get("branch_id") or None, bool(d.get("show_online", True)),
+                                      d.get("style", ""), d.get("occasion", ""), d.get("description", ""))
+        return self._run(f)
+
+    def set_info(self, code):
+        return self._run(lambda: (self._need_login(), self._s.set_info(code))[1])
+
+    def list_sets(self):
+        return self._run(lambda: (self._need_login(), self._s.list_sets())[1])
+
     def upload_photo(self, data_url, role=None):
         """Staff uploads a photo (from PC or phone): resized, watermarked, stored under media/.
         The styled velvet shot is already finished, so only real photos get the gentle clarity pass."""
@@ -603,7 +631,7 @@ class Api:
             lab = self._label_data(code)
             pr = str(o.get("pr") or "").strip()
             how = label_print.print_tail(lab, pr, int(copies or 1), float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
-                                         str(o.get("kind") or "auto"), int(o.get("dpi") or 0))
+                                         str(o.get("kind") or "auto"), int(o.get("dpi") or 0), float(o.get("ink") or 0))
             res = True
         except GoldError as e:
             return {"ok": False, "error": str(e)}
@@ -822,7 +850,8 @@ class Api:
                 if len(ops._norm_phone(d.get("customer_phone"))) < 7:
                     raise GoldError("البيع الآجل يحتاج جوال العميل")
                 pm = pm or "credit"
-            inv = s.create_sale(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), adj, reason, 0, pm)
+            inv = s.create_sale(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), adj, reason, 0, pm,
+                                trade_in=d.get("trade_in") if isinstance(d.get("trade_in"), list) else None)
             if credit:
                 try:
                     vno = ledger.add_sale_debt(s, uid, inv, d.get("paid_now") or 0, d.get("due_days"))
@@ -1006,6 +1035,32 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": str(e)[:200] or "المساعد ما رد"}
 
+    # ---- the screen's own settings (printing fit, labels, paper, auto-print, night look) kept in the program's database:
+    # the window's memory is wiped when the program closes, so these would otherwise go back to the defaults
+    UI_KEYS = ("gm_inv", "gm_label", "gm_paper", "gm_autoprint", "gm_a5", "theme")
+
+    def ui_prefs(self):
+        try:
+            with self._app.lock:
+                d = self._s.setting("ui_prefs", {}) or {}
+            return {"ok": True, "data": {k: v for k, v in d.items() if k in self.UI_KEYS and isinstance(v, str)}}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def ui_pref_set(self, key, value):
+        try:
+            if key not in self.UI_KEYS:
+                return {"ok": False, "error": "إعداد غير معروف"}
+            value = str(value if value is not None else "")[:4000]
+            with self._app.lock:
+                d = dict(self._s.setting("ui_prefs", {}) or {})
+                d[key] = value
+                self._s.set_setting("ui_prefs", d)
+                back = (self._s.setting("ui_prefs", {}) or {}).get(key)
+            return {"ok": back == value, "data": back}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
     def assistant_reset(self):
         a = getattr(self._app, "assistant", None)
         if a:
@@ -1128,7 +1183,7 @@ class Api:
             if not pr:
                 raise OSError("no_printer")
             pages = invoice_render.render(inv, 300, which)
-            pages = [invoice_render.fit_page(p, *self._inv_fit(o)) for p in pages]
+            pages = [invoice_render.ink(invoice_render.fit_page(p, *self._inv_fit(o)), o.get("ink")) for p in pages]
             color = o.get("color")
             label_print.gdi_pages(pr, pages, 210.0, 148.5, paper=11, landscape=True,
                                   color=None if color in (None, "", "auto") else bool(int(color)) if str(color).isdigit() else bool(color),
@@ -1173,7 +1228,7 @@ class Api:
                 inv = {"number": "DS000000", "created_at": core.now(), "customer_name": "عميل تجريبي",
                        "items": [{"description": "خاتم", "code": "D000001", "weight": 4.25, "line_total": 425000}],
                        "total": 425000, "words": "", "demo": True}
-            page = invoice_render.fit_page(invoice_render.render(inv, 300, ("customer",))[0], *self._inv_fit(o))
+            page = invoice_render.ink(invoice_render.fit_page(invoice_render.render(inv, 300, ("customer",))[0], *self._inv_fit(o)), o.get("ink"))
             img = page.resize((1000, int(page.height * 1000 / page.width)))
             k = 1000 / 210.0
             edge = int(round(3 * k))

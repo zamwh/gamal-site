@@ -133,6 +133,9 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
     """[pictures]: for each page of up to 8 pieces, one picture per copy (customer first, then shop).
     e=True is the electronic invoice (WhatsApp, link, share): no signature boxes, the shop's stamp with the sale's date instead."""
     items = list(inv.get("items") or [])
+    for t in inv.get("trade_ins") or []:      # the customer's old gold taken against the invoice: a line in brackets (taken off)
+        items.append({"description": "ذهب العميل عيار %s (مستعمل)" % t.get("karat", 21), "weight": t.get("weight"),
+                      "line_total": -abs(float(t.get("line_total") or 0)), "code": "", "_trade": True})
     chunks = [items[i:i + PER_PAGE] for i in range(0, len(items), PER_PAGE)] or [[]]
     when = str(inv.get("created_at") or "")
     date, time_ = (when[:10], when[11:16]) if len(when) >= 16 else (when[:10], "")
@@ -156,8 +159,9 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
                 pg.text(desc + ("  " + code if code else ""), COL["item"][0] + 3, COL["item"][1] - 3, y0, y1, 8.6, "right")
                 pg.text(g, *COL["gram"], y0, y1, 9)
                 pg.text(m, *COL["milli"], y0, y1, 9)
-                pg.text("1", *COL["count"], y0, y1, 9)
-                pg.text(_money(it.get("line_total")), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
+                pg.text("—" if it.get("_trade") else "1", *COL["count"], y0, y1, 9)
+                lt = float(it.get("line_total") or 0)
+                pg.text("(%s)" % _money(-lt) if lt < 0 else _money(lt), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
             if last:
                 pg.text(_money(inv.get("total")), 461.6, 547.8, 298.5, 318, 10.5)
                 pg.text(inv.get("words") or "", 168, 408, 299.5, 317, 8, "right")
@@ -200,6 +204,24 @@ def fit_page(img, margin_mm=0.0, scale_pct=100.0, dx_mm=0.0, dy_mm=0.0, dpi=300)
     x = int(round((W - w) / 2 + max(-15.0, min(15.0, float(dx_mm or 0))) * k))
     y = int(round((H - h) / 2 + max(-15.0, min(15.0, float(dy_mm or 0))) * k))
     out.paste(small, (x, y))
+    return out
+
+
+def ink(img, pct=0):
+    """Stronger or lighter print without touching the printer's driver: −50…+50 %. Lighter takes the same share of ink
+    off every dot (white stays white, nothing disappears); stronger lays more ink and deepens the colours (black stays black)."""
+    try:
+        pct = max(-50.0, min(50.0, float(pct or 0)))
+    except (TypeError, ValueError):
+        pct = 0.0
+    if abs(pct) < 0.5:
+        return img
+    from PIL import ImageEnhance
+    f = 1 + pct / 100.0
+    lut = [max(0, min(255, int(round(255 - (255 - v) * f)))) for v in range(256)]
+    out = img.convert("RGB").point(lut * 3)
+    if pct > 0:
+        out = ImageEnhance.Color(out).enhance(1 + pct / 200.0)
     return out
 
 

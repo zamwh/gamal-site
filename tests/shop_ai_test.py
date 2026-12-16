@@ -140,4 +140,19 @@ r = api.report("year", today)
 check('37 a year: grouped by month', r["ok"] and r["data"]["group"] == "month")
 a, b, pa, pb = reports.bounds("month", "2026-03-15")
 check('38 a month\'s bounds and the month before', (a, b, pa, pb) == ("2026-03-01", "2026-03-31", "2026-02-01", "2026-02-28"))
+# Dec 2026: a day said any way
+D0 = dt.date(2026, 12, 16)
+for said, want in (("19/6", "2026-06-19"), ("١٩/٦", "2026-06-19"), ("تسعطعش ستة", "2026-06-19"), ("تسعة عشر الشهر السادس", "2026-06-19"),
+                   ("19 يونيو", "2026-06-19"), ("19 حزيران 2025", "2025-06-19"), ("واحد وعشرين ثلاثة", "2026-03-21"), ("20/12", "2025-12-20"),
+                   ("أمس", "2026-12-15"), ("بتاريخ 19-6-2026", "2026-06-19"), ("كلام", None)):
+    got = shop_ai.loose_date(said, D0)
+    check('39 «%s» → %s' % (said, want), got == want, got)
+# Dec 2026: a short name and a date
+a1 = s.create_sale(own, [{"code": s.one("SELECT code FROM pieces WHERE status='available' ORDER BY code LIMIT 1")["code"]}], "نشوان أحمد محمد ملهي", "777000111")
+a2 = s.create_sale(own, [{"code": s.one("SELECT code FROM pieces WHERE status='available' ORDER BY code LIMIT 1")["code"]}], "نشوان علي سعيد", "777000222")
+s.db.execute("UPDATE invoices SET created_at='2026-12-11 10:00:00' WHERE number=?", (a1["number"],)); s.db.commit()
+o = A.t_find_invoices(customer="نشوان ملهي", date="11/12")[0]
+check('40 «نشوان ملهي يوم 11 شهر 12» → نشوان أحمد محمد ملهي', [r["customer_name"] for r in o["invoices"]] == ["نشوان أحمد محمد ملهي"], o)
+o = A.t_find_invoices(customer="نشوان ملهي", date=dt.date.today().strftime("%d/%m"))[0]
+check('41 that day only a similar name bought: not taken for him; his nearest invoice instead', [r["number"] for r in o["invoices"]] == [a1["number"]] and "أقرب" in o.get("note", ""), o)
 print(f"{sum(res)}/{len(res)} passed")
