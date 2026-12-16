@@ -98,6 +98,8 @@ async def m():
         await pg.click("#payBtns button >> nth=0"); await pg.wait_for_timeout(1500)
         inv = s.one("SELECT * FROM invoices WHERE kind='sale' ORDER BY created_at DESC LIMIT 1")
         check('16 paid: the invoice total is the net, the old gold recorded', inv["total"] == t1 and inv["trade_in"] == round(10 * buy), dict(inv))
+        inv_html = await pg.evaluate("invHTML(%s)" % __import__("json").dumps(s.invoice(inv["number"]), default=str)) if await pg.evaluate("typeof invHTML==='function'") else ''
+        check('16b the invoice the customer sees: no making, no gram price for a sale', 'مصنعي' not in inv_html and 'سعر الجرام' not in inv_html, inv_html[:200])
         check('17 cleared for the next customer (and back to Yemeni rial)', await pg.evaluate("TRADE.length") == 0 and await pg.evaluate("PAY_CUR") == 'YER')
         check('17b the currency chosen in the payment window and the amount handed over are on the invoice', inv["pay_currency"] == 'SAR' and inv["pay_foreign"] == 1250)
         import invoice_render as _ir

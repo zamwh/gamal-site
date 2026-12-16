@@ -154,11 +154,9 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
     for t in inv.get("trade_ins") or []:      # scrap the customer brought, taken off the bill: its weight in the «كسر» column, «خصم» on its value
         items.append({"description": "كسر استلمناه من العميل عيار %s × %s للجرام" % (t.get("karat", 21), _money(t.get("gram_price"))),
                       "weight": t.get("weight"), "karat": t.get("karat", 21), "line_total": -abs(float(t.get("line_total") or 0)), "code": "", "_trade": True})
-    for x in inv.get("exchanges") or []:      # a piece brought back for this one: its gold at today's price and its making, taken off
-        mk = round(float(x.get("line_total") or 0) - float(x.get("weight") or 0) * float(x.get("gram_price") or 0))
-        items.append({"description": "استبدال قطعة %s%s · %s جم × %s%s" % (x.get("code"), (" من فاتورة " + x["old_number"]) if x.get("old_number") else "",
-                                                                      ("%.3f" % float(x.get("weight") or 0)).rstrip("0").rstrip("."), _money(x.get("gram_price")),
-                                                                      (" + مصنعيتها " + _money(mk)) if mk > 0 else ""),
+    for x in inv.get("exchanges") or []:      # a piece brought back for this one: what it counts for, taken off (no price breakdown)
+        items.append({"description": "استبدال قطعة %s%s · %s جم" % (x.get("code"), (" من فاتورة " + x["old_number"]) if x.get("old_number") else "",
+                                                       ("%.3f" % float(x.get("weight") or 0)).rstrip("0").rstrip(".")),
                       "weight": x.get("weight"), "karat": x.get("karat", 21), "line_total": -abs(float(x.get("line_total") or 0)), "code": "", "_exch": True})
     chunks = [items[i:i + PER_PAGE] for i in range(0, len(items), PER_PAGE)] or [[]]
     when = str(inv.get("created_at") or "")

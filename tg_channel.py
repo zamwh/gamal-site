@@ -350,7 +350,7 @@ def price_caption(store, now=None, rnd=None):
     greet = rnd.choice(MORNING if 4 <= h < 12 else NOON if 12 <= h < 16 else EVENING)
     p = store.current_prices()
     f = lambda v: "{:,.0f}".format(float(v))
-    lines = [greet, "", "سعر جرام الذهب اليوم", "نشتري " + f(p["k21_buy"]), "نبيع " + f(p["k21_sell"]) + " وأكثر حسب النوعية والمصنعية", "",
+    lines = [greet, "", "سعر جرام الذهب اليوم", "نشتري " + f(p["k21_buy"]), "نبيع " + f(p["k21_sell"]) + " وأكثر حسب النوعية", "",
              "سعر الجنيهات الذهب اليوم", "نشتري " + f(p["pound_buy"]), "نبيع " + f(p["pound_sell"])]
     c = rnd.choice(CLOSERS)
     if c:

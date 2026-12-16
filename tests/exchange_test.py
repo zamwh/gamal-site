@@ -78,6 +78,8 @@ try:
     check('7 a piece that was never sold can\'t be exchanged', False)
 except GoldError:
     check('7 a piece that was never sold can\'t be exchanged', True)
+import inspect as _insp
+check('7b the printed invoice never mentions making (exchange line: piece, old invoice, weight, amount only)', 'مصنعي' not in _insp.getsource(invoice_render))
 pages = invoice_render.render(d, 100, ("customer",))
 check('8 the printed invoice renders with the exchange line', len(pages) == 1)
 s.void_invoice(own, inv["number"], "تجربة")
@@ -116,6 +118,7 @@ async def m():
         check('12 scanning the invoice\'s barcode (one piece on it): its 15 g at today\'s price + its making come off, nothing paid yet', t0 - t1 == round(15 * sell) + 45000 and await pg.evaluate("$('mbg').style.display") == 'flex', (t0, t1))
         await pg.click("#payBtns button >> nth=0"); await pg.wait_for_timeout(1500)
         inv = s.one("SELECT * FROM invoices WHERE kind='sale' ORDER BY created_at DESC LIMIT 1")
+        check('12b no word about making anywhere in the payment window', 'مصنعي' not in await pg.inner_text('#modal'))
         check('13 paid: the net total, the piece he brought back on show', inv["total"] == t1 and s.piece(o)["status"] == "available")
         check('14 cleared for the next customer', await pg.evaluate("EXCH.length") == 0)
         # the invoice's barcode: scanned, its pieces offered to pick
