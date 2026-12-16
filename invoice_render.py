@@ -184,6 +184,25 @@ def png(inv, which="customer", width=1600):
     return buf.getvalue()
 
 
+def fit_page(img, margin_mm=0.0, scale_pct=100.0, dx_mm=0.0, dy_mm=0.0, dpi=300):
+    """The printed page: the invoice made smaller to sit inside `margin_mm` of white on every side (an ordinary inkjet
+    cannot ink the last ~3 mm of plain paper), then `scale_pct` larger/smaller, centred, then moved dx/dy mm.
+    Always the same paper size back; nothing is ever drawn outside it."""
+    W, H = img.size
+    k = dpi / 25.4
+    m = max(0.0, min(15.0, float(margin_mm or 0))) * k
+    f = min((W - 2 * m) / W, (H - 2 * m) / H) * max(50.0, min(110.0, float(scale_pct or 100))) / 100.0
+    if abs(f - 1) < 1e-4 and not dx_mm and not dy_mm:
+        return img
+    w, h = max(1, int(round(W * f))), max(1, int(round(H * f)))
+    small = img.convert("RGB").resize((w, h), Image.LANCZOS) if (w, h) != (W, H) else img.convert("RGB")
+    out = Image.new("RGB", (W, H), (255, 255, 255))
+    x = int(round((W - w) / 2 + max(-15.0, min(15.0, float(dx_mm or 0))) * k))
+    y = int(round((H - h) / 2 + max(-15.0, min(15.0, float(dy_mm or 0))) * k))
+    out.paste(small, (x, y))
+    return out
+
+
 def png_small(inv):
     """The electronic invoice for sending with the sale (about 150 KB)."""
     img = Image.open(io.BytesIO(png(inv, "customer", 1600))).convert("RGB").quantize(256, method=Image.MEDIANCUT)

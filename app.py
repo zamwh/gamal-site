@@ -165,6 +165,11 @@ def window_do(app, action):
     return True
 
 
+def Image_blend(a, b):
+    from PIL import Image
+    return Image.blend(a.convert("RGB"), b.convert("RGB"), .35)
+
+
 class Api:
     """Methods called from the staff UI. Every call returns {ok, data} or {ok: False, error}."""
 
@@ -967,16 +972,7 @@ class Api:
             if not pr:
                 raise OSError("no_printer")
             pages = invoice_render.render(inv, 300, which)
-            dx, dy = float(o.get("dx") or 0), float(o.get("dy") or 0)
-            if dx or dy:
-                from PIL import Image
-                k = 300 / 25.4
-                moved = []
-                for p in pages:
-                    m = Image.new("RGB", p.size, (255, 255, 255))
-                    m.paste(p, (int(round(dx * k)), int(round(dy * k))))
-                    moved.append(m)
-                pages = moved
+            pages = [invoice_render.fit_page(p, *self._inv_fit(o)) for p in pages]
             color = o.get("color")
             label_print.gdi_pages(pr, pages, 210.0, 148.5, paper=11, landscape=True,
                                   color=None if color in (None, "", "auto") else bool(int(color)) if str(color).isdigit() else bool(color),
@@ -993,6 +989,51 @@ class Api:
             Api._print_gate.release()
         self._print_log("invoice %s (%s) on %r -> %s in %.1fs" % (number, o.get("copies") or "both", o.get("pr") or "default", res, _t.time() - t0))
         return {"ok": True, "data": res}
+
+    @staticmethod
+    def _inv_fit(o):
+        """margin (mm, default 3: what an ordinary inkjet cannot reach), size %, move right/down (mm)."""
+        def num(k, d):
+            try:
+                return float(o.get(k) if o.get(k) not in (None, "") else d)
+            except (TypeError, ValueError):
+                return d
+        return num("margin", 3.0), num("scale", 100.0), num("dx", 0.0), num("dy", 0.0)
+
+    def invoice_print_preview(self, opts=None):
+        """What the printer will get, as a picture for the settings: the page with the chosen margin, size and move, and
+        the strip the printer cannot ink (about 3 mm) shaded, so the frame can be seen to sit inside it."""
+        try:
+            import base64, io, invoice_render
+            from PIL import ImageDraw
+            o = opts or {}
+            row = None
+            with self._app.lock:
+                self._need_login()
+                row = self._s.one("SELECT number FROM invoices WHERE kind='sale' ORDER BY created_at DESC LIMIT 1")
+            if row:
+                inv = self._invoice_data(row["number"])
+            else:
+                inv = {"number": "DS000000", "created_at": core.now(), "customer_name": "عميل تجريبي",
+                       "items": [{"description": "خاتم", "code": "D000001", "weight": 4.25, "line_total": 425000}],
+                       "total": 425000, "words": "", "demo": True}
+            page = invoice_render.fit_page(invoice_render.render(inv, 300, ("customer",))[0], *self._inv_fit(o))
+            img = page.resize((1000, int(page.height * 1000 / page.width)))
+            k = 1000 / 210.0
+            edge = int(round(3 * k))
+            shade = img.copy()
+            d = ImageDraw.Draw(shade)
+            W, H = img.size
+            for box in ((0, 0, W, edge), (0, H - edge, W, H), (0, 0, edge, H), (W - edge, 0, W, H)):
+                d.rectangle(box, fill=(235, 90, 90))
+            img = Image_blend(img, shade)
+            buf = io.BytesIO()
+            img.save(buf, "PNG")
+            return {"ok": True, "data": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()}
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
 
     def invoice_share(self, number):
         """WhatsApp: the customer's chat (or WhatsApp's contact picker) with a short message and the invoice link, which

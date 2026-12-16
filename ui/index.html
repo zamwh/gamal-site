@@ -453,6 +453,12 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 .micb.busy{opacity:.6;cursor:wait}
 @keyframes micp{50%{box-shadow:0 0 0 6px rgba(179,38,30,.25)}}
 .nmrow{display:flex;gap:8px;align-items:center}.nmrow input{flex:1}
+
+.ivadj{display:grid;grid-template-columns:repeat(4,auto);gap:14px;align-items:end;margin-top:12px;justify-content:start}
+.stp{display:flex;align-items:center;gap:6px}.stp button{width:40px;height:40px;border-radius:12px;border:1px solid rgba(214,168,78,.45);background:var(--glass2);color:var(--gold);font-size:18px;cursor:pointer}
+.stp button:active{transform:scale(.94)}.stp b{min-width:84px;text-align:center;font:600 15px Plex}
+.ivprev{margin-top:14px}.ivprev img{display:block;width:100%;max-width:620px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.35);background:#fff}.ivprev small{display:block;margin-top:6px}
+#ivMg span{cursor:pointer}
 </style>
 </head>
 <body>
@@ -682,7 +688,14 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
               <div class="grid g2" style="margin-top:12px"><div><label>طابعة الفواتير (فاضي = الطابعة الافتراضية في ويندوز)</label><input id="ivPr" list="prnList2" placeholder="اختر من القائمة" onchange="invOptsSave()"><datalist id="prnList2"></datalist></div>
                 <div><label>النسخ في كل طباعة</label><select id="ivCp" onchange="invOptsSave()"><option value="both">نسخة العميل + نسخة المحل (ورقتين)</option><option value="customer">نسخة العميل فقط</option><option value="shop">نسخة المحل فقط</option></select></div></div>
               <div class="grid g2"><div><label>الألوان</label><select id="ivCl" onchange="invOptsSave()"><option value="1">ملونة</option><option value="0">أبيض وأسود (توفير حبر)</option><option value="auto">حسب إعداد الطابعة</option></select></div>
-                <div class="grid g2" style="gap:8px"><div><label>تحريك يمين/يسار (مم)</label><input id="ivDx" type="number" step="0.5" value="0" onchange="invOptsSave()"></div><div><label>تحريك فوق/تحت (مم)</label><input id="ivDy" type="number" step="0.5" value="0" onchange="invOptsSave()"></div></div></div>
+                <div><label>الهوامش (المسافة البيضاء حول الفاتورة)</label><div class="pills" id="ivMg"><span data-v="0">بدون</span><span data-v="1">1 مم</span><span data-v="2">2 مم</span><span data-v="3">3 مم</span><span data-v="4">4 مم</span><span data-v="5">5 مم</span></div></div></div>
+              <div class="ivadj">
+                <div><label>حجم الفاتورة</label><div class="stp"><button type="button" onclick="invStep('scale',-1)">−</button><b id="ivSc">100%</b><button type="button" onclick="invStep('scale',1)">+</button></div></div>
+                <div><label>تحريك يمين / يسار</label><div class="stp"><button type="button" title="يمين" onclick="invStep('dx',0.5)">▶</button><b id="ivDxV">0</b><button type="button" title="يسار" onclick="invStep('dx',-0.5)">◀</button></div></div>
+                <div><label>تحريك فوق / تحت</label><div class="stp"><button type="button" title="فوق" onclick="invStep('dy',-0.5)">▲</button><b id="ivDyV">0</b><button type="button" title="تحت" onclick="invStep('dy',0.5)">▼</button></div></div>
+                <div><label>&nbsp;</label><button class="btn sm" type="button" onclick="invReset()">رجوع للافتراضي</button></div>
+              </div>
+              <div class="ivprev"><img id="ivPrev" alt="معاينة الطباعة"><small class="mut">الشريط الأحمر = حافة الورقة اللي ما توصلها طابعة الحبر (تقريباً 3 مم). خلّ الإطار الذهبي داخل الأبيض.</small></div>
               <p class="mut" style="font-size:13px;margin-top:8px">الفاتورة تطلع على ورق A5 بالعرض، مباشرة من البرنامج إلى الطابعة، والبرنامج يضبط الورق والألوان في تعريف الطابعة بنفسه.</p>
               <div class="row"><button class="btn" onclick="invTestPrint()">جرّب طباعة آخر فاتورة</button><span id="ivTst" class="mut" style="font-size:13px"></span></div>
             </div>
@@ -1102,16 +1115,25 @@ function waLink(inv){let ph=String(inv.customer_phone||'').replace(/[^0-9]/g,'')
   return 'https://wa.me/'+ph+'?text='+encodeURIComponent(L.join('\n'))}
 async function sendWA(){const inv=window._lastInv;if(inv&&inv.kind==='sale')return shareInvoice(inv.number);const u=waLink(inv);if(!u){toast('ما فيه رقم جوال للعميل في الفاتورة');return}try{await api('open_url',u)}catch(e){}}
 async function shareInvoice(no){try{const u=await api('invoice_share',no);await api('open_url',u);toast('انفتح واتساب: أرسل الرسالة للعميل')}catch(e){}}
-function invGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_inv')||'{}')}catch(e){}return Object.assign({copies:'both',color:'1',dx:0,dy:0},o)}
+const INV_DEF={copies:'both',color:'1',dx:0,dy:0,margin:3,scale:100};
+function invGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_inv')||'{}')}catch(e){}return Object.assign({},INV_DEF,o)}
 function invOptsShow(){const a5=PRINT_SIZE==='a5';if($('invOpts'))$('invOpts').style.display=a5?'':'none';if($('invOther'))$('invOther').style.display=a5?'none':''}
-function invOptsLoad(){if(!$('ivCp'))return;const o=invGet(),l=lbGet();$('ivPr').value=l.doc||'';$('ivCp').value=o.copies;$('ivCl').value=String(o.color);$('ivDx').value=o.dx||0;$('ivDy').value=o.dy||0;invOptsShow();
+function invOptsLoad(){if(!$('ivCp'))return;const o=invGet(),l=lbGet();$('ivPr').value=l.doc||'';$('ivCp').value=o.copies;$('ivCl').value=String(o.color);invAdjShow(o);invOptsShow();
   try{window.pywebview.api.list_printers().then(r=>{if(r&&r.ok)$('prnList2').innerHTML=(r.data||[]).filter(x=>!x.virtual).map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('')})}catch(e){}}
-function invOptsSave(){const o={copies:$('ivCp').value,color:$('ivCl').value,dx:Math.max(-10,Math.min(10,+$('ivDx').value||0)),dy:Math.max(-10,Math.min(10,+$('ivDy').value||0))};
+function invAdjShow(o){$('ivSc').textContent=Math.round(o.scale)+'%';$('ivDxV').textContent=(o.dx>0?'يمين ':o.dx<0?'يسار ':'')+Math.abs(o.dx)+' مم';$('ivDyV').textContent=(o.dy>0?'تحت ':o.dy<0?'فوق ':'')+Math.abs(o.dy)+' مم';
+  document.querySelectorAll('#ivMg span').forEach(x=>x.classList.toggle('on',+x.dataset.v===+o.margin));invPrev()}
+function invPut(o){try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}invAdjShow(o)}
+function invStep(k,d){const o=invGet();const lim={scale:[80,105],dx:[-10,10],dy:[-10,10]}[k];o[k]=Math.max(lim[0],Math.min(lim[1],Math.round((+o[k]+d)*10)/10));invPut(o)}
+function invReset(){const o=invGet();Object.assign(o,{dx:0,dy:0,margin:3,scale:100});invPut(o);toast('رجعت الإعدادات الافتراضية')}
+document.addEventListener('click',e=>{const m=e.target.closest('#ivMg span');if(!m)return;const o=invGet();o.margin=+m.dataset.v;invPut(o)});
+let _ivT=0;function invPrev(){clearTimeout(_ivT);_ivT=setTimeout(async()=>{if(!$('ivPrev')||!(window.pywebview&&window.pywebview.api))return;
+  try{const r=await window.pywebview.api.invoice_print_preview(invGet());if(r&&r.ok)$('ivPrev').src=r.data}catch(e){}},250)}
+function invOptsSave(){const o=invGet();o.copies=$('ivCp').value;o.color=$('ivCl').value;
   try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}const l=lbGet();l.doc=$('ivPr').value.trim();try{localStorage.setItem('gm_label',JSON.stringify(l))}catch(e){}toast('انحفظ')}
 async function directInvoice(no){if(!(window.pywebview&&window.pywebview.api))return false;
   if(document.body.classList.contains('printing')){printFail('busy');return false}
   const o=invGet(),l=lbGet();document.body.classList.add('printing');let r;
-  try{const x=await window.pywebview.api.print_invoice(no,{pr:l.doc||'',copies:o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0});r=x&&x.ok?x.data:'error'}
+  try{const x=await window.pywebview.api.print_invoice(no,{pr:l.doc||'',copies:o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale});r=x&&x.ok?x.data:'error'}
   catch(e){r='error'}finally{document.body.classList.remove('printing')}
   if(r===true)return true;if(r==='not_windows'){toast('الطباعة المباشرة تعمل على ويندوز فقط',true);return false}printFail(r);return false}
 async function invTestPrint(){const rows=await api('list_invoices','sale','','');if(!rows.length)return toast('ما فيه فواتير بيع للتجربة',true);
