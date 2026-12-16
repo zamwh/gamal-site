@@ -33,14 +33,14 @@ async def m():
         await pg.fill('#scan', '99887766'); await pg.press('#scan', 'Enter'); await pg.wait_for_timeout(600)
         t1 = int((await pg.inner_text('#ctotal')).replace(',', '').replace('٬', '') or 0)
         check('6 scanning the VIP card takes its percentage of the making off the total', t1 < t0 and 'VIP' in await pg.inner_text('#cardChip'), (t0, t1))
-        await pg.evaluate("checkout()"); await pg.wait_for_timeout(900)
+        await pg.evaluate("setCust('أحمد','',true);checkout()"); await pg.wait_for_timeout(900)
         inv = s.one("SELECT * FROM invoices ORDER BY created_at DESC LIMIT 1")
         check('7 the invoice total equals what the screen showed, with the VIP reason', inv and abs(inv['total'] - t1) <= 1 and 'VIP' in (inv['adjust_reason'] or ''), (inv, t1))
         check('8 the card chip is cleared after the sale', await pg.evaluate("getComputedStyle(document.querySelector('#cardChip')).display") == 'none')
         # sale with the gift card
         await pg.fill('#scan', code2); await pg.press('#scan', 'Enter'); await pg.wait_for_timeout(500)
         await pg.fill('#scan', '04A1B2C3'); await pg.press('#scan', 'Enter'); await pg.wait_for_timeout(600)
-        await pg.evaluate("checkout()"); await pg.wait_for_timeout(900)
+        await pg.evaluate("setCust('أحمد','',true);checkout()"); await pg.wait_for_timeout(900)
         inv2 = s.one("SELECT * FROM invoices ORDER BY created_at DESC LIMIT 1")
         bal = cards.find(s, '04A1B2C3')['balance']
         paid = min(300000, inv2['total'])

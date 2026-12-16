@@ -791,7 +791,11 @@ class Api:
     def create_sale(self, d):
         def f():
             import cards
+            import ops
             uid, s = self._need_login(), self._s
+            ops.till_gate(s, uid)                     # only with the branch's shift open, never during/after a stocktake
+            if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
+                raise GoldError("اكتب اسم العميل — ما تطلع فاتورة بدون اسم")
             adj, reason = float(d.get("adjust_amount") or 0), d.get("adjust_reason", "")
             vip, gift = (d.get("vip_card") or "").strip(), (d.get("gift_card") or "").strip()
             gamt = float(d.get("gift_amount") or 0)
@@ -871,9 +875,56 @@ class Api:
         return self._run(lambda: (self._need_login(), ledger.voucher(self._s, number))[1])
 
     def create_purchase(self, d):
-        return self._run(lambda: self._s.create_purchase(
-            self._need_login(), d["items"], d.get("customer_name", ""), d.get("customer_phone", ""),
-            d.get("customer_id_note", "")))
+        def f():
+            import ops
+            uid = self._need_login()
+            ops.till_gate(self._s, uid)
+            if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
+                raise GoldError("اكتب اسم البائع — ما تطلع فاتورة شراء بدون اسم")
+            return self._s.create_purchase(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""),
+                                           d.get("customer_id_note", ""))
+        return self._run(f)
+
+    # ---- the customer's name by voice (the microphone button next to the name)
+    def voice_start(self):
+        def f():
+            self._need_login()
+            import mic, sync_client
+            c = sync_client._cfg(self._s)
+            if not (c.get("url") and c.get("key")):
+                raise GoldError("البرنامج مو مربوط بالموقع — الصوت يحتاج الربط")
+            try:
+                mic.start()
+            except Exception as e:
+                raise GoldError("ما قدرت أفتح الميكروفون: %s" % e)
+            return True
+        return self._run(f)
+
+    def voice_stop(self):
+        """Stops the microphone and returns the written name. The talk with the server happens outside the program's lock,
+        so nothing else waits for it."""
+        import mic, sync_client
+        r = self._run(lambda: (self._need_login(), sync_client._cfg(self._s))[1])
+        if not r.get("ok"):
+            return r
+        c = r["data"]
+        try:
+            wav = mic.stop()
+        except Exception as e:
+            return {"ok": False, "error": "ما قدرت أسجل: %s" % e}
+        try:
+            return {"ok": True, "data": mic.transcribe(c.get("url", ""), c.get("key", ""), wav)}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def voice_cancel(self):
+        import mic
+        mic.cancel()
+        return {"ok": True}
+
+    def till_lock(self):
+        """Why the cashier is closed right now ("" when open) — the cashier screen shows it."""
+        return self._opsu("till_lock")
 
     def invoice(self, number):
         return self._run(lambda: (self._need_login(), self._s.invoice(number))[1])
@@ -971,7 +1022,12 @@ class Api:
         return self._run(f)
 
     def void_invoice(self, number, reason):
-        return self._run(lambda: self._s.void_invoice(self._need_login(), number, reason))
+        def f():
+            import ops
+            uid = self._need_login()
+            ops.till_gate(self._s, uid)               # a void moves the drawer too
+            return self._s.void_invoice(uid, number, reason)
+        return self._run(f)
 
     # ---- reservations
     def reservations(self):

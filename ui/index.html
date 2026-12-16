@@ -440,6 +440,19 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 .lbqr img{width:170px;height:170px;background:#fff;padding:10px;border-radius:12px;flex:none}
 #updSt:empty{display:none}
 .lbqr p{margin:4px 0 10px;font-size:13px;line-height:1.6}
+
+/* Dec 2026: the cashier closed (no shift / stocktake), the microphone */
+#v-sale,#v-buy{position:relative}
+.tlock{position:absolute;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(8,7,5,.72);backdrop-filter:blur(6px);border-radius:20px}
+.tlock.on{display:flex}
+.tlock .card{max-width:520px;text-align:center;padding:28px 30px}
+.tlock h3{margin:6px 0 8px;font-size:22px}.tlock .ic{font-size:42px}
+.tlock .row{justify-content:center;margin-top:14px}
+.micb{flex:none;width:46px;height:46px;border-radius:14px;border:1px solid rgba(214,168,78,.45);background:var(--glass2);color:var(--gold);font-size:20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.micb.rec{background:#b3261e;color:#fff;border-color:#b3261e;animation:micp 1s ease-in-out infinite}
+.micb.busy{opacity:.6;cursor:wait}
+@keyframes micp{50%{box-shadow:0 0 0 6px rgba(179,38,30,.25)}}
+.nmrow{display:flex;gap:8px;align-items:center}.nmrow input{flex:1}
 </style>
 </head>
 <body>
@@ -506,6 +519,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
   <main id="mainv">
     <!-- cashier -->
     <section class="view" id="v-sale">
+      <div class="tlock" id="tlock-sale"></div>
       <div class="cart glass">
         <div class="scan2"><svg viewBox="0 0 24 24"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
           <input id="scan" placeholder="امسح الباركود أو اكتب رقم القطعة..." autocomplete="off" oninput="renderGrid()" onkeydown="if(event.key==='Enter')addToCart()"><span class="kbd">F1</span></div>
@@ -560,9 +574,10 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
     </section>
     <!-- purchase -->
     <section class="view" id="v-buy">
+      <div class="tlock" id="tlock-buy"></div>
       <div class="vh"><h2>شراء ذهب من زبون</h2></div>
       <div class="glass card">
-        <div class="grid g3"><div><label>اسم البائع *</label><input id="bn"></div><div><label>جواله</label><input id="bp"></div><div><label>رقم الهوية / ملاحظة</label><input id="bi"></div></div>
+        <div class="grid g3"><div><label>اسم البائع *</label><div class="nmrow"><input id="bn"><button class="micb" type="button" title="قل الاسم" onclick="micName(this,'bn')">🎤</button></div></div><div><label>جواله</label><input id="bp"></div><div><label>رقم الهوية / ملاحظة</label><input id="bi"></div></div>
         <h3 style="margin-top:18px">القطع</h3>
         <div id="buyLines"></div>
         <button class="btn sm" onclick="addBuyLine()">+ قطعة</button>
@@ -952,7 +967,7 @@ let SELLING=false;
 async function checkout(){if(!CART.length||SELLING)return;SELLING=true;$('sellBtn').disabled=true;
   try{const items=CART.map(c=>c.weighed?{weighed:{type:c.wtype,weight:c.weight,karat:21,making_mode:c.mode,making_value:c.mv,note:c.note}}:{code:c.code,making:c.mv<c.std?c.mv:null});
     const inv=await api('create_sale',{items,customer_name:$('cn').value,customer_phone:$('cp').value,pay_method:PAY});
-    CART=[];OPEN=-1;$('cn').value='';$('cp').value='';toast('تمت الفاتورة '+inv.number);printInvoice(inv,true);loadSale()}
+    CART=[];OPEN=-1;setCust('','',true);toast('تمت الفاتورة '+inv.number);printInvoice(inv,true);loadSale()}
   catch(e){}finally{SELLING=false;renderCart()}}
 /* sell by weight */
 function wSetMode(m){WMODE=m;document.querySelectorAll('#wMode span').forEach(s=>s.classList.toggle('on',s.dataset.v===m));wCalc()}
@@ -1210,11 +1225,12 @@ const _sm=setMode;setMode=function(m){_sm(m);$('wChip').classList.toggle('on',m=
 /* cart totals on the pay button */
 const _rc=renderCart;renderCart=function(k){_rc(k);$('payAmt').textContent=$('ctotal').textContent};
 /* customer F3 */
-async function pickCustomer(){let rows=[];try{rows=await api('customers','')}catch(e){}
-  modal(`<h2>العميل</h2><div class="grid g2"><div><label>الاسم</label><input id="pcN" value="${esc($('cn').value)}"></div><div><label>الجوال</label><input id="pcP" value="${esc($('cp').value)}" placeholder="آخر 4 أرقام تكفي" style="direction:ltr;text-align:right" oninput="pcFilter()" onkeydown="if(event.key==='Enter'&&window._pcTop){event.preventDefault();setCust(window._pcTop.name,window._pcTop.phone)}"></div></div>
+async function pickCustomer(req){let rows=[];try{rows=await api('customers','')}catch(e){}
+  window._custReq=req===true;
+  modal(`<h2>العميل</h2>${window._custReq?'<p class="mut" style="margin-top:-6px">اسم العميل مطلوب قبل الدفع — اكتبه أو اضغط 🎤 وقله.</p>':''}<div class="grid g2"><div><label>الاسم *</label><div class="nmrow"><input id="pcN" value="${esc($('cn').value)}" onkeydown="if(event.key==='Enter'){event.preventDefault();setCust($('pcN').value,$('pcP').value)}"><button class="micb" type="button" title="قل الاسم" onclick="micName(this,'pcN')">🎤</button></div></div><div><label>الجوال</label><input id="pcP" value="${esc($('cp').value)}" placeholder="آخر 4 أرقام تكفي" style="direction:ltr;text-align:right" oninput="pcFilter()" onkeydown="if(event.key==='Enter'&&window._pcTop){event.preventDefault();setCust(window._pcTop.name,window._pcTop.phone)}"></div></div>
   <div id="pcList" style="max-height:280px;overflow:auto;margin-top:10px"></div>
-  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="setCust($('pcN').value,$('pcP').value)">اعتماد</button><button class="btn" id="pcAdd" onclick="pcAdd()">+ إضافة عميل جديد</button><button class="btn" onclick="setCust('','')">بدون عميل</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
-  window._pcRows=rows;pcFilter();setTimeout(()=>$('pcP').focus(),30)}
+  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="setCust($('pcN').value,$('pcP').value)">اعتماد</button><button class="btn" id="pcAdd" onclick="pcAdd()">+ إضافة عميل جديد</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+  window._pcRows=rows;pcFilter();setTimeout(()=>$(window._custReq&&!$('cn').value?'pcN':'pcP').focus(),30)}
 async function pcAdd(){const n=($('pcN').value||'').trim(),p=($('pcP').value||'').trim();
   if(!n){$('pcN').focus();return toast('اكتب اسم العميل',true)}
   if(p.replace(/\D/g,'').length<7){$('pcP').focus();return toast('اكتب جوال العميل (٧ أرقام على الأقل)',true)}
@@ -1224,7 +1240,10 @@ function pcFilter(){const q=digitsOf($('pcP').value).replace(/^0+/,'');      // 
   const all=window._pcRows||[];const rows=(q?all.filter(c=>c.phone.includes(q)).sort((a,b)=>(b.phone.endsWith(q)?1:0)-(a.phone.endsWith(q)?1:0)):all).slice(0,30);
   window._pcTop=q&&rows.length?rows[0]:null;
   $('pcList').innerHTML=rows.map(c=>`<div class="nt" style="cursor:pointer" onclick="setCust('${esc(c.name).replace(/'/g,'')}','${c.phone}')"><div class="k">${esc((c.name||'?')[0])}</div><div><b>${esc(c.name||'بدون اسم')}</b><small>${c.phone} · ${c.invoices} فاتورة · ${fmt(c.amount)} ر.ي</small></div></div>`).join('')||'<p class="mut">ما في عميل بهذا الرقم. اكتب الاسم والجوال واضغط «إضافة عميل جديد».</p>'}
-function setCust(n,p){$('cn').value=n||'';$('cp').value=p||'';$('custLbl').textContent=n||p||'عميل';$('custChip').classList.toggle('on',!!(n||p));closeModal()}
+function setCust(n,p,keep){n=String(n||'').replace(/\s+/g,' ').trim();
+  if(!keep&&$('pcN')&&n.length<2){$('pcN').focus();return toast('اكتب اسم العميل — ما تطلع فاتورة بدون اسم',true)}
+  $('cn').value=n;$('cp').value=p||'';$('custLbl').textContent=n||p||'عميل';$('custChip').classList.toggle('on',!!(n||p));closeModal();
+  if(window._custReq&&n.length>=2){window._custReq=false;setTimeout(payModal,60)}}
 /* discount F8: lower the making charge of every line by a percentage */
 function discountAll(){if(!CART.length)return toast('الفاتورة فاضية',true);
   modal(`<h2>خصم المصنعية</h2><p class="mut">الخصم على المصنعية فقط، والذهب بسعر اليوم. تقدر تعدل كل قطعة لحالها من السطر نفسه.</p>
@@ -1235,14 +1254,15 @@ function heldGet(){try{return JSON.parse(localStorage.getItem('gm_held')||'[]')}
 function heldSet(a){try{localStorage.setItem('gm_held',JSON.stringify(a))}catch(e){}heldCount()}
 function heldCount(){const n=heldGet().length;const e=$('heldN');if(e){e.textContent=n;e.classList.toggle('on',n>0)}}
 function holdCart(){if(!CART.length)return toast('الفاتورة فاضية',true);const a=heldGet();a.push({t:new Date().toLocaleTimeString('ar',{hour:'numeric',minute:'2-digit'}),cn:$('cn').value,cp:$('cp').value,cart:CART});heldSet(a);
-  CART=[];OPEN=-1;setCust('','');renderGrid();renderCart();toast('انعلقت الفاتورة')}
+  CART=[];OPEN=-1;setCust('','',true);renderGrid();renderCart();toast('انعلقت الفاتورة')}
 function showHeld(){const a=heldGet();modal(`<h2>الفواتير المعلقة</h2>${a.length?a.map((h,i)=>`<div class="nt"><div class="k">${i+1}</div><div class="sp"><b>${esc(h.cn||'بدون عميل')} · ${h.cart.length} قطعة</b><small>${h.t}</small></div><button class="btn sm gold" onclick="resumeHeld(${i})">استرجاع</button><button class="btn sm red" onclick="dropHeld(${i})">حذف</button></div>`).join(''):'<p class="mut">ما فيه فواتير معلقة</p>'}<div style="margin-top:12px"><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 function resumeHeld(i){const a=heldGet();const h=a.splice(i,1)[0];if(CART.length){a.push({t:new Date().toLocaleTimeString('ar',{hour:'numeric',minute:'2-digit'}),cn:$('cn').value,cp:$('cp').value,cart:CART})}heldSet(a);
   CART=h.cart;OPEN=-1;$('cn').value=h.cn||'';$('cp').value=h.cp||'';$('custLbl').textContent=h.cn||h.cp||'عميل';$('custChip').classList.toggle('on',!!(h.cn||h.cp));closeModal();renderGrid();renderCart()}
 function dropHeld(i){const a=heldGet();a.splice(i,1);heldSet(a);showHeld()}
-function cancelCart(){if(!CART.length)return;if(!confirm('إلغاء الفاتورة الحالية؟'))return;CART=[];OPEN=-1;setCust('','');renderGrid();renderCart()}
+function cancelCart(){if(!CART.length)return;if(!confirm('إلغاء الفاتورة الحالية؟'))return;CART=[];OPEN=-1;setCust('','',true);renderGrid();renderCart()}
 /* pay F2 */
 function payModal(){if(!CART.length)return toast('الفاتورة فاضية',true);
+  if(($('cn').value||'').trim().length<2)return pickCustomer(true);        // no invoice without the customer's name
   modal(`<h2>الدفع</h2><p class="mut">الإجمالي</p><div style="font:700 38px Plex;margin:-6px 0 16px" class="gold-t">${$('ctotal').textContent} <small style="font-size:15px">ر.ي</small></div>
   <div class="grid g3">${[['cash','نقداً','1'],['transfer','تحويل','2'],['mixed','نقد وتحويل','3']].map(x=>`<button class="btn ${x[0]==='cash'?'gold':''}" style="padding:22px 0;font-size:18px" onclick="PAY='${x[0]}';closeModal();checkout()">${x[1]} <span class="kbd">${x[2]}</span></button>`).join('')}</div>
   <p class="mut" style="font-size:13px;margin-top:12px">Enter = نقداً · بعد الدفع تنطبع الفاتورة تلقائياً.</p>`);window._payOpen=true}
@@ -1326,13 +1346,13 @@ function editCustomer(p,n){modal(`<h2>${p?'تعديل عميل':'عميل جدي
 async function custInv(p,n){const rows=await api('customer_invoices',p);modal(`<h2>فواتير ${esc(n||p)}</h2><table><tr><th>الرقم</th><th>المبلغ</th><th>التاريخ</th><th></th></tr>${rows.map(r=>`<tr><td>${r.number}</td><td>${fmt(r.total)}</td><td class="mut">${esc(r.created_at)}</td><td><button class="btn sm" onclick="api('invoice','${r.number}').then(printInvoice)">عرض</button></td></tr>`).join('')}</table><div style="margin-top:12px"><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 /* shifts */
 async function loadShifts(){await shiftChip();const s=SHIFT;
-  $('shiftBox').innerHTML=s?`<div class="glass card"><h3>ورديتك مفتوحة من ${esc(s.opened_at)}</h3><div class="cnt">${[['المبيعات',fmt(s.sales_amount)+' ر.ي'],['الفواتير',s.sales_n],['الجرامات',fmt(s.grams)+' جم']].map(x=>`<div class="kpi glass"><div><small>${x[0]}</small><b>${x[1]}</b></div></div>`).join('')}</div>
+  $('shiftBox').innerHTML=s?`<div class="glass card"><h3>الوردية مفتوحة من ${esc(s.opened_at)}${s.opened_by?' · فتحها '+esc(s.opened_by):''}</h3><div class="cnt">${[['المبيعات',fmt(s.sales_amount)+' ر.ي'],['الفواتير',s.sales_n],['الجرامات',fmt(s.grams)+' جم']].map(x=>`<div class="kpi glass"><div><small>${x[0]}</small><b>${x[1]}</b></div></div>`).join('')}</div>
     <div class="row"><input id="shC" type="number" placeholder="النقد المعدود (اختياري)" style="max-width:220px"><input id="shN" placeholder="ملاحظة (اختياري)"><input id="shP" type="password" placeholder="كلمة سر المدير" style="max-width:200px" autocomplete="off"><button class="btn gold" onclick="closeShift()">إغلاق الوردية</button></div></div>`
-  :`<div class="glass card"><h3>ما عندك وردية مفتوحة</h3><div class="row"><input id="shO" type="number" placeholder="افتتاح الدرج (اختياري)" style="max-width:280px"><button class="btn gold" onclick="api('shift_open',+$('shO').value||0).then(()=>{toast('انفتحت الوردية');loadShifts()})">فتح وردية</button></div></div>`;
+  :`<div class="glass card"><h3>ما فيه وردية مفتوحة — البيع والشراء مقفولين</h3><div class="row"><input id="shO" type="number" placeholder="افتتاح الدرج (اختياري)" style="max-width:280px"><button class="btn gold" onclick="api('shift_open',+$('shO').value||0).then(()=>{toast('انفتحت الوردية');loadShifts();tillCheck()})">فتح وردية</button></div></div>`;
   const rows=await api('shifts');$('shiftT').innerHTML='<tr><th>الموظف</th>'+BC('<th>الفرع</th>')+'<th>من</th><th>إلى</th><th>المبيعات</th><th>الفواتير</th></tr>'+rows.map(r=>{const d=r.closed_at?(r.counted_cash||0)-(r.expected_cash||0):null;
     return `<tr><td>${esc(r.user_name)}</td>${BC('<td>'+esc(r.branch_name||'')+'</td>')}<td class="mut">${esc(r.opened_at)}</td><td class="mut">${esc(r.closed_at||'مفتوحة')}</td><td>${fmt(r.sales_amount)}</td><td>${r.sales_n}</td></tr>`}).join('')}
 async function closeShift(){const pw=$('shP').value;if(!pw){toast('اكتب كلمة سر المدير',true);return}
-  const c=$('shC').value;await api('shift_close',+(c||0),$('shN').value,pw);toast('تم إغلاق الوردية');loadShifts()}
+  const c=$('shC').value;await api('shift_close',+(c||0),$('shN').value,pw);toast('تم إغلاق الوردية');loadShifts();tillCheck()}
 /* settings with a side menu */
 const SNAV=[['count','الجرد','<path d="M9 4h6v3H9zM6 6h12v15H6z"/><path d="M9 12l2 2 4-4"/>'],['shop','بيانات المحل','<path d="M4 10l2-6h12l2 6M4 10h16v10H4zM9 20v-5h6v5"/>'],['devices','الأجهزة والملصقات','<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M10 10v4M13 10v4M16 10v4"/>'],['invoice','تصميم الفاتورة والطباعة','<path d="M6 9V3h12v6M6 17H4v-6h16v6h-2M7 14h10v7H7z"/>'],['ai','الذكاء الاصطناعي','<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>'],['look','المظهر والخط','<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/>'],['users','المستخدمين','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/>'],['site','الموقع والعرض','<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.5 3 13.5 0 17M12 3.5c-3 3.5-3 13.5 0 17"/>'],['link','الربط بالموقع','<path d="M10 14a4 4 0 005.6 0l3-3a4 4 0 00-5.6-5.6l-1 1M14 10a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1-1"/>'],['sale','البيع والحجز','<path d="M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6z"/>'],['alerts','التنبيهات','<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/>'],['backup','النسخ الاحتياطي','<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'],['about','حول البرنامج','<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>']];
 let SPANE='shop';
@@ -1598,6 +1618,51 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&open){
     if(t==='TEXTAREA'||t==='BUTTON'||t==='SELECT'||t==='A')return;
     const b=$('modal').querySelector('.btn.gold:not([disabled])');if(b){e.preventDefault();b.click()}}});
+
+/* Dec 2026: the cashier opens only with the branch's shift open, and closes from the stocktake until the shift is closed */
+async function tillCheck(){let why='';try{const r=await window.pywebview.api.till_lock();why=(r&&r.ok)?(r.data||''):''}catch(e){}
+  ['sale','buy'].forEach(v=>{const el=$('tlock-'+v);if(!el)return;
+    if(!why){el.classList.remove('on');el.innerHTML='';return}
+    const open=why.startsWith('افتح');
+    el.innerHTML=`<div class="glass card"><div class="ic">${open?'🔒':'📋'}</div><h3>${open?'البيع والشراء مقفولين':'الكاشير مقفول'}</h3><p class="mut">${esc(why)}</p>
+      ${open?`<div class="row"><input id="tlC-${v}" type="number" placeholder="المبلغ اللي في الدرج الآن" style="max-width:240px"><button class="btn gold" onclick="tillOpen('${v}')">فتح الوردية</button></div>`
+            :`<div class="row"><button class="btn gold" onclick="go('shifts')">إغلاق الوردية</button></div>`}</div>`;
+    el.classList.add('on')});
+  return why}
+async function tillOpen(v){const c=$('tlC-'+v);try{await api('shift_open',+(c&&c.value)||0);toast('انفتحت الوردية');shiftChip();await tillCheck();if(v==='sale')$('scan').focus()}catch(e){}}
+const _goT=go;go=function(v){_goT(v);if(v==='sale'||v==='buy')tillCheck()};
+setInterval(()=>{if(typeof USER!=='undefined'&&USER&&($('v-sale').classList.contains('on')||$('v-buy').classList.contains('on')))tillCheck()},30000);
+/* the customer's name by voice: press, say it, press again (stops by itself after 10 s) */
+let MIC=null;
+async function micName(btn,id){
+  if(MIC&&MIC.btn===btn){clearTimeout(MIC.t);const m=MIC;MIC=null;btn.classList.remove('rec');btn.classList.add('busy');btn.textContent='…';
+    try{const t=await api('voice_stop');if(t){$(id).value=t;$(id).focus();toast('✓ '+t)}else toast('ما سمعت اسم — قله مرة ثانية',true)}catch(e){}
+    finally{btn.classList.remove('busy');btn.textContent='🎤'}return}
+  if(MIC){return}
+  try{await api('voice_start')}catch(e){return}
+  btn.classList.add('rec');btn.textContent='■';MIC={btn,t:setTimeout(()=>{if(MIC&&MIC.btn===btn)micName(btn,id)},10000)};toast('🎤 قل الاسم ثم اضغط مرة ثانية')}
+/* the barcode reader: whatever is focused on the cashier screen, a scan goes to the invoice.
+   A reader types a whole code in a few milliseconds and ends with Enter; a person never types that fast. */
+const SCN={buf:'',t0:0,last:0,el:null,start:''};
+document.addEventListener('keydown',e=>{
+  if(!$('v-sale').classList.contains('on')||$('mbg').style.display==='flex'||e.ctrlKey||e.altKey||e.metaKey)return;
+  const a=document.activeElement;if(a&&a.id==='scan')return;                        // already in the scan box: the box handles it
+  const now=performance.now();
+  if(e.key==='Enter'){
+    const fast=SCN.buf.length>=4&&(now-SCN.t0)<SCN.buf.length*45+80;
+    if(fast){e.preventDefault();e.stopImmediatePropagation();
+      if(SCN.el&&SCN.el!==document.body&&('value' in SCN.el)&&SCN.el.value!==SCN.start){SCN.el.value=SCN.start;SCN.el.dispatchEvent(new Event('input',{bubbles:true}))}    // take back what the reader typed into another field
+      setMode('code');$('scan').value=SCN.buf;SCN.buf='';addToCart();$('scan').focus();return}
+    SCN.buf='';return}
+  if(e.key.length!==1){return}
+  if(now-SCN.last>60){SCN.buf='';SCN.t0=now;SCN.el=a;SCN.start=(a&&('value' in a))?a.value:''}
+  SCN.buf+=e.key;SCN.last=now;
+  const typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable);
+  if(!typing){e.preventDefault()}                                                      // nothing to type into: keep it for the scan
+},true);
+/* a click anywhere on the cashier that is not a field brings the scan box back, so the next scan lands there */
+document.addEventListener('click',e=>{if(!$('v-sale').classList.contains('on')||$('mbg').style.display==='flex'||SMODE!=='code')return;
+  if(e.target.closest('input,textarea,select,[contenteditable]'))return;setTimeout(()=>{const a=document.activeElement;if(!a||!a.closest('input,textarea,select'))$('scan').focus()},0)});
 </script>
 </body>
 </html>

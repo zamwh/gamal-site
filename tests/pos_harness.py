@@ -9,13 +9,23 @@ from agent import SalesAgent
 CALLS = []      # every call the screen made to the program: (method, args)
 STUB = """window.pywebview = {api: new Proxy({}, {get: (_, m) => (...a) => window.__py(m, JSON.stringify(a)).then(JSON.parse)})};"""
 
-def make_app():
+def make_app(shift=True):
     d = tempfile.mkdtemp(); core.BASE_DIR = d
     app = App.__new__(App)
     app.lock = threading.RLock(); app.server = None; app._sync = object(); app.base_logo = ""
     app.store = core.Store("demo", d); app.analytics = None
     app.agent = SalesAgent(app.store, app.lock, None)
+    if shift:
+        open_shift(app)
     return app, Api(app)
+
+def open_shift(app):
+    """Dec 2026: selling needs the branch's shift open; most screen tests start with it open."""
+    import ops
+    owner = app.store.one("SELECT id FROM users WHERE username='owner'")["id"]
+    if not ops.current_shift(app.store, owner):
+        ops.open_shift(app.store, owner, 0)
+
 
 async def open_ui(p, api, user="owner", pw="123456", viewport=(1366, 768)):
     b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")

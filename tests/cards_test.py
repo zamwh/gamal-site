@@ -20,6 +20,7 @@ s = app.store; api = Api(app)
 api.login("owner", "123456")
 own = s.one("SELECT id FROM users WHERE username='owner'")["id"]
 sel = s.one("SELECT id FROM users WHERE username='seller'")["id"]
+import ops; ops.open_shift(s, own, 0)              # selling needs the shift open
 pcs = [p for p in s.list_pieces("available")][:4]
 
 # issue
@@ -47,9 +48,9 @@ check("12 spending more than the balance refused, balance unchanged", raises(car
 
 # a sale paid from the gift card
 code = pcs[0]["code"]
-inv = api.create_sale({"items": [{"code": code}], "gift_card": "04A1B2C3", "gift_amount": 200000})
+inv = api.create_sale({"customer_name": "عميل", "items": [{"code": code}], "gift_card": "04A1B2C3", "gift_amount": 200000})
 check("13 sale paid partly from the gift card: balance drops, invoice says so", inv["ok"] and inv["data"]["card_paid"] == 200000 and cards.find(s, "04A1B2C3")["balance"] == 400000, inv)
-no = api.create_sale({"items": [{"code": pcs[1]["code"]}], "gift_card": "04A1B2C3", "gift_amount": 9_000_000})
+no = api.create_sale({"customer_name": "عميل", "items": [{"code": pcs[1]["code"]}], "gift_card": "04A1B2C3", "gift_amount": 9_000_000})
 check("14 asking more than the balance fails and sells nothing", not no["ok"] and s.piece(pcs[1]["code"])["status"] == "available", no)
 # void -> refund
 s.void_invoice(own, inv["data"]["number"], "اختبار")
@@ -64,11 +65,11 @@ cards.set_status(s, own, "04A1B2C3", "active")
 # VIP discount on a sale
 p = s.piece(pcs[1]["code"]); mk = s.piece_price(p)["making"]
 cap = round(mk * .10, 2)
-ok = api.create_sale({"items": [{"code": pcs[1]["code"]}], "vip_card": "99887766", "adjust_amount": -cap})
+ok = api.create_sale({"customer_name": "عميل", "items": [{"code": pcs[1]["code"]}], "vip_card": "99887766", "adjust_amount": -cap})
 check("18 VIP discount up to its percentage of the making is accepted", ok["ok"] and abs(ok["data"]["adjust_amount"] + cap) < 1 and "VIP" in ok["data"]["adjust_reason"], ok)
-bad = api.create_sale({"items": [{"code": pcs[2]["code"]}], "vip_card": "99887766", "adjust_amount": -(s.piece_price(s.piece(pcs[2]["code"]))["making"] * .5)})
+bad = api.create_sale({"customer_name": "عميل", "items": [{"code": pcs[2]["code"]}], "vip_card": "99887766", "adjust_amount": -(s.piece_price(s.piece(pcs[2]["code"]))["making"] * .5)})
 check("19 a bigger discount than the card allows is refused", not bad["ok"] and s.piece(pcs[2]["code"])["status"] == "available", bad)
-bad2 = api.create_sale({"items": [{"code": pcs[2]["code"]}], "vip_card": "04A1B2C3", "adjust_amount": -1000})
+bad2 = api.create_sale({"customer_name": "عميل", "items": [{"code": pcs[2]["code"]}], "vip_card": "04A1B2C3", "adjust_amount": -1000})
 check("20 a gift card cannot be used as VIP", not bad2["ok"], bad2)
 lst = cards.listing(s, "سارة")
 check("21 search finds the card by holder name", len(lst) == 1 and lst[0]["number"] == "GFT-0001")

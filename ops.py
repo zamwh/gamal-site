@@ -330,25 +330,71 @@ def supplier_statement(s, sid):
 
 
 # ---------------- shifts (cash drawer)
+def _branch(s, uid):
+    """The branch a user works in (a one-branch shop: its only branch)."""
+    u = s.user(uid) or {}
+    if u.get("branch_id"):
+        return u["branch_id"]
+    b = s.branches()
+    return b[0]["id"] if b else None
+
+
 def current_shift(s, uid):
-    sh = s.one("SELECT * FROM shifts WHERE user_id=? AND closed_at IS NULL ORDER BY opened_at DESC LIMIT 1", (uid,))
+    """Dec 2026: one shift per branch (the shop's drawer), whoever opened it."""
+    br = _branch(s, uid)
+    sh = s.one("SELECT * FROM shifts WHERE closed_at IS NULL AND (branch_id=? OR branch_id IS NULL) ORDER BY opened_at DESC LIMIT 1", (br,))
     if sh:
+        if not sh.get("branch_id"):
+            sh["branch_id"] = br
         sh.update(shift_numbers(s, sh))
+        u = s.user(sh["user_id"]) or {}
+        sh["opened_by"] = u.get("name") or ""
     return sh
+
+
+def till_lock(s, uid):
+    """Why selling and buying are closed right now, or "" when they are open. No open shift: closed. A stocktake that
+    started during this shift (still counting, or finished): closed until the shift is closed — nothing may move between
+    the count and the drawer count. Only when the shop has the shifts feature on."""
+    try:
+        import core
+        if core.features(s).get("shifts") is False:
+            return ""
+    except Exception:
+        pass
+    sh = current_shift(s, uid)
+    if not sh:
+        return "افتح الوردية أولاً — البيع والشراء ما يشتغلون إلا بوردية مفتوحة"
+    br = sh.get("branch_id")
+    st = s.one("""SELECT status FROM stocktakes WHERE (branch_id IS NULL OR branch_id=?)
+                  AND (status='open' OR (status='closed' AND closed_at>=?)) ORDER BY started_at DESC LIMIT 1""", (br, sh["opened_at"]))
+    if st:
+        return ("الجرد شغّال" if st["status"] == "open" else "انتهى الجرد") + " — البيع والشراء مقفولين لين تتقفل الوردية"
+    return ""
+
+
+def till_gate(s, uid):
+    why = till_lock(s, uid)
+    if why:
+        raise GoldError(why)
 
 
 def shift_numbers(s, sh):
     end = sh.get("closed_at") or "9999"
+    if sh.get("branch_id"):                               # the branch's drawer: every employee's sales in the shift
+        who, arg = "branch_id=?", sh["branch_id"]
+    else:                                                 # an old shift that kept no branch
+        who, arg = "user_id=?", sh["user_id"]
     sales = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount,
                             COALESCE(SUM(CASE WHEN pay_method IS NULL OR pay_method='cash' THEN total ELSE 0 END),0) cash
-                     FROM invoices WHERE kind='sale' AND status='ok' AND user_id=? AND created_at>=? AND created_at<=?""",
-                  (sh["user_id"], sh["opened_at"], end))
+                     FROM invoices WHERE kind='sale' AND status='ok' AND %s AND created_at>=? AND created_at<=?""" % who,
+                  (arg, sh["opened_at"], end))
     grams = s.one("""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
-                     WHERE i.kind='sale' AND i.status='ok' AND i.user_id=? AND i.created_at>=? AND i.created_at<=?""",
-                  (sh["user_id"], sh["opened_at"], end))
+                     WHERE i.kind='sale' AND i.status='ok' AND i.%s AND i.created_at>=? AND i.created_at<=?""" % who,
+                  (arg, sh["opened_at"], end))
     buys = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount FROM invoices
-                    WHERE kind='purchase' AND status='ok' AND user_id=? AND created_at>=? AND created_at<=?""",
-                 (sh["user_id"], sh["opened_at"], end))
+                    WHERE kind='purchase' AND status='ok' AND %s AND created_at>=? AND created_at<=?""" % who,
+                 (arg, sh["opened_at"], end))
     expected = float(sh["opening_cash"] or 0) + sales["cash"] - buys["amount"]
     return {"sales_n": sales["n"], "sales_amount": sales["amount"], "sales_cash": sales["cash"], "grams": round(grams["g"], 2),
             "buys_n": buys["n"], "buys_amount": buys["amount"], "expected_now": round(expected, 2)}
@@ -356,11 +402,10 @@ def shift_numbers(s, sh):
 
 def open_shift(s, uid, opening_cash=0):
     if current_shift(s, uid):
-        raise GoldError("عندك وردية مفتوحة")
-    u = s.user(uid)
+        raise GoldError("الوردية مفتوحة من قبل")
     sid = new_id()
     s.db.execute("INSERT INTO shifts (id,user_id,branch_id,opened_at,opening_cash) VALUES (?,?,?,?,?)",
-                 (sid, uid, u.get("branch_id"), now(), float(opening_cash or 0)))
+                 (sid, uid, _branch(s, uid), now(), float(opening_cash or 0)))
     s.log(uid, "shift_open", "shift", sid, {"opening_cash": opening_cash})
     s.db.commit()
     return current_shift(s, uid)
@@ -370,8 +415,8 @@ def close_shift(s, uid, counted_cash, note=""):
     sh = current_shift(s, uid)
     if not sh:
         raise GoldError("ما فيه وردية مفتوحة")
-    s.db.execute("UPDATE shifts SET closed_at=?, counted_cash=?, expected_cash=?, note=? WHERE id=?",
-                 (now(), float(counted_cash or 0), sh["expected_now"], (note or "")[:200], sh["id"]))
+    s.db.execute("UPDATE shifts SET closed_at=?, counted_cash=?, expected_cash=?, note=?, branch_id=COALESCE(branch_id,?) WHERE id=?",
+                 (now(), float(counted_cash or 0), sh["expected_now"], (note or "")[:200], sh.get("branch_id"), sh["id"]))
     s.log(uid, "shift_close", "shift", sh["id"], {"counted": counted_cash, "expected": sh["expected_now"]})
     s.db.commit()
     diff = float(counted_cash or 0) - sh["expected_now"]

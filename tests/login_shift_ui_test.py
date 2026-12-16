@@ -7,7 +7,7 @@ res = []
 def check(n, ok, extra=''):
     res.append(bool(ok)); print(('PASS ' if ok else 'FAIL ') + n, '' if ok else extra)
 async def m():
-    app, api = H.make_app()
+    app, api = H.make_app(shift=False)
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
         pg = await b.new_page(viewport={"width": 1366, "height": 768}); errs = []

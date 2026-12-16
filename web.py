@@ -600,7 +600,7 @@ document.getElementById('wa').onclick=openWA;
                 ip = self._ip()
                 limit = (MAX_SYNC if path == "/api/pos/sync" else
                          MAX_UPLOAD if path in ("/api/request", "/api/admin/photo") else
-                         MAX_VOICE if path == "/api/voice/turn" else MAX_BODY)
+                         MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name") else MAX_BODY)
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
@@ -740,6 +740,28 @@ document.getElementById('wa').onclick=openWA;
                         except GoldError as e:
                             return self._send(400, {"error": str(e)})
                         return self._send(200, res)
+                    if path == "/api/pos/voice_name":   # the cashier says the customer's name; the shop's OpenAI key writes it
+                        if server.limited(ip, "api"):
+                            return self._send(429, {"error": "too many requests"})
+                        import pos_sync
+                        try:
+                            with app.lock:
+                                pos_sync._branch_for(app.store, data.get("key"))
+                        except GoldError as e:
+                            return self._send(403, {"error": str(e)})
+                        v = getattr(app, "voice", None)
+                        if not v:
+                            return self._send(503, {"error": "الصوت غير متاح في السيرفر"})
+                        try:
+                            raw = base64.b64decode(str(data.get("audio") or ""), validate=True)
+                        except Exception:
+                            return self._send(400, {"error": "bad audio"})
+                        if not 2000 < len(raw) <= 1_000_000:
+                            return self._send(400, {"error": "التسجيل قصير جداً — اضغط وقل الاسم"})
+                        text, why = v.name_from_voice(raw, str(data.get("kind") or "name"))
+                        if why:
+                            return self._send(502, {"error": why})
+                        return self._send(200, {"text": text})
                     if path == "/api/pos/sync":       # branch POS: queued offline sales in, live stock and price out
                         if server.limited(ip, "api"):
                             return self._send(429, {"error": "too many requests"})

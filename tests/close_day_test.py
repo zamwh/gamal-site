@@ -20,7 +20,7 @@ js = """(async()=>{ const w=ms=>new Promise(r=>setTimeout(r,ms)); const out={};
   out.third=document.getElementById('modal').innerText;
   await cdFinish(); await w(800); out.done=document.getElementById('modal').innerText;
   return out })()"""
-v = k.pos(js, setup)
+v = k.pos(js, setup, shift=False)
 if v is not None:
     check("1 the close starts with the stocktake", "ابدأ الجرد" in v["first"] and "إقفال اليوم" in v["first"], v["first"][:200])
     check("2 the stocktake shows «scanned X of Y» live", ("مسحت %d من %d" % (v["n"] - 2, v["n"])) in v["count"], v["count"][:200])

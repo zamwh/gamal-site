@@ -92,7 +92,7 @@ class _Kit:
             self.app.analytics.ingest({"s": sess, "v": "vis" + sess, "n": 1, "d": "m", "e": [{"id": "e" + sess, "t": "piece_view", "p": "p", "c": code}]})
         self.app.analytics._pi = (0, {})
 
-    def pos(self, js, setup=None, user="owner", pw="123456"):
+    def pos(self, js, setup=None, user="owner", pw="123456", shift=True):
         """Open the shop program's screen (ui/index.html) logged in as `user`, run the JS expression `js` (it may be
         "(async()=>{ ... return x })()"), return its value. `setup(store, owner_id)` prepares the demo shop first
         (prices, pieces...). Returns None when this machine has no browser. Fails if the screen shows a script error."""
@@ -103,7 +103,7 @@ class _Kit:
         from playwright.async_api import async_playwright
 
         async def go():
-            app, api = make_app()
+            app, api = make_app(shift=shift)
             if setup:
                 setup(app.store, app.store.login("owner", "123456")["id"])
             async with async_playwright() as p:

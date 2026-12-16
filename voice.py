@@ -614,6 +614,28 @@ class Voice:
                else "OpenAI ما قرأ الرد بصوت")
         return None, 0.0, False, (why, last)
 
+    def name_from_voice(self, raw, kind="name"):
+        """The shop program's microphone: a person's name said at the cashier -> written (the strongest transcription
+        model, the shop's key). About 4 seconds of speech: well under a tenth of a cent. -> (text, problem)."""
+        key = self.agent.cfg().get("api_key")
+        if not key:
+            return "", "ما فيه مفتاح OpenAI في إعدادات الذكاء الاصطناعي"
+        prompt = "اسم شخص يمني (اسم العميل في فاتورة محل ذهب)، مثل: محمد أحمد علي، أم سالم، فاطمة عبدالله. اكتب الاسم فقط بالعربي."
+        last = ""
+        for m in ("gpt-4o-transcribe", "gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-1"):
+            code, d = self._multipart(STT_URL, key, {"model": m, "language": "ar", "response_format": "json", "prompt": prompt},
+                                      "name.wav", raw, "audio/wav")
+            if code == 200:
+                t = re.sub(r"[^\w\s\u0600-\u06FF'-]", " ", str(d.get("text") or ""))
+                t = " ".join(t.split())[:60]
+                return (t, None) if t else ("", "ما سمعت اسم — قربه من الميكروفون وقله مرة ثانية")
+            msg = str((d.get("error") or {}).get("message") or "")[:200]
+            last = ("%s %s" % (code, msg)).strip()
+            if code in (400, 403, 404) and "model" in msg.lower():
+                continue
+            break
+        return "", ("مفتاح OpenAI ما يسمح أو رصيده خلص" if last[:3] in ("401", "402", "403", "429") else "ما قدرت أحول الصوت لكتابة") + " (%s)" % last[:60]
+
     def _multipart(self, url, key, fields, fname, data, ctype, timeout=30):
         b = "----gm" + secrets.token_hex(12)
         ctype = re.sub(r"[^\w/.+-]", "", ctype or "")[:40] or "application/octet-stream"
