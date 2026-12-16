@@ -438,8 +438,11 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         if not ok or not inv:
                             return self._send(404, {"error": "not found"})
                         import importlib.util
-                        pil = importlib.util.find_spec("PIL") is not None
+                        kept = invoice_link.stored_pic(app.store, mw.group(1))
+                        pil = kept is not None or importlib.util.find_spec("PIL") is not None
                         if mw.group(3):
+                            if kept:
+                                return self._send(200, kept, "image/png", "no-store", {"X-Robots-Tag": "noindex"})
                             if not pil:
                                 return self._send(503, {"error": "picture library missing"})
                             import invoice_render
@@ -459,7 +462,7 @@ button.alt{background:#1f1a12;color:#f3dca2;border:1px solid rgba(217,184,114,.3
 <div id="msg">%(first)s</div>
 <script>
 const tg=window.Telegram&&Telegram.WebApp;try{tg&&tg.ready();tg&&tg.expand()}catch(e){}
-const WA=%(wa)s,IMG=%(pngj)s,msg=document.getElementById('msg');
+const WA=%(wa)s,IMG=%(pngj)s,NO=%(noj)s,msg=document.getElementById('msg');
 let blobP=null,tries=0;const im=document.getElementById('im');
 function load(){blobP=fetch(IMG+'?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.blob()})
   .then(b=>{const p=b.type==='image/png'?b:new Blob([b],{type:'image/png'});im.src=URL.createObjectURL(p);im.style.display='block';return p});
@@ -467,14 +470,15 @@ function load(){blobP=fetch(IMG+'?t='+Date.now(),{cache:'no-store'}).then(r=>{if
     else msg.textContent='ما قدرت أجهّز صورة الفاتورة ('+e.message+'). صوّر هذه الشاشة وأرسلها.'})}
 load();
 function openWA(){try{if(tg&&tg.openLink){tg.openLink(WA);return}}catch(e){}location.href=WA}
-document.getElementById('go').onclick=async()=>{let ok=false;
-  let why='';
+document.getElementById('go').onclick=async()=>{let ok=false,why='';
   try{if(navigator.clipboard&&window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'image/png':blobP})]);ok=true}else why='no-api'}catch(e){why=e.name||String(e)}
-  if(ok){msg.textContent='✓ انتسخت الفاتورة. في محادثة العميل: الصق ثم أرسل.';setTimeout(openWA,250)}
-  else{msg.textContent='جوالك ما سمح بالنسخ من هنا ('+why+'): اضغط مطولاً على صورة الفاتورة ← نسخ، ثم «افتح واتساب فقط».'}};
+  if(ok){msg.textContent='✓ انتسخت الفاتورة. في محادثة العميل: الصق ثم أرسل.';setTimeout(openWA,250);return}
+  try{const b=await blobP,f=new File([b],'invoice-'+NO+'.png',{type:'image/png'});      // no copying here: the phone's share sheet sends the picture itself
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});msg.textContent='✓ تم. لو ما اخترت محادثة العميل اضغط «افتح واتساب فقط».';return}}catch(e){if(e&&e.name==='AbortError')return}
+  msg.textContent='جوالك ما سمح بالنسخ من هنا ('+why+'): اضغط مطولاً على صورة الفاتورة ← نسخ، ثم «افتح واتساب فقط».'};
 document.getElementById('wa').onclick=openWA;
 </script></body></html>''') % {"no": inv["number"], "png": "/w/%s/%s.png" % (mw.group(1), mw.group(2)),
-                                    "pngj": json.dumps("/w/%s/%s.png" % (mw.group(1), mw.group(2))), "wa": json.dumps(wa),
+                                    "pngj": json.dumps("/w/%s/%s.png" % (mw.group(1), mw.group(2))), "wa": json.dumps(wa), "noj": json.dumps(inv["number"]),
                                     "first": ("الفاتورة %s · %s" % (inv["number"], (str(inv.get("customer_name") or "") or "بدون اسم").replace("<", "").replace("&", "")))
                                     if pil else "⏳ السيرفر يركّب مكتبة الصور الآن (مرة واحدة فقط)، الفاتورة تطلع خلال دقائق."}
                         return self._send(200, page.encode(), "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
@@ -495,12 +499,16 @@ document.getElementById('wa').onclick=openWA;
                                                     '<body style="font-family:Tahoma,sans-serif;background:#050403;color:#f2eadb;display:grid;place-items:center;min-height:90vh;text-align:center">'
                                                     '<p>الفاتورة توصل خلال دقائق، الصفحة تتحدث لحالها.</p></body></html>').encode(),
                                               "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
-                        import invoice_render
                         if mi.group(3) == ".pdf":
+                            import invoice_render
                             return self._send(200, invoice_render.pdf(inv, ("customer",)), "application/pdf", "no-store",
                                               {"Content-Disposition": 'inline; filename="invoice-%s.pdf"' % inv["number"], "X-Robots-Tag": "noindex"})
                         if mi.group(3) == ".png":
-                            return self._send(200, invoice_render.png(inv, "customer", 1700), "image/png", "no-store", {"X-Robots-Tag": "noindex"})
+                            kept = invoice_link.stored_pic(app.store, inv.get("server_number") or inv["number"])
+                            if not kept:
+                                import invoice_render
+                                kept = invoice_render.png(inv, "customer", 1700)
+                            return self._send(200, kept, "image/png", "no-store", {"X-Robots-Tag": "noindex"})
                         base = "/i/%s/%s" % (mi.group(1), mi.group(2))
                         page = ('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                                 '<meta name="robots" content="noindex,nofollow"><title>فاتورة %s · جمال المشرقي للذهب والمجوهرات</title>'

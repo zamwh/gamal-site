@@ -218,6 +218,12 @@ def _settle_sale(store, uid, branch_id, ref, codes, s):
                   "total": float(inv.get("total") or 0), "codes": codes[:12]})
         store.set_setting("wa_invoice_pending", q[-200:])
     store.db.commit()
+    if s.get("pic"):                              # the shop's own picture of the electronic invoice
+        try:
+            import base64, invoice_link
+            invoice_link.keep_pic(store, inv["number"], base64.b64decode(str(s["pic"]), validate=True))
+        except Exception as e:
+            print("invoice picture:", e, flush=True)
     cb = getattr(store, "invoice_cb", None)       # the staff get the invoice card with «📤 واتساب العميل» (server.py)
     if cb:
         try:

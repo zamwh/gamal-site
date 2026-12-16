@@ -141,18 +141,23 @@ def card(store, server_number):
            "القطع: %d · الإجمالي: %s ريال" % (len(inv.get("items") or []), _n(inv.get("total"))),
            "التاريخ: %s" % str(inv.get("created_at") or "")[:16],
            "", "📤 اضغط «واتساب العميل» ← «انسخ الفاتورة وافتح واتساب» ← الصق وأرسل."]
-    buttons = [{"text": "📤 واتساب العميل", "web_app": {"url": staff_page(store, server_number)}}]
+    # a plain link, not a Telegram mini app: on iPhone Telegram's mini apps may not copy pictures, Safari (and Chrome) can
+    buttons = [{"text": "📤 واتساب العميل", "url": staff_page(store, server_number)}]
     day = str(inv.get("created_at") or "")[:10]
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         buttons.append({"text": "↩️ فواتير %s" % day, "callback_data": "v:d:" + day})
     return inv, "\n".join(cap), buttons
 
 
-def picture_file(inv):
-    import invoice_render
+def picture_file(inv, store=None):
+    import invoice_link
+    raw = invoice_link.stored_pic(store, inv.get("server_number") or inv.get("number")) if store is not None else None
+    if not raw:
+        import invoice_render
+        raw = invoice_render.png(inv, "customer", 1700)
     fd, p = tempfile.mkstemp(suffix=".png", prefix="inv_")
     with os.fdopen(fd, "wb") as f:
-        f.write(invoice_render.png(inv, "customer", 1700))
+        f.write(raw)
     return p
 
 

@@ -95,7 +95,7 @@ class _Page:
         n = ring.width
         if date:
             y, m, dd = (date.split("-") + ["", "", ""])[:3]
-            txt = "%s / %s / %s" % (dd, m, y) if dd else date
+            txt = "%s / %s / %s" % (y, m, dd) if dd else date
             f = label_print._font(LAT, int(n * .072))            # day / month / year, left to right like the paper
             ln = Image.new("L", (int(f.getlength(txt)) + 8, int(n * .15)), 255)
             ImageDraw.Draw(ln).text((4, 4), txt, font=f, fill=0)
@@ -181,6 +181,14 @@ def png(inv, which="customer", width=1600):
         img = img.resize((width, int(img.height * width / img.width)), Image.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=False)
+    return buf.getvalue()
+
+
+def png_small(inv):
+    """The electronic invoice for sending with the sale (about 150 KB)."""
+    img = Image.open(io.BytesIO(png(inv, "customer", 1600))).convert("RGB").quantize(256, method=Image.MEDIANCUT)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
     return buf.getvalue()
 
 

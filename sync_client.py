@@ -222,6 +222,12 @@ def _snapshot(s, c):
                       "items": [{"code": l["code"], "gram_price": l["gram_price"], "making_total": l["making"]} for l in lines],
                       "adjust": inv["adjust_amount"] or 0, "adjust_reason": inv["adjust_reason"] or "", "deposit": inv["deposit"] or 0,
                       "customer": inv["customer_name"] or "", "phone": inv["customer_phone"] or "", "number": inv["number"], "_n": inv["id"]})
+        if len(sales) <= 5:                  # the electronic invoice (with the stamp) goes along: the server shows this very picture
+            try:
+                import base64, invoice_render
+                sales[-1]["pic"] = base64.b64encode(invoice_render.png_small(s.invoice(inv["number"]))).decode()
+            except Exception as e:
+                print("invoice picture:", e, flush=True)
     pieces, nph = [], 0
     for p in sorted(pend, key=lambda p: p["code"] not in need):       # photos are heavy: about four per round
         k = max(1, sum(1 for v in __import__("core").piece_roles(p).values() if v))
