@@ -511,7 +511,8 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
 .trg{margin:10px 0 0;font-size:14px;color:var(--mut)}.trg b{color:var(--txt)}
 .ptr{margin:0 0 14px}
 .expick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}.expick .mut{width:100%;font-size:13px}
-.pcur{display:flex;align-items:center;gap:12px;margin:0 0 12px}.pcur .pills span{padding:8px 16px;font-size:15px}
+.pcur{display:flex;align-items:center;gap:12px;margin:0 0 12px}
+.pfx{display:grid;grid-template-columns:auto 180px 1fr;gap:10px;align-items:center;margin:-4px 0 12px}.pfx label{margin:0}.pfx input{font-size:18px;font-weight:700}.pfx small{font-size:12px}.pcur .pills span{padding:8px 16px;font-size:15px}
 .ptr-open{width:100%;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;border:1px dashed rgba(214,168,78,.6);background:transparent;color:var(--txt);font:600 15px inherit;font-family:inherit;cursor:pointer;text-align:right}
 .ptr-open:hover{background:rgba(214,168,78,.08)}.ptr-open svg{width:20px;height:20px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ptr-box{border-radius:16px;padding:12px 14px;background:rgba(214,168,78,.07);border:1px solid rgba(214,168,78,.3)}
@@ -1394,7 +1395,7 @@ function invHTML(inv){const sale=inv.kind==='sale',s=inv.shop||{};const disc=(in
   ${inv.items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.description)}</td><td>${esc(i.code||'—')}</td><td>${i.karat}</td><td>${(+i.weight).toFixed(2)}</td><td>${fmt(i.gram_price)}</td>${sale?`<td>${fmt(i.making)}</td>`:''}<td><b>${fmt(i.line_total)}</b></td></tr>`).join('')}</tbody></table>
   <div class="ifoot"><div class="iqr"><img src="${inv.qr}" alt=""><small>${inv.cert?'امسح لشهادة القطعة':'امسح للتحقق من الفاتورة'}</small></div>
   <div class="itot">${disc?`<div><span>خصم المصنعية</span><b>${fmt(disc)}</b></div>`:''}${inv.adjust_amount?`<div><span>${inv.adjust_amount>0?'إضافة':'خصم'}${inv.adjust_reason?' ('+esc(inv.adjust_reason)+')':''}</span><b>${fmt(Math.abs(inv.adjust_amount))}</b></div>`:''}${inv.deposit?`<div><span>العربون المخصوم</span><b>${fmt(inv.deposit)}</b></div>`:''}${(inv.trade_ins||[]).map(t=>`<div><span>خصم كسر من العميل عيار ${t.karat} · ${(+t.weight).toFixed(2)} جم × ${fmt(t.gram_price)}</span><b>− ${fmt(t.line_total)}</b></div>`).join('')}${(inv.exchanges||[]).map(x=>`<div><span>استبدال قطعة ${esc(x.code)} · ${(+x.weight).toFixed(2)} جم × ${fmt(x.gram_price)}${x.old_number?' · من فاتورة '+esc(x.old_number):''}</span><b>− ${fmt(x.line_total)}</b></div>`).join('')}${(inv.exchanged_by||[]).length?`<div><span>انستبدلت منها قطعة بالفاتورة ${inv.exchanged_by.map(esc).join('، ')}</span><b></b></div>`:''}
-  <div class="igr"><span>${inv.total<0?'يُرد للعميل':'الإجمالي'}</span><b>${fmt(Math.abs(inv.total))} ريال يمني</b></div><div class="iwd">${esc(inv.words)}</div>${inv.pay_currency?`<div class="iwd">عملة الدفع: ${{SAR:'ريال سعودي',USD:'دولار'}[inv.pay_currency]||''}</div>`:''}</div></div>
+  <div class="igr"><span>${inv.total<0?'يُرد للعميل':'الإجمالي'}</span><b>${fmt(Math.abs(inv.total))} ريال يمني</b></div><div class="iwd">${esc(inv.words)}</div>${inv.pay_currency?`<div class="iwd">عملة الدفع: ${{SAR:'ريال سعودي',USD:'دولار'}[inv.pay_currency]||''}${inv.pay_foreign?' · المبلغ المدفوع: '+fmt(inv.pay_foreign)+' '+({SAR:'ريال سعودي',USD:'دولار'}[inv.pay_currency]||''):''}</div>`:''}</div></div>
   ${sale?'<div class="ipol">البيع نهائي، ولا يوجد إرجاع أو استبدال بعد الشراء. الضمان: العيار والوزن المذكوران في هذه الفاتورة.</div>':''}
   <div class="isig"><div>توقيع ${sale?'العميل':'البائع'}<span></span></div><div>توقيع الموظف<span></span></div></div>
   ${inv.status==='void'?'<div class="ivoid">ملغاة</div>':''}</div>`}
@@ -1731,17 +1732,21 @@ function resumeHeld(i){const a=heldGet();const h=a.splice(i,1)[0];if(CART.length
 function dropHeld(i){const a=heldGet();a.splice(i,1);heldSet(a);showHeld()}
 function cancelCart(){if(!CART.length)return;if(!confirm('إلغاء الفاتورة الحالية؟'))return;CART=[];OPEN=-1;setCust('','',true);renderGrid();renderCart()}
 /* pay F2 */
-let PAY_CUR='YER';
+let PAY_CUR='YER',PAY_FX=0;
+function payOK(){if(PAY_CUR!=='YER'&&!(PAY_FX>0)){toast('اكتب المبلغ اللي دفعه بال'+(PAY_CUR==='SAR'?'ريال السعودي':'دولار'),true);const f=$('payFxA');if(f)f.focus();return false}return true}
+function payCur(c){PAY_CUR=c;document.querySelectorAll('#payCur span').forEach((x,i)=>x.classList.toggle('on',['YER','SAR','USD'][i]===c));
+  const f=$('payFx');if(f){f.style.display=c==='YER'?'none':'';$('payFxL').textContent='المبلغ المدفوع بال'+(c==='SAR'?'ريال السعودي':'دولار');if(c!=='YER')setTimeout(()=>$('payFxA').focus(),30)}}
 function payModal(){if(!CART.length)return toast('الفاتورة فاضية',true);
   if(($('cn').value||'').trim().length<2)return pickCustomer(true);        // no invoice without the customer's name
   modal(`<h2>الدفع</h2><p class="mut">الإجمالي</p><div id="payBig" style="font:700 38px Plex;margin:-6px 0 12px" class="gold-t">${$('ctotal').textContent} <small style="font-size:15px">ر.ي</small></div>
-  <div class="pcur"><span class="mut">عملة الدفع</span><div class="pills" id="payCur">${[['YER','ريال يمني'],['SAR','ريال سعودي'],['USD','دولار']].map(c=>`<span class="${c[0]===PAY_CUR?'on':''}" onclick="PAY_CUR='${c[0]}';document.querySelectorAll('#payCur span').forEach(x=>x.classList.toggle('on',x===this))">${c[1]}</span>`).join('')}</div></div>
+  <div class="pcur"><span class="mut">عملة الدفع</span><div class="pills" id="payCur">${[['YER','ريال يمني'],['SAR','ريال سعودي'],['USD','دولار']].map(c=>`<span class="${c[0]===PAY_CUR?'on':''}" onclick="payCur('${c[0]}')">${c[1]}</span>`).join('')}</div></div>
+  <div id="payFx" class="pfx" style="${PAY_CUR==='YER'?'display:none':''}"><label id="payFxL">المبلغ المدفوع بالعملة</label><input id="payFxA" type="number" step="0.01" placeholder="كم دفع؟" value="${PAY_FX||''}" oninput="PAY_FX=+this.value||0" onkeydown="if(event.key==='Enter')event.preventDefault()"><small class="mut">احسبها أنت باليمني، الإجمالي فوق باليمني</small></div>
   <div id="payTrade" class="ptr"></div>
   <div id="payExch" class="ptr"></div>
-  <div class="grid g3" id="payBtns">${[['cash','نقداً','1'],['transfer','تحويل','2'],['mixed','نقد وتحويل','3']].map(x=>`<button class="btn ${x[0]==='cash'?'gold':''}" style="padding:22px 0;font-size:18px" onclick="PAY='${x[0]}';closeModal();checkout()">${x[1]} <span class="kbd">${x[2]}</span></button>`).join('')}</div>
+  <div class="grid g3" id="payBtns">${[['cash','نقداً','1'],['transfer','تحويل','2'],['mixed','نقد وتحويل','3']].map(x=>`<button class="btn ${x[0]==='cash'?'gold':''}" style="padding:22px 0;font-size:18px" onclick="if(!payOK())return;PAY='${x[0]}';closeModal();checkout()">${x[1]} <span class="kbd">${x[2]}</span></button>`).join('')}</div>
   <p class="mut" style="font-size:13px;margin-top:12px">Enter = نقداً · بعد الدفع تنطبع الفاتورة تلقائياً.</p>`);window._payOpen=true;payTradeInit();payExchDraw()}
 document.addEventListener('keydown',e=>{
-  if(window._payOpen&&$('mbg').style.display==='flex'&&$('modal').textContent.startsWith('الدفع')&&!(/^(INPUT|SELECT|TEXTAREA)$/.test((e.target&&e.target.tagName)||'')&&$('modal').contains(e.target))){if(e.key==='4'){e.preventDefault();window._payOpen=false;creditModal();return}const m={Enter:'cash','1':'cash','2':'transfer','3':'mixed'}[e.key];if(m){e.preventDefault();PAY=m;closeModal();window._payOpen=false;checkout();return}}
+  if(window._payOpen&&$('mbg').style.display==='flex'&&$('modal').textContent.startsWith('الدفع')&&!(/^(INPUT|SELECT|TEXTAREA)$/.test((e.target&&e.target.tagName)||'')&&$('modal').contains(e.target))){if(e.key==='4'){e.preventDefault();window._payOpen=false;creditModal();return}const m={Enter:'cash','1':'cash','2':'transfer','3':'mixed'}[e.key];if(m){e.preventDefault();if(!payOK())return;PAY=m;closeModal();window._payOpen=false;checkout();return}}
   if(!$('v-sale').classList.contains('on')||$('mbg').style.display==='flex')return;
   const k={F1:()=>{setMode('code');$('scan').focus()},F2:payModal,F3:pickCustomer,F4:holdCart,F5:showHeld,F8:discountAll,F9:payModal}[e.key];
   if(k){e.preventDefault();e.stopImmediatePropagation();k()}},true);
@@ -1915,7 +1920,7 @@ function thInv(inv){const sale=inv.kind==='sale';const disc=(inv.items||[]).redu
   <div class="thr"><span>التاريخ</span><span>${esc(inv.created_at)}</span></div><div class="thr"><span>${sale?'العميل':'البائع'}</span><span>${esc(inv.customer_name||'—')}${inv.customer_phone?' '+esc(inv.customer_phone):''}</span></div><div class="thr"><span>الموظف</span><span>${esc(inv.user_name)}</span></div>
   <div class="thsep"></div>${inv.items.map(i=>`<div class="thit"><b>${esc(i.description)}${i.code?' ('+esc(i.code)+')':''}</b><div class="thr"><span>عيار ${i.karat} · ${(+i.weight).toFixed(2)} جم × ${fmt(i.gram_price)}</span><span></span></div>${sale&&i.making?`<div class="thr"><span>المصنعية</span><span>${fmt(i.making)}</span></div>`:''}<div class="thr"><span></span><b>${fmt(i.line_total)}</b></div></div>`).join('')}
   <div class="thsep"></div>${disc?`<div class="thr"><span>خصم المصنعية</span><span>${fmt(disc)}</span></div>`:''}${inv.adjust_amount?`<div class="thr"><span>${inv.adjust_amount>0?'إضافة':'خصم'}${inv.adjust_reason?' ('+esc(inv.adjust_reason)+')':''}</span><span>${fmt(Math.abs(inv.adjust_amount))}</span></div>`:''}${inv.deposit?`<div class="thr"><span>العربون</span><span>${fmt(inv.deposit)}</span></div>`:''}${(inv.trade_ins||[]).map(t=>`<div class="thr"><span>خصم كسر ع${t.karat} · ${(+t.weight).toFixed(2)} جم</span><span>− ${fmt(t.line_total)}</span></div>`).join('')}${(inv.exchanges||[]).map(x=>`<div class="thr"><span>استبدال ${esc(x.code)} · ${(+x.weight).toFixed(2)} جم</span><span>− ${fmt(x.line_total)}</span></div>`).join('')}
-  <div class="thr thtot"><span>${inv.total<0?'يُرد للعميل':'الإجمالي'}</span><b>${fmt(Math.abs(inv.total))} ريال يمني</b></div><div class="thw">${esc(inv.words)}</div>${inv.pay_currency?`<div class="thw">عملة الدفع: ${{SAR:'ريال سعودي',USD:'دولار'}[inv.pay_currency]||''}</div>`:''}
+  <div class="thr thtot"><span>${inv.total<0?'يُرد للعميل':'الإجمالي'}</span><b>${fmt(Math.abs(inv.total))} ريال يمني</b></div><div class="thw">${esc(inv.words)}</div>${inv.pay_currency?`<div class="thw">عملة الدفع: ${{SAR:'ريال سعودي',USD:'دولار'}[inv.pay_currency]||''}${inv.pay_foreign?' · المدفوع '+fmt(inv.pay_foreign):''}</div>`:''}
   ${inv.card_paid?`<div class="thr"><span>من بطاقة الهدية ${esc(inv.card_number||'')}</span><span>${fmt(inv.card_paid)}</span></div>`:''}${inv.debt_rest?`<div class="thr"><b>المتبقي دين عليه</b><b>${fmt(inv.debt_rest)}</b></div>`:''}
   <div class="thc"><img class="thqr" src="${inv.qr}" alt=""><small>${inv.cert?'امسح لشهادة القطعة':'امسح للتحقق من الفاتورة'}</small></div>${sale?'<div class="thw">البيع نهائي ولا يوجد إرجاع أو استبدال.</div>':''}${inv.status==='void'?'<div class="thc"><b>ملغاة</b></div>':''}</div>`}
 const _ih3=invHTML;invHTML=function(inv){let h=TH()?thInv(inv):_ih3(inv);if(!TH()&&inv.debt_rest)h=h.replace('<div class="igr">',`<div><span>المتبقي دين على العميل</span><b>${fmt(inv.debt_rest)}</b></div><div class="igr">`);return h};
@@ -2162,7 +2167,7 @@ let TRADE=[],TPR=null,TRK=21,TRP_EDIT=false;
 const tradeVal=()=>TRADE.reduce((a,t)=>a+Math.round(t.w*t.p),0);
 /* inside the payment window: a closed line «العميل عنده ذهب؟» that opens to karat · weight · price · add */
 let TR_OPEN=false;
-async function payTradeInit(){TR_OPEN=TRADE.length>0;EX_OPEN=EXCH.length>0;EX_PICK=null;if(!TPR){try{TPR=await api('trade_prices')}catch(e){TPR={}}}if(!TPR[String(TRK)])TRK=21;EX_CAP=Math.round(((TPR||{})['21']||{}).sell||EX_CAP||0);payTradeDraw()}
+async function payTradeInit(){TR_OPEN=TRADE.length>0;EX_OPEN=EXCH.length>0;EX_PICK=null;if(!TPR){try{TPR=await api('trade_prices')}catch(e){TPR={}}}if(!TPR[String(TRK)])TRK=21;payTradeDraw()}
 function payTradeDraw(){const box=$('payTrade');if(!box)return;const can=['owner','manager'].includes(USER.role),pr=(TPR||{})[String(TRK)]||{buy:0,sell:0};
   const tv=tradeVal(),tw=TRADE.reduce((a,t)=>a+t.w,0),eq=TRADE.reduce((a,t)=>a+t.w*t.k/21,0),sw=CART.reduce((a,c)=>a+c.weight,0),bill=_trBill()-exchVal(),rest=bill-tv;
   if(!TR_OPEN&&!TRADE.length){box.innerHTML=`<button type="button" class="ptr-open" onclick="TR_OPEN=true;payTradeDraw();setTimeout(()=>$('trW').focus(),40)"><svg viewBox="0 0 24 24"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg>العميل عنده ذهب مستعمل (كسر) يتخصم من الفاتورة؟</button>`;payBig();return}
@@ -2177,23 +2182,20 @@ function payTradeDraw(){const box=$('payTrade');if(!box)return;const can=['owner
     ${rest<0?'<div class="bad-t" style="font-size:13px;margin-top:6px">ذهب العميل أكثر من الفاتورة: خله يختار قطعة زيادة، أو سجّل الفرق من «شراء ذهب».</div>':''}</div>`;payBig()}
 /* exchange: a piece bought here comes back for another — its weight at today's price comes off; it goes back on show.
    No money back: the new bill must be at least as much. A seller needs the manager's password. */
-let EXCH=[],EX_OPEN=false,EX_PW='',EX_PICK=null,EX_CAP=0;
+let EXCH=[],EX_OPEN=false,EX_PW='',EX_PICK=null,EX_CAP=Infinity;   // no limit on the difference given back (cash)
 const exchVal=()=>EXCH.reduce((a,x)=>a+x.line_total,0);
 function payExchDraw(){const box=$('payExch');if(!box)return;const boss=['owner','manager'].includes(USER.role);
   if(!EX_OPEN&&!EXCH.length){box.innerHTML=`<button type="button" class="ptr-open" onclick="EX_OPEN=true;payExchDraw();setTimeout(()=>$('exC').focus(),40)"><svg viewBox="0 0 24 24"><path d="M7 7h10l-3-3M17 17H7l3 3"/><circle cx="12" cy="12" r="2"/></svg>استبدال: العميل رجّع قطعة اشتراها من عندنا؟</button>`;return}
-  box.innerHTML=`<div class="ptr-box"><div class="ptr-h"><b>استبدال قطعة</b><span class="mut">يتخصم وزنها بسعر اليوم، والمصنعية ما ترجع</span></div>
-    <div class="ptr-row ex${boss?' ex1':''}"><input id="exC" placeholder="امسح باركود الفاتورة أو القطعة" onkeydown="if(event.key==='Enter'){event.preventDefault();exchAdd()}">${boss?'':`<input id="exP" type="password" placeholder="كلمة سر المدير" value="${esc(EX_PW)}" oninput="EX_PW=this.value">`}<button type="button" class="btn gold sm" onclick="exchAdd()">إضافة</button></div>
+  box.innerHTML=`<div class="ptr-box"><div class="ptr-h"><b>استبدال قطعة</b><span class="mut">بالفاتورة الأصلية بس · يتخصم وزنها بسعر اليوم، والمصنعية ما ترجع</span></div>
+    <div class="ptr-row ex${boss?' ex1':''}"><input id="exC" placeholder="امسح الباركود اللي تحت رقم الفاتورة الأصلية" onkeydown="if(event.key==='Enter'){event.preventDefault();exchAdd()}">${boss?'':`<input id="exP" type="password" placeholder="كلمة سر المدير" value="${esc(EX_PW)}" oninput="EX_PW=this.value">`}<button type="button" class="btn gold sm" onclick="exchAdd()">إضافة</button></div>
     ${EX_PICK?`<div class="expick"><span class="mut">فاتورة ${esc(EX_PICK.invoice)}${EX_PICK.customer?' · '+esc(EX_PICK.customer):''}: اختر القطعة اللي رجعها</span>${EX_PICK.pieces.map((p,i)=>`<button type="button" class="btn sm" onclick="exchPick(${i})">${esc(p.code)} · ${esc(p.title||'')} · ${p.weight} جم</button>`).join('')}</div>`:''}
     ${EXCH.map((x,i)=>`<div class="ptr-l"><span>${esc(x.code)} ${esc(x.title||'')} · ${x.weight} جم × ${fmt(x.gram_price)}${x.old_number?' · فاتورة '+esc(x.old_number):''}</span><b>− ${fmt(x.line_total)}</b><span class="x" title="حذف" onclick="EXCH.splice(${i},1);renderCart();payExchDraw();payBig()">×</span></div>`).join('')}</div>`}
-async function exchAdd(){const c=($('exC').value||'').trim().toUpperCase();if(!c){$('exC').focus();return toast('امسح باركود القطعة',true)}
-  if(EXCH.some(x=>x.code===c))return toast('القطعة مضافة',true);if(CART.some(x=>x.code===c))return toast('هذي القطعة في الفاتورة نفسها',true);
+async function exchAdd(){const c=($('exC').value||'').trim().toUpperCase();if(!c){$('exC').focus();return toast('امسح الباركود اللي تحت رقم الفاتورة الأصلية',true)}
   let x;try{x=await api('exchange_lookup',c)}catch(e){$('exC').select();return}
-  if(x.cap!=null)EX_CAP=x.cap;
-  if(x.invoice){const ps=x.pieces.filter(p=>!EXCH.some(e=>e.code===p.code)&&!CART.some(e=>e.code===p.code));
-    if(!ps.length){$('exC').select();return toast('ما فيه قطع تنفع للاستبدال في الفاتورة '+x.invoice,true)}
-    if(ps.length===1){EXCH.push(ps[0]);renderCart();payExchDraw();payBig();return}
-    EX_PICK=x;EX_PICK.pieces=ps;payExchDraw();return}
-  EXCH.push(x);renderCart();payExchDraw();payBig();setTimeout(()=>{const i=$('exC');if(i)i.focus()},40)}
+  const ps=x.pieces.filter(p=>!EXCH.some(e=>e.code===p.code)&&!CART.some(e=>e.code===p.code));
+  if(!ps.length){$('exC').select();return toast('ما فيه قطع تنفع للاستبدال في الفاتورة '+x.invoice,true)}
+  if(ps.length===1){EXCH.push(ps[0]);renderCart();payExchDraw();payBig();return}
+  EX_PICK=x;EX_PICK.pieces=ps;payExchDraw()}
 function exchPick(i){const p=EX_PICK&&EX_PICK.pieces[i];if(!p)return;EXCH.push(p);EX_PICK.pieces.splice(i,1);if(!EX_PICK.pieces.length)EX_PICK=null;renderCart();payExchDraw();payBig()}
 function payBig(){const rest=_trBill()-tradeVal()-exchVal(),back=rest<0&&EXCH.length&&-rest<=EX_CAP,b=$('payBig');
   if(b)b.innerHTML=back?`<span style="font-size:20px">يُرد للعميل نقداً</span> ${fmt(-rest)} <small style="font-size:15px">ر.ي</small>`:`${$('ctotal').textContent} <small style="font-size:15px">ر.ي</small>`;
@@ -2212,9 +2214,9 @@ var _rcT=renderCart;renderCart=function(k){_rcT(k);const tv=tradeVal(),xv=(typeo
       +EXCH.map(x=>`<div class="d"><span>استبدال ${esc(x.code)} · ${x.weight} جم</span><span>− ${fmt(x.line_total)}</span></div>`).join('')
       +(t<0?(xv&&-t<=EX_CAP?`<div class="d"><span><b>يُرد للعميل نقداً</b></span><span><b>${fmt(-t)}</b></span></div>`:`<div class="d bad-t"><span>الخصم أكثر من الفاتورة</span><span>${fmt(-t)}</span></div>`):''))}
   else window._refund=0};
-const _apiT=api;api=async function(m,...a){if(m==='create_sale'&&a[0]){if(TRADE.length)a[0].trade_in=TRADE.map(t=>({karat:t.k,weight:t.w,gram_price:t.p}));if(PAY_CUR!=='YER')a[0].currency=PAY_CUR;
-    if(EXCH.length){a[0].exchange=EXCH.map(x=>x.code);a[0].exchange_password=EX_PW}}
-  const r=await _apiT(m,...a);if(m==='create_sale'){TRADE=[];EXCH=[];EX_PW='';EX_PICK=null;EX_OPEN=false;TR_OPEN=false;PAY_CUR='YER'}return r};
+const _apiT=api;api=async function(m,...a){if(m==='create_sale'&&a[0]){if(TRADE.length)a[0].trade_in=TRADE.map(t=>({karat:t.k,weight:t.w,gram_price:t.p}));if(PAY_CUR!=='YER'){if(!(PAY_FX>0)){toast('اكتب المبلغ اللي دفعه بال'+(PAY_CUR==='SAR'?'ريال السعودي':'دولار'),true);throw new Error('fx')}a[0].currency=PAY_CUR;a[0].foreign_amount=PAY_FX}
+    if(EXCH.length){a[0].exchange=EXCH.map(x=>({code:x.code,scan:x.scan||''}));a[0].exchange_password=EX_PW}}
+  const r=await _apiT(m,...a);if(m==='create_sale'){TRADE=[];EXCH=[];EX_PW='';EX_PICK=null;EX_OPEN=false;TR_OPEN=false;PAY_CUR='YER';PAY_FX=0}return r};
 const _ccT=cancelCart;cancelCart=function(){_ccT();if(!CART.length&&(TRADE.length||EXCH.length)){TRADE=[];EXCH=[];renderCart()}};
 const _hcT=holdCart;holdCart=function(...a){const r=_hcT(...a);if(!CART.length&&(TRADE.length||EXCH.length)){TRADE=[];EXCH=[];renderCart()}return r};
 </script>

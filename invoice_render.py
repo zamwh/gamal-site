@@ -79,6 +79,7 @@ class _Page:
             x = int(round(X0 + ((X1 - X0) - ln.width) / 2))
         mask = ln.point(lambda v: 255 - v)
         self.img.paste(Image.new("RGB", ln.size, fill), (x, y), mask)
+        return (x / self.k, (x + ln.width) / self.k)          # where it landed (points), e.g. to centre something under it
 
     def tick(self, x0, y0, x1, y1):
         X0, Y0 = self.px(x0, y0)
@@ -87,8 +88,8 @@ class _Page:
         self.d.line([(X0 + (X1 - X0) * .18, Y0 + (Y1 - Y0) * .52), (X0 + (X1 - X0) * .42, Y0 + (Y1 - Y0) * .8),
                      (X0 + (X1 - X0) * .88, Y0 + (Y1 - Y0) * .16)], fill=INK, width=w, joint="curve")
 
-    def barcode(self, code, x1, y0, y1):
-        """Code 128 of `code`, right edge at x1 (points), whole dots per bar so it stays sharp and readable on paper."""
+    def barcode(self, code, x1, y0, y1, centre=False):
+        """Code 128 of `code`, right edge at x1 (points) — or centred on x1 — whole dots per bar so it stays sharp on paper."""
         if not code:
             return
         try:
@@ -96,10 +97,10 @@ class _Page:
             mods = Code128(code).build()[0]
         except Exception:
             return                                   # no barcode library: the number is still printed above
-        m = max(2, int(round(self.k * .97)))         # one bar module ≈ 0.34 mm: wide enough for inkjet on plain paper
+        m = max(2, int(round(self.k * (.97 if len(code) <= 9 else .74))))   # one bar ≈ 0.34 mm (0.25 mm for the longer secret code)
         X1, Y0 = self.px(x1, y0)
         _, Y1 = self.px(x1, y1)
-        x = int(round(X1)) - m * len(mods)
+        x = int(round(X1)) - (m * len(mods)) // (2 if centre else 1)
         for i, b in enumerate(mods):
             if b == "1":
                 self.d.rectangle([x + i * m, int(Y0), x + (i + 1) * m - 1, int(Y1)], fill=(0, 0, 0))
@@ -170,8 +171,8 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
             pg = _Page(which, dpi)
             pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")        # level with «التاريخ:» and «الساعة:» on the design
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
-            pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
-            pg.barcode(str(inv.get("number") or ""), 161, 110.5, 124.5)    # under the number: scanned for an exchange
+            nx = pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
+            pg.barcode(str(inv.get("scan") or inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)    # under the number
             pg.text(inv.get("customer_name") or "", 125, 530, 121, 136, 10.5, "right")
             for r, it in enumerate(chunk):
                 y0, y1 = ROWS[r], ROWS[r + 1]
@@ -197,10 +198,19 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
                 pg.text(m, *COL["milli"], y0, y1, 9)
                 pg.text("1", *COL["count"], y0, y1, 9)
                 pg.text(_money(lt), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
+            cur = {"SAR": "ريال سعودي", "USD": "دولار"}.get(inv.get("pay_currency") or "")
+            paid = ("المبلغ المدفوع: %s %s" % (_money(inv["pay_foreign"]), cur)) if cur and inv.get("pay_foreign") else ""
+            if last and paid and len(chunk) < PER_PAGE:
+                y0, y1 = ROWS[len(chunk)], ROWS[len(chunk) + 1]
+                X0, Y0 = pg.px(COL["karat"][0] + 1.2, y0 + 1.2)
+                X1, Y1 = pg.px(COL["karat"][1] - 1.2, y1 - 1.2)
+                pg.d.rectangle([X0, Y0, X1, Y1], fill=(255, 255, 255))          # not a piece: no karat on this line
+                pg.text(paid, COL["item"][0] + 3, COL["item"][1] - 3, y0, y1, 8.6, "right")
+                paid = ""
             if last:
                 tot = float(inv.get("total") or 0)
                 pg.text(_money(tot) if tot >= 0 else "يرد " + _money(-tot), 461.6, 547.8, 298.5, 318, 10.5)   # an exchange can give a little back
-                pg.text(inv.get("words") or "", 168, 408, 299.5, 317, 8, "right")
+                pg.text((inv.get("words") or "") + (" · " + paid if paid else ""), 168, 408, 299.5, 317, 8, "right")
                 x0 = {"SAR": 69.0, "USD": 32.1}.get(inv.get("pay_currency") or "", 111.9)    # the box of the currency it was paid in
                 pg.tick(x0, 304.5, x0 + 6.6, 311.1)
             else:

@@ -396,14 +396,12 @@ class Api:
     def exchange_lookup(self, code):
         """A sold piece brought back for exchange: what the customer gets for it (its weight at today's price)."""
         def f():
-            self._need_login()
+            uid = self._need_login()
             keys = ("code", "title", "karat", "weight", "gram_price", "line_total", "old_number")
-            inv = self._s.exchange_from_invoice(code)         # the invoice's barcode: its pieces to pick from
-            if inv:
-                return {"invoice": inv["invoice"], "customer": inv["customer"], "pieces": [{k: x[k] for k in keys} for x in inv["pieces"]],
-                        "cap": self._s.exchange_refund_cap()}
-            x = self._s.exchange_lookup(code)
-            return dict({k: x[k] for k in keys}, cap=self._s.exchange_refund_cap())
+            owner = self._s.user(uid)["role"] == "owner"
+            inv = self._s.exchange_from_invoice(code, typed_ok=owner)    # only the original invoice's barcode (the owner may type an old one)
+            return {"invoice": inv["invoice"], "customer": inv["customer"], "scan": inv["scan"],
+                    "pieces": [dict({k: x[k] for k in keys}, scan=inv["scan"]) for x in inv["pieces"]]}
         return self._run(f)
 
     def trade_prices(self):
@@ -866,6 +864,7 @@ class Api:
             inv = s.create_sale(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), adj, reason, 0, pm,
                                 trade_in=d.get("trade_in") if isinstance(d.get("trade_in"), list) else None,
                                 pay_currency=d.get("currency") if d.get("currency") in ("SAR", "USD") else None,
+                                pay_foreign=d.get("foreign_amount") if d.get("currency") in ("SAR", "USD") else None,
                                 exchange=d.get("exchange") if isinstance(d.get("exchange"), list) else None,
                                 exchange_ok=bool(d.get("exchange")) and s.check_manager_password(d.get("exchange_password") or ""))
             if credit:

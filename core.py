@@ -263,7 +263,7 @@ class Store:
                          ("receipt", "TEXT"), ("amount", "REAL"), ("source", "TEXT"), ("session", "TEXT"),
                          ("pickup", "TEXT"), ("grp", "TEXT")],
         "invoice_items": [("std_making", "REAL"), ("making_discount", "REAL NOT NULL DEFAULT 0"), ("resize", "REAL NOT NULL DEFAULT 0")],
-        "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0"), ("pay_currency", "TEXT")],
+        "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0"), ("pay_currency", "TEXT"), ("pay_foreign", "REAL")],
     }
 
     def _migrate(self):
@@ -869,6 +869,20 @@ class Store:
         msg = f"{number}|{int(round(total))}|{created_at}".encode()
         return hmac.new(bytes.fromhex(self.setting("secret")), msg, hashlib.sha256).hexdigest()[:16]
 
+    def invoice_scan_code(self, number):
+        """What the invoice's barcode holds: its number and 6 secret digits only the shop can make, so a typed or
+        made-up number can't stand in for the customer's original invoice at an exchange."""
+        number = str(number or "").strip().upper()
+        h = hmac.new(bytes.fromhex(self.setting("secret")), ("scan|" + number).encode(), hashlib.sha256).hexdigest()
+        return number + "%06d" % (int(h[:12], 16) % 1000000)
+
+    def parse_invoice_scan(self, payload):
+        """The invoice number from a scanned invoice barcode, or None when it isn't one of ours."""
+        payload = str(payload or "").strip().upper()
+        if len(payload) > 6 and payload[-6:].isdigit() and hmac.compare_digest(self.invoice_scan_code(payload[:-6]), payload):
+            return payload[:-6]
+        return None
+
     def verify_signature(self, number, total, created_at, sig):
         return hmac.compare_digest(self._sign(number, total, created_at), sig)
 
@@ -884,7 +898,7 @@ class Store:
 
     def _create_sale(self, uid, items, customer_name="", customer_phone="", adjust_amount=0,
                     adjust_reason="", deposit=0, pay_method=None, synced=False, trade_in=None, pay_currency=None,
-                    exchange=None, exchange_ok=False):
+                    exchange=None, exchange_ok=False, pay_foreign=None):
         """synced: a sale already made in the shop program, sent by its sync. It happened: its own prices, making and deposit are
         recorded as they were (the shop already applied the rules and the manager's approvals)."""
         """items: [{"code": str, "gram_price": optional, "making": optional lower making}]
@@ -987,9 +1001,21 @@ class Store:
         deposit = float(deposit or 0) + auto_deposit
         trades = self._trade_lines(u, trade_in, synced)
         trade_total = sum(t["line_total"] for t in trades)
-        exch = [self.exchange_lookup(c, synced) for c in dict.fromkeys(str(x.get("code") if isinstance(x, dict) else x).strip().upper()
-                                                                     for x in (exchange or [])[:10]) if c]
-        exch = [x for x in exch if x]
+        exch, seen = [], set()
+        for e in (exchange or [])[:10]:
+            c = str(e.get("code") if isinstance(e, dict) else e).strip().upper()
+            if not c or c in seen:
+                continue
+            seen.add(c)
+            x = self.exchange_lookup(c, synced)
+            if not x:
+                continue
+            if not synced:                    # the customer's original invoice must have been scanned: its barcode names this piece's sale
+                scan = str(e.get("scan") or "") if isinstance(e, dict) else ""
+                num = self.parse_invoice_scan(scan) or (scan.strip().upper() if u["role"] == "owner" and scan else None)
+                if not num or num != x["old_number"]:
+                    raise GoldError("الاستبدال بالفاتورة الأصلية بس: امسح الباركود اللي تحت رقم الفاتورة")
+            exch.append(x)
         if exch and not synced and u["role"] not in ("owner", "manager") and not exchange_ok:
             raise GoldError("الاستبدال يحتاج كلمة سر المدير")
         if any(x["code"] in [str(i.get("code") or "").upper() for i in items] for x in exch):
@@ -997,15 +1023,12 @@ class Store:
         exch_total = sum(x["line_total"] for x in exch)
         trade_total += exch_total
         total = round(subtotal + adjust_amount - deposit - trade_total)
-        cap = self.exchange_refund_cap()
         if total < 0 and synced:
-            total = total if exch else 0          # an exchange may have given a little money back: the same on the server
-        elif total < 0 and exch and -total <= cap and pay_method in (None, "", "cash"):
-            pass                                  # exchange: a small leftover goes back to the customer in cash (a negative bill)
-        elif total < 0 and exch and -total <= cap:
-            raise GoldError("الباقي للعميل يرجع له نقداً بس")
+            total = total if exch else 0          # an exchange may have given money back: the same on the server
+        elif total < 0 and exch and pay_method in (None, "", "cash"):
+            pass                                  # exchange: the difference goes back to the customer in cash (a negative bill)
         elif total < 0 and exch:
-            raise GoldError(f"الباقي للعميل ({-total:,.0f}) أكبر من المسموح يرجع ({cap:,.0f}، قيمة جرام). خله يختار قطعة أغلى")
+            raise GoldError("الفرق للعميل يرجع له نقداً بس")
         elif total < 0 and trades:
             raise GoldError(f"اللي يتخصم للعميل ({trade_total:,.0f}) أكثر من قيمة الفاتورة بـ {-total:,.0f}. خله يختار قطعة زيادة"
                             + ("، أو سجّل الفرق سند شراء" if trades and not exch else ""))
@@ -1021,7 +1044,13 @@ class Store:
         if pay_method:
             self.db.execute("UPDATE invoices SET pay_method=? WHERE id=?", (str(pay_method)[:20], inv_id))
         if pay_currency in ("SAR", "USD"):          # the currency it was paid in (ticked on the invoice); Yemeni rial when none
-            self.db.execute("UPDATE invoices SET pay_currency=? WHERE id=?", (pay_currency, inv_id))
+            try:                                     # how much of it the customer handed over (the owner works out the rate himself)
+                fa = round(float(pay_foreign), 2) if pay_foreign not in (None, "") else None
+            except (TypeError, ValueError):
+                fa = None
+            if fa is not None and not (0 < fa < 1e9):
+                raise GoldError("المبلغ المدفوع بالعملة غير صحيح")
+            self.db.execute("UPDATE invoices SET pay_currency=?, pay_foreign=? WHERE id=?", (pay_currency, fa, inv_id))
         for x in exch:        # exchanged: the piece he brought back is ours again, on show; he got its weight at today's price
             self.db.execute("INSERT INTO exchanges VALUES (?,?,?,?,?,?,?,?,?)", (new_id(), inv_id, x["old_invoice_id"], x["piece_id"], x["karat"],
                                                                          x["weight"], x["gram_price"], x["line_total"], ts))
@@ -1073,18 +1102,13 @@ class Store:
         self.db.commit()
         return self.invoice(number)
 
-    def exchange_refund_cap(self):
-        """How much may go back to a customer in an exchange: about one gram of 21 at today's selling price."""
-        try:
-            return round(self.gram_price(21, "sell"))
-        except GoldError:
-            return 0
-
-    def exchange_from_invoice(self, number):
-        """The invoice's barcode scanned for an exchange: its pieces that can still come back (sold on it, not since exchanged)."""
-        inv = self.one("SELECT id, number, customer_name, status, kind FROM invoices WHERE number=?", (str(number or "").strip().upper(),))
+    def exchange_from_invoice(self, scan, typed_ok=False):
+        """The original invoice's barcode scanned for an exchange: its pieces that can still come back (sold on it, not since
+        exchanged). Only the barcode works; a typed number only when typed_ok (the owner, for an invoice printed before it)."""
+        number = self.parse_invoice_scan(scan) or (str(scan or "").strip().upper() if typed_ok else None)
+        inv = self.one("SELECT id, number, customer_name, status, kind FROM invoices WHERE number=?", (number,)) if number else None
         if not inv or inv["kind"] != "sale":
-            return None
+            raise GoldError("امسح الباركود اللي تحت رقم الفاتورة الأصلية" + ("" if typed_ok else " (كتابة الرقم أو باركود القطعة ما تنفع)"))
         if inv["status"] != "ok":
             raise GoldError("الفاتورة %s ملغاة" % inv["number"])
         out = []
@@ -1095,7 +1119,7 @@ class Store:
                 continue
             if x.get("old_number") == inv["number"]:
                 out.append(x)
-        return {"invoice": inv["number"], "customer": inv["customer_name"] or "", "pieces": out}
+        return {"invoice": inv["number"], "customer": inv["customer_name"] or "", "pieces": out, "scan": str(scan or "").strip().upper()}
 
     def exchange_lookup(self, code, synced=False):
         """A piece the customer bought here and brings back for another: its sold weight × today's selling price of
@@ -1209,6 +1233,7 @@ class Store:
                                      JOIN pieces p ON p.id=e.piece_id LEFT JOIN invoices o ON o.id=e.old_invoice_id WHERE e.invoice_id=? ORDER BY e.rowid""", (inv["id"],))
         inv["exchanged_by"] = [r["number"] for r in self.q("""SELECT DISTINCT n.number FROM exchanges e JOIN invoices n ON n.id=e.invoice_id
                                                               WHERE e.old_invoice_id=? AND n.status='ok'""", (inv["id"],))]
+        inv["scan"] = self.invoice_scan_code(inv["number"])
         inv["words"] = amount_in_words(inv["total"]) if inv["total"] >= 0 else "يُرد للعميل: " + amount_in_words(-inv["total"])
         codes = [it["code"] for it in inv["items"] if it.get("code")]
         if inv["kind"] == "sale" and codes:      # the customer's phone opens the pieces' certificate on the shop's site

@@ -244,6 +244,7 @@ def _snapshot(s, c):
                       "adjust": inv["adjust_amount"] or 0, "adjust_reason": inv["adjust_reason"] or "", "deposit": inv["deposit"] or 0,
                       "customer": inv["customer_name"] or "", "phone": inv["customer_phone"] or "", "number": inv["number"], "_n": inv["id"],
                       "currency": inv.get("pay_currency") or "",
+                      "foreign": inv.get("pay_foreign"),
                       "exchange": [r["code"] for r in s.q("SELECT p.code FROM exchanges e JOIN pieces p ON p.id=e.piece_id WHERE e.invoice_id=?", (inv["id"],))],
                       "trade_in": [{"karat": t["karat"], "weight": t["weight"], "gram_price": t["gram_price"]}
                                    for t in s.q("SELECT karat, weight, gram_price FROM trade_ins WHERE invoice_id=? ORDER BY rowid", (inv["id"],))]})

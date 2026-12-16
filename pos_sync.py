@@ -205,6 +205,7 @@ def _settle_sale(store, uid, branch_id, ref, codes, s):
                                 float(s.get("adjust") or 0), str(s.get("adjust_reason") or "")[:120] or ("من برنامج المحل" if s.get("adjust") else ""),
                                 float(s.get("deposit") or 0), synced=True, trade_in=s.get("trade_in") if isinstance(s.get("trade_in"), list) else None,
                                 pay_currency=s.get("currency") if s.get("currency") in ("SAR", "USD") else None,
+                                pay_foreign=s.get("foreign") if s.get("currency") in ("SAR", "USD") else None,
                                 exchange=s.get("exchange") if isinstance(s.get("exchange"), list) else None)
     except GoldError as e:                            # should not happen; the owner hears of it, the shop does not
         store.db.rollback()
