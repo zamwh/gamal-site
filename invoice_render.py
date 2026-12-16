@@ -87,6 +87,23 @@ class _Page:
         self.d.line([(X0 + (X1 - X0) * .18, Y0 + (Y1 - Y0) * .52), (X0 + (X1 - X0) * .42, Y0 + (Y1 - Y0) * .8),
                      (X0 + (X1 - X0) * .88, Y0 + (Y1 - Y0) * .16)], fill=INK, width=w, joint="curve")
 
+    def barcode(self, code, x1, y0, y1):
+        """Code 128 of `code`, right edge at x1 (points), whole dots per bar so it stays sharp and readable on paper."""
+        if not code:
+            return
+        try:
+            from barcode.codex import Code128
+            mods = Code128(code).build()[0]
+        except Exception:
+            return                                   # no barcode library: the number is still printed above
+        m = max(2, int(round(self.k * .97)))         # one bar module ≈ 0.34 mm: wide enough for inkjet on plain paper
+        X1, Y0 = self.px(x1, y0)
+        _, Y1 = self.px(x1, y1)
+        x = int(round(X1)) - m * len(mods)
+        for i, b in enumerate(mods):
+            if b == "1":
+                self.d.rectangle([x + i * m, int(Y0), x + (i + 1) * m - 1, int(Y1)], fill=(0, 0, 0))
+
     def seal(self, date):
         """The electronic invoice: the two signature boxes give way to the shop's round stamp, dated the day of the sale."""
         k = self.k * 72 / 300.0                          # the design's own pixels (300 dpi) to this picture's
@@ -133,9 +150,13 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
     """[pictures]: for each page of up to 8 pieces, one picture per copy (customer first, then shop).
     e=True is the electronic invoice (WhatsApp, link, share): no signature boxes, the shop's stamp with the sale's date instead."""
     items = list(inv.get("items") or [])
-    for t in inv.get("trade_ins") or []:      # the customer's old gold taken against the invoice: a line in brackets (taken off)
-        items.append({"description": "ذهب العميل عيار %s (مستعمل)" % t.get("karat", 21), "weight": t.get("weight"),
-                      "line_total": -abs(float(t.get("line_total") or 0)), "code": "", "_trade": True})
+    for t in inv.get("trade_ins") or []:      # scrap the customer brought, taken off the bill: its weight in the «كسر» column, «خصم» on its value
+        items.append({"description": "كسر استلمناه من العميل عيار %s × %s للجرام" % (t.get("karat", 21), _money(t.get("gram_price"))),
+                      "weight": t.get("weight"), "karat": t.get("karat", 21), "line_total": -abs(float(t.get("line_total") or 0)), "code": "", "_trade": True})
+    for x in inv.get("exchanges") or []:      # a piece brought back for this one: its weight at today's price taken off
+        items.append({"description": "استبدال قطعة %s وزن %s جم%s × %s" % (x.get("code"), ("%.3f" % float(x.get("weight") or 0)).rstrip("0").rstrip("."),
+                                                                     (" من فاتورة " + x["old_number"]) if x.get("old_number") else "", _money(x.get("gram_price"))),
+                      "weight": x.get("weight"), "karat": x.get("karat", 21), "line_total": -abs(float(x.get("line_total") or 0)), "code": "", "_exch": True})
     chunks = [items[i:i + PER_PAGE] for i in range(0, len(items), PER_PAGE)] or [[]]
     when = str(inv.get("created_at") or "")
     date, time_ = (when[:10], when[11:16]) if len(when) >= 16 else (when[:10], "")
@@ -147,9 +168,10 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
         last = ci == len(chunks) - 1
         for which in copies:
             pg = _Page(which, dpi)
-            pg.text(date, 470, 545, 95, 108, 9.5, "right")
-            pg.text(time_, 470, 545, 108.5, 121.5, 9.5, "right")
+            pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")        # level with «التاريخ:» and «الساعة:» on the design
+            pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
             pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
+            pg.barcode(str(inv.get("number") or ""), 161, 110.5, 124.5)    # under the number: scanned for an exchange
             pg.text(inv.get("customer_name") or "", 125, 530, 121, 136, 10.5, "right")
             for r, it in enumerate(chunk):
                 y0, y1 = ROWS[r], ROWS[r + 1]
@@ -157,15 +179,30 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
                 desc = str(it.get("description") or "").strip()
                 code = str(it.get("code") or "").strip()
                 pg.text(desc + ("  " + code if code else ""), COL["item"][0] + 3, COL["item"][1] - 3, y0, y1, 8.6, "right")
+                lt = float(it.get("line_total") or 0)
+                kt = int(it.get("karat") or 21)
+                if kt != 21:                 # the design has «21» printed in every row: another karat is written over it
+                    X0, Y0 = pg.px(COL["karat"][0] + 1.2, y0 + 1.2)
+                    X1, Y1 = pg.px(COL["karat"][1] - 1.2, y1 - 1.2)
+                    pg.d.rectangle([X0, Y0, X1, Y1], fill=(255, 255, 255))
+                    pg.text(str(kt), *COL["karat"], y0, y1, 9.5)
+                if it.get("_exch"):
+                    pg.text("خصم " + _money(-lt), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
+                    continue
+                if it.get("_trade"):
+                    pg.text(("%.3f" % float(it.get("weight") or 0)).rstrip("0").rstrip(".") + " جم", COL["kasr"][0] + 2, COL["kasr"][1] - 2, y0, y1, 9)
+                    pg.text("خصم " + _money(-lt), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
+                    continue
                 pg.text(g, *COL["gram"], y0, y1, 9)
                 pg.text(m, *COL["milli"], y0, y1, 9)
-                pg.text("—" if it.get("_trade") else "1", *COL["count"], y0, y1, 9)
-                lt = float(it.get("line_total") or 0)
-                pg.text("(%s)" % _money(-lt) if lt < 0 else _money(lt), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
+                pg.text("1", *COL["count"], y0, y1, 9)
+                pg.text(_money(lt), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
             if last:
-                pg.text(_money(inv.get("total")), 461.6, 547.8, 298.5, 318, 10.5)
+                tot = float(inv.get("total") or 0)
+                pg.text(_money(tot) if tot >= 0 else "يرد " + _money(-tot), 461.6, 547.8, 298.5, 318, 10.5)   # an exchange can give a little back
                 pg.text(inv.get("words") or "", 168, 408, 299.5, 317, 8, "right")
-                pg.tick(111.9, 304.5, 118.5, 311.1)                                   # paid in Yemeni rial
+                x0 = {"SAR": 69.0, "USD": 32.1}.get(inv.get("pay_currency") or "", 111.9)    # the box of the currency it was paid in
+                pg.tick(x0, 304.5, x0 + 6.6, 311.1)
             else:
                 pg.text("يتبع في الصفحة التالية", 168, 408, 299.5, 317, 8, "right")
             if e:

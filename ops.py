@@ -138,7 +138,7 @@ def on_sale(s, inv):
         grams = sum(float(i["weight"]) for i in inv.get("items", []))
         lines = "\n".join(f"• {i['description']}{' (' + i['code'] + ')' if i.get('code') else ''} — {float(i['weight']):.2f} جم — {i['line_total']:,.0f}"
                           for i in inv.get("items", []))
-        notify(s, "sale", f"بيع جديد: {inv['total']:,.0f} ريال" + (f" — {inv.get('branch_name')}" if len(s.branches()) > 1 and inv.get('branch_name') else ""),
+        notify(s, "sale", (f"بيع جديد: {inv['total']:,.0f} ريال" if inv['total'] >= 0 else f"استبدال: رجع للعميل {-inv['total']:,.0f} ريال") + (f" — {inv.get('branch_name')}" if len(s.branches()) > 1 and inv.get('branch_name') else ""),
                f"فاتورة {inv['number']} · {grams:.2f} جم · البائع {inv.get('user_name') or ''}\n{lines}", inv["number"])
         c = restock_cfg(s)
         g = grams_since(s, c["since"])

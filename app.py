@@ -393,6 +393,19 @@ class Api:
             p.get("show_online", True), p.get("title", ""), p.get("photos") or [], p.get("style", ""),
             p.get("occasion", ""), p.get("description", ""), media=p.get("media") or None))
 
+    def exchange_lookup(self, code):
+        """A sold piece brought back for exchange: what the customer gets for it (its weight at today's price)."""
+        def f():
+            self._need_login()
+            keys = ("code", "title", "karat", "weight", "gram_price", "line_total", "old_number")
+            inv = self._s.exchange_from_invoice(code)         # the invoice's barcode: its pieces to pick from
+            if inv:
+                return {"invoice": inv["invoice"], "customer": inv["customer"], "pieces": [{k: x[k] for k in keys} for x in inv["pieces"]],
+                        "cap": self._s.exchange_refund_cap()}
+            x = self._s.exchange_lookup(code)
+            return dict({k: x[k] for k in keys}, cap=self._s.exchange_refund_cap())
+        return self._run(f)
+
     def trade_prices(self):
         """Today's buying and selling price per gram for each karat: the customer's old gold against a sale."""
         def f():
@@ -851,7 +864,10 @@ class Api:
                     raise GoldError("البيع الآجل يحتاج جوال العميل")
                 pm = pm or "credit"
             inv = s.create_sale(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), adj, reason, 0, pm,
-                                trade_in=d.get("trade_in") if isinstance(d.get("trade_in"), list) else None)
+                                trade_in=d.get("trade_in") if isinstance(d.get("trade_in"), list) else None,
+                                pay_currency=d.get("currency") if d.get("currency") in ("SAR", "USD") else None,
+                                exchange=d.get("exchange") if isinstance(d.get("exchange"), list) else None,
+                                exchange_ok=bool(d.get("exchange")) and s.check_manager_password(d.get("exchange_password") or ""))
             if credit:
                 try:
                     vno = ledger.add_sale_debt(s, uid, inv, d.get("paid_now") or 0, d.get("due_days"))

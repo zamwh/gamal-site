@@ -40,7 +40,11 @@ for bad, why in (([{"karat": 21, "weight": 2, "gram_price": sell + 1}], 'above s
         check('6 refused: ' + why, s.piece(c)["status"] == "available", e)
 # the printed invoice: a line in brackets
 pages = invoice_render.render(s.invoice(inv["number"]), 100, ("customer",))
-check('7 the printed invoice renders with the old-gold lines', len(pages) == 1)
+check('7 the printed invoice renders with the scrap lines', len(pages) == 1)
+import inspect
+src = inspect.getsource(invoice_render.render)
+check('7b on the invoice: «كسر استلمناه من العميل», its weight in the «كسر» column, «خصم» on its value, no brackets',
+      'كسر استلمناه من العميل' in src and 'COL["kasr"]' in src and '"خصم "' in src and '"(%s)"' not in src)
 # reports
 f = reports.figures(s, inv["created_at"][:10], inv["created_at"][:10]) if hasattr(reports, "figures") else None
 check('8 the reports count it as scrap bought', f and f["trade_in"]["grams"] == 53 and f["scrap_bought"]["grams"] >= 53, f and f.get("trade_in"))
@@ -69,22 +73,29 @@ async def m():
         await pg.evaluate("go('sale')"); await pg.wait_for_timeout(400)
         await pg.fill('#scan', code); await pg.press('#scan', 'Enter'); await pg.wait_for_timeout(800)
         t0 = await pg.evaluate("+$('ctotal').textContent.replace(/[^0-9]/g,'')")
-        await pg.click('#trChip'); await pg.wait_for_timeout(500)
-        await pg.fill('#trW', '10'); await pg.press('#trW', 'Enter'); await pg.wait_for_timeout(300)
-        txt = await pg.inner_text('#modal')
-        check('11 the window: the bill, the old gold, what is left, and the grams given and taken',
-              'الباقي على العميل' in txt and 'يعطي 10 جم' in txt and 'يأخذ 12 جم' in txt and 'الفرق 2 جم' in txt, txt[-300:])
-        await pg.click("#modal button:text-is('تم')"); await pg.wait_for_timeout(300)
-        t1 = await pg.evaluate("+$('ctotal').textContent.replace(/[^0-9]/g,'')")
-        check('12 the cart total drops by 10 g at today\'s buying price, shown in the summary', t0 - t1 == round(10 * buy) and 'ذهب العميل (10 جم)' in await pg.inner_text('#csum'), (t0, t1))
         await pg.evaluate("setCust('محمد علي','',true)")
-        await pg.evaluate("checkout()"); await pg.wait_for_timeout(1500)
-        inv = s.one("SELECT * FROM invoices WHERE kind='sale' ORDER BY created_at DESC LIMIT 1")
-        check('13 sold: the invoice total is the net, the old gold recorded', inv["total"] == t1 and inv["trade_in"] == round(10 * buy), dict(inv))
+        await pg.evaluate("payModal()"); await pg.wait_for_timeout(600)
+        check('11 the payment window has a closed line for the customer\'s gold (no separate window, no button in the cart)',
+              'العميل عنده ذهب' in await pg.inner_text('#modal') and await pg.evaluate("!$('trW') && !$('trChip')"))
+        await pg.click('.ptr-open'); await pg.wait_for_timeout(300)
+        await pg.fill('#trW', '10'); await pg.press('#trW', 'Enter'); await pg.wait_for_timeout(400)
+        check('12 typing the weight and Enter adds it — it does not pay', await pg.evaluate("$('mbg').style.display") == 'flex' and await pg.evaluate("TRADE.length") == 1
+              and not s.q("SELECT 1 FROM invoices WHERE customer_name='محمد علي'"))
         txt = await pg.inner_text('#modal')
-        check('14 the invoice window shows «ذهب العميل»', 'ذهب العميل' in txt or 'ذهب العميل' in await pg.inner_html('#print'))
-        check('15 cleared for the next customer', await pg.evaluate("TRADE.length") == 0 and 'ذهب العميل' == (await pg.inner_text('#trChip')).strip())
-        check('16 no page errors', not errs, errs)
+        t1 = await pg.evaluate("+$('payBig').textContent.replace(/[^0-9]/g,'')")
+        check('13 the total in the payment window drops by 10 g at today\'s buying price, with given/taken grams',
+              t0 - t1 == round(10 * buy) and 'يعطي 10 جم' in txt and 'يأخذ 12 جم' in txt and 'الفرق 2 جم' in txt, (t0, t1, txt[-200:]))
+        await pg.fill('#trW', '500'); await pg.press('#trW', 'Enter'); await pg.wait_for_timeout(300)
+        check('14 more gold than the bill: the pay buttons are off', await pg.evaluate("[...document.querySelectorAll('#payBtns button')].every(b=>b.disabled)"))
+        await pg.click('.ptr-l >> nth=1 >> .x'); await pg.wait_for_timeout(300)
+        check('15 removing that line turns them back on', await pg.evaluate("[...document.querySelectorAll('#payBtns button')].every(b=>!b.disabled)") and await pg.evaluate("TRADE.length") == 1)
+        await pg.click("#payCur span:text-is('ريال سعودي')"); await pg.wait_for_timeout(100)
+        await pg.click("#payBtns button >> nth=0"); await pg.wait_for_timeout(1500)
+        inv = s.one("SELECT * FROM invoices WHERE kind='sale' ORDER BY created_at DESC LIMIT 1")
+        check('16 paid: the invoice total is the net, the old gold recorded', inv["total"] == t1 and inv["trade_in"] == round(10 * buy), dict(inv))
+        check('17 cleared for the next customer (and back to Yemeni rial)', await pg.evaluate("TRADE.length") == 0 and await pg.evaluate("PAY_CUR") == 'YER')
+        check('17b the currency chosen in the payment window is on the invoice', inv["pay_currency"] == 'SAR')
+        check('18 no page errors', not errs, errs)
         await b.close()
 asyncio.run(m())
 print(f"{sum(res)}/{len(res)} passed")

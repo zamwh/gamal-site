@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   karat INTEGER NOT NULL, weight REAL NOT NULL, base_gram_price REAL NOT NULL,
   gram_price REAL NOT NULL, making REAL NOT NULL DEFAULT 0, line_total REAL NOT NULL,
   as_scrap INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS exchanges (
+  id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, old_invoice_id TEXT, piece_id TEXT NOT NULL, karat INTEGER NOT NULL,
+  weight REAL NOT NULL, gram_price REAL NOT NULL, line_total REAL NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS trade_ins (
   id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, karat INTEGER NOT NULL, weight REAL NOT NULL,
   base_gram_price REAL NOT NULL, gram_price REAL NOT NULL, line_total REAL NOT NULL, note TEXT, created_at TEXT NOT NULL);
@@ -260,7 +263,7 @@ class Store:
                          ("receipt", "TEXT"), ("amount", "REAL"), ("source", "TEXT"), ("session", "TEXT"),
                          ("pickup", "TEXT"), ("grp", "TEXT")],
         "invoice_items": [("std_making", "REAL"), ("making_discount", "REAL NOT NULL DEFAULT 0"), ("resize", "REAL NOT NULL DEFAULT 0")],
-        "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0")],
+        "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0"), ("pay_currency", "TEXT")],
     }
 
     def _migrate(self):
@@ -880,7 +883,8 @@ class Store:
         return inv
 
     def _create_sale(self, uid, items, customer_name="", customer_phone="", adjust_amount=0,
-                    adjust_reason="", deposit=0, pay_method=None, synced=False, trade_in=None):
+                    adjust_reason="", deposit=0, pay_method=None, synced=False, trade_in=None, pay_currency=None,
+                    exchange=None, exchange_ok=False):
         """synced: a sale already made in the shop program, sent by its sync. It happened: its own prices, making and deposit are
         recorded as they were (the shop already applied the rules and the manager's approvals)."""
         """items: [{"code": str, "gram_price": optional, "making": optional lower making}]
@@ -983,11 +987,28 @@ class Store:
         deposit = float(deposit or 0) + auto_deposit
         trades = self._trade_lines(u, trade_in, synced)
         trade_total = sum(t["line_total"] for t in trades)
+        exch = [self.exchange_lookup(c, synced) for c in dict.fromkeys(str(x.get("code") if isinstance(x, dict) else x).strip().upper()
+                                                                     for x in (exchange or [])[:10]) if c]
+        exch = [x for x in exch if x]
+        if exch and not synced and u["role"] not in ("owner", "manager") and not exchange_ok:
+            raise GoldError("الاستبدال يحتاج كلمة سر المدير")
+        if any(x["code"] in [str(i.get("code") or "").upper() for i in items] for x in exch):
+            raise GoldError("ما ينفع تستبدل القطعة بنفسها")
+        exch_total = sum(x["line_total"] for x in exch)
+        trade_total += exch_total
         total = round(subtotal + adjust_amount - deposit - trade_total)
+        cap = self.exchange_refund_cap()
         if total < 0 and synced:
-            total = 0
+            total = total if exch else 0          # an exchange may have given a little money back: the same on the server
+        elif total < 0 and exch and -total <= cap and pay_method in (None, "", "cash"):
+            pass                                  # exchange: a small leftover goes back to the customer in cash (a negative bill)
+        elif total < 0 and exch and -total <= cap:
+            raise GoldError("الباقي للعميل يرجع له نقداً بس")
+        elif total < 0 and exch:
+            raise GoldError(f"الباقي للعميل ({-total:,.0f}) أكبر من المسموح يرجع ({cap:,.0f}، قيمة جرام). خله يختار قطعة أغلى")
         elif total < 0 and trades:
-            raise GoldError(f"ذهب العميل ({trade_total:,.0f}) أكثر من قيمة الفاتورة بـ {-total:,.0f}. خله يختار قطعة زيادة، أو سجّل الفرق سند شراء")
+            raise GoldError(f"اللي يتخصم للعميل ({trade_total:,.0f}) أكثر من قيمة الفاتورة بـ {-total:,.0f}. خله يختار قطعة زيادة"
+                            + ("، أو سجّل الفرق سند شراء" if trades and not exch else ""))
         elif total < 0:
             raise GoldError("الإجمالي لا يمكن أن يكون بالسالب")
         inv_id, ts = new_id(), now()
@@ -999,7 +1020,14 @@ class Store:
                          None, None, ts))
         if pay_method:
             self.db.execute("UPDATE invoices SET pay_method=? WHERE id=?", (str(pay_method)[:20], inv_id))
-        if trades:            # the customer's old gold, taken against this invoice: into the shop's scrap at the price given
+        if pay_currency in ("SAR", "USD"):          # the currency it was paid in (ticked on the invoice); Yemeni rial when none
+            self.db.execute("UPDATE invoices SET pay_currency=? WHERE id=?", (pay_currency, inv_id))
+        for x in exch:        # exchanged: the piece he brought back is ours again, on show; he got its weight at today's price
+            self.db.execute("INSERT INTO exchanges VALUES (?,?,?,?,?,?,?,?,?)", (new_id(), inv_id, x["old_invoice_id"], x["piece_id"], x["karat"],
+                                                                         x["weight"], x["gram_price"], x["line_total"], ts))
+            self.db.execute("UPDATE pieces SET status='available', weight=?, updated_at=? WHERE id=?", (x["weight"], ts, x["piece_id"]))
+            self.log(uid, "exchange", "piece", x["piece_id"], {"invoice": number, "code": x["code"], "old_invoice": x["old_number"], "credit": x["line_total"]})
+        if trades or exch:    # the customer's old gold / exchanged piece, taken against this invoice
             self.db.execute("UPDATE invoices SET trade_in=? WHERE id=?", (trade_total, inv_id))
             for t in trades:
                 self.db.execute("INSERT INTO trade_ins VALUES (?,?,?,?,?,?,?,?,?)",
@@ -1044,6 +1072,56 @@ class Store:
         self.log(uid, "sale", "invoice", inv_id, {"number": number, "total": total})
         self.db.commit()
         return self.invoice(number)
+
+    def exchange_refund_cap(self):
+        """How much may go back to a customer in an exchange: about one gram of 21 at today's selling price."""
+        try:
+            return round(self.gram_price(21, "sell"))
+        except GoldError:
+            return 0
+
+    def exchange_from_invoice(self, number):
+        """The invoice's barcode scanned for an exchange: its pieces that can still come back (sold on it, not since exchanged)."""
+        inv = self.one("SELECT id, number, customer_name, status, kind FROM invoices WHERE number=?", (str(number or "").strip().upper(),))
+        if not inv or inv["kind"] != "sale":
+            return None
+        if inv["status"] != "ok":
+            raise GoldError("الفاتورة %s ملغاة" % inv["number"])
+        out = []
+        for r in self.q("SELECT p.code FROM invoice_items ii JOIN pieces p ON p.id=ii.piece_id WHERE ii.invoice_id=? ORDER BY ii.rowid", (inv["id"],)):
+            try:
+                x = self.exchange_lookup(r["code"])
+            except GoldError:
+                continue
+            if x.get("old_number") == inv["number"]:
+                out.append(x)
+        return {"invoice": inv["number"], "customer": inv["customer_name"] or "", "pieces": out}
+
+    def exchange_lookup(self, code, synced=False):
+        """A piece the customer bought here and brings back for another: its sold weight × today's selling price of
+        the gold (no making back). None on the server's copy when the piece isn't found there as sold."""
+        code = str(code or "").strip().upper()
+        p = self.one("SELECT * FROM pieces WHERE code=?", (code,))
+        if not p:
+            if synced:
+                return None
+            raise GoldError(f"القطعة {code} غير موجودة")
+        if p["status"] != "sold":
+            if synced:
+                return None
+            raise GoldError(f"القطعة {code} مو مباعة (حالتها الآن في المحل)")
+        it = self.one("""SELECT ii.weight, ii.karat, i.id inv_id, i.number FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                         WHERE ii.piece_id=? AND i.kind='sale' AND i.status='ok' ORDER BY i.created_at DESC LIMIT 1""", (p["id"],))
+        w = round(float(it["weight"] if it else p["weight"]), 3)
+        k = int(it["karat"] if it else p["karat"])
+        try:
+            gp = self.gram_price(k, "sell")
+        except GoldError:
+            if not synced:
+                raise
+            gp = 0
+        return {"code": code, "piece_id": p["id"], "title": p.get("title") or p["type"], "karat": k, "weight": w, "gram_price": gp,
+                "line_total": round(w * gp), "old_invoice_id": it["inv_id"] if it else None, "old_number": it["number"] if it else ""}
 
     def _trade_lines(self, u, trade_in, synced=False):
         """The customer's old gold against the sale: [{karat, weight, gram_price?, note?}] -> checked lines. The price is
@@ -1127,7 +1205,11 @@ class Store:
         inv["items"] = self.q("""SELECT ii.*, p.code FROM invoice_items ii
                                  LEFT JOIN pieces p ON p.id=ii.piece_id WHERE invoice_id=?""", (inv["id"],))
         inv["trade_ins"] = self.q("SELECT karat, weight, gram_price, base_gram_price, line_total, note FROM trade_ins WHERE invoice_id=? ORDER BY rowid", (inv["id"],))
-        inv["words"] = amount_in_words(inv["total"])
+        inv["exchanges"] = self.q("""SELECT p.code, e.karat, e.weight, e.gram_price, e.line_total, o.number old_number FROM exchanges e
+                                     JOIN pieces p ON p.id=e.piece_id LEFT JOIN invoices o ON o.id=e.old_invoice_id WHERE e.invoice_id=? ORDER BY e.rowid""", (inv["id"],))
+        inv["exchanged_by"] = [r["number"] for r in self.q("""SELECT DISTINCT n.number FROM exchanges e JOIN invoices n ON n.id=e.invoice_id
+                                                              WHERE e.old_invoice_id=? AND n.status='ok'""", (inv["id"],))]
+        inv["words"] = amount_in_words(inv["total"]) if inv["total"] >= 0 else "يُرد للعميل: " + amount_in_words(-inv["total"])
         codes = [it["code"] for it in inv["items"] if it.get("code")]
         if inv["kind"] == "sale" and codes:      # the customer's phone opens the pieces' certificate on the shop's site
             inv["cert"] = self.label_link(".".join(codes[:12])).replace("/p/", "/c/")
@@ -1185,6 +1267,8 @@ class Store:
                 if it.get("resize"):          # lengthened/shortened for this sale: the piece goes back as it was
                     self.db.execute("UPDATE pieces SET weight=ROUND(weight-?,3) WHERE id=?", (it["resize"], it["piece_id"]))
         self.db.execute("DELETE FROM scrap_lots WHERE invoice_id=?", (inv["id"],))
+        for x in self.q("SELECT piece_id FROM exchanges WHERE invoice_id=?", (inv["id"],)):
+            self.db.execute("UPDATE pieces SET status='sold', updated_at=? WHERE id=? AND status='available'", (now(), x["piece_id"]))
         self.db.execute("UPDATE invoices SET status='void', void_reason=?, voided_by=? WHERE id=?",
                         (reason, uid, inv["id"]))
         self.log(uid, "invoice_void", "invoice", inv["id"], {"number": number, "reason": reason})
