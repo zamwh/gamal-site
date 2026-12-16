@@ -740,6 +740,22 @@ document.getElementById('wa').onclick=openWA;
                         except GoldError as e:
                             return self._send(400, {"error": str(e)})
                         return self._send(200, res)
+                    if path == "/api/pos/voice_live":   # a short-lived pass for live dictation at the cashier (key stays here)
+                        if server.limited(ip, "api"):
+                            return self._send(429, {"error": "too many requests"})
+                        import pos_sync
+                        try:
+                            with app.lock:
+                                pos_sync._branch_for(app.store, data.get("key"))
+                        except GoldError as e:
+                            return self._send(403, {"error": str(e)})
+                        v = getattr(app, "voice", None)
+                        if not v:
+                            return self._send(503, {"error": "الصوت غير متاح في السيرفر"})
+                        p, why = v.live_pass()
+                        if why:
+                            return self._send(502, {"error": why})
+                        return self._send(200, p, cache="no-store")
                     if path == "/api/pos/voice_name":   # the cashier says the customer's name; the shop's OpenAI key writes it
                         if server.limited(ip, "api"):
                             return self._send(429, {"error": "too many requests"})

@@ -614,6 +614,45 @@ class Voice:
                else "OpenAI ما قرأ الرد بصوت")
         return None, 0.0, False, (why, last)
 
+    NAME_PROMPT = "اسم شخص يمني (اسم العميل في فاتورة محل ذهب)، مثل: محمد أحمد علي، أم سالم، فاطمة عبدالله. اكتب الاسم بالعربي."
+
+    def live_pass(self):
+        """A short-lived pass for the shop program's live dictation (the key never leaves the server). OpenAI's fastest
+        streaming transcription first; older names of it next. -> (pass dict, problem)."""
+        key = self.agent.cfg().get("api_key")
+        if not key:
+            return None, "ما فيه مفتاح OpenAI في إعدادات الذكاء الاصطناعي"
+        fmt = {"type": "audio/pcm", "rate": 24000}
+        tries = [
+            {"model": "gpt-live-transcribe", "languages": ["ar"], "delay": "minimal", "prompt": self.NAME_PROMPT},
+            {"model": "gpt-realtime-whisper", "language": "ar"},
+            {"model": "gpt-4o-transcribe", "language": "ar", "prompt": self.NAME_PROMPT},
+        ]
+        last = ""
+        for tr in tries:
+            sess = {"type": "transcription", "audio": {"input": {"format": fmt, "transcription": tr, "turn_detection": None}}}
+            body = json.dumps({"expires_after": {"anchor": "created_at", "seconds": 120}, "session": sess}).encode()
+            req = urllib.request.Request("https://api.openai.com/v1/realtime/client_secrets", body,
+                                         {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    d = json.loads(r.read().decode() or "{}")
+                v = d.get("value") or (d.get("client_secret") or {}).get("value")
+                if v:
+                    return {"value": v, "expires_at": d.get("expires_at"), "model": tr["model"]}, None
+                last = "no value"
+            except urllib.error.HTTPError as e:
+                try:
+                    msg = str((json.loads(e.read().decode() or "{}").get("error") or {}).get("message") or "")[:160]
+                except Exception:
+                    msg = ""
+                last = "%s %s" % (e.code, msg)
+                if e.code in (401, 402, 403, 429):
+                    break
+            except Exception as e:
+                last = str(e)[:160]
+        return None, "ما قدرت أفتح الإملاء المباشر (%s)" % last[:80]
+
     def name_from_voice(self, raw, kind="name"):
         """The shop program's microphone: a person's name said at the cashier -> written (the strongest transcription
         model, the shop's key). About 4 seconds of speech: well under a tenth of a cent. -> (text, problem)."""

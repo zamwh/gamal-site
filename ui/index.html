@@ -446,9 +446,12 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 .tlock{position:absolute;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(8,7,5,.72);backdrop-filter:blur(6px);border-radius:20px}
 .tlock.on{display:flex}
 .tlock .card{max-width:520px;text-align:center;padding:28px 30px}
-.tlock h3{margin:6px 0 8px;font-size:22px}.tlock .ic{font-size:42px}
+.tlock h3{margin:6px 0 8px;font-size:22px}
 .tlock .row{justify-content:center;margin-top:14px}
-.micb{flex:none;width:46px;height:46px;border-radius:14px;border:1px solid rgba(214,168,78,.45);background:var(--glass2);color:var(--gold);font-size:20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.micb{flex:none;width:46px;height:46px;border-radius:14px;border:1px solid rgba(214,168,78,.45);background:var(--glass2);color:var(--gold);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,color .15s}
+.micb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.micb:hover{background:rgba(214,168,78,.14)}
+.tlock .ic svg{width:44px;height:44px;fill:none;stroke:var(--gold);stroke-width:1.5}
 .micb.rec{background:#b3261e;color:#fff;border-color:#b3261e;animation:micp 1s ease-in-out infinite}
 .micb.busy{opacity:.6;cursor:wait}
 @keyframes micp{50%{box-shadow:0 0 0 6px rgba(179,38,30,.25)}}
@@ -459,6 +462,9 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 .stp button:active{transform:scale(.94)}.stp b{min-width:84px;text-align:center;font:600 15px Plex}
 .ivprev{margin-top:14px}.ivprev img{display:block;width:100%;max-width:620px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.35);background:#fff}.ivprev small{display:block;margin-top:6px}
 #ivMg span{cursor:pointer}
+
+.pcm{margin-top:10px;padding:10px 14px;border-radius:12px;border:1px solid rgba(214,168,78,.35);background:rgba(214,168,78,.08);font-size:14px}
+.pcm.warn{border-color:rgba(220,120,60,.5);background:rgba(220,120,60,.1)}.pcm b{display:block;margin-bottom:2px}
 </style>
 </head>
 <body>
@@ -583,7 +589,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
       <div class="tlock" id="tlock-buy"></div>
       <div class="vh"><h2>شراء ذهب من زبون</h2></div>
       <div class="glass card">
-        <div class="grid g3"><div><label>اسم البائع *</label><div class="nmrow"><input id="bn"><button class="micb" type="button" title="قل الاسم" onclick="micName(this,'bn')">🎤</button></div></div><div><label>جواله</label><input id="bp"></div><div><label>رقم الهوية / ملاحظة</label><input id="bi"></div></div>
+        <div class="grid g3"><div><label>اسم البائع *</label><div class="nmrow"><input id="bn"><button class="micb" type="button" title="إملاء الاسم بالصوت" onclick="micName(this,'bn')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg></button></div></div><div><label>جواله</label><input id="bp"></div><div><label>رقم الهوية / ملاحظة</label><input id="bi"></div></div>
         <h3 style="margin-top:18px">القطع</h3>
         <div id="buyLines"></div>
         <button class="btn sm" onclick="addBuyLine()">+ قطعة</button>
@@ -1249,19 +1255,42 @@ const _rc=renderCart;renderCart=function(k){_rc(k);$('payAmt').textContent=$('ct
 /* customer F3 */
 async function pickCustomer(req){let rows=[];try{rows=await api('customers','')}catch(e){}
   window._custReq=req===true;
-  modal(`<h2>العميل</h2>${window._custReq?'<p class="mut" style="margin-top:-6px">اسم العميل مطلوب قبل الدفع — اكتبه أو اضغط 🎤 وقله.</p>':''}<div class="grid g2"><div><label>الاسم *</label><div class="nmrow"><input id="pcN" value="${esc($('cn').value)}" onkeydown="if(event.key==='Enter'){event.preventDefault();setCust($('pcN').value,$('pcP').value)}"><button class="micb" type="button" title="قل الاسم" onclick="micName(this,'pcN')">🎤</button></div></div><div><label>الجوال</label><input id="pcP" value="${esc($('cp').value)}" placeholder="آخر 4 أرقام تكفي" style="direction:ltr;text-align:right" oninput="pcFilter()" onkeydown="if(event.key==='Enter'&&window._pcTop){event.preventDefault();setCust(window._pcTop.name,window._pcTop.phone)}"></div></div>
+  modal(`<h2>العميل</h2>${window._custReq?'<p class="mut" style="margin-top:-6px">اسم العميل مطلوب قبل الدفع — اكتبه أو اضغط زر الميكروفون وقله.</p>':''}<div class="grid g2"><div><label>الاسم *</label><div class="nmrow"><input id="pcN" value="${esc($('cn').value)}" autocomplete="off" oninput="pcFilter()" onkeydown="if(event.key==='Enter'){event.preventDefault();pcConfirm()}"><button class="micb" type="button" title="إملاء الاسم بالصوت" onclick="micName(this,'pcN')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg></button></div></div><div><label>الجوال</label><input id="pcP" value="${esc($('cp').value)}" placeholder="آخر 4 أرقام تكفي" style="direction:ltr;text-align:right" oninput="pcFilter()" onkeydown="if(event.key==='Enter'&&window._pcTop){event.preventDefault();setCust(window._pcTop.name,window._pcTop.phone)}"></div></div>
+  <div id="pcMsg"></div>
   <div id="pcList" style="max-height:280px;overflow:auto;margin-top:10px"></div>
-  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="setCust($('pcN').value,$('pcP').value)">اعتماد</button><button class="btn" id="pcAdd" onclick="pcAdd()">+ إضافة عميل جديد</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="pcConfirm()">اعتماد</button><button class="btn" id="pcAdd" onclick="pcAdd()">+ إضافة عميل جديد</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
   window._pcRows=rows;pcFilter();setTimeout(()=>$(window._custReq&&!$('cn').value?'pcN':'pcP').focus(),30)}
 async function pcAdd(){const n=($('pcN').value||'').trim(),p=($('pcP').value||'').trim();
   if(!n){$('pcN').focus();return toast('اكتب اسم العميل',true)}
   if(p.replace(/\D/g,'').length<7){$('pcP').focus();return toast('اكتب جوال العميل (٧ أرقام على الأقل)',true)}
   try{await api('save_customer',{name:n,phone:p,notes:''});toast('تمت إضافة العميل '+n);setCust(n,p)}catch(e){}}
 function digitsOf(v){return String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g,'')}
+/* names: the same name however it is written (أ/إ/ا، ة/ه، ى/ي، تشكيل) and a near one (a letter or two apart) */
+function arNorm(v){return String(v||'').replace(/[\u064B-\u0652\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^\u0600-\u06FFa-zA-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
+function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m||!n)return m||n;let p=[...Array(n+1).keys()];
+  for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+function nameScore(q,n){q=arNorm(q);n=arNorm(n);if(!q||!n)return 0;if(q===n)return 1;if(n.startsWith(q+' ')||n.startsWith(q))return .93;if(n.includes(q))return .88;
+  const r=(x,y)=>1-lev(x,y)/Math.max(x.length,y.length);const qt=q.split(' '),nt=n.split(' ');
+  const tok=qt.reduce((a,t)=>a+Math.max(...nt.map(u=>r(t,u))),0)/qt.length;return Math.max(r(q,n),tok*.95)}
 function pcFilter(){const q=digitsOf($('pcP').value).replace(/^0+/,'');      // the last 4 digits are enough: numbers ending with them come first
-  const all=window._pcRows||[];const rows=(q?all.filter(c=>c.phone.includes(q)).sort((a,b)=>(b.phone.endsWith(q)?1:0)-(a.phone.endsWith(q)?1:0)):all).slice(0,30);
-  window._pcTop=q&&rows.length?rows[0]:null;
-  $('pcList').innerHTML=rows.map(c=>`<div class="nt" style="cursor:pointer" onclick="setCust('${esc(c.name).replace(/'/g,'')}','${c.phone}')"><div class="k">${esc((c.name||'?')[0])}</div><div><b>${esc(c.name||'بدون اسم')}</b><small>${c.phone} · ${c.invoices} فاتورة · ${fmt(c.amount)} ر.ي</small></div></div>`).join('')||'<p class="mut">ما في عميل بهذا الرقم. اكتب الاسم والجوال واضغط «إضافة عميل جديد».</p>'}
+  const nm=($('pcN')&&$('pcN').value||'').trim();const all=window._pcRows||[];let rows;
+  if(q){rows=all.filter(c=>c.phone.includes(q)).sort((a,b)=>(b.phone.endsWith(q)?1:0)-(a.phone.endsWith(q)?1:0))}
+  else if(arNorm(nm).length>=2){rows=all.map(c=>Object.assign({},c,{_s:nameScore(nm,c.name)})).filter(c=>c._s>=.62).sort((a,b)=>b._s-a._s)}
+  else rows=all;rows=rows.slice(0,30);
+  window._pcTop=q&&rows.length?rows[0]:null;window._pcHits=rows;
+  if($('pcMsg'))$('pcMsg').innerHTML='';
+  $('pcList').innerHTML=rows.map(c=>`<div class="nt" style="cursor:pointer" onclick="setCust('${esc(c.name).replace(/'/g,'')}','${c.phone}')"><div class="k">${esc((c.name||'?')[0])}</div><div><b>${esc(c.name||'بدون اسم')}</b>${c._s===1?' <span class="ok-t" style="font-size:12px">نفس الاسم</span>':c._s?' <span class="mut" style="font-size:12px">اسم قريب</span>':''}<small>${c.phone} · ${c.invoices} فاتورة · ${fmt(c.amount)} ر.ي</small></div></div>`).join('')||(q?'<p class="mut">ما في عميل بهذا الرقم. اكتب الاسم والجوال واضغط «إضافة عميل جديد».</p>':'')}
+/* «اعتماد»: a known customer by that name is taken with his number; a near name asks which; no one: «العميل غير مسجل» */
+function pcConfirm(){const n=($('pcN').value||'').replace(/\s+/g,' ').trim(),p=($('pcP').value||'').trim();
+  if(arNorm(n).length<2){$('pcN').focus();return toast('اكتب اسم العميل — ما تطلع فاتورة بدون اسم',true)}
+  if(p)return setCust(n,p);
+  const hits=(window._pcRows||[]).map(c=>Object.assign({},c,{_s:nameScore(n,c.name)})).filter(c=>c._s>=.62).sort((a,b)=>b._s-a._s);
+  const same=hits.filter(c=>c._s===1);
+  if(same.length===1)return setCust(same[0].name,same[0].phone);
+  if(hits.length){pcFilter();$('pcMsg').innerHTML=`<div class="pcm">${same.length?'فيه أكثر من عميل بنفس الاسم — اختر العميل من القائمة.':'فيه اسم قريب — اختر العميل من القائمة، أو تابع بالاسم كما هو.'}
+      <div class="row" style="margin-top:8px"><button class="btn sm" onclick="setCust($('pcN').value,'')">متابعة بالاسم كما هو</button></div></div>`;return}
+  $('pcMsg').innerHTML=`<div class="pcm warn"><b>العميل غير مسجل</b><span class="mut">«${esc(n)}» ما هو في قائمة العملاء.</span>
+      <div class="row" style="margin-top:8px"><button class="btn sm gold" onclick="$('pcP').focus();toast('اكتب جوال العميل ثم «إضافة عميل جديد»')">إضافة عميل جديد</button><button class="btn sm" onclick="setCust($('pcN').value,'')">متابعة بدون تسجيل</button></div></div>`}
 function setCust(n,p,keep){n=String(n||'').replace(/\s+/g,' ').trim();
   if(!keep&&$('pcN')&&n.length<2){$('pcN').focus();return toast('اكتب اسم العميل — ما تطلع فاتورة بدون اسم',true)}
   $('cn').value=n;$('cp').value=p||'';$('custLbl').textContent=n||p||'عميل';$('custChip').classList.toggle('on',!!(n||p));closeModal();
@@ -1646,7 +1675,7 @@ async function tillCheck(){let why='';try{const r=await window.pywebview.api.til
   ['sale','buy'].forEach(v=>{const el=$('tlock-'+v);if(!el)return;
     if(!why){el.classList.remove('on');el.innerHTML='';return}
     const open=why.startsWith('افتح');
-    el.innerHTML=`<div class="glass card"><div class="ic">${open?'🔒':'📋'}</div><h3>${open?'البيع والشراء مقفولين':'الكاشير مقفول'}</h3><p class="mut">${esc(why)}</p>
+    el.innerHTML=`<div class="glass card"><div class="ic">${open?'<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg>':'<svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM6 6h12v15H6z"/><path d="M9 12l2 2 4-4"/></svg>'}</div><h3>${open?'البيع والشراء مقفولين':'الكاشير مقفول'}</h3><p class="mut">${esc(why)}</p>
       ${open?`<div class="row"><input id="tlC-${v}" type="number" placeholder="المبلغ اللي في الدرج الآن" style="max-width:240px"><button class="btn gold" onclick="tillOpen('${v}')">فتح الوردية</button></div>`
             :`<div class="row"><button class="btn gold" onclick="go('shifts')">إغلاق الوردية</button></div>`}</div>`;
     el.classList.add('on')});
@@ -1656,13 +1685,20 @@ const _goT=go;go=function(v){_goT(v);if(v==='sale'||v==='buy')tillCheck()};
 setInterval(()=>{if(typeof USER!=='undefined'&&USER&&($('v-sale').classList.contains('on')||$('v-buy').classList.contains('on')))tillCheck()},30000);
 /* the customer's name by voice: press, say it, press again (stops by itself after 10 s) */
 let MIC=null;
+const MIC_ICON='<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg>';
+const STOP_ICON='<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" style="fill:currentColor;stroke:none"/></svg>';
+/* the name by voice: press, speak (the words appear while you speak), press again — stops by itself after 12 s */
 async function micName(btn,id){
-  if(MIC&&MIC.btn===btn){clearTimeout(MIC.t);const m=MIC;MIC=null;btn.classList.remove('rec');btn.classList.add('busy');btn.textContent='…';
-    try{const t=await api('voice_stop');if(t){$(id).value=t;$(id).focus();toast('✓ '+t)}else toast('ما سمعت اسم — قله مرة ثانية',true)}catch(e){}
-    finally{btn.classList.remove('busy');btn.textContent='🎤'}return}
-  if(MIC){return}
+  if(MIC&&MIC.btn===btn){clearTimeout(MIC.t);clearInterval(MIC.p);MIC=null;btn.classList.remove('rec');btn.classList.add('busy');
+    try{const t=await api('voice_stop');if(t){$(id).value=t;$(id).dispatchEvent(new Event('input',{bubbles:true}));$(id).focus()}else toast('ما سمعت اسم — قله مرة ثانية',true)}catch(e){}
+    finally{btn.classList.remove('busy');btn.innerHTML=MIC_ICON}return}
+  if(MIC)return;
   try{await api('voice_start')}catch(e){return}
-  btn.classList.add('rec');btn.textContent='■';MIC={btn,t:setTimeout(()=>{if(MIC&&MIC.btn===btn)micName(btn,id)},10000)};toast('🎤 قل الاسم ثم اضغط مرة ثانية')}
+  btn.classList.add('rec');btn.innerHTML=STOP_ICON;const inp=$(id);const before=inp.value;inp.value='';inp.placeholder='تكلّم الآن…';
+  MIC={btn,t:setTimeout(()=>{if(MIC&&MIC.btn===btn)micName(btn,id)},12000),
+    p:setInterval(async()=>{try{const r=await window.pywebview.api.voice_poll();const d=r&&r.ok&&r.data;if(!d||!MIC)return;
+      if(d.text&&inp.value!==d.text){inp.value=d.text;inp.dispatchEvent(new Event('input',{bubbles:true}))}}catch(e){}},150)};
+  if(before&&!inp.value)inp.dataset.before=before}
 /* the barcode reader: whatever is focused on the cashier screen, a scan goes to the invoice.
    A reader types a whole code in a few milliseconds and ends with Enter; a person never types that fast. */
 const SCN={buf:'',t0:0,last:0,el:null,start:''};

@@ -1,109 +1,310 @@
-"""The cashier's microphone (Dec 2026): say the customer's name, it is written.
+"""The cashier's microphone (Dec 2026): say the customer's name and the words appear while you speak.
 
-Recording uses Windows' own sound recorder (MCI, part of every Windows; nothing to install), 16 kHz mono, at most 12 s.
-The recording goes to the shop's own server (with the branch key the sync already uses); the server writes it with the
-shop's OpenAI key, so the key never sits on the shop computer. Every MCI call runs on one thread of its own."""
+- Sound comes from Windows' own recorder (waveIn, part of every Windows; nothing to install): 24 kHz mono, in pieces of
+  a tenth of a second.
+- Live: the shop's server hands out a short-lived pass (it keeps the shop's OpenAI key to itself); with it this program
+  streams the pieces straight to OpenAI's fastest live transcription and shows each word as it comes.
+- If the live line cannot open (no internet to OpenAI, a refused pass), nothing is lost: the whole recording goes to the
+  server when you stop and comes back written (the slower way).
+All the sound work runs on one thread of its own; the screen only asks «what is written so far?»."""
 import base64
+import io
 import json
 import os
-import queue
-import tempfile
+import socket
+import ssl
 import threading
 import time
+import urllib.parse
 import urllib.request
+import wave
 
-MAX_S = 12
-_q = queue.Queue()
-_worker = None
-_started = 0.0
-
-
-def _mci(cmd):
-    import ctypes
-    buf = ctypes.create_unicode_buffer(256)
-    err = ctypes.windll.winmm.mciSendStringW(cmd, buf, 255, 0)
-    if err:
-        msg = ctypes.create_unicode_buffer(256)
-        ctypes.windll.winmm.mciGetErrorStringW(err, msg, 255)
-        raise RuntimeError(msg.value or ("MCI %d" % err))
-    return buf.value
+RATE = 24000
+CHUNK = RATE * 2 // 10          # 100 ms of 16-bit mono
+MAX_S = 15
+LIVE_URL = "wss://api.openai.com/v1/realtime?intent=transcription"
 
 
-def _loop():
-    while True:
-        fn, box = _q.get()
+# ---------------------------------------------------------------- Windows' recorder
+class Recorder:
+    """waveIn with a ring of buffers; read() gives each finished 100 ms piece."""
+    WHDR_DONE = 1
+
+    def __init__(self, winmm=None):
+        import ctypes
+        from ctypes import wintypes
+        self.c, self.w = ctypes, wintypes
+        self.mm = winmm or ctypes.windll.winmm
+
+        class WAVEFORMATEX(ctypes.Structure):
+            _fields_ = [("wFormatTag", wintypes.WORD), ("nChannels", wintypes.WORD), ("nSamplesPerSec", wintypes.DWORD),
+                        ("nAvgBytesPerSec", wintypes.DWORD), ("nBlockAlign", wintypes.WORD), ("wBitsPerSample", wintypes.WORD),
+                        ("cbSize", wintypes.WORD)]
+
+        class WAVEHDR(ctypes.Structure):
+            _fields_ = [("lpData", ctypes.c_void_p), ("dwBufferLength", wintypes.DWORD), ("dwBytesRecorded", wintypes.DWORD),
+                        ("dwUser", ctypes.c_size_t), ("dwFlags", wintypes.DWORD), ("dwLoops", wintypes.DWORD),
+                        ("lpNext", ctypes.c_void_p), ("reserved", ctypes.c_size_t)]
+        self.WAVEHDR = WAVEHDR
+        self.fmt = WAVEFORMATEX(1, 1, RATE, RATE * 2, 2, 16, 0)
+        self.h = ctypes.c_void_p()
+        self.bufs, self.hdrs, self.i = [], [], 0
+
+    def _ok(self, rc, what):
+        if rc:
+            raise RuntimeError("%s (%d)" % (what, rc))
+
+    def start(self):
+        c = self.c
+        self._ok(self.mm.waveInOpen(c.byref(self.h), 0xFFFFFFFF, c.byref(self.fmt), 0, 0, 0), "ما فيه ميكروفون")
+        for _ in range(10):
+            b = c.create_string_buffer(CHUNK)
+            hd = self.WAVEHDR()
+            hd.lpData = c.cast(b, c.c_void_p)
+            hd.dwBufferLength = CHUNK
+            self._ok(self.mm.waveInPrepareHeader(self.h, c.byref(hd), c.sizeof(hd)), "الميكروفون")
+            self._ok(self.mm.waveInAddBuffer(self.h, c.byref(hd), c.sizeof(hd)), "الميكروفون")
+            self.bufs.append(b)
+            self.hdrs.append(hd)
+        self._ok(self.mm.waveInStart(self.h), "الميكروفون")
+
+    def read(self, timeout=0.5):
+        """The next finished piece (bytes), or None when none is ready yet."""
+        c, hd = self.c, self.hdrs[self.i]
+        end = time.time() + timeout
+        while not hd.dwFlags & self.WHDR_DONE:
+            if time.time() > end:
+                return None
+            time.sleep(0.01)
+        data = c.string_at(hd.lpData, hd.dwBytesRecorded)
+        hd.dwFlags &= ~self.WHDR_DONE
+        hd.dwBytesRecorded = 0
+        self.mm.waveInAddBuffer(self.h, c.byref(hd), c.sizeof(hd))
+        self.i = (self.i + 1) % len(self.hdrs)
+        return data
+
+    def close(self):
+        c = self.c
         try:
-            box["r"] = fn()
-        except Exception as e:
-            box["e"] = e
-        box["done"].set()
-
-
-def _run(fn, timeout=15):
-    global _worker
-    if _worker is None or not _worker.is_alive():
-        _worker = threading.Thread(target=_loop, daemon=True, name="mic")
-        _worker.start()
-    box = {"done": threading.Event()}
-    _q.put((fn, box))
-    if not box["done"].wait(timeout):
-        raise RuntimeError("الميكروفون ما رد")
-    if "e" in box:
-        raise box["e"]
-    return box.get("r")
-
-
-def start():
-    """Starts recording (an earlier one left open is dropped)."""
-    global _started
-
-    def f():
-        try:
-            _mci("close gmrec")
+            self.mm.waveInReset(self.h)
+            for hd in self.hdrs:
+                self.mm.waveInUnprepareHeader(self.h, c.byref(hd), c.sizeof(hd))
+            self.mm.waveInClose(self.h)
         except Exception:
             pass
-        _mci("open new type waveaudio alias gmrec")
-        try:
-            _mci("set gmrec time format ms bitspersample 16 channels 1 samplespersec 16000 bytespersec 32000 alignment 2")
-        except Exception:
-            pass                                 # some sound cards refuse: their own format is still fine for transcription
-        _mci("record gmrec")
-    _run(f)
-    _started = time.time()
 
 
-def stop():
-    """Stops and returns the recording as WAV bytes."""
-    path = os.path.join(tempfile.gettempdir(), "gm_name_%d.wav" % os.getpid())
+def wav_bytes(pcm):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm)
+    return buf.getvalue()
 
-    def f():
-        try:
-            _mci("stop gmrec")
-            _mci('save gmrec "%s"' % path)
-        finally:
+
+# ---------------------------------------------------------------- a small websocket (no outside library)
+class WS:
+    def __init__(self, url, headers, timeout=8):
+        u = urllib.parse.urlparse(url)
+        host, port = u.hostname, u.port or (443 if u.scheme == "wss" else 80)
+        raw = socket.create_connection((host, port), timeout)
+        self.s = ssl.create_default_context().wrap_socket(raw, server_hostname=host) if u.scheme == "wss" else raw
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = ["GET %s HTTP/1.1" % ((u.path or "/") + (("?" + u.query) if u.query else "")), "Host: %s" % host,
+               "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Key: " + key, "Sec-WebSocket-Version: 13"]
+        req += ["%s: %s" % kv for kv in headers.items()]
+        self.s.sendall(("\r\n".join(req) + "\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.s.recv(4096)
+            if not chunk:
+                raise ConnectionError("closed during handshake")
+            head += chunk
+        head, self.buf = head.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n", 1)[0]:
+            raise ConnectionError(head.split(b"\r\n", 1)[0].decode("latin-1")[:120])
+        self.wl = threading.Lock()
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            chunk = self.s.recv(65536)
+            if not chunk:
+                raise ConnectionError("closed")
+            self.buf += chunk
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def _frame(self, op, data):
+        n = len(data)
+        hdr = bytes([0x80 | op]) + (bytes([0x80 | n]) if n < 126 else
+                                    bytes([0x80 | 126]) + n.to_bytes(2, "big") if n < 65536 else bytes([0x80 | 127]) + n.to_bytes(8, "big"))
+        mask = os.urandom(4)
+        m = (mask * (n // 4 + 1))[:n]
+        body = (int.from_bytes(data, "big") ^ int.from_bytes(m, "big")).to_bytes(n, "big") if n else b""
+        with self.wl:
+            self.s.sendall(hdr + mask + body)
+
+    def send(self, obj):
+        self._frame(1, json.dumps(obj, ensure_ascii=False).encode())
+
+    def recv(self, timeout=0.2):
+        self.s.settimeout(timeout)
+        msg = b""
+        while True:
             try:
-                _mci("close gmrec")
-            except Exception:
-                pass
-        with open(path, "rb") as fh:
-            return fh.read()
-    try:
-        return _run(f)
-    finally:
+                b1, b2 = self._read(2)
+            except socket.timeout:
+                if not msg:
+                    return None
+                raise ConnectionError("cut")
+            self.s.settimeout(10)
+            op, n = b1 & 0x0F, b2 & 0x7F
+            if n == 126:
+                n = int.from_bytes(self._read(2), "big")
+            elif n == 127:
+                n = int.from_bytes(self._read(8), "big")
+            mk = self._read(4) if b2 & 0x80 else None
+            data = self._read(n)
+            if mk:
+                data = bytes(b ^ mk[i % 4] for i, b in enumerate(data))
+            if op == 8:
+                raise ConnectionError("closed by server")
+            if op == 9:
+                self._frame(10, data)
+                continue
+            if op in (0, 1, 2):
+                msg += data
+                if b1 & 0x80:
+                    return msg.decode("utf-8", "ignore")
+
+    def close(self):
         try:
-            os.remove(path)
-        except OSError:
+            self._frame(8, b"")
+        except Exception:
+            pass
+        try:
+            self.s.close()
+        except Exception:
             pass
 
 
-def cancel():
-    try:
-        _run(lambda: _mci("close gmrec"), 5)
-    except Exception:
-        pass
+# ---------------------------------------------------------------- one live dictation
+class Live:
+    def __init__(self, server_url, branch_key, recorder_factory=Recorder, live_url=LIVE_URL, opener=None):
+        self.server, self.key = server_url.rstrip("/"), branch_key
+        self.rec_factory, self.live_url = recorder_factory, live_url
+        self.opener = opener or urllib.request.urlopen
+        self.text, self.parts, self.done = "", {}, threading.Event()
+        self.pcm = bytearray()
+        self.live = False
+        self.err = ""
+        self.stop_ev = threading.Event()
+        self.ws = None
+        self.final = threading.Event()
+        self.t0 = time.time()
+
+    # the pass from the shop's server (the key stays there)
+    def _pass(self):
+        body = json.dumps({"key": self.key}).encode()
+        req = urllib.request.Request(self.server + "/api/pos/voice_live", body, {"Content-Type": "application/json"})
+        with self.opener(req, timeout=6) as r:
+            return json.loads(r.read())
+
+    def start(self):
+        self.rec = self.rec_factory()
+        self.rec.start()                          # the microphone first: a refused microphone is the first thing to say
+        threading.Thread(target=self._run, daemon=True, name="mic-live").start()
+
+    def _connect(self):
+        try:
+            p = self._pass()
+            ws = WS(self.live_url, {"Authorization": "Bearer " + p["value"]})
+            if p.get("session"):
+                ws.send({"type": "session.update", "session": p["session"]})
+            self.ws, self.live = ws, True
+            threading.Thread(target=self._listen, daemon=True, name="mic-listen").start()
+        except Exception as e:                    # no live line: the recording still goes to the server at the end
+            self.err = str(e)[:160]
+            self.live = False
+
+    def _listen(self):
+        while self.ws and not self.final.is_set():
+            try:
+                m = self.ws.recv(0.3)
+            except Exception as e:
+                self.err = self.err or str(e)[:160]
+                self.live = False
+                return
+            if not m:
+                continue
+            try:
+                ev = json.loads(m)
+            except ValueError:
+                continue
+            t = ev.get("type", "")
+            if t.endswith("input_audio_transcription.delta"):
+                self.text += ev.get("delta") or ""
+            elif t.endswith("input_audio_transcription.completed"):
+                self.text = ev.get("transcript") or self.text
+                self.final.set()
+            elif t == "error" or t.endswith("transcription.failed"):
+                self.err = str((ev.get("error") or {}).get("message") or t)[:160]
+                self.final.set()
+
+    def _run(self):
+        threading.Thread(target=self._connect, daemon=True).start()
+        sent = 0
+        try:
+            while not self.stop_ev.is_set() and time.time() - self.t0 < MAX_S:
+                piece = self.rec.read(0.3)
+                if not piece:
+                    continue
+                self.pcm += piece
+                if self.live and self.ws:          # catch up on what was recorded while the line was opening
+                    try:
+                        while sent < len(self.pcm):
+                            self.ws.send({"type": "input_audio_buffer.append",
+                                          "audio": base64.b64encode(bytes(self.pcm[sent:sent + CHUNK * 4])).decode()})
+                            sent = min(len(self.pcm), sent + CHUNK * 4)
+                    except Exception as e:
+                        self.err, self.live = str(e)[:160], False
+        finally:
+            for _ in range(3):                     # the last pieces after «stop»
+                piece = self.rec.read(0.05)
+                if piece:
+                    self.pcm += piece
+            self.rec.close()
+            if self.live and self.ws:
+                try:
+                    if sent < len(self.pcm):
+                        self.ws.send({"type": "input_audio_buffer.append", "audio": base64.b64encode(bytes(self.pcm[sent:])).decode()})
+                    self.ws.send({"type": "input_audio_buffer.commit"})
+                except Exception:
+                    self.live = False
+            self.done.set()
+
+    def poll(self):
+        return {"text": self.text.strip(), "live": self.live, "secs": round(time.time() - self.t0, 1),
+                "ended": self.done.is_set() and (self.final.is_set() or not self.live)}
+
+    def stop(self, fallback=None):
+        """Stops and returns the final words. fallback(wav) is used when the live line never worked."""
+        self.stop_ev.set()
+        self.done.wait(3)
+        if self.live:
+            self.final.wait(4)
+        if self.ws:
+            self.ws.close()
+        txt = self.text.strip()
+        if not txt and fallback and len(self.pcm) > RATE * 2 * 0.3:
+            txt = fallback(wav_bytes(bytes(self.pcm)))
+        return txt
 
 
 def transcribe(url, key, wav, kind="name", timeout=25):
+    """The slower way: the whole recording to the shop's server, written back."""
     body = json.dumps({"key": key, "audio": base64.b64encode(wav).decode(), "kind": kind}).encode()
     req = urllib.request.Request(url.rstrip("/") + "/api/pos/voice_name", body, {"Content-Type": "application/json"})
     try:
@@ -117,3 +318,31 @@ def transcribe(url, key, wav, kind="name", timeout=25):
         raise RuntimeError(msg or "السيرفر ما رد (%s)" % e.code)
     except OSError:
         raise RuntimeError("ما فيه إنترنت — اكتب الاسم بيدك")
+
+
+_cur = None
+_lock = threading.Lock()
+
+
+def start(server_url, key, **kw):
+    global _cur
+    with _lock:
+        if _cur:
+            try:
+                _cur.stop_ev.set()
+            except Exception:
+                pass
+        _cur = Live(server_url, key, **kw)
+        _cur.start()
+        return _cur
+
+
+def current():
+    return _cur
+
+
+def finish(fallback=None):
+    global _cur
+    with _lock:
+        cur, _cur = _cur, None
+    return cur.stop(fallback) if cur else ""

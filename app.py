@@ -890,41 +890,49 @@ class Api:
                                            d.get("customer_id_note", ""))
         return self._run(f)
 
-    # ---- the customer's name by voice (the microphone button next to the name)
+    # ---- the customer's name by voice: live words while speaking (the microphone button next to the name)
     def voice_start(self):
         def f():
             self._need_login()
-            import mic, sync_client
+            import sync_client
             c = sync_client._cfg(self._s)
             if not (c.get("url") and c.get("key")):
                 raise GoldError("البرنامج مو مربوط بالموقع — الصوت يحتاج الربط")
-            try:
-                mic.start()
-            except Exception as e:
-                raise GoldError("ما قدرت أفتح الميكروفون: %s" % e)
-            return True
-        return self._run(f)
+            return c
+        r = self._run(f)
+        if not r.get("ok"):
+            return r
+        import mic
+        try:
+            mic.start(r["data"]["url"], r["data"]["key"])
+        except Exception as e:
+            return {"ok": False, "error": "ما قدرت أفتح الميكروفون: %s" % e}
+        return {"ok": True, "data": True}
+
+    def voice_poll(self):
+        """What is written so far (the screen asks several times a second)."""
+        import mic
+        cur = mic.current()
+        return {"ok": True, "data": cur.poll() if cur else {"text": "", "live": False, "ended": True}}
 
     def voice_stop(self):
-        """Stops the microphone and returns the written name. The talk with the server happens outside the program's lock,
-        so nothing else waits for it."""
+        """Stops and returns the final words. The talk with the server happens outside the program's lock."""
         import mic, sync_client
         r = self._run(lambda: (self._need_login(), sync_client._cfg(self._s))[1])
         if not r.get("ok"):
             return r
         c = r["data"]
         try:
-            wav = mic.stop()
-        except Exception as e:
-            return {"ok": False, "error": "ما قدرت أسجل: %s" % e}
-        try:
-            return {"ok": True, "data": mic.transcribe(c.get("url", ""), c.get("key", ""), wav)}
+            return {"ok": True, "data": mic.finish(lambda wav: mic.transcribe(c.get("url", ""), c.get("key", ""), wav))}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
     def voice_cancel(self):
         import mic
-        mic.cancel()
+        try:
+            mic.finish(None)
+        except Exception:
+            pass
         return {"ok": True}
 
     def till_lock(self):
