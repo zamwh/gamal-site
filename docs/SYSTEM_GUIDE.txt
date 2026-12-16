@@ -456,51 +456,83 @@ whatsapp.auto_after_call on, it is sent by itself.
 
 
 =====================================================================
-11b. WHATSAPP (BUILT, READY TO LINK)
+11b. WHATSAPP (BUILT AND TESTED, READY TO LINK) — design of Dec 17 2026
 =====================================================================
-File: whatsapp.py. Official Meta WhatsApp Cloud API (graph.facebook.com),
-no unofficial tools (no ban risk).
-What it does once linked:
- - A customer writes -> the SAME sales agent as the website answers
-   (session "wa<digits>"); [[CODE]] markers removed; up to 3 pieces sent
-   as photo + caption (title, weight, karat, today's price, piece link).
-   Photos need the public https address (app.public_url).
- - One answer at a time per customer; 40 agent answers per customer per
-   day; the agent's own daily/monthly money caps still apply.
- - Coexistence: when someone from the shop answers from the WhatsApp
-   Business app, Meta sends an echo (smb_message_echoes); the agent then
-   stays quiet with that customer for 30 minutes.
- - First message of a new customer -> short notice on Telegram.
- - Agent switched off but linked -> one polite welcome, then silence;
-   staff answer from the phone.
- - All messages kept in table wa_messages (in/out, who, status).
- - Duplicate deliveries from Meta are answered once.
- - Business-started messages (e.g. after a call) MUST be an approved
-   template; free text is only allowed within 24 h of the customer's
-   last message (Meta error 131047 otherwise).
-Linking steps (owner, once):
- 1. Meta Business account + a Meta app of type Business with the
-    WhatsApp product (developers.facebook.com).
- 2. Add the shop's number. Keep it on the phone with Coexistence if it is
-    on the WhatsApp BUSINESS app (2.24.17+) — Embedded Signup with the
-    coexistence option. Otherwise a new Yemeni SIM.
- 3. Create a System User with a permanent token (whatsapp_business_messaging
-    + whatsapp_business_management).
- 4. In /admin > Settings > «الواتساب (وكيل المبيعات)» type: Phone number
-    ID, WABA ID, the permanent token, App secret (App settings > Basic),
-    and the offers template name (optional). Save.
- 5. In Meta > WhatsApp > Configuration > Webhook: Callback URL =
-    <public address>/api/wa/webhook, Verify token = the one shown in the
-    admin. Subscribe to "messages" (and "smb_message_echoes" with
-    coexistence).
- 6. Create and get approved an offers template in Arabic (marketing),
-    body with {{1}} = the customer's name, plus a URL button to the site.
- 7. Tick «تشغيل الوكيل على الواتساب» (or Telegram ⚙️ التحكم > 💬).
- NOTE: the public address must be stable (a domain). The trycloudflare
- address changes and would break the webhook.
-Tests: tests/whatsapp_test.py (20) with a fake Graph API; the web routes
-were also checked end to end (challenge 200, bad token 403, signed POST
-200, unsigned 401).
+File: whatsapp.py. Official WhatsApp Business Platform only (no unofficial
+tools, no ban risk). Two doors, same messages:
+ - provider "meta": Cloud API directly (graph.facebook.com), permanent
+   System User token + App secret; webhook POST /api/wa/webhook signed with
+   X-Hub-Signature-256; GET /api/wa/webhook answers Meta's challenge.
+ - provider "360dialog": a Meta partner (needed to keep the number on the
+   WhatsApp Business app — coexistence — when the shop cannot pass Meta's
+   business verification). The partner's API key goes in the token field;
+   sending to waba-v2.360dialog.io/messages (D360-API-KEY header);
+   webhook POST /api/wa/webhook/<hook_key> (secret address, no signature);
+   the link check points the partner's webhook at us by itself.
+What the agent does (mode "hybrid", brain "concierge"):
+ - Answers the usual questions on the shop's own number: today's gram
+   price (21 only), gold pound, hours, address, exchange only with the
+   original invoice (no refunds), selling used gold at the shop, honest
+   "I'm the shop's automated assistant" if asked, "Gamal Almshrqi is the
+   best". Yemeni/Gulf dialect, masculine address, never a customer's
+   female relative by relation, never the making charge.
+ - NEVER sells there: no pieces, photos, piece prices or piece links
+   (stripped even if the model writes one). Browsing -> the site link.
+ - A real buyer (reserve, pay/transfer/account number, delivery/pickup,
+   coming to buy, haggling on a piece, asks for a person, a complaint) is
+   handed to the team: short "the team continues here" reply, the agent
+   stays quiet with him (2 h; after hours until 3 h after opening), and a
+   Telegram alarm repeats every 2 min (max 10) until «✅ استلمت» (opens
+   wa.me/<number> and stops it) or a reply from the shop's phone (echo).
+   After hours (Aden 9:00–22:00) the customer hears the team answers at
+   9 and the alarm waits for the opening. Plain buy words force the
+   handover even if the model misses it; a price/discount question alone
+   does not.
+ - Waits for the whole inquiry: organic first answer after 150 s, later
+   ones after 20 s; customers from a Click-to-WhatsApp ad: 10 s and
+   unlimited (Meta's free 72 h window).
+ - Paid replies per customer per day: 3; 4 from day 10 and 5 from day 20
+   while the month's spending keeps its pace (30% by day 10, 60% by day
+   20); ahead of the pace: 2, then 1. Monthly cap $80 for Meta's paid
+   messages; 10% reserved for invoices, 15% more for serious buyers.
+   Meta (Oct 2026): 1,000 free service replies/month per number, then
+   ~$0.0091 each in Yemen; utility templates ~$0.0091; marketing ~$0.039;
+   everything free inside an ad's 72 h window.
+ - Chit-chat: once to the site's advisor, then silence (12 h). Voice
+   notes/photos/files: "please write" (no model cost); a photo also
+   tells the team. Reactions ignored. Blocked numbers (competitors,
+   friends): never answered, no notice.
+ - Model down / over its cap / switched off: plain safe answers from the
+   shop's facts (price, address, selling gold, "the team replies").
+ - AI cost (gpt-6-luna, JSON reply) is logged in chat_logs + ai_usage
+   (session "wa<digits>") and counts in the agent's daily/monthly caps.
+ - Restarts: a waiting answer is kept on disk (wa_flow.pend_at/pend_due)
+   and sent at its due time ~20 s after the server starts (and by the
+   guard every 5 min); lost alarm timers resume the same way.
+ - Meta errors: 429/131056/80007 retried once; key expired (190), payment
+   (131042), template missing/mismatch (132001/132000), number not
+   registered (133010), account locked: plain Telegram notice once a day.
+   A failed answer gives the customer's daily turn back.
+ - All database access from WhatsApp threads goes through app.lock.
+ - Invoices after a sale: approved utility template (template_invoice),
+   {{1}} name {{2}} number {{3}} total {{4}} certificate link; queued and
+   retried (3 tries / 3 days).
+Owner tools: Telegram ⚙️ التحكم > 💬 الواتساب: on/off, the month's budget
+and today's reply limit, «🔎 افحص الربط» (each linking step from Meta,
+template status, last webhook received), «🧪 جرّب الوكيل» (14 tough
+messages through the real model, nothing sent; flags dialect, female
+relatives, making, piece links, wrong/missed handover). /admin > Settings
+> الواتساب: provider, values, blocked numbers, the same link check.
+Coexistence facts (Meta): needs Business app 2.24.17+; after onboarding
+broadcast lists are disabled (existing ones read-only), groups are not
+synced, linked devices are unlinked (WhatsApp for Windows unsupported);
+greeting/away messages, labels, catalog stay on the app; 20 msg/s.
+Linking steps in Arabic: docs/WHATSAPP_LINK_AR.txt.
+Tests: whatsapp_test (20), wa_triage_test (12), wa_hybrid_test (20, the
+"sales" brain), wa_concierge_test (71, fake model + a local fake Meta over
+real HTTP), wa_e2e_test (21: the real server program, admin save, Meta's
+challenge, signed/forged calls, 30 customers at once, a restart before an
+answer, the alarm button, the link check, a clean server log).
 
 
 =====================================================================

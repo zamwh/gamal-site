@@ -40,7 +40,7 @@ check("1 off and not linked at first; a verify token is made", not c["enabled"] 
 ok = wa.verify_get({"hub.mode": ["subscribe"], "hub.verify_token": [c["verify_token"]], "hub.challenge": ["12345"]})
 bad = wa.verify_get({"hub.mode": ["subscribe"], "hub.verify_token": ["x"], "hub.challenge": ["12345"]})
 check("2 Meta's webhook check answers the challenge only with the right token", ok == "12345" and bad is None)
-wa.save({"phone_number_id": "111", "token": "EAAtoken1234", "app_secret": "sec", "enabled": True, "verify_token": "hack"})
+wa.save({"phone_number_id": "111", "token": "EAAtoken1234", "app_secret": "sec", "enabled": True, "mode": "sales", "verify_token": "hack"})
 check("3 saving keeps the verify token and masks the token", wa.cfg()["verify_token"] == c["verify_token"] and wa.settings_view()["token"].endswith("1234")
       and "EAAtoken" not in json.dumps(wa.settings_view()) and wa.ready())
 wa.save({"token": "••••••••1234"})

@@ -12,7 +12,8 @@ sent, cards = [], []
 wa._api = lambda body, w, kind, text, by: (sent.append((w, kind, text, by)), {"ok": True, "id": "x"})[1]
 wa._notify = lambda t: cards.append(t)
 wa.save({"phone_number_id": "1", "token": "t", "enabled": True, "triage_wait_s": 0})
-check("1 default mode is rating cases, no paid reply", wa.cfg()["mode"] == "triage" and wa.cfg()["triage_reply"] == "")
+wa.save({"mode": "triage"})
+check("1 triage mode: rating cases, no paid reply by default", wa.cfg()["mode"] == "triage" and wa.cfg()["triage_reply"] == "" and whatsapp.DEFAULT["mode"] == "hybrid")
 check("2 numbers without the country code get it", [whatsapp.to_wa(x) for x in ("770088801", "0770088801", "0551234567", "+967 770 088 801")]
       == ["967770088801", "967770088801", "966551234567", "967770088801"])
 def msg(text, frm="967771112222", mid=None):

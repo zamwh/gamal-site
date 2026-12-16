@@ -438,6 +438,24 @@ class Bot(threading.Thread):
                 with app.lock:
                     t, k = control.state_view(app, text[2:])
                 return self._edit(token, chat, mid, t, k)
+            if text == "c:wachk" and getattr(app, "wa", None):      # the WhatsApp link, step by step (reads Meta; outside the lock)
+                try:
+                    t = app.wa.check_text()
+                except Exception as e:
+                    t = "ما قدرت أفحص الربط: " + str(e)[:120]
+                return self._edit(token, chat, mid, t, control._back([[{"text": "🔁 افحص مرة ثانية", "callback_data": "c:wachk"}],
+                                                                       [{"text": "💬 الواتساب", "callback_data": "c:wa"}]]))
+            if text == "c:wareh" and getattr(app, "wa", None):      # tough customers through the real model, nothing sent on WhatsApp
+                def _run(chat=chat, token=token):
+                    try:
+                        out = app.wa.rehearse()
+                    except Exception as e:
+                        out = "ما قدرت أجرّب: " + str(e)[:150]
+                    for i in range(0, len(out), 3800):
+                        self.send(token, chat, out[i:i + 3800])
+                threading.Thread(target=_run, daemon=True).start()
+                return self._edit(token, chat, mid, "🧪 أجرّب الوكيل على 14 زبون صعب (بدون ما ينرسل شي لأحد)… النتيجة توصلك خلال دقيقة.",
+                                  control._back([[{"text": "💬 الواتساب", "callback_data": "c:wa"}]]))
             if text in ("c:tai", "c:tvo", "c:tph", "c:twa"):
                 control.toggle(app, text[3:])
                 with app.lock:

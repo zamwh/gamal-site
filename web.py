@@ -611,6 +611,13 @@ document.getElementById('wa').onclick=openWA;
                         vq = {k: x[0] for k, x in urllib.parse.parse_qs(u_q).items()}
                         staff = bool(admin.user_for(app, self.headers.get("Cookie")))
                         return self._send(200, v.status(str(vq.get("v", ""))[:40], self._vip(), staff))
+                    mt = re.fullmatch(r"/api/wa/take/(\d{6,16})/([0-9a-f]{16})", path)
+                    if mt:                              # the team's «I took it» button: stops the alarm, opens the customer's chat
+                        wa_ = getattr(app, "wa", None)
+                        to = wa_.take(mt.group(1), mt.group(2)) if wa_ else None
+                        if not to:
+                            return self._send(403, {"error": "forbidden"})
+                        return self._send(302, b"", "text/plain; charset=utf-8", "no-cache", {"Location": to})
                     if path == "/api/wa/webhook":     # Meta checks the WhatsApp webhook address once
                         wa = getattr(app, "wa", None)
                         ch = wa.verify_get(urllib.parse.parse_qs(u_q)) if wa else None
@@ -665,13 +672,14 @@ document.getElementById('wa').onclick=openWA;
                 host = self.headers.get("Host", "")
                 if origin and urllib.parse.urlparse(origin).netloc != host:
                     return self._send(403, {"error": "forbidden"})
-                if path == "/api/wa/webhook":         # Meta: WhatsApp messages (signed with the app secret, raw body)
+                mh = re.fullmatch(r"/api/wa/webhook(?:/([0-9a-f]{32}))?", path)
+                if mh:                                # Meta: WhatsApp messages (signed with the app secret, raw body); the partner: its secret address
                     wa = getattr(server.app, "wa", None)
                     raw = self.rfile.read(n)
                     if not wa:
                         return self._send(404, {"error": "not found"})
                     try:
-                        code = wa.webhook(raw, self.headers.get("X-Hub-Signature-256", ""))
+                        code = wa.webhook(raw, self.headers.get("X-Hub-Signature-256", ""), mh.group(1))
                     except Exception:
                         import traceback; traceback.print_exc()
                         code = 500
@@ -716,6 +724,11 @@ document.getElementById('wa').onclick=openWA;
                         u = admin.user_for(app, self.headers.get("Cookie"))
                         if not u:
                             return self._send(401, {"error": "سجّل الدخول"})
+                        if path == "/api/admin/wa_check":     # reads Meta / the partner: outside the lock, owner only
+                            if u["role"] != "owner" or not getattr(app, "wa", None):
+                                return self._send(403, {"error": "للمالك فقط"})
+                            rows = app.wa.check_link()
+                            return self._send(200, {"ok": all(o for o, _ in rows), "rows": [{"ok": o, "text": t} for o, t in rows]})
                         with app.lock:
                             out = admin.post(app, u, path, data)
                         return self._send(200, out)

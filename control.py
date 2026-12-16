@@ -163,7 +163,12 @@ def state_view(app, what):
     else:
         on, name, note = bool(app.phone.cfg().get("enabled", True)), "📞 المكالمات", "اتصال المستشار بالعملاء المميزين."
     btn = ("⛔ وقّفه" if on else "✅ شغّله")
-    return f"{name}: {_on(on)}\n{note}", _back([[{"text": btn, "callback_data": "c:t" + what}]])
+    rows = [[{"text": btn, "callback_data": "c:t" + what}]]
+    if what == "wa" and getattr(app, "wa", None):
+        b = app.wa.budget()
+        note += f"\nميزانية الشهر: {b['spent']:.2f}$ من {b['cap']:.0f}$ · الحد الحين {b['reply_limit']} ردود لكل زبون"
+        rows.append([{"text": "🔎 افحص الربط", "callback_data": "c:wachk"}, {"text": "🧪 جرّب الوكيل", "callback_data": "c:wareh"}])
+    return f"{name}: {_on(on)}\n{note}", _back(rows)
 
 
 def features_view(app):

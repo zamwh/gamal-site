@@ -43,7 +43,8 @@ def fake_open(req, timeout=30):
     return Resp(json.dumps({"messages": [{"id": "wamid.%d" % len(sent)}]}).encode())
 whatsapp.urllib.request.urlopen = fake_open
 wa = whatsapp.WhatsApp(app); app.wa = wa
-wa.save({"phone_number_id": "111", "token": "EAAtoken1234", "app_secret": "sec", "enabled": True})
+wa.save({"phone_number_id": "111", "token": "EAAtoken1234", "app_secret": "sec", "enabled": True, "mode": "sales"})   # the sales agent's own path
+wa.open_now = lambda c=None, ts=None: True      # (the shop's hours are tested in wa_concierge_test)
 def post(frm, text, mid):
     body = {"entry": [{"changes": [{"field": "messages", "value": {"contacts": [{"profile": {"name": "أبو محمد"}}],
             "messages": [{"from": frm, "id": mid, "type": "text", "text": {"body": text}}]}}]}]}
@@ -74,7 +75,7 @@ post("967711000003", "خلاص ابغى هذا الطقم، متى اجي؟", "m
 last = texts()[-1]
 check("8 a convinced buyer: told the shop's team continues with him, and no «button below» on WhatsApp",
       "فريق المبيعات" in last and "الزر" not in last, last)
-check("9 the owner gets a Telegram notice with a link to the customer", any("جاهز يشتري" in n and "wa.me/967711000003" in n for n in notes), notes)
+check("9 the owner gets the serious-buyer alarm with the button that opens his chat", any("زبون جاد" in n and "/api/wa/take/967711000003/" in n for n in notes), notes)
 n_asked, n_sent = len(asked), len(sent)
 post("967711000003", "طيب انتظرك", "m6"); time.sleep(0.5)
 check("10 after the hand-off the agent stays quiet with him", len(sent) == n_sent and len(asked) == n_asked, (len(sent), n_sent))

@@ -365,6 +365,8 @@ def tick(app, t=None, notify=None):
         try:                                    # invoices waiting for WhatsApp (sent once it is linked and the template approved)
             if getattr(app, "wa", None):
                 app.wa.flush_invoices()
+                app.wa.alarm_tick()
+                app.wa.pending_tick()
         except Exception as e:
             print("guard wa invoices:", e, flush=True)
     except Exception as e:
