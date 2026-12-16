@@ -1319,7 +1319,7 @@ async function closeDay(){window._closingDay=1;let d;try{d=await api('day_status
     :'<span class="mut">ما فيه وردية مفتوحة (أو انقفلت).</span>';
   modal(`<h2>🌙 إقفال اليوم</h2>${step(1,d.count==='closed','الجرد',cnt)}${step(2,!d.shift,'عدّ الدرج',cash)}
     ${step(3,d.closed,'التقرير والنسخة الاحتياطية',d.closed?'<span class="ok-t">انقفل اليوم وانرسل التقرير</span>':'<span class="mut">يوصل لصاحب المحل في تليجرام، وتنعمل نسخة احتياطية.</span>')}
-    <div class="row" style="margin-top:14px"><button class="btn gold" id="cdGo" onclick="cdFinish()">${d.count==='closed'?'إقفال اليوم وإرسال التقرير':'إقفال بدون جرد'}</button><button class="btn" onclick="window._closingDay=0;closeModal()">لاحقاً</button></div>`)}
+    <div class="row" style="margin-top:14px">${d.closed?'':`<button class="btn gold" id="cdGo" onclick="cdFinish()" ${d.count==='closed'&&!d.shift?'':'disabled title="كمّل الجرد وعدّ الدرج أولاً"'}>إقفال اليوم وإرسال التقرير</button>`}<button class="btn" onclick="window._closingDay=0;closeModal()">لاحقاً</button></div>`)}
 async function cdCash(){const c=$('cdC').value,pw=$('cdP').value;if(c===''){$('cdC').focus();return toast('اكتب المبلغ المعدود',true)}if(!pw){$('cdP').focus();return toast('اكتب كلمة سر المدير',true)}
   try{await api('shift_close',+c,'إقفال اليوم',pw);toast('تم عدّ الدرج');closeDay()}catch(e){}}
 async function cdFinish(){try{const r=await api('close_day');window._closingDay=0;

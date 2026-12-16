@@ -548,6 +548,13 @@ def close_day(s, uid):
     """The end of the day in one report: sales, grams, stocktake, cash drawer, and a backup of the shop's data."""
     s.require(uid, "owner", "manager")
     today = now()[:10]
+    # Dec 2026: no closing the day around the controls — today's stocktake finished, and the drawer counted (shift closed
+    # with the manager's password), both before the report
+    done = s.one("SELECT 1 FROM stocktakes WHERE started_at>=? AND status='closed' LIMIT 1", (today,))
+    if not done:
+        raise GoldError("لازم تسوي جرد اليوم وتنهيه قبل إقفال اليوم")
+    if current_shift(s, uid):
+        raise GoldError("لازم تعدّ الدرج وتقفل الوردية بكلمة سر المدير قبل إقفال اليوم")
     sales = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount FROM invoices
                      WHERE kind='sale' AND status='ok' AND created_at>=?""", (today,))
     grams = s.one("""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id

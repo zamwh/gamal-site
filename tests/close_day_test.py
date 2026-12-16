@@ -10,7 +10,7 @@ def setup(s, o):
     held.append(s)
 js = """(async()=>{ const w=ms=>new Promise(r=>setTimeout(r,ms)); const out={};
   await w(1300); await api('shift_open',1000);
-  await closeDay(); await w(300); out.first=document.getElementById('modal').innerText;
+  await closeDay(); await w(300); out.first=document.getElementById('modal').innerText; out.dis=document.getElementById('cdGo').disabled; try{await api('close_day');out.early='closed'}catch(e){out.early=String(e)}
   [...document.querySelectorAll('#modal button')].find(b=>b.textContent.includes('ابدأ الجرد')).click(); await w(1500);
   const codes=PIECES.filter(p=>p.status==='available').map(p=>p.code); out.n=codes.length;
   for (const c of codes.slice(0,codes.length-2)){ document.getElementById('cscan').value=c; await countScan(); await w(150) }
@@ -23,6 +23,7 @@ js = """(async()=>{ const w=ms=>new Promise(r=>setTimeout(r,ms)); const out={};
 v = k.pos(js, setup, shift=False)
 if v is not None:
     check("1 the close starts with the stocktake", "ابدأ الجرد" in v["first"] and "إقفال اليوم" in v["first"], v["first"][:200])
+    check("1b the close button is locked and the program refuses to close the day before the stocktake", v["dis"] and "جرد" in v["early"], (v["dis"], v["early"]))
     check("2 the stocktake shows «scanned X of Y» live", ("مسحت %d من %d" % (v["n"] - 2, v["n"])) in v["count"], v["count"][:200])
     check("3 after the stocktake the close comes back with it done and the missing count", "انتهى الجرد" in v["second"] and "ناقص 2" in v["second"], v["second"][:300])
     check("4 the cash drawer is counted with the manager password", "ما فيه وردية مفتوحة" in v["third"], v["third"][:300])

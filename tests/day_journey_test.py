@@ -68,6 +68,9 @@ try:
     check('11 stocktake by scanning the label links; one piece missing is reported', cl.get('ok'), cl)
     notes = s.setting('notice_outbox', []) or []
     check('12 the stocktake report waits to go to the owner', any(n.get('kind') == 'stocktake' and left[-1] in (n.get('body') or '') for n in notes), [n.get('kind') for n in notes])
+    early = api.close_day()
+    check('12b the day cannot close while the drawer is not counted (shift open)', not early.get('ok') and 'الدرج' in str(early.get('error')), early)
+    api.shift_close(0, 'إقفال اليوم', '123456')
     ds = api.day_status(); cd = api.close_day()
     check('13 close the day: sales, backup, owner told', cd.get('ok'), cd)
     out = sync_client.run_once(s, timeout=20, lock=app.lock)
