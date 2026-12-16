@@ -1,6 +1,5 @@
 """Dec 2026: exchange (no refunds) — only with the customer's original invoice (its barcode holds the number and 6 secret
-digits; a typed number, a made-up code or the piece's own barcode don't work, except the owner typing an invoice printed
-before the barcode); the difference, if any, goes back in cash with no limit: a piece bought here comes back for another — its sold weight at today's selling
+digits; a typed number, a made-up code or the piece's own barcode don't work, for anyone, the owner too); the difference, if any, goes back in cash with no limit: a piece bought here comes back for another — its sold weight at today's selling
 price of the gold plus the making he paid comes off the new bill, the piece goes back on show, the new bill can't be less, a
 seller needs the manager's password, a void undoes it, the server does the same through the sync, and the cashier's
 payment window does it with a scan."""
@@ -26,7 +25,7 @@ mgr = s.one("SELECT id FROM users WHERE role='manager'")
 check('0a the invoice\'s scan code = its number + 6 digits, read back to the number; a changed digit is not ours',
       scan0.startswith(inv0["number"]) and len(scan0) == len(inv0["number"]) + 6 and s.parse_invoice_scan(scan0) == inv0["number"]
       and s.parse_invoice_scan(scan0[:-1] + str((int(scan0[-1]) + 1) % 10)) is None and s.parse_invoice_scan(inv0["number"]) is None)
-for who, why in ((mgr["id"] if mgr else sel, 'manager'), (sel, 'seller')):
+for who, why in ((own, 'owner'), (mgr["id"] if mgr else sel, 'manager'), (sel, 'seller')):
     for bad in (inv0["number"], inv0["number"] + "123456", old):
         try:
             s.create_sale(who, [{"code": new}], "عميل", "", exchange=[{"code": old, "scan": bad}], exchange_ok=True)

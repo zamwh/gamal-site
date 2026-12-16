@@ -1010,9 +1010,9 @@ class Store:
             x = self.exchange_lookup(c, synced)
             if not x:
                 continue
-            if not synced:                    # the customer's original invoice must have been scanned: its barcode names this piece's sale
+            if not synced:                    # the customer's original invoice must have been scanned (anyone, the owner too): its barcode names this piece's sale
                 scan = str(e.get("scan") or "") if isinstance(e, dict) else ""
-                num = self.parse_invoice_scan(scan) or (scan.strip().upper() if u["role"] == "owner" and scan else None)
+                num = self.parse_invoice_scan(scan)
                 if not num or num != x["old_number"]:
                     raise GoldError("الاستبدال بالفاتورة الأصلية بس: امسح الباركود اللي تحت رقم الفاتورة")
             exch.append(x)
@@ -1102,13 +1102,13 @@ class Store:
         self.db.commit()
         return self.invoice(number)
 
-    def exchange_from_invoice(self, scan, typed_ok=False):
+    def exchange_from_invoice(self, scan):
         """The original invoice's barcode scanned for an exchange: its pieces that can still come back (sold on it, not since
-        exchanged). Only the barcode works; a typed number only when typed_ok (the owner, for an invoice printed before it)."""
-        number = self.parse_invoice_scan(scan) or (str(scan or "").strip().upper() if typed_ok else None)
+        exchanged). Only the barcode works — never a typed number, for anyone."""
+        number = self.parse_invoice_scan(scan)
         inv = self.one("SELECT id, number, customer_name, status, kind FROM invoices WHERE number=?", (number,)) if number else None
         if not inv or inv["kind"] != "sale":
-            raise GoldError("امسح الباركود اللي تحت رقم الفاتورة الأصلية" + ("" if typed_ok else " (كتابة الرقم أو باركود القطعة ما تنفع)"))
+            raise GoldError("امسح الباركود اللي تحت رقم الفاتورة الأصلية (كتابة الرقم أو باركود القطعة ما تنفع)")
         if inv["status"] != "ok":
             raise GoldError("الفاتورة %s ملغاة" % inv["number"])
         out = []

@@ -398,8 +398,8 @@ class Api:
         def f():
             uid = self._need_login()
             keys = ("code", "title", "karat", "weight", "gram_price", "making", "line_total", "old_number")
-            owner = self._s.user(uid)["role"] == "owner"
-            inv = self._s.exchange_from_invoice(code, typed_ok=owner)    # only the original invoice's barcode (the owner may type an old one)
+            self._s.user(uid)
+            inv = self._s.exchange_from_invoice(code)          # only the original invoice's barcode
             return {"invoice": inv["invoice"], "customer": inv["customer"], "scan": inv["scan"],
                     "pieces": [dict({k: x[k] for k in keys}, scan=inv["scan"]) for x in inv["pieces"]]}
         return self._run(f)
