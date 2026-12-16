@@ -10,7 +10,7 @@ All positions are in the PDF's points (1/72 inch) of one copy, the copy sitting 
 import io
 import os
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 import label_print
 
@@ -25,7 +25,7 @@ INK = (24, 20, 14)
 AR, LAT = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf"
 PER_PAGE = 8
 STAMP = os.path.join(BASE, "assets", "stamp_ring.png")
-STAMP_INK = (28, 56, 148)                # stamp-pad blue
+STAMP_INK = (24, 48, 138)                # stamp-pad blue
 
 
 def _money(v):
@@ -95,20 +95,26 @@ class _Page:
         n = ring.width
         if date:
             y, m, dd = (date.split("-") + ["", "", ""])[:3]
-            ln = label_print._line("%s/%s/%s" % (dd, m, y) if dd else date, AR, LAT, int(n * .1))
-            if ln.width > n * .56:
-                ln = ln.resize((int(n * .56), max(1, int(ln.height * n * .56 / ln.width))), Image.LANCZOS)
+            txt = "%s / %s / %s" % (dd, m, y) if dd else date
+            f = label_print._font(LAT, int(n * .072))            # day / month / year, left to right like the paper
+            ln = Image.new("L", (int(f.getlength(txt)) + 8, int(n * .15)), 255)
+            ImageDraw.Draw(ln).text((4, 4), txt, font=f, fill=0)
+            ln = ln.crop(Image.eval(ln, lambda v: 255 - v).getbbox())
+            if ln.width > n * .36:
+                ln = ln.resize((int(n * .36), max(1, int(ln.height * n * .36 / ln.width))), Image.LANCZOS)
             ring = ring.copy()
-            ring.paste(255, (int(n / 2 - ln.width / 2), int(n / 2 - ln.height / 2)), ln.point(lambda v: 255 - v))
-        size = int(300 * k)
+            ring.paste(255, (int(n / 2 - ln.width / 2), int(n * .585 - ln.height / 2)), ln.point(lambda v: 255 - v))
+        size = int(330 * k)
         ring = ring.resize((size, size), Image.LANCZOS)
-        grain = Image.effect_noise((size, size), 90).point(lambda v: 255 if v > 40 else 120)    # a little worn, like real ink
-        alpha = Image.eval(ring, lambda v: int(v * .9))
-        alpha = Image.composite(alpha, Image.eval(alpha, lambda v: int(v * .55)), grain)
+        # real ink: the pressure is uneven across the stamp (soft patches) and the pad leaves tiny dry specks
+        press = Image.effect_noise((10, 10), 50).resize((size, size), Image.BICUBIC).point(lambda v: 200 + int(v * 55 / 255))
+        grain = Image.effect_noise((size, size), 100).point(lambda v: 255 if v > 18 else 110)
+        alpha = Image.composite(ring, Image.eval(ring, lambda v: int(v * .35)), grain)
+        alpha = ImageChops.multiply(alpha, press)
         lay = Image.new("RGBA", (size, size), STAMP_INK + (0,))
         lay.putalpha(alpha)
         lay = lay.rotate(-8, expand=True, resample=Image.BICUBIC)
-        cx, cy = 470 * k, 1502 * k
+        cx, cy = 470 * k, 1522 * k
         self.img.paste(lay, (int(cx - lay.width / 2), int(cy - lay.height / 2)), lay)
 
     def stamp(self, s, color):

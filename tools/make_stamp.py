@@ -15,7 +15,7 @@ OUT = 640                       # final size (px); drawn 3x bigger and reduced
 S = OUT * 3
 C = S / 2.0
 R_OUT, R_RING_IN = .488 * S, .458 * S       # thick outer ring
-R_T_OUT, R_T_IN = .447 * S, .352 * S        # band of the curved words
+R_T_OUT, R_T_IN = .455 * S, .352 * S        # band of the curved words
 R_IN_OUT, R_IN_IN = .345 * S, .333 * S      # thin inner ring
 MS, PL = "label-messiri-700.ttf", "label-plex-lat-700.ttf"
 
@@ -75,29 +75,40 @@ def centre_text(base, text, ar, lat, h, cy):
     base.paste(255, (int(C - im.width / 2), int(cy - im.height / 2)), im)
 
 
+def ring(d, r, w):
+    d.ellipse((C - r, C - r, C + r, C + r), outline=255, width=int(w))
+
+
+def beads(d, r, n, size):
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        x, y = C + r * math.sin(a), C - r * math.cos(a)
+        d.ellipse((x - size, y - size, x + size, y + size), fill=255)
+
+
 def main():
     ink = np.zeros((S, S), np.float32)
-    arc(ink, "مجوهرات جمال المشرقي", MS, PL, True, .78, 28)
-    arc(ink, "GAMAL ALMSHRQI GOLD", MS, PL, False, .56, 28)
+    arc(ink, "مجوهرات جمال المشرقي للذهب", MS, PL, True, .74, 34)
+    arc(ink, "GAMAL ALMSHRQI GOLD & JEWELRY", MS, PL, False, .5, 34)
     img = Image.fromarray(ink.astype(np.uint8))
     d = ImageDraw.Draw(img)
-    for r0, r1 in ((R_OUT, R_RING_IN), (R_IN_OUT, R_IN_IN)):
-        d.ellipse((C - r0, C - r0, C + r0, C + r0), fill=255)
-        d.ellipse((C - r1, C - r1, C + r1, C + r1), fill=0)
-    # re-draw the words (the rings' black fill cleared the middle only; the words live between the rings)
-    img = Image.fromarray(np.maximum(np.asarray(img, np.float32), ink).astype(np.uint8))
-    d = ImageDraw.Draw(img)
+    ring(d, .495 * S, .016 * S)                        # the double outer border
+    ring(d, .468 * S, .006 * S)
+    ring(d, .338 * S, .006 * S)                        # the inner circle, with a row of beads inside it
+    beads(d, .318 * S, 72, .0042 * S)
     rm = (R_T_OUT + R_T_IN) / 2
     for sx in (-1, 1):
-        star(d, C + sx * rm, C, .03 * S)
-    # the middle: city, the date band (date added per sale), «فاتورة إلكترونية»
-    bw, by, bh = .30 * S, C, .062 * S
-    lw = max(3, int(.008 * S))
-    for yy in (by - bh, by + bh):
-        d.line((C - bw, yy, C + bw, yy), fill=255, width=lw)
-    centre_text(img, "إب - اليمن", MS, PL, .07 * S, by - bh - .085 * S)
-    centre_text(img, "فاتورة إلكترونية", MS, PL, .06 * S, by + bh + .075 * S)
-    star(d, C, by - bh - .19 * S, .028 * S)
+        star(d, C + sx * rm, C, .028 * S)
+    # the shop's mark in the middle, in the stamp's single ink
+    em = Image.open(os.path.join(BASE, "assets", "logo_emblem.png")).convert("RGBA").getchannel("A")
+    em = em.crop(em.getbbox())
+    eh = int(.25 * S)
+    em = em.resize((int(em.width * eh / em.height), eh), Image.LANCZOS)
+    img.paste(255, (int(C - em.width / 2), int(C - .285 * S)), em)
+    # the date box (the date itself is written for each sale) and the words under it
+    bw, bh, by = .205 * S, .052 * S, C + .085 * S
+    d.rounded_rectangle((C - bw, by - bh, C + bw, by + bh), radius=int(.018 * S), outline=255, width=int(.007 * S))
+    centre_text(img, "فاتورة إلكترونية معتمدة", MS, PL, .042 * S, by + bh + .06 * S)
     img = img.resize((OUT, OUT), Image.LANCZOS)
     out = Image.new("LA", (OUT, OUT), 0)
     out.putalpha(img)
