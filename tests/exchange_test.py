@@ -1,7 +1,7 @@
 """Dec 2026: exchange (no refunds) — only with the customer's original invoice (its barcode holds the number and 6 secret
 digits; a typed number, a made-up code or the piece's own barcode don't work, except the owner typing an invoice printed
 before the barcode); the difference, if any, goes back in cash with no limit: a piece bought here comes back for another — its sold weight at today's selling
-price of the gold comes off the new bill (no making back), the piece goes back on show, the new bill can't be less, a
+price of the gold plus the making he paid comes off the new bill, the piece goes back on show, the new bill can't be less, a
 seller needs the manager's password, a void undoes it, the server does the same through the sync, and the cashier's
 payment window does it with a scan."""
 import asyncio, os, sys
@@ -45,18 +45,18 @@ except GoldError as e:
     check('1 a seller without the manager\'s password can\'t exchange', 'المدير' in str(e) and s.piece(new)["status"] == "available", e)
 inv = s.create_sale(sel, [{"code": new}], "عميل", "", exchange=[{"code": old, "scan": scan0}], exchange_ok=True)
 full = round(22 * sell + 22 * 3000)
-check('2 the 20 g back at today\'s price come off (making not given back)', inv["total"] == full - round(20 * sell), (inv["total"], full))
+check('2 the 20 g at today\'s price + the making he paid (20 × 3,000) come off', inv["total"] == full - (round(20 * sell) + 60000), (inv["total"], full))
 check('3 the piece he brought back is on show again', s.piece(old)["status"] == "available")
 d = s.invoice(inv["number"])
 check('4 the new invoice lists the exchange with the old invoice', d["exchanges"] and d["exchanges"][0]["code"] == old and d["exchanges"][0]["old_number"] == inv0["number"], d["exchanges"])
 check('5 the old invoice says it was exchanged', s.invoice(inv0["number"])["exchanged_by"] == [inv["number"]])
 scan1 = s.invoice_scan_code(inv["number"])
 big = s.create_sale(own, [{"code": piece(5)}], "عميل", "", exchange=[{"code": new, "scan": scan1}])
-check('6 no limit: a much cheaper piece, the difference goes back in cash', big["total"] == round(5 * sell + 5 * 3000) - round(22 * sell), big["total"])
+check('6 no limit: a much cheaper piece, the difference goes back in cash', big["total"] == round(5 * sell + 5 * 3000) - (round(22 * sell) + 66000), big["total"])
 s.void_invoice(own, big["number"], "تجربة")
 # a small leftover goes back in cash: 22 g brought back, 21.5 g taken (no making)
 small = s.add_piece(own, "عقد", 21, 21.5, "gram", 0, s.branches()[0]["id"])["code"]
-back_exp = round(22 * sell) - round(21.5 * sell)
+back_exp = round(22 * sell) + 66000 - round(21.5 * sell)
 try:
     s.create_sale(own, [{"code": small}], "عميل", "", exchange=[{"code": new, "scan": scan1}], pay_method="credit")
     check('6b money back is cash only (not on credit)', False)
@@ -65,7 +65,7 @@ except GoldError as e:
 inv_b = s.create_sale(own, [{"code": small}], "عميل", "", exchange=[{"code": new, "scan": scan1}])
 db_ = s.invoice(inv_b["number"])
 check('6c a small leftover goes back: the bill is negative (cash out of the drawer), and the invoice says «يُرد للعميل»',
-      0 < back_exp <= sell and inv_b["total"] == -back_exp and db_["words"].startswith("يُرد للعميل"), (inv_b["total"], back_exp))
+      0 < back_exp and inv_b["total"] == -back_exp and db_["words"].startswith("يُرد للعميل"), (inv_b["total"], back_exp))
 import zxingcpp
 pg_ = invoice_render.render(db_, 300, ("customer",))[0]
 check('6d the printed invoice\'s barcode reads as its number + the secret digits', db_["scan"] in [r.text for r in zxingcpp.read_barcodes(pg_)]
@@ -113,7 +113,7 @@ async def m():
         await pg.click('#payExch .ptr-open'); await pg.wait_for_timeout(200)
         await pg.fill('#exC', s.invoice_scan_code(vo["number"])); await pg.press('#exC', 'Enter'); await pg.wait_for_timeout(700)
         t1 = await pg.evaluate("+$('payBig').textContent.replace(/[^0-9]/g,'')")
-        check('12 scanning the invoice\'s barcode (one piece on it): its 15 g at today\'s price come off, nothing paid yet', t0 - t1 == round(15 * sell) and await pg.evaluate("$('mbg').style.display") == 'flex', (t0, t1))
+        check('12 scanning the invoice\'s barcode (one piece on it): its 15 g at today\'s price + its making come off, nothing paid yet', t0 - t1 == round(15 * sell) + 45000 and await pg.evaluate("$('mbg').style.display") == 'flex', (t0, t1))
         await pg.click("#payBtns button >> nth=0"); await pg.wait_for_timeout(1500)
         inv = s.one("SELECT * FROM invoices WHERE kind='sale' ORDER BY created_at DESC LIMIT 1")
         check('13 paid: the net total, the piece he brought back on show', inv["total"] == t1 and s.piece(o)["status"] == "available")

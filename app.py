@@ -397,7 +397,7 @@ class Api:
         """A sold piece brought back for exchange: what the customer gets for it (its weight at today's price)."""
         def f():
             uid = self._need_login()
-            keys = ("code", "title", "karat", "weight", "gram_price", "line_total", "old_number")
+            keys = ("code", "title", "karat", "weight", "gram_price", "making", "line_total", "old_number")
             owner = self._s.user(uid)["role"] == "owner"
             inv = self._s.exchange_from_invoice(code, typed_ok=owner)    # only the original invoice's barcode (the owner may type an old one)
             return {"invoice": inv["invoice"], "customer": inv["customer"], "scan": inv["scan"],

@@ -1123,7 +1123,7 @@ class Store:
 
     def exchange_lookup(self, code, synced=False):
         """A piece the customer bought here and brings back for another: its sold weight × today's selling price of
-        the gold (no making back). None on the server's copy when the piece isn't found there as sold."""
+        the gold, plus the making he paid for it, as it was. None on the server's copy when the piece isn't found there as sold."""
         code = str(code or "").strip().upper()
         p = self.one("SELECT * FROM pieces WHERE code=?", (code,))
         if not p:
@@ -1134,7 +1134,7 @@ class Store:
             if synced:
                 return None
             raise GoldError(f"القطعة {code} مو مباعة (حالتها الآن في المحل)")
-        it = self.one("""SELECT ii.weight, ii.karat, i.id inv_id, i.number FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+        it = self.one("""SELECT ii.weight, ii.karat, ii.making, i.id inv_id, i.number FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                          WHERE ii.piece_id=? AND i.kind='sale' AND i.status='ok' ORDER BY i.created_at DESC LIMIT 1""", (p["id"],))
         w = round(float(it["weight"] if it else p["weight"]), 3)
         k = int(it["karat"] if it else p["karat"])
@@ -1144,8 +1144,9 @@ class Store:
             if not synced:
                 raise
             gp = 0
+        mk = round(float(it["making"] or 0)) if it else 0      # the making he paid for it comes back as it was
         return {"code": code, "piece_id": p["id"], "title": p.get("title") or p["type"], "karat": k, "weight": w, "gram_price": gp,
-                "line_total": round(w * gp), "old_invoice_id": it["inv_id"] if it else None, "old_number": it["number"] if it else ""}
+                "making": mk, "line_total": round(w * gp) + mk, "old_invoice_id": it["inv_id"] if it else None, "old_number": it["number"] if it else ""}
 
     def _trade_lines(self, u, trade_in, synced=False):
         """The customer's old gold against the sale: [{karat, weight, gram_price?, note?}] -> checked lines. The price is
