@@ -57,6 +57,15 @@ async def m():
         names = await pg.eval_on_selector_all('#links a .t b', 'e=>e.map(x=>x.textContent)')
         check('9 after the owner saves the channel link it appears second; an empty TikTok is left out', st == 200 and names == ['واتساب', 'قناة الواتساب', 'فيسبوك', 'إنستغرام', 'الموقع الإلكتروني'], (st, names))
         await pg.wait_for_timeout(2500); await pg.screenshot(path='/tmp/contact_phone2.png')
+        import core
+        st_ = core.Store('demo', DATA); core.set_feature(st_, 'contact_site', False); st_.db.close()
+        await pg.goto(U + '/C'); await pg.wait_for_timeout(500)
+        names = await pg.eval_on_selector_all('#links a .t b', 'e=>e.map(x=>x.textContent)')
+        check('10 the owner switches «زر الموقع» off (Telegram features): the website button is gone', 'الموقع الإلكتروني' not in names and 'واتساب' in names, names)
+        st_ = core.Store('demo', DATA); core.set_feature(st_, 'contact_site', True); st_.db.close()
+        await pg.goto(U + '/C'); await pg.wait_for_timeout(500)
+        names = await pg.eval_on_selector_all('#links a .t b', 'e=>e.map(x=>x.textContent)')
+        check('11 ...and back on: it is there again', names[-1] == 'الموقع الإلكتروني', names)
         await b.close()
 try:
     asyncio.run(m())

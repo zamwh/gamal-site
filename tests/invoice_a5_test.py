@@ -112,7 +112,7 @@ check('20 search by part of the number, by the customer\'s name or phone, by day
 
 # ---- WhatsApp share
 u = api.invoice_share(inv['number'])['data']
-check('21 not linked to the server: WhatsApp opens the customer\'s chat with the total', u.startswith('https://wa.me/967777123456?text=') and 'الإجمالي' in urllib.parse.unquote(u), u[:80])
+check('21 not linked to the server: WhatsApp opens the customer\'s chat with the total', u.startswith('https://api.whatsapp.com/send?phone=967777123456&text=') and 'الإجمالي' in urllib.parse.unquote(u), u[:80])
 s.set_setting('sync', dict(s.setting('sync', {}) or {}, url='https://almshrqigold.com', key='BRANCHKEY123'))
 import sync_client
 c0 = sync_client._cfg(s)
@@ -138,13 +138,16 @@ check('26b a sale named «-PS000777-7599b6de71» still shows as PS000777', IL.sh
 num, msg, _ = V.search(s, 'ps000777')
 check('27 typing the paper\'s number finds the invoice', num == inv['number'], (num, msg))
 iv, cap, btn = V.card(s, inv['number'])
-wab = [b for b in btn if b.get('url', '').startswith('https://almshrqigold.com/w/')]
-check('28 the card: paper number, customer, total, one «📤 واتساب العميل» button that opens the signed copy page (no picture, no link)',
-      iv['number'] == 'PS000777' and 'محمد أحمد' in cap and wab and wab[0]['text'] == '📤 واتساب العميل'
-      and wab[0]['url'] == 'https://almshrqigold.com/w/%s/%s' % (inv['number'], IL.sig(s.setting('secret'), 'w:' + inv['number'])), (cap, btn))
-t = V.wa_text(iv)
-check('28b the WhatsApp message: thanks, «ملبوس العافية», the invoice number, the follow link, no invoice link',
-      'شكراً لزيارتكم' in t and 'ملبوس العافية' in t and 'PS000777' in t and 'almshrqigold.com/c' in t and '/i/' not in t and V.wa_url(iv).startswith('https://wa.me/967777123456?text='), t)
+import urllib.parse as _up
+wab = [b for b in btn if b.get('url', '').startswith('https://api.whatsapp.com/send?phone=967777123456&text=')]
+msg_txt = _up.unquote(wab[0]['url'].split('text=', 1)[1]) if wab else ''
+link = IL.customer_url(s, inv['number'], 'PS000777')
+check('28 the card: paper number, customer, total, one «📤 واتساب العميل» button straight to the customer chat with the message and his invoice link',
+      iv['number'] == 'PS000777' and 'محمد أحمد' in cap and wab and wab[0]['text'] == '📤 واتساب العميل' and link in msg_txt
+      and re.search(r'https://almshrqigold\.com/i/PS000777/[0-9a-f]{12}', msg_txt), (cap, btn))
+t = V.wa_text(iv, link)
+check('28b the WhatsApp message: thanks, «ملبوس العافية», the invoice number with its link, the follow link',
+      'شكراً لزيارتكم' in t and 'ملبوس العافية' in t and 'PS000777' in t and 'almshrqigold.com/c' in t and link in t and IL.check(list((s.setting('pos_keys', {}) or {}).values()), 'PS000777', link.rsplit('/', 1)[1]), t)
 class App2: pass
 a2 = App2(); a2.lock = threading.RLock(); a2.store = s; a2.public_url = 'https://x'
 bot = telegram_bot.Bot.__new__(telegram_bot.Bot); bot.app = a2; bot.inv_wait = {}
@@ -154,17 +157,18 @@ bot.upload = lambda token, method, fields, files: out.append(('upload:' + method
 bot.send = lambda token, chat, text, buttons=None, markup=None: out.append(('send', text, markup))
 for cb in ('v:menu', 'v:cal', 'v:m:' + today[:7], 'v:d:' + today, 'v:last', 'v:i:' + inv['number'], 'v:p:' + inv['number'], 'v:m:junk', 'v:d:junk', 'v:i:NOPE'):
     bot._invoices('T', 111, cb, 9)
-cards = [o for o in out if o[0] == 'send' and '/w/' in json.dumps(o[2] or {})]
+cards = [o for o in out if o[0] == 'send' and 'api.whatsapp.com' in json.dumps(o[2] or {})]
 check('29 pressing the buttons: the invoice comes as a card with the WhatsApp button (no picture in the chat), junk never crashes',
       cards and not [o for o in out if o[0] == 'upload:sendPhoto'] and out[-1][0] == 'send' and 'ما قدرت' in out[-1][1], [o[0] for o in out])
 out.clear(); bot.inv_wait[111] = time.time(); bot._invoice_search('T', 111, 'PS000777')
-check('30 a typed number opens the invoice card', out and out[0][0] == 'send' and '/w/' in json.dumps(out[0][2]))
+check('30 a typed number opens the invoice card', out and out[0][0] == 'send' and 'api.whatsapp.com' in json.dumps(out[0][2]))
 got_cb = []
 s.invoice_cb = got_cb.append
 import pos_sync
 k0 = pos_sync.keys(s, own)[0]['key']
 c9 = s.one("SELECT code FROM pieces WHERE status='available' LIMIT 1")['code']
 import base64 as _b64
+import datetime as dt
 _pic = R.png_small(iv)
 pos_sync.sync(s, {'key': k0, 'sales': [{'ref': '-PS000888-abcdef1234', 'codes': [c9], 'items': [{'code': c9}], 'customer': 'ج', 'phone': '', 'number': 'PS000888', 'pic': _b64.b64encode(_pic).decode()}]})
 check('30b every sale from the shop sends its invoice card to the staff', len(got_cb) == 1 and IL.shop_number(s, got_cb[0]) == 'PS000888', got_cb)
@@ -202,9 +206,36 @@ try:
     wsig = IL.sig(sec, 'w:' + iv2['number'])
     w1 = get('/w/%s/%s' % (iv2['number'], wsig)); w2 = get('/w/%s/%s.png' % (iv2['number'], wsig))
     check('35b the staff page: the picture, «انسخ الفاتورة وافتح واتساب», and the customer\'s chat with the thank-you message',
-          w1[0] == 200 and 'انسخ الفاتورة وافتح واتساب'.encode() in w1[2] and b'wa.me/967777000111' in w1[2] and b'ClipboardItem' in w1[2]
+          w1[0] == 200 and 'انسخ الفاتورة وافتح واتساب'.encode() in w1[2] and b'api.whatsapp.com/send?phone=967777000111' in w1[2] and b'ClipboardItem' in w1[2]
           and w2[0] == 200 and w2[2][:4] == b'\x89PNG', (w1[:2], w2[:2]))
     check('35c a wrong signature: not found', get('/w/%s/000000000000' % iv2['number'])[0] == 404)
+    # the shop's own PDF kept 60 days, then the link says it expired (the shop keeps every invoice)
+    st2_ = core.Store('demo', DATA)
+    pdf_raw = R.pdf_e(dict(st2_.invoice(iv2['number']), number='PS000123'))
+    IL.keep_pic(st2_, iv2['number'], pdf_raw, 'pdf')
+    got_pdf = get('/i/PS000123/' + sg + '.pdf')
+    check('35d the link serves the PDF the shop sent (with the stamp), not one drawn again', got_pdf[0] == 200 and got_pdf[2] == pdf_raw and pdf_raw[:5] == b'%PDF-')
+    page = get('/i/PS000123/' + sg)
+    check('35e the invoice page shows a preview for WhatsApp (picture and title) and a PDF download', b'og:image' in page[2] and 'تحميل الفاتورة PDF'.encode() in page[2])
+    old = time.time() - 61 * 86400
+    for ext in ('pdf', 'png'):
+        fp = IL.pic_path(st2_, iv2['number'], ext)
+        if os.path.exists(fp): os.utime(fp, (old, old))
+    gone = IL.prune(st2_)
+    check('35f files older than 60 days leave the server by themselves', gone >= 1 and not os.path.exists(IL.pic_path(st2_, iv2['number'], 'pdf')), gone)
+    dd = os.path.join(st2_.base_dir, 'inv_pics'); os.makedirs(dd, exist_ok=True)
+    for i in range(6):
+        with open(os.path.join(dd, 'X%d.png' % i), 'wb') as fh: fh.write(b'\x89PNG' + b'0' * 1000)
+        os.utime(os.path.join(dd, 'X%d.png' % i), (time.time() - 100 + i, time.time() - 100 + i))
+    with open(os.path.join(dd, 'half.png.tmp'), 'wb') as fh: fh.write(b'x')
+    os.utime(os.path.join(dd, 'half.png.tmp'), (time.time() - 7200, time.time() - 7200))
+    with open(os.path.join(dd, 'junk.exe'), 'wb') as fh: fh.write(b'x')
+    IL.prune(st2_, max_bytes=3500)
+    left = sorted(os.listdir(dd))
+    check('35f2 strict: a size ceiling removes the oldest first, half-written and foreign files go too', left == ['X3.png', 'X4.png', 'X5.png'], left)
+    st2_.db.execute("UPDATE invoices SET created_at=? WHERE number=?", ((dt.date.today() - dt.timedelta(days=70)).isoformat() + ' 10:00:00', iv2['number'])); st2_.db.commit(); st2_.db.close()
+    exp = get('/i/PS000123/' + sg)
+    check('35g after 60 days the link says it expired and to ask the shop for a new copy', exp[0] == 200 and 'انتهت صلاحية'.encode() in exp[2] and get('/i/PS000123/' + sg + '.pdf')[0] == 404, exp[2][:200])
     sg9 = IL.sig('KEY-XYZ', 'PS009999')
     w = get('/i/PS009999/' + sg9)
     check('35 a sale not synced yet: «it arrives in minutes», the page refreshes itself', w[0] == 200 and 'دقائق'.encode() in w[2] and b'refresh' in w[2])
@@ -246,7 +277,7 @@ async def ui():
         await pg.wait_for_timeout(800)
         await pg.evaluate("window.__c=[]; sendWA()"); await pg.wait_for_timeout(600)
         c = await pg.evaluate("__c")
-        check('44 the WhatsApp button opens WhatsApp with the invoice', c and c[0][0] == 'open_url' and c[0][1].startswith('https://wa.me/'), c)
+        check('44 the WhatsApp button opens WhatsApp with the invoice', c and c[0][0] == 'open_url' and c[0][1].startswith('https://api.whatsapp.com/send?'), c)
         await pg.evaluate("window.__r='printer_unavailable'; window.__d=0; doPrint()"); await pg.wait_for_timeout(300)
         check('45 a stopped printer is said plainly', 'مطفأة' in await pg.inner_text('#toast'))
         check('46 no script errors', not errs, errs[:3])

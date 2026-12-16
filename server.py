@@ -124,12 +124,22 @@ def main():
     app.store.price_cb = app.bot.price_posted    # every new gold price is posted in the shop's channel
     app.store.sold_cb = app.bot.channel_sold     # a sold piece's post in the shop's channel becomes "تم البيع"
     app.agent.notify = app.bot.notify            # complaints from customers and the assistant's spending cap reach the owner
+    try:                                         # strict: old electronic invoices are cleared at every start too
+        import invoice_link
+        invoice_link.prune(app.store)
+    except Exception as e:
+        guard.report("invoice files", e)
     while True:
         time.sleep(3600)
         try:
             guard.daily_backup(app)
         except Exception as e:
             guard.report("daily backup", e)
+        try:                                     # electronic invoices older than 60 days leave the server (the shop keeps them)
+            import invoice_link
+            invoice_link.prune(app.store)
+        except Exception as e:
+            guard.report("invoice files", e)
 
 
 if __name__ == "__main__":

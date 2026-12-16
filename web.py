@@ -488,7 +488,7 @@ document.getElementById('wa').onclick=openWA;
                         if server.limited(self._ip(), "api"):
                             return self._send(429, {"error": "too many requests"})
                         with app.lock:
-                            keys = list((app.store.setting("pos_keys", {}) or {}).values())
+                            keys = list((app.store.setting("pos_keys", {}) or {}).values()) + [str(app.store.setting("secret", "") or "")]
                             ok = invoice_link.check(keys, mi.group(1), mi.group(2))
                             inv = invoice_link.find(app.store, mi.group(1)) if ok else None
                         if not ok:
@@ -499,35 +499,56 @@ document.getElementById('wa').onclick=openWA;
                                                     '<body style="font-family:Tahoma,sans-serif;background:#050403;color:#f2eadb;display:grid;place-items:center;min-height:90vh;text-align:center">'
                                                     '<p>الفاتورة توصل خلال دقائق، الصفحة تتحدث لحالها.</p></body></html>').encode(),
                                               "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
+                        import importlib.util
+                        srvno = inv.get("server_number") or inv["number"]
+                        kept_pdf = invoice_link.stored_pic(app.store, srvno, "pdf")
+                        kept_png = invoice_link.stored_pic(app.store, srvno, "png")
+                        can_draw = importlib.util.find_spec("PIL") is not None
+                        old = str(inv.get("created_at") or "")[:10] < (dt.date.today() - dt.timedelta(days=invoice_link.KEEP_DAYS)).isoformat()
+                        if (old and not (kept_pdf or kept_png)) or not (kept_pdf or kept_png or can_draw):
+                            if mi.group(3):
+                                return self._send(404, {"error": "expired"})
+                            return self._send(200, ('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                                                    '<meta name="robots" content="noindex"><title>الفاتورة</title></head>'
+                                                    '<body style="font-family:Tahoma,sans-serif;background:#050403;color:#f2eadb;display:grid;place-items:center;min-height:90vh;text-align:center;padding:20px">'
+                                                    '<div><p style="font-size:19px">انتهت صلاحية رابط الفاتورة %s.</p><p style="color:#bba980">اطلب نسخة جديدة من مجوهرات جمال المشرقي، فواتيرك محفوظة عندنا.</p></div></body></html>' % inv["number"]).encode(),
+                                              "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
                         if mi.group(3) == ".pdf":
-                            import invoice_render
-                            return self._send(200, invoice_render.pdf(inv, ("customer",)), "application/pdf", "no-store",
+                            if not kept_pdf:
+                                import invoice_render
+                                kept_pdf = invoice_render.pdf_e(inv)
+                            return self._send(200, kept_pdf, "application/pdf", "private, max-age=3600",
                                               {"Content-Disposition": 'inline; filename="invoice-%s.pdf"' % inv["number"], "X-Robots-Tag": "noindex"})
                         if mi.group(3) == ".png":
-                            kept = invoice_link.stored_pic(app.store, inv.get("server_number") or inv["number"])
-                            if not kept:
+                            if not kept_png:
                                 import invoice_render
-                                kept = invoice_render.png(inv, "customer", 1700)
-                            return self._send(200, kept, "image/png", "no-store", {"X-Robots-Tag": "noindex"})
+                                kept_png = invoice_render.png(inv, "customer", 1600)
+                            return self._send(200, kept_png, "image/png", "private, max-age=3600", {"X-Robots-Tag": "noindex"})
                         base = "/i/%s/%s" % (mi.group(1), mi.group(2))
+                        full = core.SITE_DEFAULT + base
                         page = ('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-                                '<meta name="robots" content="noindex,nofollow"><title>فاتورة %s · جمال المشرقي للذهب والمجوهرات</title>'
+                                '<meta name="robots" content="noindex,nofollow"><title>فاتورة %(no)s · مجوهرات جمال المشرقي</title>'
+                                '<meta property="og:title" content="فاتورة %(no)s · مجوهرات جمال المشرقي"><meta property="og:description" content="فاتورتك الإلكترونية — ملبوس العافية">'
+                                '<meta property="og:image" content="%(full)s.png"><meta property="og:type" content="website">'
                                 '<style>body{margin:0;background:#050403;color:#f2eadb;font-family:Tahoma,sans-serif;text-align:center;padding:14px}'
                                 'img{display:block;width:100%%;max-width:1100px;margin:0 auto;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5)}'
-                                'a{display:inline-block;margin:16px 6px 4px;padding:12px 22px;border-radius:12px;background:#d9b872;color:#1a1205;text-decoration:none;font-weight:700}</style></head>'
-                                '<body><img src="%s.png" alt="فاتورة %s"><a href="%s.pdf">تحميل الفاتورة PDF</a></body></html>'
-                                % (inv["number"], base, inv["number"], base))
+                                'a{display:inline-block;margin:16px 6px 4px;padding:13px 24px;border-radius:12px;background:#d9b872;color:#1a1205;text-decoration:none;font-weight:700}</style></head>'
+                                '<body><img src="%(base)s.png" alt="فاتورة %(no)s"><a href="%(base)s.pdf" download="invoice-%(no)s.pdf">تحميل الفاتورة PDF</a></body></html>'
+                                % {"no": inv["number"], "base": base, "full": full})
                         return self._send(200, page.encode(), "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
                     if path in ("/c", "/C", "/c/", "/C/"):    # «تواصل معنا»: reached only from the QR on the printed invoice
                         with open(os.path.join(SITE_DIR, "contact.html"), "rb") as f:
                             html = f.read()
+                        site_on = True
                         try:
                             with app.lock:
                                 lk = dict(app.store.setting("links", {}) or {})
+                                site_on = core.features(app.store).get("contact_site", True)
                         except Exception:
                             lk = {}
                         lk = {k: str(v) for k, v in lk.items() if k in ("whatsapp", "wa_channel", "facebook", "tiktok", "instagram", "gmaps")}
-                        lk["site"] = "https://" + core.SITE_DOMAINS[0]
+                        if site_on:                        # the owner shows or hides the website button (Telegram «🧩 الميزات»)
+                            lk["site"] = "https://" + core.SITE_DOMAINS[0]
                         html = html.replace(b"__LINKS__", json.dumps(lk).replace("</", "<\\/").encode())
                         return self._send(200, html, "text/html; charset=utf-8", "no-cache", {"X-Robots-Tag": "noindex, nofollow"})
                     if path == "/scene":        # standalone cinematic scroll prototype

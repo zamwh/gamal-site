@@ -103,17 +103,26 @@ def _has_refs(store):
     return bool(store.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pos_refs'"))
 
 
-def wa_text(inv):
-    """The message the customer gets with the invoice picture (agreed with the owner, Dec 2026)."""
-    name = str(inv.get("customer_name") or "").strip()
-    return ("أهلاً%s 🌹\n"
-            "شكراً لزيارتكم مجوهرات جمال المشرقي، ملبوس العافية ✨\n"
-            "مرفقة لك فاتورتك رقم %s.\n"
-            "تابع أحدث التصاميم والعروض أول بأول: %s/c\n"
-            "نتشرف بزيارتكم مرة ثانية قريباً.") % ((" " + name) if name else "", inv["number"], core.SITE_DEFAULT)
+LINE = "━━━━━━━━━━━━━━"
 
 
-def wa_url(inv):
+def wa_text(inv, link=""):
+    """The message the customer gets with his invoice (Dec 2026, laid out for WhatsApp: bold with *…*, a few fine emoji)."""
+    name = " ".join(str(inv.get("customer_name") or "").split())
+    out = ["✨ *مجوهرات جمال المشرقي* ✨", LINE, "",
+           ("أهلاً وسهلاً *%s* 🌹" % name) if name else "أهلاً وسهلاً بك 🌹", "",
+           "شكراً لزيارتكم، ونتمنى لكم *ملبوس العافية* 💍", "",
+           "🧾 *فاتورتك رقم:* %s" % inv["number"]]
+    if link:
+        out += ["📄 لعرض الفاتورة وتحميلها:", link]
+    out += ["", LINE,
+            "💎 تابع أحدث التصاميم والعروض أول بأول:", "%s/c" % core.SITE_DEFAULT, "",
+            "🤍 نتشرف بزيارتكم مرة ثانية"]
+    return "\n".join(out)
+
+
+def wa_url(inv, link=""):
+    """WhatsApp's own «send» address: unlike wa.me, it keeps the emoji intact on iPhone."""
     ph = re.sub(r"\D", "", str(inv.get("customer_phone") or ""))
     if ph.startswith("00"):
         ph = ph[2:]
@@ -121,7 +130,8 @@ def wa_url(inv):
         ph = "967" + ph[1:]
     elif len(ph) == 9:
         ph = "967" + ph
-    return ("https://wa.me/%s?text=" % ph if ph else "https://wa.me/?text=") + urllib.parse.quote(wa_text(inv))
+    q = ("phone=%s&" % ph if ph else "") + "text=" + urllib.parse.quote(wa_text(inv, link), safe="")
+    return "https://api.whatsapp.com/send?" + q
 
 
 def staff_page(store, server_number):
@@ -131,8 +141,8 @@ def staff_page(store, server_number):
 
 
 def card(store, server_number):
-    """(invoice with the paper's number, text, buttons) for one invoice: no picture in the chat, one button that copies it
-    and opens the customer's WhatsApp with the thank-you message."""
+    """(invoice with the paper's number, text, buttons) for one invoice: no picture in the chat, one button that opens the
+    customer's WhatsApp with the thank-you message and the link to his invoice."""
     inv = dict(store.invoice(server_number))
     no = invoice_link.shop_number(store, server_number)
     inv["number"] = no
@@ -140,9 +150,10 @@ def card(store, server_number):
            "العميل: %s" % (inv.get("customer_name") or "—") + (" · %s" % inv["customer_phone"] if inv.get("customer_phone") else " · (ما فيه جوال: تختار المحادثة بنفسك)"),
            "القطع: %d · الإجمالي: %s ريال" % (len(inv.get("items") or []), _n(inv.get("total"))),
            "التاريخ: %s" % str(inv.get("created_at") or "")[:16],
-           "", "📤 اضغط «واتساب العميل» ← «انسخ الفاتورة وافتح واتساب» ← الصق وأرسل."]
-    # a plain link, not a Telegram mini app: on iPhone Telegram's mini apps may not copy pictures, Safari (and Chrome) can
-    buttons = [{"text": "📤 واتساب العميل", "url": staff_page(store, server_number)}]
+           "", "📤 اضغط «واتساب العميل»: تنفتح محادثة العميل والرسالة ورابط فاتورته جاهزين — اضغط إرسال."]
+    # Dec 2026: the customer gets a link to his invoice (PDF on the shop's site, kept 60 days): one tap opens his
+    # WhatsApp with the message and the link ready — nothing to copy or paste
+    buttons = [{"text": "📤 واتساب العميل", "url": wa_url(inv, invoice_link.customer_url(store, server_number, no))}]
     day = str(inv.get("created_at") or "")[:10]
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         buttons.append({"text": "↩️ فواتير %s" % day, "callback_data": "v:d:" + day})

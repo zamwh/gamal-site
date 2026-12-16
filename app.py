@@ -835,7 +835,48 @@ class Api:
                 bal = cards.spend(s, uid, gift, pay, inv["number"])
                 inv = dict(inv, card_paid=pay, card_balance=bal, card_number=cards.find(s, gift)["number"])
             return inv
-        return self._run(f)
+        r = self._run(f)
+        if r.get("ok") and r["data"].get("number"):           # the electronic invoice goes into the shop's invoice folder
+            threading.Thread(target=self._archive_invoice, args=(r["data"]["number"],), daemon=True).start()
+        return r
+
+    # ---- the shop's own folder of electronic invoices (every one, kept on this computer; the server keeps 60 days)
+    def _invoice_dir(self):
+        with self._app.lock:
+            d = str(self._s.setting("invoice_dir", "") or "")
+        return d or os.path.join(os.path.expanduser("~"), "Documents", "فواتير جمال المشرقي")
+
+    def _archive_path(self, inv):
+        return os.path.join(self._invoice_dir(), str(inv.get("created_at") or "")[:7] or "other", "%s.pdf" % inv["number"])
+
+    def _archive_invoice(self, number):
+        try:
+            import invoice_render
+            with self._app.lock:
+                inv = self._s.invoice(number)
+            p = self._archive_path(inv)
+            if os.path.exists(p):
+                return p
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            raw = invoice_render.pdf_e(inv)
+            with open(p + ".tmp", "wb") as fh:
+                fh.write(raw)
+            os.replace(p + ".tmp", p)
+            return p
+        except Exception as e:
+            self._print_log("archive %s: %r" % (number, e))
+            return None
+
+    def invoice_folder(self):
+        """Opens the folder of electronic invoices (made if missing)."""
+        d = self._invoice_dir()
+        try:
+            os.makedirs(d, exist_ok=True)
+            if sys.platform == "win32":
+                os.startfile(d)                      # noqa: lint-ok (Windows only)
+            return {"ok": True, "data": d}
+        except Exception as e:
+            return {"ok": False, "error": "ما قدرت أفتح المجلد: %s" % e}
 
     # ---- NFC cards (VIP and gift)
     def _cards(self, fn, *a):
@@ -1060,14 +1101,14 @@ class Api:
             elif len(ph) == 9:
                 ph = "967" + ph
             key = c.get("key") or ""
+            if key:                                   # the same message and link the staff send from Telegram
+                import invoices_tg
+                return invoices_tg.wa_url(inv, invoice_link.url(core.SITE_DEFAULT, key, inv["number"]))
             lines = [shop, "فاتورة رقم %s" % inv["number"], ""]
-            if key:
-                lines += ["فاتورتك بنفس شكلها المطبوع:", invoice_link.url(core.SITE_DEFAULT, key, inv["number"]), ""]
-            else:
-                lines += ["الإجمالي: {:,.0f} ريال يمني".format(float(inv.get("total") or 0)), ""]
+            lines += ["الإجمالي: {:,.0f} ريال يمني".format(float(inv.get("total") or 0)), ""]
             lines.append("شكراً لثقتكم، نتشرف بخدمتكم دائماً.")
             import urllib.parse as _u
-            return ("https://wa.me/%s?text=" % ph if ph else "https://wa.me/?text=") + _u.quote("\n".join(lines))
+            return "https://api.whatsapp.com/send?" + ("phone=%s&" % ph if ph else "") + "text=" + _u.quote("\n".join(lines), safe="")
         return self._run(f)
 
     def void_invoice(self, number, reason):

@@ -222,6 +222,8 @@ def _settle_sale(store, uid, branch_id, ref, codes, s):
         try:
             import base64, invoice_link
             invoice_link.keep_pic(store, inv["number"], base64.b64decode(str(s["pic"]), validate=True))
+            if s.get("pdf"):
+                invoice_link.keep_pic(store, inv["number"], base64.b64decode(str(s["pdf"]), validate=True), "pdf")
         except Exception as e:
             print("invoice picture:", e, flush=True)
     cb = getattr(store, "invoice_cb", None)       # the staff get the invoice card with «📤 واتساب العميل» (server.py)

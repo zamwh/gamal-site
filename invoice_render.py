@@ -203,6 +203,17 @@ def fit_page(img, margin_mm=0.0, scale_pct=100.0, dx_mm=0.0, dy_mm=0.0, dpi=300)
     return out
 
 
+def pdf_e(inv, width=1600):
+    """The electronic invoice as a PDF for the customer: every page of the customer's copy, with the shop's stamp
+    (about 220 KB a page)."""
+    pages = render(inv, 300, ("customer",), e=True)
+    pages = [p.convert("RGB").resize((width, int(p.height * width / p.width)), Image.LANCZOS) for p in pages]
+    buf = io.BytesIO()
+    pages[0].save(buf, "PDF", resolution=width / (PAGE_MM[0] / 25.4), save_all=True, append_images=pages[1:],
+                  title="فاتورة " + str(inv.get("number") or ""))
+    return buf.getvalue()
+
+
 def png_small(inv):
     """The electronic invoice for sending with the sale (about 150 KB)."""
     img = Image.open(io.BytesIO(png(inv, "customer", 1600))).convert("RGB").quantize(256, method=Image.MEDIANCUT)

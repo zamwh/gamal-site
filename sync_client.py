@@ -62,6 +62,26 @@ def _pending_sales(s, c):
     return [r for r in rows if not _is_sent(c, r, sent)]
 
 
+def _archived_pdf(s, inv):
+    """The sale's electronic PDF: the copy already in the shop's invoice folder, or made now (and kept there)."""
+    import os, invoice_render
+    d = str(s.setting("invoice_dir", "") or "") or os.path.join(os.path.expanduser("~"), "Documents", "فواتير جمال المشرقي")
+    p = os.path.join(d, str(inv.get("created_at") or "")[:7] or "other", "%s.pdf" % inv["number"])
+    try:
+        with open(p, "rb") as fh:
+            return fh.read()
+    except OSError:
+        pass
+    raw = invoice_render.pdf_e(inv)
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as fh:
+            fh.write(raw)
+    except OSError:
+        pass
+    return raw
+
+
 def _ref(c, r):
     """The sale's name on the server. Older sales went as «A-DS000001»; numbers start again after a reset or a new
     install, so every new sale carries its own id too and can never be taken for an old one."""
@@ -225,7 +245,9 @@ def _snapshot(s, c):
         if len(sales) <= 5:                  # the electronic invoice (with the stamp) goes along: the server shows this very picture
             try:
                 import base64, invoice_render
-                sales[-1]["pic"] = base64.b64encode(invoice_render.png_small(s.invoice(inv["number"]))).decode()
+                full = s.invoice(inv["number"])
+                sales[-1]["pic"] = base64.b64encode(invoice_render.png_small(full)).decode()
+                sales[-1]["pdf"] = base64.b64encode(_archived_pdf(s, full)).decode()
             except Exception as e:
                 print("invoice picture:", e, flush=True)
     pieces, nph = [], 0

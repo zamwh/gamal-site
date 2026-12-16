@@ -703,7 +703,8 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
               </div>
               <div class="ivprev"><img id="ivPrev" alt="معاينة الطباعة"><small class="mut">الشريط الأحمر = حافة الورقة اللي ما توصلها طابعة الحبر (تقريباً 3 مم). خلّ الإطار الذهبي داخل الأبيض.</small></div>
               <p class="mut" style="font-size:13px;margin-top:8px">الفاتورة تطلع على ورق A5 بالعرض، مباشرة من البرنامج إلى الطابعة، والبرنامج يضبط الورق والألوان في تعريف الطابعة بنفسه.</p>
-              <div class="row"><button class="btn" onclick="invTestPrint()">جرّب طباعة آخر فاتورة</button><span id="ivTst" class="mut" style="font-size:13px"></span></div>
+              <div class="row"><button class="btn" onclick="invTestPrint()">جرّب طباعة آخر فاتورة</button><button class="btn" onclick="api('invoice_folder').then(d=>toast('مجلد الفواتير: '+d))">مجلد الفواتير الإلكترونية</button><span id="ivTst" class="mut" style="font-size:13px"></span></div>
+              <p class="mut" style="font-size:13px">كل فاتورة بيع تنحفظ PDF بالختم في مجلد «فواتير جمال المشرقي» داخل المستندات، مرتبة بالشهر. رابط العميل على الموقع يبقى 60 يوم، والنسخة هنا تبقى دائماً.</p>
             </div>
             <p class="mut" id="invOther" style="font-size:13px;margin-top:12px">الطابعة المستخدمة هي طابعة الفواتير في «الأجهزة والملصقات»، أو الافتراضية في ويندوز.</p>
           </div>
