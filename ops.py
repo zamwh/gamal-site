@@ -366,8 +366,9 @@ def till_lock(s, uid):
     if not sh:
         return "افتح الوردية أولاً — البيع والشراء ما يشتغلون إلا بوردية مفتوحة"
     br = sh.get("branch_id")
-    st = s.one("""SELECT status FROM stocktakes WHERE (branch_id IS NULL OR branch_id=?)
-                  AND (status='open' OR (status='closed' AND closed_at>=?)) ORDER BY started_at DESC LIMIT 1""", (br, sh["opened_at"]))
+    # only a stocktake started during this shift: an old count left open from before (a test, a forgotten one) never locks
+    st = s.one("""SELECT status FROM stocktakes WHERE (branch_id IS NULL OR branch_id=?) AND started_at>=?
+                  ORDER BY started_at DESC LIMIT 1""", (br, sh["opened_at"]))
     if st:
         return ("الجرد شغّال" if st["status"] == "open" else "انتهى الجرد") + " — البيع والشراء مقفولين لين تتقفل الوردية"
     return ""

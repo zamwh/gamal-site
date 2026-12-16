@@ -14,6 +14,7 @@ owner = s.one("SELECT id FROM users WHERE username='owner'")["id"]
 
 async def m():
     async with async_playwright() as p:
+        old = ops.stocktake_start(s, owner, None)          # a count left open from before any shift
         b, pg, errs = await H.open_ui(p, api)
         await pg.click('#nav a[data-v=sale]'); await pg.wait_for_timeout(900)
         txt = await pg.inner_text('#tlock-sale')
@@ -28,6 +29,8 @@ async def m():
         sh = ops.current_shift(s, owner)
         check('4 opening it from the cashier: the cover goes, the shift has the drawer amount',
               not await pg.evaluate("$('tlock-sale').classList.contains('on')") and sh and sh["opening_cash"] == 50000, sh)
+        check('4b an old stocktake left open from before the shift does not lock the cashier', api.till_lock()["data"] == "", api.till_lock())
+        ops.stocktake_close(s, owner, old["id"])
         cash = s.one("SELECT id FROM users WHERE role='cashier' LIMIT 1")
         if cash:
             check('5 one shift for the branch: another employee sees the same open shift', (ops.current_shift(s, cash["id"]) or {}).get("id") == sh["id"])
