@@ -98,12 +98,18 @@ def is_earring(label):
     return "حلق" in str((label or {}).get("type") or "")
 
 
-def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False):
+LABEL_STYLES = ("classic", "royal", "band", "mono")     # the regular piece label's designs, picked once in the settings
+
+
+def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, style="classic"):
     """The tail label as a black-and-white picture, exactly 75×13 mm at `dpi` dots per inch. dx/dy (mm) nudge the whole print.
     An earring (type «حلق») keeps the QR exactly where it always is, and its writing in a block the QR's size mirrored
     across the fold: everything between them stays blank, so the spare part can be cut off after sticking.
-    The shop's name is left off an earring unless earring_name is on."""
+    The shop's name is left off an earring unless earring_name is on.
+    style: the regular label's design (classic / royal / band / mono); earrings always keep their own layout."""
     k = dpi / 25.4
+    if style in LABEL_STYLES and style != "classic" and not is_earring(label):
+        return _finish(_styled(label, dpi, style), k, flip, dx, dy)
     W, H = int(round(TAIL["w"] * k)), int(round(TAIL["h"] * k))
     can = Image.new("L", (W, H), 255)
     # face 1: the QR, every square a whole number of dots (sharp on any printer)
@@ -202,6 +208,10 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False):
         px0 = int(round(f2x + (f2w - x.width) / 2))
         can.paste(x, (px0, int(round(y))), Image.eval(x, lambda v: 255 - v))
         y += x.height + gap
+    return _finish(can, k, flip, dx, dy)
+
+
+def _finish(can, k, flip, dx, dy):
     # black and white only: a thermal printer has no grey
     out = can.point(lambda v: 0 if v < 185 else 255, "1")       # edges count as ink: strokes stay full, as on screen
     if flip:
@@ -212,6 +222,124 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False):
         moved.paste(out, (sx, sy))
         out = moved
     return out
+
+
+# ---------------------------------------------------------------- the other designs of the regular label
+_MONO = {}
+
+
+def _monogram():
+    """The shop's mark (the diamond, the G and «جمال»), black on white, from the clean emblem file (cached)."""
+    if "img" not in _MONO:
+        im = Image.open(os.path.join(BASE, "assets", "logo_emblem.png")).convert("RGBA")
+        a = im.getchannel("A").point(lambda v: 255 if v > 110 else 0)
+        bb = a.getbbox()
+        g = Image.eval(a, lambda v: 255 - v)
+        _MONO["img"] = g.crop(bb) if bb else g
+    return _MONO["img"]
+
+
+def _styled(label, dpi, style):
+    """royal: fine double frames and a diamond divider; band: the name in white on a black band, the code large under it;
+    mono: the name across the top, the shop's mark beside the details. Same QR (same place, same size class) in all."""
+    k = dpi / 25.4
+    W, H = int(round(TAIL["w"] * k)), int(round(TAIL["h"] * k))
+    can = Image.new("L", (W, H), 255)
+    d = ImageDraw.Draw(can)
+    f1x, f2x, fw = TAIL["tail"] * k, (TAIL["tail"] + TAIL["face"] + TAIL["fold"]) * k, TAIL["face"] * k
+    lw = max(1, int(round(.18 * k)))
+    typ = str(label.get("type") or "").strip()
+    tk = "%s · ع%s" % (typ, label.get("karat")) if typ else "ع%s" % label.get("karat")
+    weight = ("%g" % float(label.get("weight") or 0)) + " جم"
+    AR, LAT, NAMEF = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", "label-messiri-700.ttf"
+
+    def qr(side_mm):
+        m = _qr_matrix(label["link"])
+        n = len(m)
+        mod = max(1, int(side_mm * k // n))
+        q = n * mod
+        x0, y0 = int(round(f1x + (fw - q) / 2)), int(round((H - q) / 2))
+        for r, row in enumerate(m):
+            for c, v in enumerate(row):
+                if v:
+                    d.rectangle([x0 + c * mod, y0 + r * mod, x0 + (c + 1) * mod - 1, y0 + (r + 1) * mod - 1], fill=0)
+        return x0, y0, q
+
+    def put(img, cx, y, white=False):
+        mask = Image.eval(img, lambda v: 255 - v)
+        can.paste(255 if white else img, (int(round(cx - img.width / 2)), int(round(y))), mask)
+
+    def fit(spec, maxw):
+        """spec: [(text, font, mm)] → the lines, all shrunk together until the widest fits maxw."""
+        for sc in (1.0, .95, .9, .85, .8, .75, .7, .65, .6, .55, .5):
+            ls = [_line(t, f, LAT, max(6, int(round(mm * sc * k)))) for t, f, mm in spec]
+            if max(x.width for x in ls) <= maxw:
+                return ls
+        return ls
+
+    def diamond(cx, cy, r, fill=0):
+        d.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=fill)
+
+    c2 = f2x + fw / 2
+    if style == "royal":
+        x0, y0, q = qr(10.2)
+        for g in (.55, .95):
+            p = g * k
+            d.rounded_rectangle([x0 - p, y0 - p, x0 + q + p, y0 + q + p], radius=int(.6 * k), outline=0, width=lw)
+        m1, m2 = .5 * k, .85 * k
+        d.rounded_rectangle([f2x + m1, m1, f2x + fw - m1, H - m1], radius=int(1.4 * k), outline=0, width=lw * 2)
+        d.rounded_rectangle([f2x + m2, m2, f2x + fw - m2, H - m2], radius=int(1.0 * k), outline=0, width=lw)
+        nm, t, c, w = fit([(SHOP_NAME, NAMEF, 2.3), (tk, AR, 1.7), (label["code"], AR, 2.2), (weight, AR, 1.7)], fw - 3.0 * k)
+        top, bot = 1.25 * k, H - 1.25 * k
+        g = (bot - top - (nm.height + t.height + c.height + w.height + .9 * k)) / 4
+        y = top
+        put(nm, c2, y)
+        y += nm.height + g
+        oy = y + .45 * k
+        d.rectangle([c2 - 5.5 * k, oy, c2 - .8 * k, oy + lw - 1], fill=0)
+        d.rectangle([c2 + .8 * k, oy, c2 + 5.5 * k, oy + lw - 1], fill=0)
+        diamond(c2, oy + lw / 2, .42 * k)
+        y += .9 * k + g
+        for im in (t, c, w):
+            put(im, c2, y)
+            y += im.height + g
+    elif style == "band":
+        qr(11.0)
+        bh = 4.3 * k
+        d.rounded_rectangle([f2x + .5 * k, .5 * k, f2x + fw - .5 * k, .5 * k + bh], radius=int(.9 * k), fill=0)
+        nm = fit([(SHOP_NAME, NAMEF, 2.55)], fw - 4.2 * k)[0]
+        put(nm, c2, .5 * k + (bh - nm.height) / 2, white=True)
+        diamond(f2x + 1.25 * k, .5 * k + bh / 2, .35 * k, fill=255)
+        diamond(f2x + fw - 1.25 * k, .5 * k + bh / 2, .35 * k, fill=255)
+        c, sub = fit([(label["code"], AR, 3.0), ("%s · %s" % (tk, weight), AR, 2.0)], fw - 1.6 * k)
+        y = .5 * k + bh + .45 * k
+        put(c, c2, y)
+        y += c.height + .35 * k
+        put(sub, c2, y)
+    else:   # mono
+        qr(11.0)
+        nm = fit([(SHOP_NAME, NAMEF, 2.2)], fw - 2.4 * k)[0]
+        y0 = .75 * k
+        put(nm, c2, y0)
+        yl = y0 + nm.height + .25 * k
+        d.rectangle([f2x + 1.4 * k, yl, f2x + fw - 1.4 * k, yl + lw - 1], fill=0)
+        bt, bb = yl + .55 * k, H - .75 * k
+        g = _monogram()
+        gh = max(1, int(bb - bt))
+        g = g.resize((max(1, int(g.width * gh / g.height)), gh), Image.LANCZOS)
+        gx = int(f2x + fw - 1.6 * k - g.width)
+        can.paste(0, (gx, int(bt)), Image.eval(g, lambda v: 255 - v))
+        vx = gx - .8 * k
+        d.rectangle([vx, bt + .2 * k, vx + lw - 1, bb - .2 * k], fill=0)
+        left = f2x + 1.2 * k
+        cc = (left + vx - .3 * k) / 2
+        t, c, w = fit([(tk, AR, 1.55), (label["code"], AR, 1.95), (weight, AR, 1.55)], vx - .5 * k - left)
+        gg = (bb - bt - t.height - c.height - w.height) / 2
+        y = bt
+        for im in (t, c, w):
+            put(im, cc, y)
+            y += im.height + gg
+    return can
 
 
 # ---------------------------------------------------------------- ZPL (Zebra): the picture as one graphic field
@@ -467,7 +595,7 @@ def gdi_pages(name, pages, w_mm, h_mm, paper=0, landscape=False, color=None, tit
         g.DeleteDC(hdc)
 
 
-def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="auto", dpi=0, ink=0.0, earring_name=False):
+def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="auto", dpi=0, ink=0.0, earring_name=False, style="classic"):
     """Print `copies` tail labels on `printer` (empty = Windows' default). Returns 'zpl' or 'gdi' (how it was sent).
     Raises OSError('printer_unavailable' / 'no_printer' / 'error') when the printer cannot take it."""
     name = printer or default_printer()
@@ -477,8 +605,8 @@ def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="au
     if zebra:
         res = int(dpi or 0) or dpi_from_name(name) or printer_dpi(name) or 203
         res = min((203, 300, 600), key=lambda v: abs(v - res))
-        send_raw(name, zpl(render_tail(label, res, dx, dy, flip, earring_name), copies, ink))
+        send_raw(name, zpl(render_tail(label, res, dx, dy, flip, earring_name, style), copies, ink))
         return "zpl"
     res = int(dpi or 0) or printer_dpi(name) or 300
-    gdi_print(name, render_tail(label, res, dx, dy, flip, earring_name), TAIL["w"], TAIL["h"], copies)
+    gdi_print(name, render_tail(label, res, dx, dy, flip, earring_name, style), TAIL["w"], TAIL["h"], copies)
     return "gdi"

@@ -91,9 +91,23 @@ check('9h earring: a dashed cut line on each side, inside the blank zone, mirror
       _L and _R and abs((np.mean(_L) + np.mean(_R)) / 2 - _mid) < .3 * K3 and e0[:, int(np.mean(_L))].sum() < e0.shape[0] * .75, (np.mean(_L) / K3 if _L else 0, np.mean(_R) / K3 if _R else 0))
 check('9i earring: after the cut, the QR and the writing are each centred on what is left of their face (within 0.3 mm)',
       abs((q0 + qe) / 2 - (31.0 + LP.EAR_CUT_L) / 2) < .3 and abs((ws + _wend) / 2 - (LP.EAR_CUT_R + 75.0) / 2) < 1.2, (q0, qe, ws, _wend))
+# ---- the regular label's designs, picked once in the settings
+ui = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'index.html'), encoding='utf-8').read()
+_st = {st: ink(LP.render_tail(lab, 300, style=st)) for st in LP.LABEL_STYLES}
+_tail = int(30.5 * K3); _f2 = int(54 * K3)
+check('9j four designs for the regular label (current, royal, black band, monogram), each its own picture, nothing on the tail, writing on face two',
+      LP.LABEL_STYLES == ('classic', 'royal', 'band', 'mono') and np.array_equal(_st['classic'], m0)
+      and len({v.tobytes() for v in _st.values()}) == 4 and all(v[:, :_tail].sum() == 0 and v[:, _f2:].sum() > 0 for v in _st.values()))
+_q = slice(int(31.5 * K3), int(52 * K3))
+check('9k the band and monogram designs keep the exact QR of the current label (same dots, same place)', np.array_equal(_st['band'][:, _q], m0[:, _q]) and np.array_equal(_st['mono'][:, _q], m0[:, _q]))
+check('9l an earring keeps its own layout whatever design is picked', all(np.array_equal(ink(LP.render_tail(ear_lab, 300, style=st)), e0) for st in LP.LABEL_STYLES))
+_long = dict(lab, type='أسورة مخرّمة كبيرة جدًا')
+check('9m a long piece type still fits inside face two in every design (shrinks instead of spilling)', all(ink(LP.render_tail(_long, 300, style=st))[:, int(52.6 * K3):int(53.4 * K3)].sum() == 0 for st in LP.LABEL_STYLES))
+check('9n settings: the design is chosen once (4 buttons with a preview) and sent with every print', all(x in ui for x in ("lbLsSet('royal')", "lbLsSet('band')", "lbLsSet('mono')", "lbLsSet('classic')", 'label_style_png'))
+      and 'def label_style_png' in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app.py'), encoding='utf-8').read())
 check('9f the other pieces keep the approved design (shop name on face two, untouched by the earring switch)', np.array_equal(ink(LP.render_tail(lab, 300, earring_name=True)), m0))
 ui = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'index.html'), encoding='utf-8').read()
-check('9g settings: arrows move the label by the chosen step (0.1 / 0.5 / 1 mm), and the earring-name switch is sent to the printer', all(x in ui for x in ("lbMove('dx',1)", "lbMove('dy',-1)", 'lbStepSet(0.1)', 'lbStepSet(0.5)', 'lbStepSet(1)', 'lbEnSet(1)', 'lbEnSet(0)', "ink:o.ink||0,en:o.en||0})", "r:o.r||0,en:o.en||0})")))
+check('9g settings: arrows move the label by the chosen step (0.1 / 0.5 / 1 mm), and the earring-name switch is sent to the printer', all(x in ui for x in ("lbMove('dx',1)", "lbMove('dy',-1)", 'lbStepSet(0.1)', 'lbStepSet(0.5)', 'lbStepSet(1)', 'lbEnSet(1)', 'lbEnSet(0)', "ink:o.ink||0,en:o.en||0,ls:o.ls||'classic'})", "r:o.r||0,en:o.en||0,ls:o.ls||'classic'})")))
 
 # ---- ZPL for a Zebra
 img = LP.render_tail(lab, 203)

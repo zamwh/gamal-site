@@ -615,7 +615,7 @@ class Api:
             import base64, io, label_print
             o = opts or {}
             img = label_print.render_tail(self._label_data(code), 300, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
-                                         bool(o.get("en")))
+                                         bool(o.get("en")), str(o.get("ls") or "classic"))
             buf = io.BytesIO()
             img.convert("L").save(buf, "PNG")
             return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -623,6 +623,21 @@ class Api:
             return {"ok": True, "data": f()}
         except GoldError as e:
             return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
+
+    def label_style_png(self, style="classic", opts=None):
+        """A sample label in one of the designs (no piece needed), for choosing the design in the settings."""
+        try:
+            import base64, io, label_print
+            o = opts or {}
+            sample = {"code": "D000012", "type": "خاتم", "karat": 21, "weight": 4.35, "link": "https://almshrqigold.com/p/D000012"}
+            if o.get("earring"):
+                sample["type"] = "حلق"
+            img = label_print.render_tail(sample, 300, 0, 0, False, bool(o.get("en")), str(style or "classic"))
+            buf = io.BytesIO()
+            img.convert("L").save(buf, "PNG")
+            return {"ok": True, "data": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()}
         except Exception as e:
             return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
 
@@ -644,7 +659,7 @@ class Api:
             pr = str(o.get("pr") or "").strip()
             how = label_print.print_tail(lab, pr, int(copies or 1), float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
                                          str(o.get("kind") or "auto"), int(o.get("dpi") or 0), float(o.get("ink") or 0),
-                                         bool(o.get("en")))
+                                         bool(o.get("en")), str(o.get("ls") or "classic"))
             res = True
         except GoldError as e:
             return {"ok": False, "error": str(e)}
