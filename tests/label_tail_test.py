@@ -71,6 +71,7 @@ back = LP.zpl_picture(z)
 check('10 the ZPL carries the picture dot for dot', np.array_equal(ink(back), ink(img)))
 zs = z.decode()
 check('11 the ZPL sets the label width/length in dots and the number of copies', zs.startswith('^XA') and '^PW%d^LL%d' % img.size in zs and '^PQ3,' in zs and zs.endswith('^XZ'), zs[:60])
+check('11b every label is told it sits between gaps (^MNY), so the printer lines each one up on its own gap', '^MNY' in zs, zs[:40])
 check('12 a Zebra is known by its Windows name, and its sharpness too', LP.is_zpl_printer('ZDesigner ZD421-300dpi ZPL') and LP.is_zpl_printer('Zebra GK420t')
       and not LP.is_zpl_printer('Xprinter XP-365B') and LP.dpi_from_name('ZDesigner ZD421-300dpi ZPL') == 300 and LP.dpi_from_name('ZDesigner GK420t') == 0)
 

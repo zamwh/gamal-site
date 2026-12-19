@@ -174,7 +174,9 @@ def zpl(img, copies=1, ink=0.0):
         md = int(round(max(-50.0, min(50.0, float(ink or 0))) * 30 / 50))
     except (TypeError, ValueError):
         md = 0
-    return ("^XA^CI28%s^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^PQ%d,0,1,Y^XZ"
+    # ^MNY: labels with a gap between them; the printer finds each gap with its sensor and starts every label there,
+    # instead of counting ^LL dots from the first one (which slides the print a little further on every label).
+    return ("^XA^CI28^MNY%s^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^PQ%d,0,1,Y^XZ"
             % ("^MD%d" % md if md else "", w, h, total, total, row, raw.hex().upper(), max(1, min(50, int(copies))))).encode("ascii")
 
 
