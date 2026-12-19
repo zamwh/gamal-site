@@ -88,8 +88,21 @@ def _qr_matrix(link):
     return q.get_matrix()
 
 
-def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False):
-    """The tail label as a black-and-white picture, exactly 75×13 mm at `dpi` dots per inch. dx/dy (mm) nudge the whole print."""
+# earring cuts: 8 mm each side of the middle of the fold (53 mm), so the two dashed lines meet when the label is folded
+EAR_CUT_L = TAIL["tail"] + TAIL["face"] + TAIL["fold"] / 2 - 8.0
+EAR_CUT_R = TAIL["tail"] + TAIL["face"] + TAIL["fold"] / 2 + 8.0
+
+
+def is_earring(label):
+    """Earrings get their own layout (a cut zone across the fold)."""
+    return "حلق" in str((label or {}).get("type") or "")
+
+
+def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False):
+    """The tail label as a black-and-white picture, exactly 75×13 mm at `dpi` dots per inch. dx/dy (mm) nudge the whole print.
+    An earring (type «حلق») keeps the QR exactly where it always is, and its writing in a block the QR's size mirrored
+    across the fold: everything between them stays blank, so the spare part can be cut off after sticking.
+    The shop's name is left off an earring unless earring_name is on."""
     k = dpi / 25.4
     W, H = int(round(TAIL["w"] * k)), int(round(TAIL["h"] * k))
     can = Image.new("L", (W, H), 255)
@@ -101,38 +114,84 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False):
     mod = max(1, int(side // n))
     q = n * mod
     qx, qy = int(round(face1_x + (TAIL["face"] * k - q) / 2)), int(round((H - q) / 2))
+    if is_earring(label):          # earring: the QR centred on what is kept of face one after the cut (the face's start to the cut)
+        qx = int(round((TAIL["tail"] + EAR_CUT_L) / 2 * k - q / 2))
     d = ImageDraw.Draw(can)
     for r, row in enumerate(m):
         for c, v in enumerate(row):
             if v:
                 d.rectangle([qx + c * mod, qy + r * mod, qx + (c + 1) * mod - 1, qy + (r + 1) * mod - 1], fill=0)
+    if is_earring(label):   # cut guides: thin dashes at the two cuts, mirrored across the fold (they meet when folded)
+        cut_l, cut_r = EAR_CUT_L * k, EAR_CUT_R * k
+        lw, dash, gap_ = max(1, int(round(.2 * k))), .8 * k, .6 * k
+        for cx in (cut_l, cut_r):
+            yy = .6 * k
+            while yy < H - .6 * k:
+                x0 = int(round(cx - lw / 2))
+                d.rectangle([x0, int(round(yy)), x0 + lw - 1, int(round(min(yy + dash, H - .6 * k)))], fill=0)
+                yy += dash + gap_
     # face 2: the shop, a line, type · karat, code, weight — fitted to the face, shrinking together if a long type needs it
     f2x = (TAIL["tail"] + TAIL["face"] + TAIL["fold"]) * k
     f2w = TAIL["face"] * k
     pad_x, top, bottom = 0.9 * k, 0.45 * k, H - 0.45 * k
+    ear = is_earring(label)
+    with_name = (not ear) or bool(earring_name)
+    if ear:                                            # breathing room above and below (less when the name takes a line)
+        m_v = 0.6 if earring_name else 1.0
+        top, bottom = m_v * k, H - m_v * k
+    if ear:   # writing centred on what is kept of face two after the cut (the cut to the label's end), 1.3 mm in from each
+        f2x = (EAR_CUT_R + 1.3) * k
+        f2w, pad_x = (TAIL["w"] - 1.3 - EAR_CUT_R - 1.3) * k, 0.3 * k
     typ = str(label.get("type") or "").strip()
     weight = ("%g" % float(label.get("weight") or 0))
     sizes = {"top": 1.8, "name": 3.15, "type": 2.5, "code": 3.0, "w": 2.45}        # font size, mm
-    for scale in (1.0, .95, .9, .85, .8, .75, .7, .65, .6):
+    if ear:                                            # smaller writing on the earring's short block
+        sizes.update(name=2.6, type=2.1, code=2.4, w=2.2)
+    for scale in (1.0, .95, .9, .85, .8, .75, .7, .65, .6, .55, .5):
         px = {key: max(6, int(round(v * scale * k))) for key, v in sizes.items()}
-        lines = [
-            _line(SHOP_TOP, "label-messiri-600.ttf", "label-plex-lat-700.ttf", px["top"]),
+        lines = (([] if ear else [_line(SHOP_TOP, "label-messiri-600.ttf", "label-plex-lat-700.ttf", px["top"])]) + [
             _line(SHOP_NAME, "label-messiri-700.ttf", "label-plex-lat-700.ttf", px["name"]),
             "rule",
+        ] if with_name else []) + [
             _line("%s · ع%s" % (typ, label.get("karat")) if typ else "ع%s" % label.get("karat"), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["type"]),
             _line(str(label["code"]), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["code"]),
             _line(weight + " جم", "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["w"]),
         ]
         ink = [x for x in lines if x != "rule"]
         rule_h = max(1, int(round(.2 * k)))
-        need = sum(x.height for x in ink) + rule_h
+        need = sum(x.height for x in ink) + (rule_h if with_name else 0)
         widest = max(x.width for x in ink)
         if widest <= f2w - 2 * pad_x and need <= (bottom - top) * .86:
             break
-    gaps = len(lines) - 1
+    if ear and with_name:
+        # the name keeps its small size; its line sits right under it; the type, code and weight below get the room left, larger
+        nm = _line(SHOP_NAME, "label-messiri-700.ttf", "label-plex-lat-700.ttf", max(6, int(round(1.43 * k))))
+        rule_h = max(1, int(round(.2 * k)))
+        head = nm.height + int(round(.35 * k)) + rule_h
+        room = (bottom - top) - head - .5 * k
+        for scale in (1.0, .95, .9, .85, .8, .75, .7, .65, .6, .55, .5):
+            px = {key: max(6, int(round(v * scale * k))) for key, v in sizes.items()}
+            low = [_line("%s · ع%s" % (typ, label.get("karat")) if typ else "ع%s" % label.get("karat"), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["type"]),
+                   _line(str(label["code"]), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["code"]),
+                   _line(weight + " جم", "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["w"])]
+            if max(x.width for x in low) <= f2w - 2 * pad_x and sum(x.height for x in low) <= room * .9:
+                break
+        y = top
+        can.paste(nm, (int(round(f2x + (f2w - nm.width) / 2)), int(round(y))), Image.eval(nm, lambda v: 255 - v))
+        y += nm.height + .35 * k
+        rw = min(f2w - 2 * pad_x, nm.width + 1.6 * k)
+        x0 = f2x + (f2w - rw) / 2
+        d.rectangle([int(round(x0)), int(round(y)), int(round(x0 + rw)), int(round(y)) + rule_h - 1], fill=0)
+        y += rule_h + .5 * k
+        gap = (bottom - y - sum(x.height for x in low)) / 2
+        for x in low:
+            can.paste(x, (int(round(f2x + (f2w - x.width) / 2)), int(round(y))), Image.eval(x, lambda v: 255 - v))
+            y += x.height + gap
+        lines = []
+    gaps = max(1, len(lines) - 1)
     gap = ((bottom - top) - need) / gaps
     y = top
-    name_w = lines[1].width
+    name_w = next((x.width for x in lines if x != "rule"), 0) if (with_name and ear) else (lines[1].width if with_name else 0)
     for x in lines:
         if x == "rule":
             rw = min(f2w - 2 * pad_x, name_w + 1.6 * k)
@@ -408,7 +467,7 @@ def gdi_pages(name, pages, w_mm, h_mm, paper=0, landscape=False, color=None, tit
         g.DeleteDC(hdc)
 
 
-def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="auto", dpi=0, ink=0.0):
+def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="auto", dpi=0, ink=0.0, earring_name=False):
     """Print `copies` tail labels on `printer` (empty = Windows' default). Returns 'zpl' or 'gdi' (how it was sent).
     Raises OSError('printer_unavailable' / 'no_printer' / 'error') when the printer cannot take it."""
     name = printer or default_printer()
@@ -418,8 +477,8 @@ def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="au
     if zebra:
         res = int(dpi or 0) or dpi_from_name(name) or printer_dpi(name) or 203
         res = min((203, 300, 600), key=lambda v: abs(v - res))
-        send_raw(name, zpl(render_tail(label, res, dx, dy, flip), copies, ink))
+        send_raw(name, zpl(render_tail(label, res, dx, dy, flip, earring_name), copies, ink))
         return "zpl"
     res = int(dpi or 0) or printer_dpi(name) or 300
-    gdi_print(name, render_tail(label, res, dx, dy, flip), TAIL["w"], TAIL["h"], copies)
+    gdi_print(name, render_tail(label, res, dx, dy, flip, earring_name), TAIL["w"], TAIL["h"], copies)
     return "gdi"

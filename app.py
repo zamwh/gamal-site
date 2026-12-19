@@ -614,7 +614,8 @@ class Api:
         def f():
             import base64, io, label_print
             o = opts or {}
-            img = label_print.render_tail(self._label_data(code), 300, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")))
+            img = label_print.render_tail(self._label_data(code), 300, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
+                                         bool(o.get("en")))
             buf = io.BytesIO()
             img.convert("L").save(buf, "PNG")
             return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -642,7 +643,8 @@ class Api:
             lab = self._label_data(code)
             pr = str(o.get("pr") or "").strip()
             how = label_print.print_tail(lab, pr, int(copies or 1), float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
-                                         str(o.get("kind") or "auto"), int(o.get("dpi") or 0), float(o.get("ink") or 0))
+                                         str(o.get("kind") or "auto"), int(o.get("dpi") or 0), float(o.get("ink") or 0),
+                                         bool(o.get("en")))
             res = True
         except GoldError as e:
             return {"ok": False, "error": str(e)}

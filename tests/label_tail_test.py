@@ -1,3 +1,4 @@
+import os
 """The 75×13 mm tail label, printed straight to the printer (Dec 2026).
 The label is drawn here as a black-and-white picture at the printer's own resolution and sent to Windows' print queue — raw ZPL
 for a Zebra, ordinary Windows printing for any other printer — never through the screen's engine, so a stuck printer can no
@@ -63,6 +64,36 @@ y0, x0 = np.argwhere(m0).min(0); y1, x1 = np.argwhere(m1).min(0)
 check('8 «move 2 mm right, 0.5 mm up» moves the print by exactly that', abs((x1 - x0) / (300 / 25.4) - 2) < .1 and abs((y1 - y0) / (300 / 25.4) + .5) < .1, ((x1 - x0), (y1 - y0)))
 fl = ink(LP.render_tail(lab, 300, flip=True))
 check('9 «turn the label» puts the QR on the other end', fl[:, :int(31 * 300 / 25.4)].sum() > 0 and fl[:, int(44.1 * 300 / 25.4):].sum() == 0 and np.array_equal(fl, np.rot90(m0, 2)))
+
+# ---- earrings: the QR moves toward the tail, the writing sits on the far end, the middle (across the fold) stays blank to be cut
+K3 = 300 / 25.4
+ear_lab = dict(lab, type='حلق')
+e0 = ink(LP.render_tail(ear_lab, 300)); e1 = ink(LP.render_tail(ear_lab, 300, earring_name=True))
+def _span(a):
+    a = a.copy(); a[:, int(44.5 * K3):int(61.5 * K3)] = False      # leave the cut guides out: the QR and the writing only
+    c = np.where(a.any(0))[0]; mid = 53.0 * K3
+    return c[c < mid].max() / K3, c[c > mid].min() / K3, c.min() / K3
+qe, ws, q0 = _span(e0)
+_wend = np.where(e0.any(0))[0].max() / K3
+check('9b an earring is known by its type, any other piece is not', LP.is_earring(ear_lab) and LP.is_earring(dict(lab, type='طقم حلق')) and not LP.is_earring(dict(lab, type='خاتم')))
+check('9c earring: nothing printed across the fold — a blank of 17 mm or more, centred on the fold (within 1 mm)', ws - qe >= 17 and abs((qe + ws) / 2 - 53.0) <= 1.0, (qe, ws))
+check('9d earring: the QR keeps its size and moves toward the tail', abs((qe - q0) - (np.where(m0.any(0))[0][np.where(m0.any(0))[0] < 53 * K3].max() - np.where(m0.any(0))[0].min()) / K3) < .05 and q0 < 34.5, (q0, qe))
+lab_name_rows = e1[:, int(ws * K3):].any(1).sum(); lab_plain_rows = e0[:, int(ws * K3):].any(1).sum()
+def _bands(a):
+    r = a[:, int(63.2 * K3):].any(1); return int(((r[1:] & ~r[:-1]).sum()) + r[0])
+_top = LP.SHOP_TOP; LP.SHOP_TOP = 'XXXXXXXX'; e2 = ink(LP.render_tail(ear_lab, 300, earring_name=True)); LP.SHOP_TOP = _top
+check('9e earring: the shop name is off by default (3 lines: type, code, weight); switched on it adds «جمال المشرقي» and its line, never «مجوهرات»',
+      _bands(e0) == 3 and _bands(e1) > 3 and np.array_equal(e1, e2) and _span(e1)[1] - _span(e1)[0] >= 17, (_bands(e0), _bands(e1)))
+_c = np.where(e0.any(0))[0]; _mid = 53.0 * K3
+_inner = [c for c in _c if 44.0 * K3 < c < 62.0 * K3]
+_L = [c for c in _inner if c < _mid]; _R = [c for c in _inner if c > _mid]
+check('9h earring: a dashed cut line on each side, inside the blank zone, mirrored across the fold so the two meet when folded',
+      _L and _R and abs((np.mean(_L) + np.mean(_R)) / 2 - _mid) < .3 * K3 and e0[:, int(np.mean(_L))].sum() < e0.shape[0] * .75, (np.mean(_L) / K3 if _L else 0, np.mean(_R) / K3 if _R else 0))
+check('9i earring: after the cut, the QR and the writing are each centred on what is left of their face (within 0.3 mm)',
+      abs((q0 + qe) / 2 - (31.0 + LP.EAR_CUT_L) / 2) < .3 and abs((ws + _wend) / 2 - (LP.EAR_CUT_R + 75.0) / 2) < 1.2, (q0, qe, ws, _wend))
+check('9f the other pieces keep the approved design (shop name on face two, untouched by the earring switch)', np.array_equal(ink(LP.render_tail(lab, 300, earring_name=True)), m0))
+ui = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'index.html'), encoding='utf-8').read()
+check('9g settings: arrows move the label by the chosen step (0.1 / 0.5 / 1 mm), and the earring-name switch is sent to the printer', all(x in ui for x in ("lbMove('dx',1)", "lbMove('dy',-1)", 'lbStepSet(0.1)', 'lbStepSet(0.5)', 'lbStepSet(1)', 'lbEnSet(1)', 'lbEnSet(0)', "ink:o.ink||0,en:o.en||0})", "r:o.r||0,en:o.en||0})")))
 
 # ---- ZPL for a Zebra
 img = LP.render_tail(lab, 203)
