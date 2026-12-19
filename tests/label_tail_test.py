@@ -91,10 +91,18 @@ class _WS:
             return 1
         return f
 fake = types.SimpleNamespace(**{n: getattr(ctypes, n) for n in dir(ctypes) if not n.startswith('__')})
-fake.windll = types.SimpleNamespace(winspool=_WS(), gdi32=_WS())
+fake.windll = types.SimpleNamespace()   # like Windows: there is no winspool.dll, so a windll.winspool shortcut must fail
+loaded = []
+def _windll(name, **k):
+    if name not in ('winspool.drv', 'gdi32'):
+        raise OSError('no such library: ' + name)
+    loaded.append(name); return _WS()
+fake.WinDLL = _windll
+LP._WS = LP._GDI = None
 LP._win = lambda: (fake, wintypes)
 LP.send_raw('ZDesigner ZD421-300dpi ZPL', z)
 names = [c[0] for c in calls]
+check('13b the print queue is loaded by its real file name (winspool.drv), the way Windows has it', loaded == ['winspool.drv'], loaded)
 check('13 the ZPL goes into the queue as a RAW job, whole, and the printer is closed after', names[:2] == ['OpenPrinterW', 'StartDocPrinterW'] and ('datatype', 'RAW') in calls
       and ('bytes', z) in calls and names[-1] == 'ClosePrinter' and 'EndDocPrinter' in names, names)
 sent = {}

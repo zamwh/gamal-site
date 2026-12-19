@@ -52,7 +52,14 @@ class FakeWS:
             return 1
         return f
 fake = types.SimpleNamespace(**{n: getattr(ctypes, n) for n in dir(ctypes) if not n.startswith('__')})
-fake.windll = types.SimpleNamespace(winspool=FakeWS(), gdi32=FakeWS())
+fake.windll = types.SimpleNamespace()   # like Windows: there is no winspool.dll, so a windll.winspool shortcut must fail
+loaded = []
+def _windll(name, **k):
+    if name not in ('winspool.drv', 'gdi32'):
+        raise OSError('no such library: ' + name)
+    loaded.append(name); return FakeWS()
+fake.WinDLL = _windll
+LP._WS = LP._GDI = None
 real_win = LP._win; LP._win = lambda: (fake, wintypes)
 LP.gdi_pages('HP Color', pages, 210.0, 148.5, paper=11, landscape=True, color=True)
 dm = [c[1] for c in calls if c[0] == 'dm'][0]
@@ -67,7 +74,7 @@ check('10 the job is opened and closed properly', names.count('StartPage') == 2 
 calls.clear(); LP.gdi_pages('HP Color', pages[:1], 210.0, 148.5, paper=11, landscape=True, color=False)
 dm = [c[1] for c in calls if c[0] == 'dm'][0]
 check('11 «black and white» sets the printer to monochrome', int.from_bytes(dm[92:94], 'little') == 1)
-LP._win = real_win
+LP._win = real_win; LP._WS = LP._GDI = None
 
 # ---- the program: print, one at a time, lock free, answers, log
 api._uid = own

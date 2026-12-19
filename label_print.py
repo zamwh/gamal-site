@@ -204,23 +204,82 @@ def _win():
     return ctypes, wintypes
 
 
+_WS = None
+
+
+def _winspool():
+    """Windows' print-queue library. Its file is winspool.drv (not a .dll), so the windll shortcut never finds it
+    (every print failed with AttributeError('winspool')): load it by its real name, once, with the argument types
+    set so 64-bit handles are not cut short."""
+    global _WS
+    if _WS is not None:
+        return _WS
+    ctypes, wintypes = _win()
+    ws = ctypes.WinDLL("winspool.drv", use_last_error=True)
+    H, P, S, D = wintypes.HANDLE, ctypes.c_void_p, wintypes.LPCWSTR, wintypes.DWORD
+    sig = {
+        "GetDefaultPrinterW": ([wintypes.LPWSTR, ctypes.POINTER(D)], wintypes.BOOL),
+        "OpenPrinterW": ([S, ctypes.POINTER(H), P], wintypes.BOOL),
+        "ClosePrinter": ([H], wintypes.BOOL),
+        "StartDocPrinterW": ([H, D, P], D),
+        "EndDocPrinter": ([H], wintypes.BOOL),
+        "StartPagePrinter": ([H], wintypes.BOOL),
+        "EndPagePrinter": ([H], wintypes.BOOL),
+        "WritePrinter": ([H, P, D, ctypes.POINTER(D)], wintypes.BOOL),
+        "DocumentPropertiesW": ([wintypes.HWND, H, S, P, P, D], wintypes.LONG),
+    }
+    for fn, (args, res) in sig.items():
+        f = getattr(ws, fn)
+        f.argtypes, f.restype = args, res
+    _WS = ws
+    return ws
+
+
+_GDI = None
+
+
+def _gdi32():
+    """gdi32 with argument types set, so a 64-bit device-context handle is passed whole (never squeezed into an int)."""
+    global _GDI
+    if _GDI is not None:
+        return _GDI
+    ctypes, wintypes = _win()
+    g = ctypes.WinDLL("gdi32", use_last_error=True)
+    HDC, I, P = wintypes.HDC, ctypes.c_int, ctypes.c_void_p
+    sig = {
+        "CreateDCW": ([wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, P], HDC),
+        "DeleteDC": ([HDC], wintypes.BOOL),
+        "GetDeviceCaps": ([HDC, I], I),
+        "StartDocW": ([HDC, P], I),
+        "EndDoc": ([HDC], I),
+        "StartPage": ([HDC], I),
+        "EndPage": ([HDC], I),
+        "SetStretchBltMode": ([HDC, I], I),
+        "StretchDIBits": ([HDC, I, I, I, I, I, I, I, I, P, P, wintypes.UINT, wintypes.DWORD], I),
+    }
+    for fn, (args, res) in sig.items():
+        f = getattr(g, fn)
+        f.argtypes, f.restype = args, res
+    _GDI = g
+    return g
+
+
 def default_printer():
     ctypes, wintypes = _win()
+    ws = _winspool()
     n = wintypes.DWORD(0)
-    ctypes.windll.winspool.GetDefaultPrinterW(None, ctypes.byref(n))
+    ws.GetDefaultPrinterW(None, ctypes.byref(n))
     if not n.value:
         return ""
     buf = ctypes.create_unicode_buffer(n.value)
-    ok = ctypes.windll.winspool.GetDefaultPrinterW(buf, ctypes.byref(n))
+    ok = ws.GetDefaultPrinterW(buf, ctypes.byref(n))
     return buf.value if ok else ""
 
 
 def printer_dpi(name):
     """What the printer's driver says about its dots per inch (0 when it cannot say)."""
     ctypes, wintypes = _win()
-    g = ctypes.windll.gdi32
-    g.CreateDCW.restype = wintypes.HDC
-    g.CreateDCW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
+    g = _gdi32()
     hdc = g.CreateDCW("WINSPOOL", name, None, None)
     if not hdc:
         return 0
@@ -233,7 +292,7 @@ def printer_dpi(name):
 def send_raw(name, data, title="Gamal label"):
     """Bytes straight into the printer's queue, untouched by the driver (how ZPL is meant to be sent)."""
     ctypes, wintypes = _win()
-    ws = ctypes.windll.winspool
+    ws = _winspool()
 
     class DOC_INFO_1(ctypes.Structure):
         _fields_ = [("pDocName", wintypes.LPWSTR), ("pOutputFile", wintypes.LPWSTR), ("pDatatype", wintypes.LPWSTR)]
@@ -265,7 +324,7 @@ def gdi_print(name, img, w_mm, h_mm, copies=1, title="Gamal label"):
 def _devmode(name, w_mm, h_mm, paper=0, landscape=False, color=None):
     """The printer's own settings with the paper, orientation and colour set (DEVMODEW), checked by its driver."""
     ctypes, wintypes = _win()
-    ws = ctypes.windll.winspool
+    ws = _winspool()
     h = wintypes.HANDLE()
     if not ws.OpenPrinterW(name, ctypes.byref(h), None):
         return None
@@ -304,9 +363,7 @@ def gdi_pages(name, pages, w_mm, h_mm, paper=0, landscape=False, color=None, tit
     """Print pictures, one per page, through Windows' ordinary printing: the page set to the paper (A5) or the label size,
     each picture stretched to the page at the printer's own resolution. Raises OSError('printer_unavailable') when refused."""
     ctypes, wintypes = _win()
-    g = ctypes.windll.gdi32
-    g.CreateDCW.restype = wintypes.HDC
-    g.CreateDCW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
+    g = _gdi32()
     dm = None
     try:
         dm = _devmode(name, w_mm, h_mm, paper, landscape, color)
