@@ -95,15 +95,17 @@ check('9i earring: after the cut, the QR and the writing are each centred on wha
 ui = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'index.html'), encoding='utf-8').read()
 _st = {st: ink(LP.render_tail(lab, 300, style=st)) for st in LP.LABEL_STYLES}
 _tail = int(30.5 * K3); _f2 = int(54 * K3)
-check('9j four designs for the regular label (current, royal, black band, monogram), each its own picture, nothing on the tail, writing on face two',
-      LP.LABEL_STYLES == ('classic', 'royal', 'band', 'mono') and np.array_equal(_st['classic'], m0)
+check('9j four designs for the regular label (current, code hero, karat stamp, thick rule), each its own picture, nothing on the tail, writing on face two',
+      LP.LABEL_STYLES == ('classic', 'hero', 'badge', 'rules') and np.array_equal(_st['classic'], m0)
       and len({v.tobytes() for v in _st.values()}) == 4 and all(v[:, :_tail].sum() == 0 and v[:, _f2:].sum() > 0 for v in _st.values()))
 _q = slice(int(31.5 * K3), int(52 * K3))
-check('9k the band and monogram designs keep the exact QR of the current label (same dots, same place)', np.array_equal(_st['band'][:, _q], m0[:, _q]) and np.array_equal(_st['mono'][:, _q], m0[:, _q]))
+check('9k every design keeps the exact QR of the current label (same dots, same place)', all(np.array_equal(_st[x][:, _q], m0[:, _q]) for x in ('hero', 'badge', 'rules')))
+_e = slice(int(53.5 * K3), int(54.8 * K3)); _e2 = slice(int(73.7 * K3), int(75 * K3))
+check('9k2 the new designs stay about 1.3 mm or more clear of the edges of face two (a shifted roll never cuts them)', all(_st[x][:, _e].sum() == 0 and _st[x][:, _e2].sum() == 0 and _st[x][:int(.9 * K3), int(53.5 * K3):].sum() == 0 and _st[x][-int(.9 * K3):, int(53.5 * K3):].sum() == 0 for x in ('hero', 'badge', 'rules')))
 check('9l an earring keeps its own layout whatever design is picked', all(np.array_equal(ink(LP.render_tail(ear_lab, 300, style=st)), e0) for st in LP.LABEL_STYLES))
 _long = dict(lab, type='أسورة مخرّمة كبيرة جدًا')
 check('9m a long piece type still fits inside face two in every design (shrinks instead of spilling)', all(ink(LP.render_tail(_long, 300, style=st))[:, int(52.6 * K3):int(53.4 * K3)].sum() == 0 for st in LP.LABEL_STYLES))
-check('9n settings: the design is chosen once (4 buttons with a preview) and sent with every print', all(x in ui for x in ("lbLsSet('royal')", "lbLsSet('band')", "lbLsSet('mono')", "lbLsSet('classic')", 'label_style_png'))
+check('9n settings: the design is chosen once (4 buttons with a preview) and sent with every print', all(x in ui for x in ("lbLsSet('hero')", "lbLsSet('badge')", "lbLsSet('rules')", "lbLsSet('classic')", 'label_style_png'))
       and 'def label_style_png' in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app.py'), encoding='utf-8').read())
 check('9f the other pieces keep the approved design (shop name on face two, untouched by the earring switch)', np.array_equal(ink(LP.render_tail(lab, 300, earring_name=True)), m0))
 ui = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'index.html'), encoding='utf-8').read()

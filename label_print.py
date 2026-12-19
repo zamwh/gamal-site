@@ -98,7 +98,7 @@ def is_earring(label):
     return "حلق" in str((label or {}).get("type") or "")
 
 
-LABEL_STYLES = ("classic", "royal", "band", "mono")     # the regular piece label's designs, picked once in the settings
+LABEL_STYLES = ("classic", "hero", "badge", "rules")     # the regular piece label's designs, picked once in the settings
 
 
 def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, style="classic"):
@@ -106,7 +106,7 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
     An earring (type «حلق») keeps the QR exactly where it always is, and its writing in a block the QR's size mirrored
     across the fold: everything between them stays blank, so the spare part can be cut off after sticking.
     The shop's name is left off an earring unless earring_name is on.
-    style: the regular label's design (classic / royal / band / mono); earrings always keep their own layout."""
+    style: the regular label's design (classic / hero / badge / rules); earrings always keep their own layout."""
     k = dpi / 25.4
     if style in LABEL_STYLES and style != "classic" and not is_earring(label):
         return _finish(_styled(label, dpi, style), k, flip, dx, dy)
@@ -225,120 +225,90 @@ def _finish(can, k, flip, dx, dy):
 
 
 # ---------------------------------------------------------------- the other designs of the regular label
-_MONO = {}
-
-
-def _monogram():
-    """The shop's mark (the diamond, the G and «جمال»), black on white, from the clean emblem file (cached)."""
-    if "img" not in _MONO:
-        im = Image.open(os.path.join(BASE, "assets", "logo_emblem.png")).convert("RGBA")
-        a = im.getchannel("A").point(lambda v: 255 if v > 110 else 0)
-        bb = a.getbbox()
-        g = Image.eval(a, lambda v: 255 - v)
-        _MONO["img"] = g.crop(bb) if bb else g
-    return _MONO["img"]
-
-
 def _styled(label, dpi, style):
-    """royal: fine double frames and a diamond divider; band: the name in white on a black band, the code large under it;
-    mono: the name across the top, the shop's mark beside the details. Same QR (same place, same size class) in all."""
+    """Designs made for a 203-dpi thermal head: 1.4 mm clear of every edge of face two (a slightly shifted roll never cuts
+    them), no hairlines, white writing only as large digits.
+    hero: the name, the code large in the middle, type · karat · weight on one line;
+    badge: a black stamp with the karat in large white digits, the details beside it;
+    rules: the name over a thick rule, the code, then weight | karat | type.
+    The QR is the current label's, same dots, same place."""
     k = dpi / 25.4
     W, H = int(round(TAIL["w"] * k)), int(round(TAIL["h"] * k))
     can = Image.new("L", (W, H), 255)
     d = ImageDraw.Draw(can)
     f1x, f2x, fw = TAIL["tail"] * k, (TAIL["tail"] + TAIL["face"] + TAIL["fold"]) * k, TAIL["face"] * k
-    lw = max(1, int(round(.18 * k)))
     typ = str(label.get("type") or "").strip()
-    tk = "%s · ع%s" % (typ, label.get("karat")) if typ else "ع%s" % label.get("karat")
+    karat = str(label.get("karat") or "")
     weight = ("%g" % float(label.get("weight") or 0)) + " جم"
+    code = str(label["code"])
     AR, LAT, NAMEF = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", "label-messiri-700.ttf"
+    M = 1.4 * k
+    c2 = f2x + fw / 2
+    # the QR exactly as on the current label
+    m = _qr_matrix(label["link"])
+    n = len(m)
+    side = min(11.5 * k, (TAIL["h"] - 1.2) * k)
+    mod = max(1, int(side // n))
+    q = n * mod
+    qx, qy = int(round(f1x + (fw - q) / 2)), int(round((H - q) / 2))
+    for r, row in enumerate(m):
+        for c, v in enumerate(row):
+            if v:
+                d.rectangle([qx + c * mod, qy + r * mod, qx + (c + 1) * mod - 1, qy + (r + 1) * mod - 1], fill=0)
 
-    def qr(side_mm):
-        m = _qr_matrix(label["link"])
-        n = len(m)
-        mod = max(1, int(side_mm * k // n))
-        q = n * mod
-        x0, y0 = int(round(f1x + (fw - q) / 2)), int(round((H - q) / 2))
-        for r, row in enumerate(m):
-            for c, v in enumerate(row):
-                if v:
-                    d.rectangle([x0 + c * mod, y0 + r * mod, x0 + (c + 1) * mod - 1, y0 + (r + 1) * mod - 1], fill=0)
-        return x0, y0, q
+    def line(text, font, mm, maxw):
+        while True:
+            im = _line(text, font, LAT, max(6, int(round(mm * k))))
+            if im.width <= maxw or mm < 1.2:
+                return im
+            mm *= .94
 
     def put(img, cx, y, white=False):
-        mask = Image.eval(img, lambda v: 255 - v)
-        can.paste(255 if white else img, (int(round(cx - img.width / 2)), int(round(y))), mask)
+        can.paste(255 if white else img, (int(round(cx - img.width / 2)), int(round(y))), Image.eval(img, lambda v: 255 - v))
 
-    def fit(spec, maxw):
-        """spec: [(text, font, mm)] → the lines, all shrunk together until the widest fits maxw."""
-        for sc in (1.0, .95, .9, .85, .8, .75, .7, .65, .6, .55, .5):
-            ls = [_line(t, f, LAT, max(6, int(round(mm * sc * k)))) for t, f, mm in spec]
-            if max(x.width for x in ls) <= maxw:
-                return ls
-        return ls
-
-    def diamond(cx, cy, r, fill=0):
-        d.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=fill)
-
-    c2 = f2x + fw / 2
-    if style == "royal":
-        x0, y0, q = qr(10.2)
-        for g in (.55, .95):
-            p = g * k
-            d.rounded_rectangle([x0 - p, y0 - p, x0 + q + p, y0 + q + p], radius=int(.6 * k), outline=0, width=lw)
-        m1, m2 = .5 * k, .85 * k
-        d.rounded_rectangle([f2x + m1, m1, f2x + fw - m1, H - m1], radius=int(1.4 * k), outline=0, width=lw * 2)
-        d.rounded_rectangle([f2x + m2, m2, f2x + fw - m2, H - m2], radius=int(1.0 * k), outline=0, width=lw)
-        nm, t, c, w = fit([(SHOP_NAME, NAMEF, 2.3), (tk, AR, 1.7), (label["code"], AR, 2.2), (weight, AR, 1.7)], fw - 3.0 * k)
-        top, bot = 1.25 * k, H - 1.25 * k
-        g = (bot - top - (nm.height + t.height + c.height + w.height + .9 * k)) / 4
+    def column(items, cx, top, bot):
+        """items stacked from top to bot with equal gaps (a rule is ('rule', thickness, width))."""
+        hs = [it[1] if isinstance(it, tuple) else it.height for it in items]
+        g = max(0.0, (bot - top - sum(hs)) / max(1, len(items) - 1))
         y = top
-        put(nm, c2, y)
-        y += nm.height + g
-        oy = y + .45 * k
-        d.rectangle([c2 - 5.5 * k, oy, c2 - .8 * k, oy + lw - 1], fill=0)
-        d.rectangle([c2 + .8 * k, oy, c2 + 5.5 * k, oy + lw - 1], fill=0)
-        diamond(c2, oy + lw / 2, .42 * k)
-        y += .9 * k + g
-        for im in (t, c, w):
-            put(im, c2, y)
-            y += im.height + g
-    elif style == "band":
-        qr(11.0)
-        bh = 4.3 * k
-        d.rounded_rectangle([f2x + .5 * k, .5 * k, f2x + fw - .5 * k, .5 * k + bh], radius=int(.9 * k), fill=0)
-        nm = fit([(SHOP_NAME, NAMEF, 2.55)], fw - 4.2 * k)[0]
-        put(nm, c2, .5 * k + (bh - nm.height) / 2, white=True)
-        diamond(f2x + 1.25 * k, .5 * k + bh / 2, .35 * k, fill=255)
-        diamond(f2x + fw - 1.25 * k, .5 * k + bh / 2, .35 * k, fill=255)
-        c, sub = fit([(label["code"], AR, 3.0), ("%s · %s" % (tk, weight), AR, 2.0)], fw - 1.6 * k)
-        y = .5 * k + bh + .45 * k
-        put(c, c2, y)
-        y += c.height + .35 * k
-        put(sub, c2, y)
-    else:   # mono
-        qr(11.0)
-        nm = fit([(SHOP_NAME, NAMEF, 2.2)], fw - 2.4 * k)[0]
-        y0 = .75 * k
-        put(nm, c2, y0)
-        yl = y0 + nm.height + .25 * k
-        d.rectangle([f2x + 1.4 * k, yl, f2x + fw - 1.4 * k, yl + lw - 1], fill=0)
-        bt, bb = yl + .55 * k, H - .75 * k
-        g = _monogram()
-        gh = max(1, int(bb - bt))
-        g = g.resize((max(1, int(g.width * gh / g.height)), gh), Image.LANCZOS)
-        gx = int(f2x + fw - 1.6 * k - g.width)
-        can.paste(0, (gx, int(bt)), Image.eval(g, lambda v: 255 - v))
-        vx = gx - .8 * k
-        d.rectangle([vx, bt + .2 * k, vx + lw - 1, bb - .2 * k], fill=0)
-        left = f2x + 1.2 * k
-        cc = (left + vx - .3 * k) / 2
-        t, c, w = fit([(tk, AR, 1.55), (label["code"], AR, 1.95), (weight, AR, 1.55)], vx - .5 * k - left)
-        gg = (bb - bt - t.height - c.height - w.height) / 2
-        y = bt
-        for im in (t, c, w):
-            put(im, cc, y)
-            y += im.height + gg
+        for it, h in zip(items, hs):
+            if isinstance(it, tuple):
+                d.rectangle([int(round(cx - it[2] / 2)), int(round(y)), int(round(cx + it[2] / 2)), int(round(y)) + it[1] - 1], fill=0)
+            else:
+                put(it, cx, y)
+            y += h + g
+
+    full = fw - 2 * M
+    top, bot = M - .35 * k, H - M + .35 * k
+    if style == "hero":
+        tk = " · ".join(x for x in (typ, "ع" + karat, weight) if x.strip())
+        column([line(SHOP_NAME, NAMEF, 2.35, full), line(code, LAT, 3.5, full), line(tk, AR, 1.95, full)], c2, top, bot)
+    elif style == "badge":
+        bw = 6.0 * k
+        bx, by = f2x + fw - M - bw, (H - bw) / 2
+        d.rounded_rectangle([bx, by, bx + bw, by + bw], radius=int(1.2 * k), fill=0)
+        num = line(karat or "21", LAT, 3.1, bw - 1.2 * k)
+        kk = line("K", LAT, 1.5, bw)
+
+        def ink_rows(im):                              # the inked rows of a line (its picture has padding above and below)
+            bb = Image.eval(im, lambda v: 255 - v).getbbox() or (0, 0, im.width, im.height)
+            return bb[1], bb[3]
+        n0, n1 = ink_rows(num)
+        k0, k1 = ink_rows(kk)
+        gap = .55 * k
+        hh = (n1 - n0) + gap + (k1 - k0)
+        y0 = by + (bw - hh) / 2
+        put(num, bx + bw / 2, y0 - n0, white=True)
+        put(kk, bx + bw / 2, y0 + (n1 - n0) + gap - k0, white=True)
+        left, right = f2x + M, bx - .9 * k
+        mw = right - left
+        items = [line(SHOP_NAME, NAMEF, 2.0, mw)] + ([line(typ, AR, 1.85, mw)] if typ else []) + [line(code, LAT, 2.45, mw), line(weight, AR, 1.85, mw)]
+        column(items, (left + right) / 2, top, bot)
+    else:   # rules
+        nm = line(SHOP_NAME, NAMEF, 2.45, full)
+        thick = max(2, int(round(.35 * k)))
+        tail = " | ".join(x for x in (weight, "ع" + karat, typ) if x.strip())
+        column([nm, ("rule", thick, full), line(code, LAT, 3.0, full), line(tail, AR, 1.85, full)], c2, top, bot)
     return can
 
 
