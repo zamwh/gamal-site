@@ -1281,6 +1281,11 @@ class Api:
     def invoice_share(self, number):
         """WhatsApp: the customer's chat (or WhatsApp's contact picker) with a short message and the invoice link, which
         opens the same invoice picture on the shop's site. Without a link to the server: the old text message."""
+        try:                                          # the invoice reaches the site before WhatsApp opens (no lock held: the screen never waits on the network)
+            import sync_client
+            sync_client.push_now(self._s, lock=self._app.lock)
+        except Exception:
+            pass
         def f():
             import invoice_link, sync_client
             inv = self._invoice_data(number)

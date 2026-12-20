@@ -451,7 +451,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                             return self._send(404, {"error": "not found"})
                         with open(os.path.join(BASE, "ui", "index.html"), "rb") as f:
                             return self._send(200, f.read(), "text/html; charset=utf-8", "no-store")
-                    m = re.fullmatch(r"/assets/((?:fonts/)?[A-Za-z0-9_.-]+\.(png|woff2|jpg))", path)
+                    m = re.fullmatch(r"/assets/((?:fonts/)?[A-Za-z0-9_.-]+\.(png|woff2|jpg|webp))", path)
                     if m:
                         return self._file(os.path.join(BASE, "assets", m.group(1)), CTYPES[m.group(2)])
                     mw = re.fullmatch(r"/w/([A-Za-z0-9-]{1,30})/([0-9a-f]{12})(\.png)?", path)
@@ -528,9 +528,9 @@ document.getElementById('wa').onclick=openWA;
                             return self._send(404, {"error": "not found"})
                         if not inv or inv.get("kind") != "sale":
                             return self._send(200, ('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-                                                    '<meta name="robots" content="noindex"><meta http-equiv="refresh" content="30"><title>الفاتورة</title></head>'
+                                                    '<meta name="robots" content="noindex"><meta http-equiv="refresh" content="5"><title>الفاتورة</title></head>'
                                                     '<body style="font-family:Tahoma,sans-serif;background:#050403;color:#f2eadb;display:grid;place-items:center;min-height:90vh;text-align:center">'
-                                                    '<p>الفاتورة توصل خلال دقائق، الصفحة تتحدث لحالها.</p></body></html>').encode(),
+                                                    '<p>الفاتورة في الطريق، تظهر هنا خلال ثواني.</p></body></html>').encode(),
                                               "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
                         import importlib.util
                         srvno = inv.get("server_number") or inv["number"]

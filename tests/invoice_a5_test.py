@@ -245,7 +245,7 @@ try:
     check('35g after 60 days the link says it expired and to ask the shop for a new copy', exp[0] == 200 and 'انتهت صلاحية'.encode() in exp[2] and get('/i/PS000123/' + sg + '.pdf')[0] == 404, exp[2][:200])
     sg9 = IL.sig('KEY-XYZ', 'PS009999')
     w = get('/i/PS009999/' + sg9)
-    check('35 a sale not synced yet: «it arrives in minutes», the page refreshes itself', w[0] == 200 and 'دقائق'.encode() in w[2] and b'refresh' in w[2])
+    check('35 a sale not synced yet: «on its way, seconds», the page refreshes itself every 5 s', w[0] == 200 and 'ثواني'.encode() in w[2] and b'content="5"' in w[2])
 finally:
     p.terminate()
 

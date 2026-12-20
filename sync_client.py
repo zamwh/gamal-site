@@ -212,7 +212,36 @@ def _pull_photos(s, c, stock, limit=6, L=None):
         _save(s, c)
 
 
-def run_once(s, timeout=25, lock=None):
+_ROUND = threading.Lock()        # one round at a time (the 30-second loop and "send now" never overlap)
+
+
+def run_once(s, timeout=25, lock=None, wait=None):
+    """One round at a time: a second caller waits for the running round (up to `wait` seconds) and then runs its own."""
+    if not _ROUND.acquire(timeout=-1 if wait is None else wait):
+        return {"skipped": "busy"}
+    try:
+        return _run_once(s, timeout, lock)
+    finally:
+        _ROUND.release()
+
+
+def push_now(s, lock=None, rounds=2, budget=12.0):
+    """Before a customer gets an invoice link: send it to the server now (a sale whose piece is new goes the round after the
+    piece, hence two rounds). Bounded, and silent: if the network is slow the 30-second loop carries it as before."""
+    end = time.time() + budget
+    out = None
+    for _ in range(rounds):
+        left = end - time.time()
+        if left <= 1:
+            break
+        try:
+            out = run_once(s, timeout=max(1, min(8, left)), lock=lock, wait=left)
+        except Exception:
+            break
+    return out
+
+
+def _run_once(s, timeout=25, lock=None):
     """One round. With `lock` (the app's lock) the network and the photo encoding run WITHOUT it: the cashier is never held up by
     a slow connection; the lock is taken only for the short database reads and writes."""
     import contextlib
