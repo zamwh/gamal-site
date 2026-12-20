@@ -12,6 +12,8 @@ check("gold logo shipped", os.path.getsize(os.path.join(R, "assets", "logo_gold.
 check("setting buttons 5/10/off", all(f'onclick="ssSet({v})"' in ui for v in (5, 10, 0)))
 check("default 5 minutes", "v===null?5" in ui)
 check("first touch swallowed", "stopImmediatePropagation" in ui and "swallowUntil" in ui)
+check("no hint text", "gmss-hint" not in ui and "للمتابعة" not in ui)
+check("30 fps cap", "if(now-last<31)return" in ui)
 check("no sun rays", "RAYS" not in ui)
 check("runs only while shown", "cancelAnimationFrame(raf)" in ui)
 print(f"{ok}/{ok} passed")

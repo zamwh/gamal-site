@@ -2247,7 +2247,7 @@ const _hcT=holdCart;holdCart=function(...a){const r=_hcT(...a);if(!CART.length&&
   <canvas id="gmSSfx"></canvas>
   <div class="gmss-stage"><img id="gmSSlogo" src="../assets/logo_gold.webp" alt=""><div class="gmss-shine" id="gmSSshine"></div></div>
   <div class="gmss-foot"><div class="gmss-clock" id="gmSSclk"></div><div class="gmss-date" id="gmSSdt"></div>
-    <div class="gmss-rule"><i></i><b></b><i></i></div><div class="gmss-hint">المس الشاشة أو حرّك الماوس للمتابعة</div></div>
+    <div class="gmss-rule"><i></i><b></b><i></i></div></div>
 </div>
 <style>
 #gmSS{position:fixed;inset:0;z-index:2147483000;display:none;cursor:none;opacity:0;transition:opacity .8s ease;
@@ -2264,8 +2264,6 @@ const _hcT=holdCart;holdCart=function(...a){const r=_hcT(...a);if(!CART.length&&
 .gmss-rule{display:flex;align-items:center;justify-content:center;gap:1.4vh;margin:1.6vh auto 0;width:36vh}
 .gmss-rule i{flex:1;height:1px;background:linear-gradient(90deg,transparent,#c9a15c,transparent)}
 .gmss-rule b{width:.9vh;height:.9vh;transform:rotate(45deg);background:#d9b36a;box-shadow:0 0 1vh #d9b36a}
-.gmss-hint{margin-top:1.6vh;font-size:1.6vh;color:#8a7048;animation:gmssHint 6s ease-in-out infinite}
-@keyframes gmssHint{0%,100%{opacity:0}40%,60%{opacity:.85}}
 </style>
 <script>
 // Screen saver: after N idle minutes (default 5, per device) on any page, login included.
@@ -2275,25 +2273,25 @@ const ss=document.getElementById('gmSS'),cv=document.getElementById('gmSSfx'),cx
 let W=0,H=0,P=[],raf=0,last=0,lastAct=Date.now(),openAt=0,mx=null,my=null,swallowUntil=0;
 const SP=document.createElement('canvas');SP.width=SP.height=64;
 {const g=SP.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,240,200,1)');r.addColorStop(.3,'rgba(236,190,100,.55)');r.addColorStop(1,'rgba(200,150,60,0)');g.fillStyle=r;g.fillRect(0,0,64,64)}
-function size(){const d=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
+function size(){const d=1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
 function spawn(p,fresh){p.z=Math.random();p.x=Math.random()*W;p.y=fresh?Math.random()*H:H+20;p.r=1.6+p.z*p.z*9;p.v=8+p.z*26;p.sw=Math.random()*6.283;p.sa=6+p.z*18;p.ss=.2+Math.random()*.5;p.tw=Math.random()*6.283;return p}
-function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;const t=now/1000,x0=W/2,y0=H*.46;
+function frame(now){raf=requestAnimationFrame(frame);if(now-last<31)return;const dt=Math.min(.1,(now-last)/1000);last=now;const t=now/1000,x0=W/2,y0=H*.46;
   cx.clearRect(0,0,W,H);
   const hg=cx.createRadialGradient(x0,y0,0,x0,y0,Math.max(W,H)*.6);hg.addColorStop(0,'rgba(120,80,35,'+(.16+.04*Math.sin(t*.5))+')');hg.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=hg;cx.fillRect(0,0,W,H);
   cx.globalCompositeOperation='lighter';
-  for(let k=0;k<26;k++){const f=k/25,base=H*(.60+.20*f),amp=H*(.035+.03*Math.sin(f*3+.7)),ph=t*.22+f*1.9;
+  for(let k=0;k<18;k++){const f=k/17,base=H*(.60+.20*f),amp=H*(.035+.03*Math.sin(f*3+.7)),ph=t*.22+f*1.9;
     cx.strokeStyle='rgba(226,180,96,'+(.05+.10*Math.sin(f*Math.PI))+')';cx.lineWidth=k%6==0?1.4:.8;cx.beginPath();
-    for(let x=-20;x<=W+20;x+=16){const y=base+Math.sin(x/W*Math.PI*2.2+ph)*amp+Math.sin(x/W*Math.PI*5+ph*1.7+f*4)*amp*.25;x<-10?cx.moveTo(x,y):cx.lineTo(x,y)}cx.stroke()}
+    for(let x=-20;x<=W+20;x+=24){const y=base+Math.sin(x/W*Math.PI*2.2+ph)*amp+Math.sin(x/W*Math.PI*5+ph*1.7+f*4)*amp*.25;x<-10?cx.moveTo(x,y):cx.lineTo(x,y)}cx.stroke()}
   for(const p of P){p.y-=p.v*dt;p.sw+=p.ss*dt;const x=p.x+Math.sin(p.sw)*p.sa;cx.globalAlpha=(.15+.6*p.z)*(.55+.45*Math.sin(t*2.2+p.tw));cx.drawImage(SP,x-p.r,p.y-p.r,p.r*2,p.r*2);if(p.y<-20)spawn(p,false)}
   cx.globalAlpha=1;cx.globalCompositeOperation='source-over';
   const c=(t%7)/7;shine.style.backgroundPosition=(c<.32?150-(c/.32)*200:-50)+'% 0';
-  raf=requestAnimationFrame(frame)}
+}
 function clk(){const d=new Date(),h=d.getHours()%12||12,m=String(d.getMinutes()).padStart(2,'0');
   document.getElementById('gmSSclk').textContent=h+':'+m+(d.getHours()<12?' ص':' م');
   try{document.getElementById('gmSSdt').textContent=d.toLocaleDateString('ar-YE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}catch(e){}}
 function mins(){try{const v=localStorage.getItem('gm_saver');return v===null?5:Math.max(0,+v||0)}catch(e){return 5}}
 function isOn(){return ss.classList.contains('on')}
-function show(){if(isOn())return;size();P=[];for(let i=0;i<180;i++)P.push(spawn({},true));clk();
+function show(){if(isOn())return;size();P=[];for(let i=0;i<120;i++)P.push(spawn({},true));clk();
   ss.classList.add('on');openAt=Date.now();mx=my=null;requestAnimationFrame(()=>ss.classList.add('vis'));last=performance.now();raf=requestAnimationFrame(frame)}
 function hide(){cancelAnimationFrame(raf);raf=0;ss.classList.remove('vis','on');lastAct=Date.now()}
 window.ssShow=function(){setTimeout(show,300)};
