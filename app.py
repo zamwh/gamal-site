@@ -104,6 +104,19 @@ def _monitor_rect(h):
     return r.left, r.top, r.right - r.left, r.bottom - r.top
 
 
+def _frame_edge(h, px):
+    """pywebview's window shadow pulls Windows' frame 1 px into the window: on a dark screen it shows as a thin light frame.
+    Full screen takes it away (0), a normal window gets its shadow edge back (1)."""
+    import ctypes
+
+    class M(ctypes.Structure):
+        _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
+    try:
+        ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(ctypes.c_void_p(h), ctypes.byref(M(px, px, px, px)))
+    except Exception:
+        pass
+
+
 def _set_full(app, h, full):
     """Full screen = the window covers the whole screen exactly (set by hand: «maximize» on a frameless window is not reliable).
     Normal = back to where it was, or a centred window."""
@@ -122,6 +135,10 @@ def _set_full(app, h, full):
             ctypes.windll.dwmapi.DwmSetWindowAttribute(h, 33, ctypes.byref(ctypes.c_int(1)), 4)   # square corners on full screen
         except Exception:
             pass
+        try:                                         # no thin light frame around the screen (Windows 11 draws one round every window)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(h, 34, ctypes.byref(ctypes.c_uint(0xFFFFFFFE)), 4)
+        except Exception:
+            pass
     else:
         x, y, w, hh = _monitor_rect(h)
         nx, ny, nw, nh = getattr(app, "win_normal", None) or (0, 0, 0, 0)
@@ -133,6 +150,11 @@ def _set_full(app, h, full):
             ctypes.windll.dwmapi.DwmSetWindowAttribute(h, 33, ctypes.byref(ctypes.c_int(2)), 4)
         except Exception:
             pass
+        try:                                         # a normal window keeps Windows' own edge
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(h, 34, ctypes.byref(ctypes.c_uint(0xFFFFFFFF)), 4)
+        except Exception:
+            pass
+    _frame_edge(h, 0 if full else 1)
     u.SetWindowPos(h, 0, int(x), int(y), int(w), int(hh), flags)
     app.win_full = bool(full)
 
