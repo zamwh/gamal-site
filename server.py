@@ -57,6 +57,8 @@ def main():
     ap.add_argument("--data", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
     a = ap.parse_args()
     os.makedirs(a.data, exist_ok=True)
+    import golive                       # Dec 2026: the trial or the real book, as switched from Telegram (kept across restarts)
+    a.mode = golive.read_mode(a.data, a.mode)
     app = App(a.mode, a.data)
     if a.admin_password:
         # applied once per new value only: a password the owner changes later from Telegram survives restarts and updates

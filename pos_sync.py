@@ -429,6 +429,8 @@ def pair_request(store, data):
     pid, pr = _pair_get(store, data)
     if pr:
         return pr["status"], False
+    if store.mode == "live" and str(data.get("mode") or "") == "demo":
+        return "trial", False          # a computer on the trial never links to the real website (nothing sent to the owner)
     ps = _pairs(store)
     if sum(1 for v in ps.values() if v.get("status") == "pending") >= 10:
         raise core.GoldError("طلبات ربط كثيرة، حاول بعد شوي")

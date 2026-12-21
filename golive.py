@@ -1,0 +1,132 @@
+"""The server goes from the trial data to the real data with one tap in Telegram (Dec 2026).
+
+The website, Telegram and everything on the server run on ONE book: demo.db (the trial) or live.db (the real shop).
+Which one is kept in data/server_mode.json, read at every start (server.py), so a restart keeps it.
+
+Going live the first time builds live.db from the trial's SETTINGS only — the keys (OpenAI, Telegram, WhatsApp, calls),
+the links, the front and category pictures, the shop's addresses, the owner's and managers' accounts, today's price —
+and none of the trial's pieces, sales, reservations or the trial computers' link keys: a trial computer can never send
+anything to the real website. The trial book stays as it was, and «رجوع لوضع التجربة» switches back at any time."""
+import json
+import os
+import secrets
+import shutil
+import sqlite3
+import tempfile
+
+import core
+
+MODE_FILE = "server_mode.json"
+
+# the trial's working state, never carried into the real book (everything else in the settings is carried)
+SKIP = {"secret", "pos_keys", "pos_pairs", "pos_prefixes_used", "pos_last_sync", "pos_branches", "pos_update", "pos_ai_spend",
+        "pair", "sync", "invoice_seq", "piece_seq", "res_seq", "web_holds", "restock", "piece_interest", "notice_outbox",
+        "notice_sha", "notice_seen", "closed_day", "owner_report_due", "owner_report_day", "last_backup_date", "demo_reset_n",
+        "demo_clean_v1", "wa_invoice_pending", "wa_invoice_queue", "wa_alarms", "wa_hold", "wa_last_hook", "wa_cap_noted",
+        "wa_warn80", "wa_trouble", "guard_state", "guard_pulse", "guard_probe", "guard_last", "guard_upd_seen", "price_ask_day",
+        "price_post_last", "ai_cap_alert", "dues_summary_day", "pw_codes", "admin_pw_arg", "tech_cost", "code_prefix",
+        "invoice_dir", "devices", "single_branch"}
+
+
+def read_mode(data, default="demo"):
+    try:
+        with open(os.path.join(data, MODE_FILE), encoding="utf-8") as f:
+            m = json.load(f).get("mode")
+        return m if m in ("demo", "live") else default
+    except (OSError, ValueError, AttributeError):
+        return default
+
+
+def write_mode(data, mode):
+    tmp = os.path.join(data, MODE_FILE + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"mode": mode}, f)
+    os.replace(tmp, os.path.join(data, MODE_FILE))
+
+
+def _files(store):
+    """The front/category pictures and films the carried settings name (kept per book under media/<mode>)."""
+    src = os.path.join(store.base_dir, "media", store.mode)
+    try:
+        names = os.listdir(src)
+    except OSError:
+        return []
+    txt = json.dumps([r["value"] for r in store.q("SELECT value FROM settings")], ensure_ascii=False)
+    return [n for n in names if len(n) > 4 and n in txt and os.path.isfile(os.path.join(src, n))]
+
+
+def build_live(demo):
+    """live.db made from the trial book's settings (only when there is no live.db yet). Returns what was carried."""
+    data = demo.base_dir
+    dst = os.path.join(data, "live.db")
+    if os.path.exists(dst):
+        return None
+    tmp = tempfile.mkdtemp(dir=data)
+    try:
+        live = core.Store("live", tmp)
+        rows = [r for r in demo.q("SELECT key, value FROM settings") if r["key"] not in SKIP]
+        for r in rows:
+            live.db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (r["key"], r["value"]))
+        for b in demo.q("SELECT * FROM branches ORDER BY rowid"):
+            live.db.execute("INSERT OR REPLACE INTO branches (id, name, address, phone, map_url) VALUES (?,?,?,?,?)",
+                            (b["id"], b["name"], b["address"], b["phone"], b["map_url"]))
+        users = demo.q("SELECT * FROM users WHERE active=1 AND role IN ('owner','manager') ORDER BY rowid")
+        for u in users:          # a fresh password nobody knows: the owner sets the real one from Telegram («🔑»)
+            salt = secrets.token_hex(16)
+            live.db.execute("INSERT INTO users VALUES (?,?,?,?,?,?,?,1,?)",
+                            (u["id"], u["username"], (u["name"] or "").replace("(تجريبي)", "").strip() or u["username"], u["role"], u["branch_id"], salt,
+                             core._hash_pw(secrets.token_urlsafe(24), salt), u["created_at"]))
+        pr = demo.current_prices()
+        if pr:                   # today's price, so the website never opens without one
+            uid = users[0]["id"] if users else None
+            live.db.execute("""INSERT INTO prices (id, k21_sell, k21_buy, k18_sell, k18_buy, k24_sell, k24_buy, pound_sell, pound_buy,
+                               usd_rate, sar_rate, user_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            (core.new_id(), pr["k21_sell"], pr["k21_buy"], pr["k18_sell"], pr["k18_buy"], pr["k24_sell"], pr["k24_buy"],
+                             pr["pound_sell"], pr["pound_buy"], pr["usd_rate"], pr["sar_rate"], uid, core.now()))
+        live.db.commit()
+        live._one_branch()
+        live.db.commit()
+        live.close()
+        pics = _files(demo)
+        os.makedirs(os.path.join(data, "media", "live"), exist_ok=True)
+        for n in pics:
+            shutil.copy2(os.path.join(data, "media", "demo", n), os.path.join(data, "media", "live", n))
+        if os.path.exists(dst):            # made meanwhile by someone else: never overwrite a real book
+            return None
+        os.replace(os.path.join(tmp, "live.db"), dst)
+        return {"settings": len(rows), "users": [u["username"] for u in users], "pictures": len(pics), "price": bool(pr)}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def go_live(app):
+    """From Telegram, owner only, after two confirmations. Backs up the trial, makes live.db if needed, and marks the
+    server to start on it (the caller restarts). Returns (text for the owner, backup path)."""
+    with app.lock:
+        s = app.store
+        if s.mode == "live":
+            return "النظام أصلاً على البيانات الحقيقية.", None
+        bk = s.backup()
+        made = build_live(s)
+        write_mode(s.base_dir, "live")
+    if made:
+        txt = ("✅ تجهّز الوضع الحقيقي: انتقلت الإعدادات والمفاتيح (%d) وصور الواجهة والأقسام (%d)%s، بدون أي قطعة أو مبيعة تجريبية.\n\n"
+               % (made["settings"], made["pictures"], " وسعر اليوم" if made["price"] else ""))
+    else:
+        txt = "✅ رجع النظام للبيانات الحقيقية اللي كانت محفوظة.\n\n"
+    return txt + ("النظام يعيد تشغيل نفسه الحين ويرجع خلال دقيقة على الحقيقي.\n"
+                  "بعدها:\n1) اضغط «⚙️ التحكم» ← «🔑 كلمة سر لوحة التحكم» وحط كلمة سر جديدة (القديمة ما تشتغل في الحقيقي).\n"
+                  "2) في جهاز المحل: «الانتقال للوضع الحقيقي» ثم «الإعداد الأول».\n"
+                  "3) لما يوصلك «برنامج جديد يطلب الربط» اضغط «اربطه».\n\n"
+                  "بيانات التجربة محفوظة كما هي، وتقدر ترجع لها من نفس الزر."), bk
+
+
+def go_demo(app):
+    with app.lock:
+        s = app.store
+        if s.mode == "demo":
+            return "النظام أصلاً على التجربة."
+        s.backup()
+        write_mode(s.base_dir, "demo")
+    return ("↩️ النظام يرجع لبيانات التجربة خلال دقيقة. البيانات الحقيقية محفوظة كما هي، وترجع لها من نفس الزر.\n"
+            "تنبيه: جهاز المحل الحقيقي ما يقدر يرسل مبيعاته للموقع وهو على التجربة.")

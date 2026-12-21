@@ -726,6 +726,38 @@ class Bot(threading.Thread):
                     n = len(app.store.q("SELECT 1 FROM pieces WHERE status='available' AND show_online=1"))
                 return self._edit(token, chat, mid, "✅ رجعت القطع التجريبية (%d قطعة معروضة في الموقع). الموقع يتحدّث خلال دقيقة.\n"
                                   "برنامج الكاشير على اللابتوب يرجّعها عنده مع أول مزامنة (يلزم يكون شغّال ومتصل)." % n, control._back())
+            if text in ("c:lv", "c:lv1", "c:lvy", "c:lvd"):     # the trial ↔ the real data (golive.py): owner only, confirmed twice
+                import golive
+                if not self._is_owner(chat):
+                    return self._edit(token, chat, mid, "هذا للمالك فقط.", control._back())
+                live = app.store.mode == "live"
+                if text == "c:lv":
+                    if live:
+                        return self._edit(token, chat, mid, "🟢 النظام الحين على البيانات الحقيقية.\n\nتبي ترجّعه لبيانات التجربة؟ البيانات الحقيقية تبقى محفوظة.",
+                                          control._back([[{"text": "↩️ نعم، رجّعه للتجربة", "callback_data": "c:lvd"}]]))
+                    return self._edit(token, chat, mid, "🧪 النظام الحين على بيانات التجربة (الموقع يعرض القطع التجريبية).\n\n"
+                                      "تشغيل الوضع الحقيقي: الموقع والبوت ينتقلون لدفتر حقيقي جديد فيه كل الإعدادات والمفاتيح، "
+                                      "بدون القطع والمبيعات التجريبية. أجهزة التجربة ما تقدر ترسل له شي.\nقبلها تنرسل لك نسخة احتياطية.",
+                                      control._back([[{"text": "🟢 شغّل الوضع الحقيقي", "callback_data": "c:lv1"}]]))
+                if text == "c:lv1" and not live:
+                    return self._edit(token, chat, mid, "⚠️ متأكد؟ الموقع يبدأ بدون قطع، والمحل يسجّل قطعه من جهاز المحل الحقيقي.",
+                                      control._back([[{"text": "نعم، متأكد — شغّله", "callback_data": "c:lvy"}]]))
+                if text == "c:lvy" and not live:
+                    msg, bk = golive.go_live(app)
+                    try:
+                        if bk:
+                            self.upload(token, "sendDocument", {"chat_id": str(chat), "caption": "💾 نسخة احتياطية من بيانات التجربة قبل التحويل."},
+                                        {"document": bk})
+                    except Exception:
+                        pass
+                    self._edit(token, chat, mid, msg, control._back())
+                    control.restart_later()
+                    return None
+                if text == "c:lvd" and live:
+                    self._edit(token, chat, mid, golive.go_demo(app), control._back())
+                    control.restart_later()
+                    return None
+                return self._edit(token, chat, mid, "تغيّر الوضع قبل شوي. اضغط «⚙️ التحكم» من جديد.", control._back())
             if text == "c:rsy":
                 self._edit(token, chat, mid, "🔄 جاري إعادة التشغيل... اضغط «🩺 حالة النظام» بعد دقيقة.", control._back())
                 control.restart_later()
