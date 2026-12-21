@@ -707,6 +707,14 @@ class Bot(threading.Thread):
                     return self._edit(token, chat, mid, "💾 انرسلت النسخة الاحتياطية تحت.", control._back())
                 except Exception as e:
                     return self._edit(token, chat, mid, f"💾 انحفظت النسخة في السيرفر، بس ما قدرت أرسلها: {e}", control._back())
+            if text == "c:ib":                       # the back of the invoice, ready for the printing house (tools/make_invoice_back.py)
+                try:
+                    self.upload(token, "sendDocument", {"chat_id": str(chat), "caption": "🖨️ ظهر الفاتورة «شروط وتوضيحات البيع» جاهز للمطبعة: "
+                                "A5 بالعرض 210×148 مم، ومعه 3 مم زيادة للقص من كل جهة، والخطوط مدمجة. سلّموه للمطبعة كما هو."},
+                                {"document": control.INVOICE_BACK})
+                    return self._edit(token, chat, mid, "🖨️ انرسل ملف ظهر الفاتورة تحت.", control._back())
+                except Exception as e:
+                    return self._edit(token, chat, mid, f"ما قدرت أرسل الملف: {e}", control._back())
             if text == "c:rs":
                 return self._edit(token, chat, mid, "🔄 أعيد تشغيل النظام؟ يرجع خلال ثواني، والبيانات ما تتأثر.",
                                   control._back([[{"text": "نعم، أعد التشغيل", "callback_data": "c:rsy"}]]))
