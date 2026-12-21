@@ -1195,15 +1195,17 @@ function go(v){document.querySelectorAll('.view').forEach(e=>e.classList.remove(
   $('mainv').classList.toggle('fit',v==='sale');
   ({sale:loadSale,dash:loadDash,pieces:loadPieces,prices:loadPrices,res:loadRes,inv:loadInvoices,ai:loadAI,log:loadLog,set:loadSettings,buy:()=>{if(!$('buyLines').children.length)addBuyLine()}}[v]||(()=>{}))()}
 
-const RP={period:'day',anchor:new Date().toISOString().slice(0,10),to:''};
+/* the shop's own date (Aden time on its PC): world time (toISOString) is still yesterday from midnight to 3 am */
+function LDAY(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const RP={period:'day',anchor:LDAY(),to:''};
 const MON_AR=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DAY_AR=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 function rpTitle(r){const d=new Date(r.from+'T12:00:00');if(r.period==='month')return MON_AR[d.getMonth()]+' '+d.getFullYear();if(r.period==='year')return 'سنة '+d.getFullYear();
-  if(r.period==='range')return r.from+' ← '+r.to;const t=new Date().toISOString().slice(0,10);return (r.from===t?'اليوم · ':'')+DAY_AR[d.getDay()]+' '+d.getDate()+' '+MON_AR[d.getMonth()]}
+  if(r.period==='range')return r.from+' ← '+r.to;const t=LDAY();return (r.from===t?'اليوم · ':'')+DAY_AR[d.getDay()]+' '+d.getDate()+' '+MON_AR[d.getMonth()]}
 function rpMove(n){const d=new Date(RP.anchor+'T12:00:00');if(RP.period==='month')d.setMonth(d.getMonth()+n);else if(RP.period==='year')d.setFullYear(d.getFullYear()+n);
   else if(RP.period==='range'){const e=new Date((RP.to||RP.anchor)+'T12:00:00');const span=Math.round((e-d)/864e5)+1;d.setDate(d.getDate()+n*span);e.setDate(e.getDate()+n*span);RP.to=e.toISOString().slice(0,10)}
   else d.setDate(d.getDate()+n);RP.anchor=d.toISOString().slice(0,10);loadDash()}
-function rpToday(){RP.anchor=new Date().toISOString().slice(0,10);if(RP.period==='range')RP.to=RP.anchor;loadDash()}
+function rpToday(){RP.anchor=LDAY();if(RP.period==='range')RP.to=RP.anchor;loadDash()}
 document.addEventListener('click',e=>{const p=e.target.closest('#rpP span');if(!p)return;RP.period=p.dataset.v;document.querySelectorAll('#rpP span').forEach(x=>x.classList.toggle('on',x===p));
   if(RP.period==='range'&&!RP.to){const d=new Date(RP.anchor+'T12:00:00');d.setDate(d.getDate()-6);RP.to=RP.anchor;RP.anchor=d.toISOString().slice(0,10)}loadDash()});
 function rpD(c,p){if(!p)return c?'<i class="up">▲ جديد</i>':'<i class="mut">—</i>';const d=(c-p)/p*100;return `<i class="${d>=0?'up':'dn'}">${d>=0?'▲':'▼'} ${Math.abs(d).toFixed(0)}٪ عن الفترة اللي قبل</i>`}
@@ -1439,7 +1441,7 @@ async function openPhotos(code){const d=await api('piece_photos',code);PH={};for
 async function savePhotos(code){const b=$('phSave');if(b.disabled)return;b.disabled=true;b.textContent='جاري الرفع...';
   try{const roles=await uploadSlots();await api('set_piece_photos',code,roles);closeModal();toast('تم حفظ الصور');loadPieces()}catch(e){b.disabled=false;b.textContent='حفظ الصور'}}
 /* showcase: "new arrival" for a limited time, "featured" until switched off (or a set end date) */
-const TODAY=()=>new Date().toISOString().slice(0,10);
+const TODAY=()=>LDAY();
 const dmy=d=>d?d.slice(8,10)+'/'+d.slice(5,7):'';
 function intr(p){return p.views||p.saves?`<span class="intr"><b>${p.views||0}</b> شافها<br><b>${p.saves||0}</b> حفظها</span>`:'<span class="mut">—</span>'}
 async function intrNote(){try{const i=await api('interest_info');$('intrAt').textContent=i&&i.at?`الاهتمام: كم شخص فتح القطعة من الموقع أو من قناة التليجرام، وكم شخص حافظها عنده. آخر تحديث ${i.at}.`:'الاهتمام يظهر بعد ربط البرنامج بالموقع.'}catch(e){}}
@@ -1521,7 +1523,7 @@ let _ivT=0;function invPrev(){clearTimeout(_ivT);_ivT=setTimeout(async()=>{if(!$
   try{const r=await window.pywebview.api.invoice_print_preview(invGet());if(r&&r.ok)$('ivPrev').src=r.data}catch(e){}},250)}
 function invOptsSave(){const o=invGet();o.copies=$('ivCp').value;o.color=$('ivCl').value;
   try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}const l=lbGet();l.doc=$('ivPr').value.trim();try{localStorage.setItem('gm_label',JSON.stringify(l))}catch(e){}toast('انحفظ')}
-function invStepDay(n){const v=$('iday').value||new Date().toISOString().slice(0,10);const d=new Date(v+'T12:00:00');if($('iday').value)d.setDate(d.getDate()+n);
+function invStepDay(n){const v=$('iday').value||LDAY();const d=new Date(v+'T12:00:00');if($('iday').value)d.setDate(d.getDate()+n);
   $('iday').value=d.toISOString().slice(0,10);$('imon').value='';loadInvoices()}
 async function directInvoice(no){if(!(window.pywebview&&window.pywebview.api))return false;
   if(document.body.classList.contains('printing')){printFail('busy');return false}
@@ -1622,6 +1624,14 @@ function aiCard(box,c){const el=document.createElement('div');el.className='ai-c
   else if(c.type==='choose'){el.innerHTML=`<h4>${aic('user')} أي واحد تقصد؟</h4><div class="row" style="gap:8px;flex-wrap:wrap">${c.rows.map(x=>`<button class="ai-btn" onclick="aiAsk('حساب ${esc(x.name).replace(/'/g,'')} ${x.phone||''}')">${esc(x.name)}${x.phone?' · '+x.phone.slice(-4):''}</button>`).join('')}</div>`}
   else if(c.type==='debtors'){el.innerHTML=`<h4>${aic('list')} ${c.rows.length} عليهم ديون · المجموع ${k0(c.total)} ريال</h4><div class="ai-rows">${c.rows.slice(0,12).map(x=>`<div class="ai-r"><div class="w"><b>${esc(x.name||x.phone)}</b><small>${esc(x.phone)}${x.due_date?' · آخر يوم '+esc(x.due_date):''}</small></div>
       ${x.days_late?`<span class="ai-pill bad">متأخر ${x.days_late} يوم</span>`:''}<span class="v">${k0(x.owes)}</span><div class="acts"><button class="ai-btn" onclick="custAcct('${x.phone}')">${aic('list')}الحساب</button></div></div>`).join('')}</div>`}
+  else if(c.type==='counts'){const tm=x=>x?x.slice(11,16):'';el.innerHTML=c.rows.map((t,i)=>`<h4 style="${i?'margin-top:16px':''}">${aic('list')} جرد ${esc((t.started_at||'').slice(0,10))}${t.open?' <span class="ai-pill bad">لسا مفتوح</span>':''}</h4>
+      <div class="ai-kpis"><div class="ai-k"><small>المتوقع</small><b>${t.expected_n}</b><i>${(+t.expected_g||0).toFixed(2)} جم</i></div>
+      <div class="ai-k"><small>الموجود</small><b>${t.found_n}</b><i>${(+t.found_g||0).toFixed(2)} جم</i></div>
+      <div class="ai-k"><small>الناقص</small><b style="${t.missing_n?'color:var(--bad)':''}">${t.missing_n}</b></div>
+      <div class="ai-k"><small>ملصقات غريبة</small><b style="${t.extra.length?'color:var(--bad)':''}">${t.extra.length}</b></div></div>
+      <div class="ai-note">${t.by?'جرد: '+esc(t.by)+' · ':''}من ${tm(t.started_at)}${t.closed_at?' إلى '+tm(t.closed_at):''}${t.minutes!=null?' · '+t.minutes+' دقيقة':''}</div>
+      ${t.missing_n?`<div class="ai-rows">${t.missing.map(m=>`<div class="ai-r"><span class="n">${esc(m.code)}</span><div class="w"><b>${esc(m.title)}</b><small>${m.weight} جم</small></div><span class="ai-pill bad">ناقص</span></div>`).join('')}${t.missing_n>t.missing.length?`<div class="ai-note">و${t.missing_n-t.missing.length} غيرها</div>`:''}</div>`:`<div class="ai-note">كل القطع موجودة</div>`}
+      ${t.extra.length?`<div class="ai-rows">${t.extra.map(x=>`<div class="ai-r"><span class="n">${esc(x.code)}</span><div class="w"><small>${esc(x.why||'')}</small></div><span class="ai-pill bad">غريب</span></div>`).join('')}</div>`:''}`).join('')}
   else if(c.type==='stock'){el.innerHTML=`<h4>${aic('box')} المتاح ${c.n} قطعة · ${(+c.g).toFixed(2)} جم${c.reserved?' · محجوز '+c.reserved:''}</h4><div class="ai-rows">${c.by.map(x=>`<div class="ai-r"><div class="w"><b>${esc(x.kind)}</b></div><span class="mut">${x.pieces} قطعة</span><span class="v">${(+x.grams).toFixed(2)} جم</span></div>`).join('')}</div>`}
   else if(c.type==='pieces'){const ST2={available:'متاحة',sold:'مباعة',reserved:'محجوزة',inactive:'موقوفة'};el.innerHTML=`<h4>${aic('box')} ${c.rows.length} قطعة</h4><div class="ai-rows">${c.rows.slice(0,12).map(p=>`<div class="ai-r"><span class="n">${esc(p.code)}</span><div class="w"><b>${esc(p.title||p.type)}</b><small>عيار ${p.karat} · ${p.weight} جم</small></div><span class="ai-pill ${p.status==='available'?'':'bad'}">${ST2[p.status]||p.status}</span><div class="acts"><button class="ai-btn" onclick="aiLabel('${p.code}',1,this)">${aic('print')}ملصق</button></div></div>`).join('')}</div>`}
   else if(c.type==='status'){const sh=c.shift,t=c.today,rs=c.restock;el.innerHTML=`<h4>${aic('clock')} المحل الآن</h4><div class="ai-kpis">
@@ -2002,7 +2012,7 @@ async function loadCustomers(){const rows=await api('customers',$('cuq').value||
 async function custOpen(phone,focus){if(!$('v-cust').classList.contains('on')){go('cust')}
   window._cuOpen=phone;let d,inv;try{[d,inv]=await Promise.all([api('debt_statement',phone),api('customer_invoices',phone)])}catch(e){return}window._acct=d;
   document.querySelectorAll('#custT tr[data-p]').forEach(r=>r.classList.toggle('sel',r.dataset.p===phone));
-  const today=new Date().toISOString().slice(0,10),due=(d.lines||[]).filter(l=>l.due).map(l=>l.due).sort()[0]||'',late=d.owed>0&&due&&due<today;
+  const today=LDAY(),due=(d.lines||[]).filter(l=>l.due).map(l=>l.due).sort()[0]||'',late=d.owed>0&&due&&due<today;
   const nm=(d.name||'').replace(/'/g,'');
   $('cuPane').innerHTML=`<div class="cu-hd"><div class="cu-av">${esc((d.name||'?')[0])}</div><div style="flex:1;min-width:0"><h2>${esc(d.name||'بدون اسم')}</h2><small>${esc(d.phone||phone)}</small></div>
       <button class="ai-hb cu-back" onclick="custClose()" title="رجوع للقائمة"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><button class="ai-hb" onclick="custClose()" title="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>

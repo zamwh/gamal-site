@@ -100,7 +100,7 @@ async def m():
         card = pg.locator('.ai-cards').last
         await card.locator('input[type=password]').fill('123456'); await card.locator('.ai-btn.gold').click(); await pg.wait_for_timeout(1200)
         check('16 «start the stocktake»: the password in the chat, then the official stocktake screen opens with it started',
-              await pg.evaluate("$('v-count').classList.contains('on')") and s.one("SELECT id FROM stocktakes WHERE status='open'") and await pg.evaluate("!!$('cscan')"))
+              await pg.evaluate("$('v-count').classList.contains('on')") and s.one("SELECT id FROM stocktakes WHERE status='open'") and await pg.evaluate("!!(FC&&FC.id)"))   # the fast stocktake screen (Dec 2026)
         # close the day in the official window
         await ask("نقفل اليوم")
         await pg.wait_for_timeout(600)

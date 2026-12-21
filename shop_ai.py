@@ -119,6 +119,8 @@ PROMPT = """أنت «مساعد المحل» داخل برنامج مجوهرا�
 - قوة الحبر: «خلّ الحبر أقل 20%» أو «وفّر حبر» = adjust_print مع ink_change_percent=-20 (لو ما ذكر رقم 10)، «وضّح الطباعة» أو «زود الحبر 20%» أو «الألوان باهتة» = +20. للملصقات استخدم label_ink_change_percent.
 - ضبط الطباعة: لو قال «فيه فراغ يسار أكثر من اليمين» يعني الفاتورة مزاحة لليمين، فحرّكها لليسار (move_right_mm بالسالب) بنص الفرق تقريباً، ولو ما ذكر رقم ابدأ بـ1 مم. «فراغ فوق أكثر» حرّكها لفوق (move_down_mm بالسالب). «الإطار مقصوص» زد الهامش. «صغيرة/كبيرة» غيّر الحجم ±2٪. بعد الضبط اقترح ورقة تجريبية.
 - غير كذا ما تقدر: ما تبيع ولا تشتري ولا تحذف ولا تلغي فاتورة ولا تعدّل مبالغ الفواتير ولا تسجّل سداد دين ولا تغيّر المستخدمين أو الصلاحيات. إذا طلب شي من هذا، قل له وين يسويه في البرنامج بالخطوات (من الدليل).
+- «طلّع لي تقرير المبيعات ليوم كذا» = sales_report لذاك اليوم (date_from=date_to). «تقرير الجرد/جرد أمس/جرد يوم 18» = stocktake_report بالتاريخ كما قاله. التقرير يطلع بطاقة على الشاشة؛ قل الأهم في سطرين (مثلاً: كله موجود، أو ناقص كذا قطعة).
+- الجديد في البرنامج (اشرحه من guide): الحبات المتطابقة (خانة «العدد» عند إضافة قطعة: ملصق لكل حبة، وفي الكاشير والموقع تظهر قطعة وحدة)، الجرد السريع (وميض أخضر/أحمر، توقف عند ملصق مبيوع أو غريب)، اليوم اللي ما انقفل يمنع فتح وردية جديدة إلا بكلمة سر المدير، «من محل آخر» و«كسر» في الكاشير، و«كيو آر بحروف كبيرة» في إعدادات الملصقات.
 - إذا سؤال ما تغطيه الأدوات الجاهزة، استخدم run_sql بجملة SELECT واحدة على جداول البرنامج."""
 
 TOOLS = [
@@ -126,6 +128,10 @@ TOOLS = [
      "description": "المبيعات والمشتريات لفترة: عدد الفواتير، المبلغ، الجرامات، نقداً/تحويل/آجل، شراء الكسر من الزبائن، الملغاة، خصم المصنعية، مقسّمة باليوم أو الشهر أو السنة، مع مقارنة بالفترة اللي قبلها.",
      "parameters": {"type": "object", "properties": {"date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"},
                                                      "group": {"type": "string", "enum": ["day", "month", "year"]}}}}},
+    {"type": "function", "function": {"name": "stocktake_report",
+     "description": "تقرير الجرد: الجرد اللي انسوى في يوم (أو بين يومين): المتوقع والموجود والناقص بأسمائه والملصقات الغريبة ومين جرد ومتى. بدون تاريخ = آخر جرد.",
+     "parameters": {"type": "object", "properties": {"date": {"type": "string", "description": "يوم واحد كما قاله: أمس، 18، 19/6، أو YYYY-MM-DD"},
+                                                     "date_from": {"type": "string"}, "date_to": {"type": "string"}}}}},
     {"type": "function", "function": {"name": "find_invoices",
      "description": "فواتير البيع (أو الشراء) باسم العميل (يلقى القريب من الاسم) أو جواله أو رقم الفاتورة أو يوم معيّن أو فترة.",
      "parameters": {"type": "object", "properties": {"customer": {"type": "string"}, "phone": {"type": "string"}, "number": {"type": "string"},
@@ -279,6 +285,45 @@ class ShopAssistant:
                             GROUP BY k ORDER BY k""", (a, b))
         out = {"from": a, "to": b, "days": span, "group": group, **cur, "previous_period": {"from": pa, "to": pb, **prev}, "by": rows}
         return out, {"type": "stats", "from": a, "to": b, "cur": cur, "prev": prev, "by": rows, "group": group}
+
+    def t_stocktake_report(self, date=None, date_from=None, date_to=None):
+        if date:
+            day = loose_date(date)
+            if not day:
+                return {"error": "ما فهمت التاريخ «%s»، قله مثل 19/6" % date}, None
+            date_from = date_to = day
+        if date_from or date_to:
+            a, b = self._range(date_from, date_to)
+            ids = self.s.q("SELECT id FROM stocktakes WHERE substr(started_at,1,10) BETWEEN ? AND ? ORDER BY started_at DESC LIMIT 7", (a, b))
+        else:
+            a = b = None
+            ids = self.s.q("SELECT id FROM stocktakes ORDER BY started_at DESC LIMIT 1")
+        if not ids:
+            last = self.s.one("SELECT substr(started_at,1,10) d FROM stocktakes WHERE substr(started_at,1,10)<=? ORDER BY started_at DESC LIMIT 1",
+                              (b or "9999",))
+            return {"found": False, "from": a, "to": b, "last_stocktake_before": last and last["d"],
+                    "note": "ما فيه جرد في هذا اليوم"}, None
+        rows = []
+        for r in ids:
+            t = ops.stocktake_get(self.s, r["id"])
+            res = t.get("result") if t["status"] == "closed" and isinstance(t.get("result"), dict) else t
+            u = self.s.one("SELECT name FROM users WHERE id=?", (t.get("user_id"),)) or {}
+            mins = None
+            try:
+                end = t.get("closed_at") or dt.datetime.now().isoformat(sep=" ", timespec="seconds")
+                mins = int((dt.datetime.fromisoformat(end) - dt.datetime.fromisoformat(t["started_at"])).total_seconds() // 60)
+            except Exception:
+                pass
+            rows.append({"id": t["id"], "open": t["status"] != "closed", "started_at": t["started_at"], "closed_at": t.get("closed_at"),
+                         "by": u.get("name") or "", "minutes": mins,
+                         "expected_n": res.get("expected_n"), "found_n": res.get("found_n"),
+                         "expected_g": res.get("expected_g"), "found_g": res.get("found_g"),
+                         "missing": [{"code": m.get("code"), "title": m.get("title") or m.get("type") or "", "weight": m.get("weight")}
+                                     for m in (res.get("missing") or [])][:40],
+                         "missing_n": len(res.get("missing") or []),
+                         "extra": [{"code": x.get("code"), "why": x.get("why")} for x in (res.get("extra") or [])][:20]})
+        out = {"found": True, "from": a, "to": b, "stocktakes": rows}
+        return out, {"type": "counts", "from": a, "to": b, "rows": rows}
 
     def t_find_invoices(self, customer=None, phone=None, number=None, date=None, date_from=None, date_to=None, kind="sale", limit=20):
         s, kind = self.s, ("purchase" if kind == "purchase" else "sale")
