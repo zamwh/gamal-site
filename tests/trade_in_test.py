@@ -31,10 +31,10 @@ except GoldError as e:
 inv = s.create_sale(own, [{"code": c}], "عميل", "", trade_in=[{"karat": 21, "weight": 2, "gram_price": buy + 1000}, {"karat": 18, "weight": 1}])
 check('5 the owner can (and two lines, one in 18K at its own price)', inv["trade_in"] == round(2 * (buy + 1000)) + round(1 * s.gram_price(18, "buy")), inv["trade_in"])
 c = piece(5)
-for bad, why in (([{"karat": 21, "weight": 2, "gram_price": sell + 1}], 'above selling'), ([{"karat": 21, "weight": 100}], 'more than the bill'),
+for bad, why in (([{"karat": 21, "weight": 2, "gram_price": sell + 1}], 'above selling'), ([{"karat": 21, "weight": 100}], 'more than the bill, the rest by transfer (cash only)'),
                  ([{"karat": 21, "weight": 0}], 'no weight')):
     try:
-        s.create_sale(own, [{"code": c}], "عميل", "", trade_in=bad)
+        s.create_sale(own, [{"code": c}], "عميل", "", pay_method="transfer" if "transfer" in why else None, trade_in=bad)
         check('6 refused: ' + why, False)
     except GoldError as e:
         check('6 refused: ' + why, s.piece(c)["status"] == "available", e)
@@ -86,7 +86,9 @@ async def m():
         check('13 the total in the payment window drops by 10 g at today\'s buying price, with given/taken grams',
               t0 - t1 == round(10 * buy) and 'يعطي 10 جم' in txt and 'يأخذ 12 جم' in txt and 'الفرق 2 جم' in txt, (t0, t1, txt[-200:]))
         await pg.fill('#trW', '500'); await pg.press('#trW', 'Enter'); await pg.wait_for_timeout(300)
-        check('14 more gold than the bill: the pay buttons are off', await pg.evaluate("[...document.querySelectorAll('#payBtns button')].every(b=>b.disabled)"))
+        bt = await pg.evaluate("[...document.querySelectorAll('#payBtns button')].map(b=>b.disabled)")
+        check('14 more gold than the bill: one invoice, the rest back in cash (only «نقداً» stays on)', bt and bt[0] is False and all(bt[1:])
+              and 'يُرد للعميل نقداً' in await pg.inner_text('#payBig'), (bt, await pg.inner_text('#payBig')))
         await pg.click('.ptr-l >> nth=1 >> .x'); await pg.wait_for_timeout(300)
         check('15 removing that line turns them back on', await pg.evaluate("[...document.querySelectorAll('#payBtns button')].every(b=>!b.disabled)") and await pg.evaluate("TRADE.length") == 1)
         await pg.click("#payCur span:text-is('ريال سعودي')"); await pg.wait_for_timeout(150)

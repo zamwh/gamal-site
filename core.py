@@ -1047,14 +1047,11 @@ class Store:
         trade_total += exch_total
         total = round(subtotal + adjust_amount - deposit - trade_total)
         if total < 0 and synced:
-            total = total if exch else 0          # an exchange may have given money back: the same on the server
-        elif total < 0 and exch and pay_method in (None, "", "cash"):
-            pass                                  # exchange: the difference goes back to the customer in cash (a negative bill)
-        elif total < 0 and exch:
+            total = total if (exch or trades) else 0      # money given back at the shop: the same on the server
+        elif total < 0 and (exch or trades) and pay_method in (None, "", "cash"):
+            pass        # Dec 2026: an exchange, or his old gold worth more than what he buys: one invoice, the rest back in cash
+        elif total < 0 and (exch or trades):
             raise GoldError("الفرق للعميل يرجع له نقداً بس")
-        elif total < 0 and trades:
-            raise GoldError(f"اللي يتخصم للعميل ({trade_total:,.0f}) أكثر من قيمة الفاتورة بـ {-total:,.0f}. خله يختار قطعة زيادة"
-                            + ("، أو سجّل الفرق سند شراء" if trades and not exch else ""))
         elif total < 0:
             raise GoldError("الإجمالي لا يمكن أن يكون بالسالب")
         inv_id, ts = new_id(), now()
