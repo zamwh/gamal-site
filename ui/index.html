@@ -326,9 +326,11 @@ body.one .brx{display:none!important}
 .scan2{display:flex;align-items:center;gap:10px;height:62px;padding:0 14px;border:2px solid var(--gold);border-radius:18px;background:var(--glass2);box-shadow:0 0 0 4px rgba(214,168,78,.14)}
 .scan2 svg{width:26px;stroke:var(--gold);fill:none;stroke-width:1.7;flex:none}
 .scan2 input{flex:1;border:0;background:transparent;font:600 18px Plex;outline:0;box-shadow:none;padding:0}
-.cchips{display:flex;align-items:center;gap:8px;margin:12px 0 8px}
-.cchip{display:flex;align-items:center;gap:7px;padding:8px 12px;border-radius:13px;border:1px solid var(--brd);background:var(--glass2);cursor:pointer;font-size:14px;font-weight:600}
-.cchip svg{width:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
+.cchips{display:flex;align-items:center;gap:5px;margin:12px 0 8px}
+.cchips .kbd{display:none}
+.cchip{display:flex;align-items:center;gap:5px;padding:7px 8px;border-radius:13px;border:1px solid var(--brd);background:var(--glass2);cursor:pointer;font-size:13.5px;font-weight:600;white-space:nowrap}
+.cchip .cb{font-size:11.5px;font-weight:700;background:var(--gg);color:var(--ggt);border-radius:8px;padding:1px 6px}
+.cchip svg{width:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
 .cchip.on{border:2px solid var(--gold);color:var(--gold);padding:7px 11px}
 .cchip .kbd{padding:1px 6px;font-size:11px}
 .acts4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 10px}
@@ -701,7 +703,8 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
           <button class="cchip" id="custChip" onclick="pickCustomer()"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0113 0M19 8v6M16 11h6"/></svg><span id="custLbl">عميل</span><span class="kbd">F3</span></button>
           <button class="cchip" id="wChip" onclick="setMode(SMODE==='weight'?'code':'weight')"><svg viewBox="0 0 24 24"><path d="M5 20h14l-2-11H7zM9 9a3 3 0 016 0"/></svg><span>بيع بالوزن</span></button>
           <button class="cchip" id="oChip" onclick="outsideModal()" title="قطعة جبتها من محل ثاني: تطلع في الفاتورة عادي وفلوسها ما تدخل حساب المحل"><svg viewBox="0 0 24 24"><path d="M3 10l1.6-4.5h6.8L13 10M3.5 10v9h9v-9M6.5 19v-4h3v4"/><path d="M15 14.5h6M18.5 12l2.5 2.5-2.5 2.5"/></svg><span>من محل آخر</span></button>
-          <span class="sp"></span><span class="mut" id="cartN" style="font-size:13px"></span>
+          <button class="cchip" id="trChip" onclick="scrapModal()" title="ذهب العميل المستعمل يتخصم من الفاتورة"><svg viewBox="0 0 24 24"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg><span id="trChipT">كسر</span></button>
+          <span class="sp"></span><span class="mut" id="cartN" style="font-size:13px;white-space:nowrap"></span>
         </div>
         <input type="hidden" id="cn"><input type="hidden" id="cp">
         <div class="lines" id="cart"></div>
@@ -2216,7 +2219,7 @@ function payTradeDraw(){const box=$('payTrade');if(!box)return;const can=['owner
     ${TRADE.map((t,i)=>`<div class="ptr-l"><span>عيار ${t.k} · ${t.w} جم × ${fmt(t.p)}${t.p>t.base?' <span class="pill">سعر خاص</span>':''}</span><b>− ${fmt(Math.round(t.w*t.p))}</b><span class="x" title="حذف" onclick="TRADE.splice(${i},1);renderCart();payTradeDraw()">×</span></div>`).join('')}
     ${TRADE.length?`<div class="ptr-s"><span>الفاتورة ${fmt(bill)}</span><span>ذهب العميل − ${fmt(tv)}</span><span class="${rest<0?'bad-t':''}">${rest<0?'ذهبه أكثر بـ ':'الباقي '}<b>${fmt(Math.abs(rest))}</b></span></div>
       <div class="ptr-g">يعطي ${Math.round(tw*1000)/1000} جم${TRADE.some(t=>t.k!==21)?' (يعادل '+Math.round(eq*1000)/1000+' جم ع21)':''} · يأخذ ${Math.round(sw*1000)/1000} جم · الفرق ${Math.round((sw-eq)*1000)/1000} جم</div>`:''}
-    ${rest<0?'<div class="bad-t" style="font-size:13px;margin-top:6px">ذهب العميل أكثر من الفاتورة: خله يختار قطعة زيادة، أو سجّل الفرق من «شراء ذهب».</div>':''}</div>`;payBig()}
+    ${rest<0?'<div class="gold-t" style="font-size:13px;margin-top:6px">ذهب العميل أكثر من الفاتورة: الفرق يُرد له نقداً بنفس الفاتورة.</div>':''}</div>`;payBig()}
 /* exchange: a piece bought here comes back for another — its weight at today's price comes off; it goes back on show.
    No money back: the new bill must be at least as much. A seller needs the manager's password. */
 let EXCH=[],EX_OPEN=false,EX_PW='',EX_PICK=null,EX_CAP=Infinity;   // no limit on the difference given back (cash)
@@ -2250,7 +2253,13 @@ var _rcT=renderCart;renderCart=function(k){_rcT(k);const tv=tradeVal(),xv=(typeo
     $('csum').insertAdjacentHTML('beforeend',(tv?`<div class="d"><span>خصم كسر من العميل · ${Math.round(g*1000)/1000} جم</span><span>− ${fmt(tv)}</span></div>`:'')
       +EXCH.map(x=>`<div class="d"><span>استبدال ${esc(x.code)} · ${x.weight} جم</span><span>− ${fmt(x.line_total)}</span></div>`).join('')
       +(t<0?((xv||tv)&&-t<=EX_CAP?`<div class="d"><span><b>يُرد للعميل نقداً</b></span><span><b>${fmt(-t)}</b></span></div>`:`<div class="d bad-t"><span>الخصم أكثر من الفاتورة</span><span>${fmt(-t)}</span></div>`):''))}
-  else window._refund=0};
+  else window._refund=0;trChipShow()};
+/* Dec 2026: «كسر» beside «من محل آخر» on the sale screen: the same entry as in the payment window, opened from the cart */
+async function scrapModal(){modal(`<h2>كسر العميل</h2><p class="mut" style="margin-top:-4px">ذهب العميل المستعمل يتخصم من الفاتورة بسعر شراء اليوم. ولو كان أكثر منها، الفرق يُرد له نقداً.</p><div id="payTrade"></div>
+    <div class="row" style="margin-top:12px"><button class="btn gold" style="flex:1" onclick="closeModal();renderCart()">تم</button></div>`);
+  TR_OPEN=true;await payTradeInit();TR_OPEN=true;payTradeDraw();setTimeout(()=>{const w=$('trW');if(w)w.focus()},60)}
+function trChipShow(){const c=$('trChip'),t=$('trChipT');if(!c||!t)return;const g=TRADE.reduce((a,x)=>a+x.w,0);
+  c.classList.toggle('on',TRADE.length>0);const n=$('cartN');if(n)n.style.display=TRADE.length?'none':'';t.innerHTML=TRADE.length?'كسر <i class="cb">'+Math.round(g*1000)/1000+' جم</i>':'كسر'}
 const _apiT=api;api=async function(m,...a){if(m==='create_sale'&&a[0]){if(TRADE.length)a[0].trade_in=TRADE.map(t=>({karat:t.k,weight:t.w,gram_price:t.p}));if(PAY_CUR!=='YER'){if(!(PAY_FX>0)){toast('اكتب المبلغ اللي دفعه بال'+(PAY_CUR==='SAR'?'ريال السعودي':'دولار'),true);throw new Error('fx')}a[0].currency=PAY_CUR;a[0].foreign_amount=PAY_FX}
     if(EXCH.length){a[0].exchange=EXCH.map(x=>({code:x.code,scan:x.scan||''}));a[0].exchange_password=EX_PW}}
   const r=await _apiT(m,...a);if(m==='create_sale'){TRADE=[];EXCH=[];EX_PW='';EX_PICK=null;EX_OPEN=false;TR_OPEN=false;PAY_CUR='YER';PAY_FX=0}return r};

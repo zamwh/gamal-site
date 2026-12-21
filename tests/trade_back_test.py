@@ -62,6 +62,23 @@ async def m():
         iv = s2.one("SELECT * FROM invoices WHERE customer_name='محمد علي'")
         check("9 «نقداً»: one invoice, negative (money back), his 200 g bought on it", iv and iv["total"] < 0 and round(iv["trade_in"]) == round(200 * s2.gram_price(21, "buy"))
               and s2.piece(code)["status"] == "sold", iv and dict(iv))
+        # «كسر» on the sale screen, beside «من محل آخر»
+        await pg.evaluate("go('sale')"); await pg.wait_for_timeout(500)
+        code2 = s2.one("SELECT code FROM pieces WHERE status='available' ORDER BY weight LIMIT 1")["code"]
+        await pg.fill('#scan', code2); await pg.press('#scan', 'Enter'); await pg.wait_for_timeout(800)
+        check("10a the sale screen has «كسر» beside «من محل آخر»", await pg.is_visible('#trChip') and await pg.evaluate("$('trChip').previousElementSibling.id") == 'oChip')
+        await pg.click('#trChip'); await pg.wait_for_timeout(600)
+        check("10b it opens the old-gold entry straight away (weight box ready)", await pg.evaluate("!!$('trW')") and 'كسر العميل' in await pg.inner_text('#modal'))
+        await pg.fill('#trW', '3'); await pg.press('#trW', 'Enter'); await pg.wait_for_timeout(400)
+        await pg.click("#modal .btn.gold >> text=تم"); await pg.wait_for_timeout(400)
+        check("10c back on the sale screen: the old gold is taken off in the cart, the button shows 3 g",
+              'خصم كسر من العميل' in await pg.inner_text('#csum') and 'كسر 3 جم' in await pg.inner_text('#trChip'), await pg.inner_text('#csum'))
+        await pg.evaluate("setCust('علي حسن','',true)"); await pg.evaluate("payModal()"); await pg.wait_for_timeout(600)
+        check("10d the payment window already has it", 'ذهب العميل (كسر)' in await pg.inner_text('#modal'))
+        await pg.click('#payBtns button >> nth=0'); await pg.wait_for_timeout(1500)
+        iv2 = s2.one("SELECT * FROM invoices WHERE customer_name='علي حسن'")
+        check("10e paid: on the invoice, and the button is clear for the next customer", iv2 and round(iv2["trade_in"]) == round(3 * s2.gram_price(21, "buy"))
+              and await pg.inner_text('#trChipT') == 'كسر', iv2 and dict(iv2))
         check("10 no page errors", not errs, errs)
         await b.close()
 asyncio.run(m())

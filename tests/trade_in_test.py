@@ -75,8 +75,8 @@ async def m():
         t0 = await pg.evaluate("+$('ctotal').textContent.replace(/[^0-9]/g,'')")
         await pg.evaluate("setCust('محمد علي','',true)")
         await pg.evaluate("payModal()"); await pg.wait_for_timeout(600)
-        check('11 the payment window has a closed line for the customer\'s gold (no separate window, no button in the cart)',
-              'العميل عنده ذهب' in await pg.inner_text('#modal') and await pg.evaluate("!$('trW') && !$('trChip')"))
+        check('11 the payment window has a closed line for the customer\'s gold (and since Dec 2026 «كسر» on the sale screen too)',
+              'العميل عنده ذهب' in await pg.inner_text('#modal') and await pg.evaluate("!$('trW') && !!$('trChip')"))
         await pg.click('.ptr-open'); await pg.wait_for_timeout(300)
         await pg.fill('#trW', '10'); await pg.press('#trW', 'Enter'); await pg.wait_for_timeout(400)
         check('12 typing the weight and Enter adds it — it does not pay', await pg.evaluate("$('mbg').style.display") == 'flex' and await pg.evaluate("TRADE.length") == 1
