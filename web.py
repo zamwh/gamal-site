@@ -550,8 +550,11 @@ document.getElementById('wa').onclick=openWA;
                             if not kept_pdf:
                                 import invoice_render
                                 kept_pdf = invoice_render.pdf_e(inv)
+                            # «تحميل»: a phone (WhatsApp's own browser too) ignores the link's download hint and only shows the
+                            # page; "attachment" makes it save the PDF file (Dec 2026). Without ?dl it still opens in the browser.
+                            how = "attachment" if "dl=1" in u_q.split("&") else "inline"
                             return self._send(200, kept_pdf, "application/pdf", "no-store",          # numbers repeat after a reset: never a phone's old copy
-                                              {"Content-Disposition": 'inline; filename="invoice-%s.pdf"' % inv["number"], "X-Robots-Tag": "noindex"})
+                                              {"Content-Disposition": '%s; filename="invoice-%s.pdf"' % (how, inv["number"]), "X-Robots-Tag": "noindex"})
                         if mi.group(3) == ".png":
                             if not kept_png:
                                 import invoice_render
@@ -566,7 +569,7 @@ document.getElementById('wa').onclick=openWA;
                                 '<style>body{margin:0;background:#050403;color:#f2eadb;font-family:Tahoma,sans-serif;text-align:center;padding:14px}'
                                 'img{display:block;width:100%%;max-width:1100px;margin:0 auto;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5)}'
                                 'a{display:inline-block;margin:16px 6px 4px;padding:13px 24px;border-radius:12px;background:#d9b872;color:#1a1205;text-decoration:none;font-weight:700}</style></head>'
-                                '<body><img src="%(base)s.png" alt="فاتورة %(no)s"><a href="%(base)s.pdf" download="invoice-%(no)s.pdf">تحميل الفاتورة PDF</a></body></html>'
+                                '<body><img src="%(base)s.png" alt="فاتورة %(no)s"><a href="%(base)s.pdf?dl=1" download="invoice-%(no)s.pdf">تحميل الفاتورة PDF</a></body></html>'
                                 % {"no": inv["number"], "base": base, "full": full})
                         return self._send(200, page.encode(), "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
                     if path in ("/c", "/C", "/c/", "/C/"):    # «تواصل معنا»: reached only from the QR on the printed invoice

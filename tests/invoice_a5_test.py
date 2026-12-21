@@ -224,6 +224,11 @@ try:
     check('35d the link serves the PDF the shop sent (with the stamp), not one drawn again', got_pdf[0] == 200 and got_pdf[2] == pdf_raw and pdf_raw[:5] == b'%PDF-')
     page = get('/i/PS000123/' + sg)
     check('35e the invoice page shows a preview for WhatsApp (picture and title) and a PDF download', b'og:image' in page[2] and 'تحميل الفاتورة PDF'.encode() in page[2])
+    def disp(path):
+        return urllib.request.urlopen(f'http://127.0.0.1:{PORT}' + path, timeout=30).headers.get('Content-Disposition', '')
+    check('35h «تحميل» saves the PDF file on the phone (attachment), opening the link alone still shows it',
+          (sg + '.pdf?dl=1').encode() in page[2] and disp('/i/PS000123/' + sg + '.pdf?dl=1').startswith('attachment;')
+          and disp('/i/PS000123/' + sg + '.pdf').startswith('inline;') and get('/i/PS000123/' + sg + '.pdf?dl=1')[2] == pdf_raw)
     old = time.time() - 61 * 86400
     for ext in ('pdf', 'png'):
         fp = IL.pic_path(st2_, iv2['number'], ext)
