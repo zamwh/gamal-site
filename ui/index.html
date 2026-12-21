@@ -728,7 +728,7 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
             <div class="fld"><label>العيار</label><div class="pills"><span class="on">عيار 21</span></div></div>
             <div class="fld" style="grid-column:1/3"><label>الوزن بالجرام (من الميزان)</label><input id="wW" class="wbig" type="number" step="0.001" placeholder="0.000" oninput="wCalc()"></div>
             <div class="fld"><label>المصنعية</label><div class="row"><input id="wM" type="number" placeholder="0" oninput="wCalc()" style="height:50px"><div class="pills" id="wMode"><span data-v="gram" class="on" onclick="wSetMode('gram')">للجرام</span><span data-v="fixed" onclick="wSetMode('fixed')">للقطعة</span></div></div></div>
-            <div class="fld"><label>وصف مختصر (اختياري)</label><input id="wN" placeholder="مثل: خاتم نسائي ناعم" style="height:50px"></div>
+            <div class="fld"><label>وصف مختصر (اختياري) — اكتبه أو قله بالميكروفون</label><div class="nmrow"><input id="wN" placeholder="مثل: خاتم خليجي" style="height:50px"><button class="micb" id="wMic" type="button" title="قل وصف القطعة" onclick="micName(this,'wN',{live:false,kind:'piece'})"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg></button></div></div>
           </div>
           <div style="display:grid;grid-template-columns:1fr 270px;gap:16px">
             <div class="calc glass" id="wCalcBox"></div>
@@ -1241,12 +1241,12 @@ async function checkout(){if(!CART.length||SELLING)return;SELLING=true;$('sellBt
    invoice reads like any other; the money is the other shop's, so it stays out of our sales and out of the drawer. */
 function outsideModal(){if(!INFO.prices)return toast('أدخل سعر اليوم أولاً',true);
   modal(`<h2>ذهب من محل آخر</h2><p class="mut">القطعة تطلع في فاتورة العميل عادي باسمها. فلوسها للمحل الثاني: ما تنحسب في مبيعاتنا، وتنخصم من المفروض في الدرج.</p>
-    <div class="fld"><label>اسم القطعة (يطلع في الفاتورة)</label><input id="oN" placeholder="مثل: خاتم، سلسلة، أسورة" style="height:50px"></div>
+    <div class="fld"><label>اسم القطعة (يطلع في الفاتورة) — اكتبه أو قله بالميكروفون</label><div class="nmrow"><input id="oN" placeholder="مثل: خاتم خليجي، سلسلة، أسورة" style="height:50px"><button class="micb" id="oMic" type="button" title="قل اسم القطعة" onclick="micName(this,'oN',{live:false,kind:'piece',done:()=>{const w=$('oW');if(w)w.focus()}})">${MIC_ICON}</button></div></div>
     <div class="grid g2" style="margin-top:10px"><div class="fld"><label>الوزن بالجرام</label><input id="oW" type="number" step="0.001" placeholder="0.000" style="height:50px"></div>
     <div class="fld"><label>المبلغ كامل (ر.ي)</label><input id="oA" type="number" placeholder="0" style="height:50px" onkeydown="if(event.key==='Enter')outsideAdd()"></div></div>
-    <div class="row" style="margin-top:14px"><button class="btn gold" style="flex:1" onclick="outsideAdd()">أضف للفاتورة</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`);
+    <div class="row" style="margin-top:14px"><button class="btn gold" style="flex:1" onclick="outsideAdd()">أضف للفاتورة</button><button class="btn" onclick="if(MIC&&MIC.btn.id==='oMic')micName(MIC.btn,'oN');closeModal()">إلغاء</button></div>`);
   setTimeout(()=>{const x=$('oN');if(x)x.focus()},60)}
-function outsideAdd(){const n=($('oN').value||'').trim(),w=Math.round((+$('oW').value||0)*1000)/1000,a=Math.round(+$('oA').value||0);
+function outsideAdd(){if(MIC&&MIC.btn&&MIC.btn.id==='oMic')return toast('لحظة، لسه يسمع الاسم',true);const n=($('oN').value||'').trim(),w=Math.round((+$('oW').value||0)*1000)/1000,a=Math.round(+$('oA').value||0);
   if(n.length<2)return toast('اكتب اسم القطعة',true);if(!(w>0))return toast('اكتب الوزن',true);if(!(a>0))return toast('اكتب المبلغ',true);
   const t=INFO.prices.k21_sell,gp=a>=w*t?t:a/w,mv=Math.max(0,a-Math.round(w*gp));     // the same split the program records: gold at today's price + the rest
   CART.push({weighed:true,outside:true,code:'O'+Date.now(),title:n,wtype:n,note:'',karat:21,weight:w,amount:a,gp,mode:'fixed',std:mv,mv});
@@ -1256,7 +1256,7 @@ function wSetMode(m){WMODE=m;document.querySelectorAll('#wMode span').forEach(s=
 function wCalc(){const p=INFO.prices;const w=+$('wW').value||0,m=+$('wM').value||0;const gp=p?p.k21_sell:0;
   const gold=Math.round(w*gp),mk=Math.round(WMODE==='gram'?m*w:m);
   $('wCalcBox').innerHTML=p?`<div><span>الذهب: ${w||0} جم × ${fmt(gp)}</span><b>${fmt(gold)}</b></div><div><span>المصنعية: ${WMODE==='gram'?(w||0)+' × '+fmt(m):'مبلغ للقطعة'}</span><b>${fmt(mk)}</b></div><div class="r"><span>سعر القطعة</span><b>${fmt(gold+mk)} ر.ي</b></div>`:'<div class="r"><span class="bad-t">أدخل سعر الذهب لليوم أولاً</span></div>'}
-async function wAdd(register){const w=+$('wW').value;if(!(w>0))return toast('اكتب الوزن',true);if(!INFO.prices)return toast('أدخل سعر اليوم أولاً',true);
+async function wAdd(register){if(MIC&&MIC.btn&&MIC.btn.id==='wMic')return toast('لحظة، لسه يسمع الوصف',true);const w=+$('wW').value;if(!(w>0))return toast('اكتب الوزن',true);if(!INFO.prices)return toast('أدخل سعر اليوم أولاً',true);
   const m=+$('wM').value||0,note=$('wN').value.trim();
   if(register){const br=USER.branch_id||(BR[0]&&BR[0].id);
     const p=await api('add_piece',{type:WTYPE,branch_id:br,karat:21,weight:w,making_mode:WMODE,making_value:m,notes:note,title:note,show_online:false});

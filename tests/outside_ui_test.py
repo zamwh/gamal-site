@@ -19,6 +19,10 @@ async def m():
         await pg.click('#oChip'); await pg.wait_for_timeout(300)
         t = await pg.inner_text('#modal')
         check('2 its window asks the name, the weight and the whole amount', all(x in t for x in ('اسم القطعة', 'الوزن', 'المبلغ كامل')), t)
+        H.CALLS.clear()
+        await pg.click('#oMic'); await pg.wait_for_timeout(400)
+        vs = [a for m_, a in H.CALLS if m_ == 'voice_start']
+        check('2b the piece name has a microphone (the same dictation as the piece and customer names)', await pg.is_visible('#oMic') and vs and vs[-1] == [False, 'piece'], vs)
         await pg.click('#modal .btn.gold'); await pg.wait_for_timeout(200)
         check('3 nothing is added without a name', await pg.evaluate("CART.length") == 0)
         if SHOTS:
@@ -54,6 +58,13 @@ async def m():
         await pg.evaluate("doPrint()"); await pg.wait_for_timeout(400)
         ps = [a for m_, a in H.CALLS if m_ == 'print_silent']
         check('9 a statement/voucher page goes to the invoice printer from the settings', ps and ps[-1][3] == 'EPSON L1250 Series', ps)
+        await pg.evaluate("closeModal();setMode('weight')"); await pg.wait_for_timeout(300)
+        H.CALLS.clear()
+        await pg.click('#wMic'); await pg.wait_for_timeout(400)
+        vs = [a for m_, a in H.CALLS if m_ == 'voice_start']
+        check('9b «بيع بالوزن» has a microphone for the short description too', vs and vs[-1] == [False, 'piece'], vs)
+        if SHOTS:
+            await pg.screenshot(path=os.path.join(SHOTS, "weight_mic_day.png"))
         check('10 no page errors', not errs, errs)
         await b.close()
 
