@@ -155,6 +155,27 @@ async def m():
         hapi.print_label = lambda code, n, o: (printed.append((code, n)), {"ok": True, "data": True})[1]
         await pg.evaluate("doPrint()"); await pg.wait_for_timeout(1500)
         check("36 each label printed once with its own code", [c for c, _ in printed] == tw and all(k == 1 for _, k in printed), printed)
+        # the cashier: the six are one card with their count; each tap adds the next one
+        await pg.evaluate("closeModal()")
+        await pg.click('#nav a[data-v=sale]'); await pg.wait_for_timeout(900)
+        cards = await pg.evaluate("[...document.querySelectorAll('#pgrid .pcd')].filter(c=>c.textContent.includes('خاتم الهلال')).map(c=>c.textContent)")
+        check("38 the cashier shows the six as one card", len(cards) == 1 and '×6' in cards[0] and '6 حبات' in cards[0], cards)
+        card = "[...document.querySelectorAll('#pgrid .pcd')].find(c=>c.textContent.includes('خاتم الهلال'))"
+        await pg.evaluate(card + ".click()"); await pg.wait_for_timeout(700)
+        await pg.evaluate(card + ".click()"); await pg.wait_for_timeout(700)
+        inv = await pg.evaluate("CART.map(c=>c.code)")
+        check("39 two taps add two different ones, in order", inv == tw[:2], inv)
+        t = await pg.evaluate(card + ".textContent")
+        check("40 the card says how many are in the invoice", 'في الفاتورة 2 من 6' in t, t)
+        if os.environ.get("SHOTS"): await pg.screenshot(path=os.path.join(os.environ["SHOTS"], "twins_cashier.png"))
+        await pg.fill('#scan', tw[4]); await pg.press('#scan', 'Enter'); await pg.wait_for_timeout(700)
+        check("41 scanning a label adds that exact one", tw[4] in await pg.evaluate("CART.map(c=>c.code)"))
+        for _ in range(3):
+            await pg.evaluate(card + ".click()"); await pg.wait_for_timeout(600)
+        inv = await pg.evaluate("CART.map(c=>c.code)")
+        check("42 all six in the invoice, none twice", sorted(inv) == sorted(tw), inv)
+        await pg.evaluate(card + ".click()"); await pg.wait_for_timeout(400)
+        check("43 one more tap adds nothing", len(await pg.evaluate("CART")) == 6)
         check("37 no page errors", not errs, errs)
         await b.close()
 asyncio.run(m())

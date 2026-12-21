@@ -1246,10 +1246,15 @@ async function loadSale(){
 function renderGrid(){const q=($('scan').value||'').trim().toUpperCase();
   let rows=PIECES.filter(p=>(!PTAB||(p.type+' '+(p.title||'')).includes(PTAB))&&(!q||p.code.includes(q)||(p.type+' '+(p.title||'')).toUpperCase().includes(q)));
   const g=$('pgrid');const cols=4,h=g.clientHeight||520,rowsFit=Math.max(1,Math.floor((h+14)/262));
+  const grp={};rows=rows.filter(p=>{if(!p.twin||p.status==='reserved')return true;if(grp[p.twin]){grp[p.twin].push(p);return false}grp[p.twin]=[p];return true});   // «الحبات»: one card for identical pieces
   rows=rows.slice(0,cols*rowsFit);
-  g.innerHTML=rows.map(p=>{const ph=photoOf(p),inC=CART.some(c=>c.code===p.code);
-    return `<div class="pcd glass ${inC?'sel':''} ${p.status==='reserved'?'rs':''}" onclick="addCode('${p.code}')"><div class="im" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc(p.type[0]||'')}<span class="cd">${p.code}</span>${inC?'<span class="inc">في الفاتورة ✓</span>':p.status==='reserved'?'<span class="inc">محجوزة</span>':''}</div>
-      <h4>${esc(titleOf(p))}</h4><div class="m">عيار ${p.karat} · ${p.weight} جم</div><div class="pr">${p.price!=null?fmt(p.price):'—'}</div></div>`}).join('')||`<div class="empty">${q?'ما فيه قطعة بهذا الرقم أو الاسم':'ما فيه قطع متاحة'}</div>`}
+  g.innerHTML=rows.map(p=>{const ph=photoOf(p),G=(p.twin&&p.status!=='reserved'&&grp[p.twin])||null,nIn=G?G.filter(x=>CART.some(c=>c.code===x.code)).length:0,
+      inC=G?nIn===G.length:CART.some(c=>c.code===p.code),many=G&&G.length>1;
+    return `<div class="pcd glass ${inC?'sel':''} ${p.status==='reserved'?'rs':''}" onclick="${many?`addTwin('${p.twin}')`:`addCode('${p.code}')`}"><div class="im" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc(p.type[0]||'')}<span class="cd">${many?'×'+G.length:p.code}</span>${inC?'<span class="inc">في الفاتورة ✓</span>':nIn?`<span class="inc">في الفاتورة ${nIn} من ${G.length}</span>`:p.status==='reserved'?'<span class="inc">محجوزة</span>':''}</div>
+      <h4>${esc(titleOf(p))}</h4><div class="m">عيار ${p.karat} · ${p.weight} جم${many?` · ${G.length} حبات`:''}</div><div class="pr">${p.price!=null?fmt(p.price):'—'}</div></div>`}).join('')||`<div class="empty">${q?'ما فيه قطعة بهذا الرقم أو الاسم':'ما فيه قطع متاحة'}</div>`}
+/* a tap on the card of identical pieces adds the next one not yet in the invoice (scanning a label adds that exact one) */
+function addTwin(t){const n=PIECES.filter(p=>p.twin===t&&p.status!=='reserved'&&!CART.some(c=>c.code===p.code)).sort((a,b)=>a.code<b.code?-1:1)[0];
+  if(!n)return toast('كل الحبات في الفاتورة');addCode(n.code)}
 async function addToCart(){const v=$('scan').value.trim().toUpperCase();if(!v)return;
   if(/^SET[A-Z0-9]+$/.test(v)){$('scan').value='';return setToCart(v)}
   const exact=PIECES.find(p=>p.code===v);const list=PIECES.filter(p=>p.code.includes(v));
