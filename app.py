@@ -409,11 +409,18 @@ class Api:
 
     # ---- pieces
     def add_piece(self, p):
-        return self._run(lambda: self._s.add_piece(
-            self._need_login(), p["type"], p["karat"], p["weight"], p["making_mode"], p["making_value"],
-            p["branch_id"], p.get("category", "new"), p.get("cost_per_gram") or None, p.get("notes", ""),
-            p.get("show_online", True), p.get("title", ""), p.get("photos") or [], p.get("style", ""),
-            p.get("occasion", ""), p.get("description", ""), media=p.get("media") or None))
+        def f():
+            uid = self._need_login()
+            r = self._s.add_piece(
+                uid, p["type"], p["karat"], p["weight"], p["making_mode"], p["making_value"],
+                p["branch_id"], p.get("category", "new"), p.get("cost_per_gram") or None, p.get("notes", ""),
+                p.get("show_online", True), p.get("title", ""), p.get("photos") or [], p.get("style", ""),
+                p.get("occasion", ""), p.get("description", ""), media=p.get("media") or None)
+            n = int(p.get("count") or 1)
+            if n > 1:                          # «الحبات»: identical pieces in one entry, each its own code and label
+                r = dict(r, codes=self._s.add_twins(uid, r["code"], n))
+            return r
+        return self._run(f)
 
     def exchange_lookup(self, code):
         """A sold piece brought back for exchange: what the customer gets for it (its weight at today's price)."""
@@ -511,8 +518,8 @@ class Api:
     def shift_current(self):
         return self._opsu("current_shift")
 
-    def shift_open(self, cash=0):
-        return self._opsu("open_shift", cash)
+    def shift_open(self, cash=0, manager_password=""):
+        return self._opsu("open_shift", cash, manager_password)
 
     def shift_close(self, counted, note="", password=""):
         def f():
@@ -532,6 +539,15 @@ class Api:
 
     def stocktake_scan(self, tid, code):
         return self._opsu("stocktake_scan", tid, code)
+
+    def stocktake_board(self, tid):
+        return self._ops("stocktake_board", tid)
+
+    def stocktake_add(self, tid, items):
+        return self._opsu("stocktake_add", tid, items)
+
+    def stocktake_check(self, tid, code):
+        return self._ops("stocktake_check", tid, code)
 
     def stocktake_close(self, tid):
         return self._opsu("stocktake_close", tid)

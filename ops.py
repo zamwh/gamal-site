@@ -39,6 +39,8 @@ def ensure(s):
         s.db.execute("ALTER TABLE channel_posts ADD COLUMN markup TEXT")     # the buttons under each channel post
     if "reactions" not in have:
         s.db.execute("ALTER TABLE channel_posts ADD COLUMN reactions INTEGER NOT NULL DEFAULT 0")   # emoji reactions on it
+    if "scan_ts" not in {r[1] for r in s.db.execute("PRAGMA table_info(stocktakes)")}:
+        s.db.execute("ALTER TABLE stocktakes ADD COLUMN scan_ts TEXT")        # when each label was first scanned (the fast count)
 
 
 def _norm_phone(p):
@@ -51,7 +53,7 @@ def _norm_phone(p):
 
 
 # ---------------- notifications
-OUTBOX_KINDS = ("stocktake", "closeday", "shift", "restock")
+OUTBOX_KINDS = ("stocktake", "closeday", "shift", "restock", "count_alert")
 
 
 def notify(s, kind, title, body="", ref=None):
@@ -175,6 +177,8 @@ def missing_photos(s, limit=30, kind="any"):
 
 def on_new_piece(s, p):
     if p.get("category") == "outside":        # another shop's gold, sold on the spot: no "photos needed" notice
+        return
+    if p.get("twin") and p["twin"] != p["code"]:   # one of identical pieces: the first one's notice is enough
         return
     try:
         from core import piece_roles
@@ -410,9 +414,38 @@ def shift_numbers(s, sh):
             "outside": round(float(sales["outside"] or 0), 2)}
 
 
-def open_shift(s, uid, opening_cash=0):
+UNCLOSED = "ما انقفل"      # in the refusal below: the screen then asks for the manager's password
+
+
+def day_unclosed(s):
+    """The last working day before today that was not closed (stocktake → drawer → «إقفال اليوم»), or "" (Dec 2026:
+    a new day's shift opens only after the day before it is closed). Only when the shop uses the daily count."""
+    try:
+        import core
+        f = core.features(s)
+        if f.get("count") is False or f.get("shifts") is False:
+            return ""
+    except Exception:
+        pass
+    today = now()[:10]
+    last = s.one("SELECT substr(opened_at,1,10) d FROM shifts WHERE substr(opened_at,1,10)<? ORDER BY opened_at DESC LIMIT 1", (today,))
+    if not last:
+        return ""
+    closed = str(s.setting("closed_day") or "")
+    return "" if closed >= last["d"] else last["d"]
+
+
+def open_shift(s, uid, opening_cash=0, manager_password=""):
     if current_shift(s, uid):
         raise GoldError("الوردية مفتوحة من قبل")
+    day = day_unclosed(s)
+    if day:
+        if not manager_password:
+            raise GoldError(f"يوم {day} {UNCLOSED}: سوّ الجرد وإقفال اليوم أول. للطوارئ: كلمة سر المدير")
+        if not s.check_manager_password(manager_password):
+            raise GoldError("كلمة سر المدير غير صحيحة")
+        u = s.user(uid) or {}
+        notify(s, "shift", f"⚠️ انفتحت وردية بدون إقفال يوم {day}", f"فتحها {u.get('name') or ''} بكلمة سر المدير.")
     sid = new_id()
     s.db.execute("INSERT INTO shifts (id,user_id,branch_id,opened_at,opening_cash) VALUES (?,?,?,?,?)",
                  (sid, uid, _branch(s, uid), now(), float(opening_cash or 0)))
@@ -492,6 +525,87 @@ def stocktake_get(s, tid):
               "found_g": round(sum(exp[c]["weight"] for c in found), 2),
               "missing": missing, "extra": extra})
     return t
+
+
+def scan_code(raw):
+    """The piece code in whatever the reader sent: the code itself, or the label's QR link (any letter case)."""
+    code = str(raw or "").strip().upper()
+    m = re.search(r"/[PC]/([A-Z0-9]+)\s*$", code)
+    return m.group(1) if m else code
+
+
+def stocktake_board(s, tid):
+    """The fast count (Dec 2026): everything the screen needs ONCE — the pieces expected with their photos, what is
+    already counted (with the time of each first scan) and the alerts so far. After this the screen counts by itself."""
+    t = s.one("SELECT * FROM stocktakes WHERE id=?", (tid,))
+    if not t or t["status"] != "open":
+        raise GoldError("الجرد مغلق")
+    sql = "SELECT * FROM pieces WHERE status IN ('available','reserved')"
+    args = ()
+    if t["branch_id"]:
+        sql += " AND branch_id=?"
+        args = (t["branch_id"],)
+    pieces = s.q(sql + " ORDER BY code", args)
+    ts = json.loads(t["scan_ts"] or "{}")
+    scanned = json.loads(t["scanned"] or "[]")
+    exp = {p["code"] for p in pieces}
+    return {"id": tid, "started_at": t["started_at"], "pieces": pieces, "scanned": {c: ts.get(c, "") for c in scanned},
+            "alerts": [stocktake_check(s, tid, c) for c in scanned if c not in exp]}
+
+
+def stocktake_check(s, tid, code):
+    """A label that is not on the shelf list: what it is — sold (when, on which invoice, to whom), stopped, or unknown."""
+    code = scan_code(code)
+    p = s.one("SELECT code, type, title, weight, status FROM pieces WHERE code=?", (code,))
+    out = {"code": code, "known": bool(p)}
+    if not p:
+        out["why"] = "ملصق غير مسجل في البرنامج"
+        return out
+    out.update({"title": p["title"] or p["type"], "weight": p["weight"], "status": p["status"]})
+    if p["status"] == "sold":
+        inv = s.one("""SELECT i.number, i.created_at, i.customer_name FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                       JOIN pieces x ON x.id=ii.piece_id WHERE x.code=? AND i.kind='sale' AND i.status='ok'
+                       ORDER BY i.created_at DESC LIMIT 1""", (code,))
+        out["why"] = "ملصق قطعة مباعة"
+        if inv:
+            out.update({"invoice": inv["number"], "sold_at": inv["created_at"], "customer": inv["customer_name"] or ""})
+    else:
+        out["why"] = {"inactive": "ملصق قطعة موقوفة (مو في المعروض)", "transfer": "ملصق قطعة محوّلة"}.get(p["status"], "ملصق قطعة مو في المعروض")
+    return out
+
+
+def stocktake_add(s, uid, tid, items):
+    """The screen sends what it counted, in small batches in the background: [{code, ts}]. A label already counted is
+    never counted again. A label that is not on the shelf list is kept as an alert and the owner is told at once."""
+    t = s.one("SELECT * FROM stocktakes WHERE id=?", (tid,))
+    if not t or t["status"] != "open":
+        raise GoldError("الجرد مغلق")
+    sc = json.loads(t["scanned"] or "[]")
+    ts = json.loads(t["scan_ts"] or "{}")
+    have = set(sc)
+    exp = None
+    new_alerts = []
+    for it in (items or [])[:500]:
+        code = scan_code(it.get("code") if isinstance(it, dict) else it)
+        if not code or code in have or len(code) > 40:
+            continue
+        have.add(code)
+        sc.append(code)
+        ts[code] = str((it.get("ts") if isinstance(it, dict) else "") or now())[:19]
+        if exp is None:
+            exp = {r["code"] for r in s.q("SELECT code FROM pieces WHERE status IN ('available','reserved')"
+                                          + (" AND branch_id=?" if t["branch_id"] else ""), (t["branch_id"],) if t["branch_id"] else ())}
+        if code not in exp:
+            new_alerts.append(stocktake_check(s, tid, code))
+    s.db.execute("UPDATE stocktakes SET scanned=?, scan_ts=? WHERE id=?", (json.dumps(sc), json.dumps(ts), tid))
+    s.db.commit()
+    for a in new_alerts:          # possibly an old sticker on another piece: the owner hears of it straight away
+        u = s.user(uid) or {}
+        body = f"{a['code']} · {a.get('title') or ''} {('· ' + str(a['weight']) + ' جم') if a.get('weight') else ''}".strip()
+        if a.get("invoice"):
+            body += f"\nانباعت بفاتورة {a['invoice']} يوم {str(a.get('sold_at') or '')[:10]}" + (f" للعميل {a['customer']}" if a.get("customer") else "")
+        notify(s, "count_alert", f"⚠️ تنبيه جرد: {a['why']}", body + f"\nالموظف: {u.get('name') or ''}", a["code"])
+    return {"n": len(sc), "alerts": new_alerts}
 
 
 def stocktake_scan(s, uid, tid, code):

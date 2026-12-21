@@ -308,7 +308,8 @@ def _round(s, c, snap, timeout, L):
                         "show_online": bool(p["show_online"]), "title": p.get("title") or "", "style": p.get("style") or "",
                         "occasion": p.get("occasion") or "", "description": p.get("description") or "", "photo": _photo(s, p),
                         "media": _media(s, p), "showcase": _show(p),
-                        "set_code": p.get("set_code") or "", "set_title": p.get("set_title") or "", "set_slot": p.get("set_slot") or ""}
+                        "set_code": p.get("set_code") or "", "set_title": p.get("set_title") or "", "set_slot": p.get("set_slot") or "",
+                        "twin": p.get("twin") or ""}
                        for p in pieces]}
     if upd:
         sigs0 = c.get("sent_media", {})
@@ -377,6 +378,8 @@ def _pull_new_pieces(s, c, stock):
             if f.get("set_code"):
                 s.db.execute("UPDATE pieces SET set_code=?, set_title=?, set_slot=? WHERE code=?",
                              (str(f["set_code"])[:40], str(f.get("set_title") or "")[:60], str(f.get("set_slot") or "")[:20], code))
+            if f.get("twin"):              # identical pieces («الحبات») stay one group here too
+                s.db.execute("UPDATE pieces SET twin=? WHERE code=?", (str(f["twin"])[:20].upper(), code))
             if x.get("status") == "reserved":
                 s.db.execute("UPDATE pieces SET status='reserved' WHERE code=?", (code,))
             done.append(code)

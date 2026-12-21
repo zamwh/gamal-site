@@ -277,7 +277,8 @@ def sync(store, data):
             store.add_piece(adder, np["type"], np["karat"], np["weight"], np.get("making_mode", "gram"), np.get("making_value", 0),
                             home, np.get("category", "new"), None, str(np.get("notes", ""))[:200], bool(np.get("show_online", True)),
                             str(np.get("title", ""))[:80], photos, str(np.get("style", ""))[:20], str(np.get("occasion", ""))[:20],
-                            str(np.get("description", ""))[:400], code=code, media=roles or None)
+                            str(np.get("description", ""))[:400], code=code, media=roles or None,
+                            twin=(str(np.get("twin") or "")[:20].upper() or None))
             if isinstance(np.get("showcase"), dict):
                 _apply_show(store, code, np["showcase"], keep_new=True)
             if np.get("set_code") and str(np.get("set_slot") or "") in core.SET_SLOTS:
@@ -335,7 +336,8 @@ def sync(store, data):
               "full": {"making_mode": p["making_mode"], "making_value": p["making_value"], "category": p["category"],
                        "show_online": bool(p["show_online"]), "style": p.get("style") or "", "occasion": p.get("occasion") or "",
                        "description": p.get("description") or "", "own_title": p.get("title") or "",
-                       "set_code": p.get("set_code") or "", "set_title": p.get("set_title") or "", "set_slot": p.get("set_slot") or ""}}
+                       "set_code": p.get("set_code") or "", "set_title": p.get("set_title") or "", "set_slot": p.get("set_slot") or "",
+                       "twin": p.get("twin") or ""}}
              for p in store.list_pieces() if p["status"] in ("available", "reserved")]
     notices_ok = False
     if data.get("notices"):                  # the branch's stocktake and close-day reports: to the owner's Telegram, once each

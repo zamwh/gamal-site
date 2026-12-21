@@ -264,6 +264,7 @@ class Store:
         "pieces": [("title", "TEXT"), ("photos", "TEXT NOT NULL DEFAULT '[]'"), ("style", "TEXT"),
                    ("occasion", "TEXT"), ("description", "TEXT"), ("traits", "TEXT"),
                    ("title_en", "TEXT"), ("media", "TEXT"), ("new_until", "TEXT"), ("featured", "INTEGER NOT NULL DEFAULT 0"),
+                   ("twin", "TEXT"),
                    ("featured_until", "TEXT"), ("media_at", "TEXT"),
                    ("set_code", "TEXT"), ("set_title", "TEXT"), ("set_slot", "TEXT")],
         "reservations": [("kind", "TEXT NOT NULL DEFAULT 'deposit'"), ("payer_name", "TEXT"),
@@ -634,7 +635,9 @@ class Store:
 
     def add_piece(self, uid, type_, karat, weight, making_mode, making_value, branch_id,
                   category="new", cost_per_gram=None, notes="", show_online=True,
-                  title="", photos=None, style="", occasion="", description="", code=None, media=None):
+                  title="", photos=None, style="", occasion="", description="", code=None, media=None, twin=None):
+        """twin: the code of the first of identical pieces entered together («الحبات», Dec 2026): each has its own code
+        and label, the website shows them as one piece, their photos are shared."""
         u = self.user(uid)
         try:
             karat = int(karat)
@@ -669,6 +672,8 @@ class Store:
         self.db.execute("UPDATE pieces SET title=?, photos=?, style=?, occasion=?, description=? WHERE id=?",
                         ((title or "").strip() or None, json.dumps(list(photos or []), ensure_ascii=False),
                          style or None, occasion or None, (description or "").strip() or None, pid))
+        if twin:
+            self.db.execute("UPDATE pieces SET twin=? WHERE id=?", (str(twin)[:20].upper(), pid))
         if media:
             self._write_roles(pid, {k: v for k, v in media.items() if k in PHOTO_ROLES}, None)
         # every new piece shows as "new arrival" for a set number of days, then moves to its normal section by itself
@@ -691,9 +696,34 @@ class Store:
             cur[k] = v or None
         ordered = [cur.get(k) for k in PHOTO_ROLES if cur.get(k)]
         # media_at: when a photo last changed (the Telegram channel waits for the photos to settle before posting)
-        self.db.execute("UPDATE pieces SET media=?, photos=?, media_at=? WHERE id=?",
-                        (json.dumps(cur, ensure_ascii=False), json.dumps(list(dict.fromkeys(ordered)), ensure_ascii=False), now(), pid))
+        vals = (json.dumps(cur, ensure_ascii=False), json.dumps(list(dict.fromkeys(ordered)), ensure_ascii=False), now())
+        self.db.execute("UPDATE pieces SET media=?, photos=?, media_at=? WHERE id=?", vals + (pid,))
+        # identical pieces share their photos: one shoot for all of them
+        self.db.execute("""UPDATE pieces SET media=?, photos=?, media_at=? WHERE id<>? AND twin IS NOT NULL
+                           AND twin=(SELECT twin FROM pieces WHERE id=?)""", vals + (pid, pid))
         return cur
+
+    def add_twins(self, uid, code, count):
+        """«الحبات» (Dec 2026): `count` identical pieces in one entry — the first is `code`, the others copy it (same
+        name, weight, making, photos), each with its own code and label. Returns all their codes, the first first."""
+        n = max(1, min(50, int(count or 1)))
+        p = self.piece(code)
+        self.db.execute("UPDATE pieces SET twin=? WHERE id=?", (p["code"], p["id"]))
+        self.db.commit()
+        codes = [p["code"]]
+        media = json.loads(p.get("media") or "null") if p.get("media") else None
+        quiet = getattr(self, "_quiet", False)
+        self._quiet = True                     # one «photos needed» notice for the lot, not one per piece
+        try:
+            for _ in range(n - 1):
+                q = self.add_piece(uid, p["type"], p["karat"], p["weight"], p["making_mode"], p["making_value"], p["branch_id"],
+                                   p["category"], p["cost_per_gram"], p["notes"] or "", bool(p["show_online"]), p["title"] or "",
+                                   json.loads(p["photos"] or "[]"), p["style"] or "", p["occasion"] or "", p["description"] or "",
+                                   media=media, twin=p["code"])
+                codes.append(q["code"])
+        finally:
+            self._quiet = quiet
+        return codes
 
     def set_showcase(self, uid, code, new_days=None, featured=None, featured_days=None):
         """new_days: 0 removes "new arrival", N keeps it N more days from today.
@@ -824,6 +854,21 @@ class Store:
         return {"gram_price": gp, "making": round(making), "std_making": round(std),
                 "making_value": mv, "making_discount": max(0, round(std - making)),
                 "gold": round(p["weight"] * gp), "total": round(p["weight"] * gp + making)}
+
+    @staticmethod
+    def one_of_twins(pieces):
+        """Identical pieces («الحبات») show as one: the first of each group stays, the rest are left out.
+        Returns (kept pieces, {left-out code: kept code})."""
+        seen, keep, alias = {}, [], {}
+        for p in pieces:
+            t = p.get("twin") if hasattr(p, "get") else p["twin"]
+            if t and t in seen:
+                alias[p["code"]] = seen[t]
+                continue
+            if t:
+                seen[t] = p["code"]
+            keep.append(p)
+        return keep, alias
 
     def list_pieces(self, status=None, branch_id=None, search=""):
         sql = ("SELECT p.*, b.name AS branch_name FROM pieces p JOIN branches b ON b.id=p.branch_id "

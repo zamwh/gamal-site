@@ -629,6 +629,60 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
 .rp-pay{display:flex;height:14px;border-radius:8px;overflow:hidden;margin:8px 0}.rp-pay i{display:block}
 .rp-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}.rp-leg span::before{content:'';display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:6px;background:var(--c)}
 @media print{.rp-bar,.vh button{display:none!important}}
+
+/* Dec 2026: the fast count — one big number, one big bar, a small bar per kind, the missing by kind; the whole screen
+   flashes green (counted) or red (already counted), a label that isn't on the shelf stops everything */
+.fc-hero{display:grid;grid-template-columns:1fr 340px;gap:22px;align-items:center;padding:22px 26px}
+.fc-big{display:flex;align-items:baseline;gap:12px}
+.fc-big b{font:700 96px/1 Plex;color:var(--gold2);letter-spacing:-1px}
+.fc-big span{font:500 28px Plex;color:var(--mut)}
+.fc-sub{margin-top:6px;color:var(--mut);font-size:16px}
+.fc-bar{height:34px;border-radius:17px;background:rgba(168,122,34,.14);overflow:hidden;margin-top:14px;position:relative;box-shadow:inset 0 2px 6px rgba(120,90,30,.15)}
+.fc-bar i{position:absolute;top:0;bottom:0;right:0;width:0;background:linear-gradient(270deg,#ecd08a,#b8892f);border-radius:17px;transition:width .25s}
+.fc-bar i.done{background:linear-gradient(270deg,#6fd39a,#2e9e5b)}
+.fc-bar em{position:absolute;inset:0;display:grid;place-items:center;font:700 17px Plex;font-style:normal;color:#3b2705}
+.fc-last{border-radius:18px;padding:14px 16px;background:rgba(46,158,91,.12);border:1px solid rgba(46,158,91,.4);min-height:100px}
+.fc-last small{color:var(--ok);font-weight:700;font-size:14px}
+.fc-last .r{display:flex;gap:12px;align-items:center;margin-top:8px}
+.fc-ph{flex:none;width:62px;height:62px;border-radius:14px;background:#2a1d0c center/cover;display:grid;place-items:center;color:#d9b872;font-weight:700}
+.fc-last b{font-size:19px;display:block}.fc-last p{color:var(--mut);font-size:14px;margin:0}
+.fc-chips{display:flex;gap:10px;margin-top:10px}
+.fc-chip{flex:1;border-radius:12px;padding:8px 12px;font-size:14px;font-weight:700;display:flex;justify-content:space-between}
+.fc-chip.ok{background:rgba(46,158,91,.13);color:var(--ok)}.fc-chip.al{background:rgba(214,110,0,.14);color:var(--warn)}
+.fc-grid{display:grid;grid-template-columns:1fr 1.05fr;gap:14px;margin-top:14px}
+.fc-cat{display:grid;grid-template-columns:90px 1fr 96px;gap:12px;align-items:center;margin-bottom:11px;font-size:15px}
+.fc-cat .t{font-weight:700}.fc-cat .n{text-align:left;color:var(--mut);font-size:14px;direction:rtl}
+.fc-sb{height:10px;border-radius:6px;background:rgba(168,122,34,.14);overflow:hidden;display:flex;justify-content:flex-start}
+.fc-sb i{display:block;height:100%;border-radius:6px;background:linear-gradient(270deg,#ecd08a,#b8892f);transition:width .25s}
+.fc-sb i.done{background:#3ca863}
+.fc-foot{display:flex;gap:10px;align-items:center;margin-top:14px}
+.fc-foot .tm{color:var(--mut);font-size:14px;margin-left:auto}
+.fc-miss{max-height:430px;overflow:auto}
+.fc-mg{font-size:13px;color:var(--mut);margin:10px 0 6px;font-weight:700}
+.fc-mi{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.55);margin-bottom:6px}
+html.dark .fc-mi{background:rgba(255,255,255,.06)}
+.fc-mi .fc-ph{width:42px;height:42px;border-radius:10px;font-size:13px}
+.fc-mi b{font-size:14px}.fc-mi span{color:var(--mut);font-size:13px;margin-right:auto}
+.fc-mi.al{background:rgba(214,110,0,.14)}
+#fcFlash{position:fixed;inset:0;z-index:900;pointer-events:none;display:grid;place-items:center;opacity:0;transition:opacity .45s}
+#fcFlash.on{opacity:1;transition:none}
+#fcFlash.g{background:rgba(46,170,90,.34)}#fcFlash.r{background:rgba(205,40,30,.36)}
+#fcFlash .bd{border-radius:30px;padding:24px 48px;text-align:center;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.3);max-width:80vw}
+#fcFlash.g .bd{background:#2e9e5b}#fcFlash.r .bd{background:#c62828}
+#fcFlash .bd b{display:flex;gap:14px;align-items:center;justify-content:center;font:700 58px/1.1 Plex}
+#fcFlash .bd b svg{width:58px;height:58px;stroke:#fff;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#fcFlash .bd div{font-size:21px;margin-top:8px;opacity:.96}
+#fcStop{position:fixed;inset:0;z-index:950;background:rgba(60,20,0,.58);display:none;place-items:center}
+#fcStop.on{display:grid}
+#fcStop .w{width:660px;max-width:92vw;background:#fff8ec;border-radius:30px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);border:4px solid #d35400;color:#3b2705}
+#fcStop .h{background:linear-gradient(135deg,#e65100,#b33c00);color:#fff;padding:20px 28px;font:700 38px Plex;display:flex;gap:14px;align-items:center}
+#fcStop .h svg{width:44px;height:44px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#fcStop .b{padding:22px 28px;font-size:19px;line-height:1.8}
+#fcStop .b .r{display:flex;gap:16px;align-items:center}
+#fcStop .b .fc-ph{width:86px;height:86px;font-size:26px}
+#fcStop .b .x{margin-top:12px;background:#fdebd3;border-radius:14px;padding:12px 16px}
+#fcStop .b .t{margin-top:10px;color:#7a5a2a;font-size:16px}
+#fcStop .b .btn{margin-top:16px;width:100%;font-size:19px;padding:16px}
 </style>
 </head>
 <body>
@@ -768,6 +822,8 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
     <section class="view" id="v-count">
       <div class="vh"><h2>الجرد</h2><span class="sp"></span><select id="stBr" class="brx" style="width:200px"></select><button class="btn gold" onclick="startCount()">بدء جرد جديد</button><button class="btn" onclick="closeDay()"><svg viewBox="0 0 24 24" class="ic16"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>إقفال اليوم</button></div>
       <div id="countBox"></div>
+      <div id="fcFlash"><div class="bd"></div></div>
+      <div id="fcStop"><div class="w"><div class="h"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>توقّف — تأكد من هذي القطعة</div><div class="b" id="fcStopB"></div></div></div>
       <div class="glass card" style="margin-top:16px"><h3>الجرد السابق</h3><div class="tw"><table id="countT"></table></div></div>
     </section>
     <!-- suppliers -->
@@ -1299,14 +1355,14 @@ function openAddPiece(){PH={};APK='طقم';const bo=BR.map(b=>`<option value="${
   <label>النوع</label><div class="pills" id="apKinds">${KIND_LIST.map(k=>`<span class="${k===APK?'on':''}" onclick="APK='${k}';$('ap_t').value='';document.querySelectorAll('#apKinds span').forEach(x=>x.classList.toggle('on',x.textContent==='${k}'))">${k}</span>`).join('')}</div>
   <input id="ap_t" placeholder="نوع ثاني؟ اكتبه هنا (اختياري)" style="margin-top:8px" oninput="if(this.value)document.querySelectorAll('#apKinds span').forEach(x=>x.classList.remove('on'))">
   <label>اسم القطعة (قله بالميكروفون والنوع يتحدد لحاله)</label><div class="nmrow"><input id="ap_ti" placeholder="مثل: حلق على شكل هلال · طقم الوردة الطويل مع الحزام" oninput="apGuess(this.value)"><button class="micb" type="button" title="قل اسم القطعة" onclick="micName(this,'ap_ti',{live:false,kind:'piece',done:apVoice})"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg></button></div><div class="mut" id="apHint" style="font-size:12.5px;min-height:18px;margin-top:4px"></div>
-  <div class="grid g2"><div><label>الوزن (جرام) — من الميزان</label><input id="ap_w" type="number" step="0.001" style="font-size:20px;font-weight:700"></div><div class="brx"><label>الفرع</label><select id="ap_b">${bo}</select></div>
+  <div class="grid g2"><div><label>الوزن (جرام) — من الميزان</label><input id="ap_w" type="number" step="0.001" style="font-size:20px;font-weight:700"></div><div><label>العدد (حبات متطابقة بنفس الوزن)</label><input id="ap_n" type="number" min="1" max="50" value="1" style="font-size:20px;font-weight:700" oninput="apCount()"></div><div class="brx"><label>الفرع</label><select id="ap_b">${bo}</select></div>
   <div><label>المصنعية</label><select id="ap_mm"><option value="gram">على الجرام</option><option value="fixed">مبلغ ثابت للقطعة</option></select></div><div><label>قيمة المصنعية</label><input id="ap_mv" type="number"></div>
   <div><label>المناسبة (اختياري)</label><select id="ap_oc"><option value="">—</option><option>عرس</option><option>خطوبة</option><option>هدية</option><option>يومي</option></select></div><div><label>العيار</label><select id="ap_k"><option>21</option></select></div></div>
   <label>وصف مختصر لشكل القطعة (يقرأه المستشار)</label><input id="ap_d" placeholder="مثل: عقد طويل بوردة وشراشيب، حزام بطبقات، وحلق">
   <label>الصور</label><div id="slotsBox">${slotsHTML()}</div>
   <p class="mut" style="font-size:12.5px;margin:6px 0 0">تقدر تحفظ القطعة بالصورة الأصلية بس، وتضيف صورة المخمل والماكرو بعدين من زر "الصور".</p>
   <label class="row" style="color:var(--txt)"><input type="checkbox" id="ap_o" checked style="width:auto"> تظهر في الموقع</label>
-  <div class="row" style="margin-top:16px"><button class="btn gold" id="apSave" onclick="savePiece()">حفظ وطباعة الملصق</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`)}
+  <div class="row" style="margin-top:16px"><button class="btn gold" id="apSave" onclick="savePiece()">حفظ وطباعة الملصق</button><span id="apNote" class="mut" style="font-size:13px"></span><button class="btn" onclick="closeModal()">إلغاء</button></div>`)}
 function lbInk(d){const v=Math.max(-50,Math.min(50,(+$('lbInk').value||0)+d));$('lbInk').value=v;$('lbInkV').textContent=inkTxt(v);lbSave()}
 /* Dec 2026: a set = its own pieces (each with its own barcode and label), under one name. Only the chain and the
    earrings are needed; the rest are optional. Sold together or piece by piece. */
@@ -1357,13 +1413,18 @@ function apGuess(t){const k=kindFromText(t);if(k&&KIND_LIST.includes(k)&&!$('ap_
 function apVoice(t){const m=String(t).match(/(\d+(?:[.,]\d+)?)\s*(?:جرام|جم|غرام|g)/);
   if(m&&!$('ap_w').value){$('ap_w').value=m[1].replace(',','.');$('ap_ti').value=t.replace(m[0],'').replace(/\s*(وزنه|وزنها|الوزن)\s*$/,'').trim()}
   apGuess($('ap_ti').value);if(!kindFromText($('ap_ti').value))$('apHint').textContent='ما عرفت النوع من الكلام — اختره من الأزرار'}
+/* «الحبات»: several identical pieces in one entry — each gets its own code and label, the site shows one */
+function apCount(){const n=Math.max(1,Math.min(50,Math.floor(+$('ap_n').value||1))),b=$('apSave'),t=$('apNote');
+  if(!b.disabled)b.textContent=n>1?'حفظ وطباعة '+n+' ملصقات':'حفظ وطباعة الملصق';if(t)t.textContent=n>1?'كل حبة لها رقم وملصق خاص، وفي الموقع تظهر قطعة وحدة':''}
 async function savePiece(){const btn=$('apSave');if(btn.disabled)return;
   const type=($('ap_t').value.trim()||APK),w=+$('ap_w').value;if(!type)return toast('اختر النوع');if(!(w>0))return toast('اكتب الوزن');
   btn.disabled=true;btn.textContent='جاري الحفظ...';
   try{const media=await uploadSlots();
-    const p=await api('add_piece',{type,title:$('ap_ti').value.trim(),branch_id:$('ap_b').value,karat:+$('ap_k').value,weight:w,making_mode:$('ap_mm').value,making_value:+$('ap_mv').value||0,occasion:$('ap_oc').value,description:$('ap_d').value.trim(),show_online:$('ap_o').checked,media});
-    closeModal();toast('تمت إضافة '+p.code);printLabel(p.code);loadPieces()}
-  catch(e){btn.disabled=false;btn.textContent='حفظ وطباعة الملصق'}}
+    const cnt=Math.max(1,Math.min(50,Math.floor(+($('ap_n')||{}).value||1)));
+    const p=await api('add_piece',{type,title:$('ap_ti').value.trim(),branch_id:$('ap_b').value,karat:+$('ap_k').value,weight:w,making_mode:$('ap_mm').value,making_value:+$('ap_mv').value||0,occasion:$('ap_oc').value,description:$('ap_d').value.trim(),show_online:$('ap_o').checked,media,count:cnt});
+    closeModal();if(p.codes&&p.codes.length>1){toast('تمت إضافة '+p.codes.length+' حبات: '+p.codes[0]+' إلى '+p.codes[p.codes.length-1]);printLabel(p.code,1,p.codes)}
+    else{toast('تمت إضافة '+p.code);printLabel(p.code)}loadPieces()}
+  catch(e){btn.disabled=false;apCount()}}
 async function openPhotos(code){const d=await api('piece_photos',code);PH={};for(const [k] of PROLES){if(d.roles[k])PH[k]={src:MB()+d.roles[k],name:d.roles[k]}}
   modal(`<h2>صور القطعة ${esc(d.code)}</h2><p class="mut" style="margin:0 0 6px">${esc(d.title)}</p><div id="slotsBox">${slotsHTML()}</div>
   <p class="mut" style="font-size:12.5px">البطاقة في الموقع تعرض صورة المخمل، ولو ما فيه تعرض الأصلية. التفاصيل تعرض الثلاث بالترتيب.</p>
@@ -1797,9 +1858,9 @@ const _ld=loadDash;loadDash=async function(){await _ld();          // the report
 /* stocktake */
 let COUNT=null;
 async function loadCount(){const rows=await api('stocktakes');const open=rows.find(r=>r.status==='open');
-  if(open&&(!COUNT||COUNT.id!==open.id))COUNT=await api('stocktake_get',open.id);if(!open)COUNT=null;drawCount();
+  if(open&&(!COUNT||COUNT.id!==open.id))COUNT={id:open.id};if(!open)COUNT=null;drawCount();
   $('countT').innerHTML='<tr>'+BC('<th>الفرع</th>')+'<th>بدأ</th><th>انتهى</th><th>المتوقع</th><th>الموجود</th><th>ناقص</th><th>زائد</th><th>الموظف</th></tr>'+rows.filter(r=>r.status==='closed').map(r=>`<tr>${BC('<td>'+esc(r.branch_name||'الكل')+'</td>')}<td class="mut">${esc(r.started_at)}</td><td class="mut">${esc(r.closed_at||'')}</td><td>${r.summary?r.summary.expected_n:''}</td><td>${r.summary?r.summary.found_n:''}</td><td class="bad-t">${r.summary?r.summary.missing:''}</td><td>${r.summary?r.summary.extra:''}</td><td>${esc(r.user_name)}</td></tr>`).join('')}
-function drawCount(){const t=COUNT;if(!t){$('countBox').innerHTML='<div class="glass card"><p class="mut" style="margin:0">ما فيه جرد مفتوح. '+(ONE?'':'اختر الفرع و')+'اضغط "بدء جرد جديد"، وبعدها امسح باركود كل قطعة موجودة فعلاً.</p></div>';return}
+function drawCount(){const t=COUNT;if(t){if(!FC||FC.id!==t.id)fcOpen(t.id);else fcDraw();return}FC=null;if(!t){$('countBox').innerHTML='<div class="glass card"><p class="mut" style="margin:0">ما فيه جرد مفتوح. '+(ONE?'':'اختر الفرع و')+'اضغط "بدء جرد جديد"، وبعدها امسح باركود كل قطعة موجودة فعلاً.</p></div>';return}
   $('countBox').innerHTML=`<div class="glass card"><div class="scan2" style="margin-bottom:14px"><svg viewBox="0 0 24 24"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg><input id="cscan" placeholder="امسح باركود القطعة..." onkeydown="if(event.key==='Enter')countScan()"></div>
   <div style="margin-bottom:14px"><div class="row"><b style="font-size:30px">مسحت ${t.found_n} من ${t.expected_n}</b><span class="sp"></span><span class="mut">${fmt(t.found_g)} من ${fmt(t.expected_g)} جم</span></div>
     <div style="height:12px;border-radius:8px;background:var(--line,#3332);overflow:hidden;margin-top:8px"><div style="height:100%;width:${t.expected_n?Math.round(100*t.found_n/t.expected_n):0}%;background:${t.missing.length?'var(--gold,#c9a227)':'#2e9e5b'};transition:width .3s"></div></div></div>
@@ -1814,8 +1875,91 @@ function beep(ok){try{const A=window._ac||(window._ac=new (window.AudioContext||
 async function countScan(){const v=$('cscan').value.trim();if(!v)return;$('cscan').value='';COUNT=await api('stocktake_scan',COUNT.id,v);const l=COUNT.last;drawCount();
   const bad=l.dup||!!COUNT.extra.find(x=>x.code===l.code);beep(!bad);
   toast(l.dup?'انمسحت قبل: '+l.code:(COUNT.extra.find(x=>x.code===l.code)?'غير متوقعة هنا: '+l.code:'تم: '+l.code),bad)}
-async function closeCount(){if(!confirm('إنهاء الجرد؟ الناقص والزائد ينحفظ في التقرير ويوصل تنبيه لصاحب المحل.'))return;await api('stocktake_close',COUNT.id);COUNT=null;toast('تم حفظ تقرير الجرد');loadCount();
+async function closeCount(){if(!confirm('إنهاء الجرد؟ الناقص والزائد ينحفظ في التقرير ويوصل تنبيه لصاحب المحل.'))return;
+  if(FC&&!(await fcSaveAll()))return toast('ما قدرت أحفظ آخر المسحات، جرّب مرة ثانية',true);await api('stocktake_close',COUNT.id);COUNT=null;FC=null;toast('تم حفظ تقرير الجرد');loadCount();
   if(window._closingDay)setTimeout(closeDay,400)}
+
+/* ===== the fast count (Dec 2026) =====
+   Everything is loaded once; each scan is counted on the screen at once, and saved in the background in small batches —
+   the reader can run label after label without waiting, and no scan is lost. A label counted before is never counted
+   again: the screen flashes red with the time it was first counted. A label that is not on the shelf (sold, stopped,
+   unknown) stops the count until the employee confirms, and the owner is told. */
+let FC=null;
+const FC_IC={ok:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',re:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/><path d="M3 21h18" opacity=".6"/></svg>'};
+const fcCat=p=>{const t=(p.type||'')+' '+(p.title||'');const c=CATS.slice(1).find(c=>t.includes(c[0]));return c?c[1]:'أخرى'};
+const fcNow=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds())};
+const fcCode=raw=>{const c=String(raw||'').trim().toUpperCase();const m=c.match(/\/[PC]\/([A-Z0-9]+)\s*$/);return m?m[1]:c};
+const fcTime=ts=>{if(!ts)return '';const [d,t]=ts.split(' ');const [h,mi]=(t||'').split(':');const H=+h;return (H%12||12)+':'+mi+(H<12?' ص':' م')+' · '+d};
+async function fcOpen(id){let b;try{b=await api('stocktake_board',id)}catch(e){return}
+  FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
+  (b.pieces||[]).forEach(p=>{p._cat=fcCat(p);FC.p[p.code]=p});fcDraw()}
+function fcStats(){let n=0,found=0,g=0,fg=0;const cats={};
+  for(const c in FC.p){const p=FC.p[c],k=p._cat;cats[k]=cats[k]||{n:0,f:0};cats[k].n++;n++;g+=+p.weight||0;if(FC.sc[c]!==undefined){cats[k].f++;found++;fg+=+p.weight||0}}
+  return {n,found,g,fg,cats}}
+function fcDraw(){if(!FC)return;$('countBox').innerHTML=`<div class="glass card fc-hero"><div><div class="fc-big"><b id="fcN">0</b><span id="fcOf"></span></div><div class="fc-sub" id="fcSub"></div>
+    <div class="fc-bar"><i id="fcBar"></i><em id="fcPct"></em></div></div>
+    <div><div class="fc-last" id="fcLast"><small>جاهز — امسح الملصقات ورا بعض</small><div class="r"><div class="fc-ph"></div><div><b>بدون ما تلمس الشاشة</b><p>كل ملصق ينحسب مرة وحدة</p></div></div></div>
+    <div class="fc-chips"><div class="fc-chip ok"><span>انمسحت</span><span id="fcCk">0</span></div><div class="fc-chip al"><span>تنبيهات</span><span id="fcAl">0</span></div></div></div></div>
+  <div class="fc-grid"><div class="glass card"><h3 style="margin-top:0">حسب النوع</h3><div id="fcCats"></div>
+      <div class="fc-foot"><span class="tm" id="fcTm"></span><button class="btn gold" onclick="closeCount()">إنهاء الجرد وحفظ التقرير</button></div></div>
+    <div class="glass card"><h3 style="margin-top:0" id="fcMh">الناقص</h3><div class="fc-miss" id="fcMiss"></div></div></div>`;fcUpdate(true)}
+let _fcR=0;function fcUpdate(now){if(now){_fcPaint();return}cancelAnimationFrame(_fcR);_fcR=requestAnimationFrame(_fcPaint)}
+function _fcPaint(){if(!FC||!$('fcN'))return;const S=fcStats(),pct=S.n?Math.floor(100*S.found/S.n):0;
+  $('fcN').textContent=S.found;$('fcOf').textContent='من '+S.n+' قطعة';$('fcSub').textContent=fmt(Math.round(S.fg*100)/100)+' جم من '+fmt(Math.round(S.g*100)/100)+' جم · باقي '+(S.n-S.found)+' قطعة';
+  $('fcBar').style.width=pct+'%';$('fcBar').classList.toggle('done',S.n&&S.found===S.n);$('fcPct').textContent=pct+'٪';
+  $('fcCk').textContent=S.found;$('fcAl').textContent=FC.al.length;
+  const order=CATS.slice(1).map(c=>c[1]).concat(['أخرى']).filter(k=>S.cats[k]);
+  $('fcCats').innerHTML=order.map(k=>{const c=S.cats[k],w=Math.round(100*c.f/c.n),d=c.f===c.n;return `<div class="fc-cat"><span class="t">${k}</span><div class="fc-sb"><i class="${d?'done':''}" style="width:${w}%"></i></div><span class="n">${c.f} من ${c.n}${d?' ✓':''}</span></div>`}).join('');
+  const miss={};for(const c in FC.p)if(FC.sc[c]===undefined){const k=FC.p[c]._cat;(miss[k]=miss[k]||[]).push(FC.p[c])}
+  $('fcMh').textContent='الناقص ('+(S.n-S.found)+')';
+  $('fcMiss').innerHTML=order.filter(k=>miss[k]).map(k=>`<div class="fc-mg">${k} · ${miss[k].length}</div>`+miss[k].slice(0,12).map(p=>{const ph=photoOf(p);
+      return `<div class="fc-mi"><div class="fc-ph" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc((p.type||'')[0]||'')}</div><b>${esc(titleOf(p))}</b><span>${p.code} · ${p.weight} جم</span></div>`}).join('')
+      +(miss[k].length>12?`<div class="mut" style="font-size:13px;margin:0 8px 8px">و${miss[k].length-12} غيرها</div>`:'')).join('')
+    +(FC.al.length?`<div class="fc-mg">تنبيهات (${FC.al.length})</div>`+FC.al.map(a=>`<div class="fc-mi al"><div class="fc-ph" style="background:#b36400;color:#fff">!</div><b>${esc(a.code)} · ${esc(a.why||'')}</b><span>${a.invoice?'فاتورة '+esc(a.invoice):''}</span></div>`).join(''):'')
+    ||'<p class="ok-t">كل القطع انمسحت</p>';
+  fcTick()}
+function fcTick(){if(!FC||!$('fcTm'))return;const s=Math.max(0,Math.round((Date.now()-FC.t0)/1000)),m=Math.floor(s/60),n=Object.keys(FC.sc).length;
+  $('fcTm').textContent='مدة الجرد '+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0')+(m?' · '+Math.round(n/Math.max(1,s/60))+' قطعة بالدقيقة':'')}
+setInterval(()=>{if(FC&&$('v-count').classList.contains('on'))fcTick()},1000);
+function fcTone(kind){try{const A=window._ac||(window._ac=new (window.AudioContext||window.webkitAudioContext)());const t=A.currentTime;
+  const one=(f,a,b,v,type)=>{const o=A.createOscillator(),g=A.createGain();o.type=type||'sine';o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(A.destination);o.start(t+a);o.stop(t+b)};
+  if(kind==='ok')one(1320,0,.09,.12);
+  else if(kind==='re'){one(420,0,.12,.16,'square');one(420,.18,.3,.16,'square')}
+  else for(let i=0;i<6;i++)one(i%2?520:980,i*.2,i*.2+.18,.22,'sawtooth')}catch(e){}}
+let _fcF=0;function fcFlash(kind,p,ts){const f=$('fcFlash');if(!f)return;clearTimeout(_fcF);
+  f.className=kind;f.querySelector('.bd').innerHTML=kind==='g'?`<b>${FC_IC.ok}${esc(p?titleOf(p):'')}</b><div>${p?p.code+' · '+p.weight+' جم':''}</div>`
+    :`<b>${FC_IC.ok}انمسحت</b><div>${esc(p?titleOf(p)+' · ':'')}${p?p.code:''}${ts?'<br>من قبل الساعة '+fcTime(ts):''}</div>`;
+  void f.offsetWidth;f.classList.add('on');_fcF=setTimeout(()=>f.classList.remove('on'),kind==='g'?380:900)}
+function fcLast(p){const ph=photoOf(p);$('fcLast').innerHTML=`<small>آخر مسحة صحيحة</small><div class="r"><div class="fc-ph" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc((p.type||'')[0]||'')}</div><div><b>${esc(titleOf(p))}</b><p>${p.code} · ${p.weight} جم</p></div></div>`}
+function fcScan(raw){if(!FC)return;const code=fcCode(raw);if(!code)return;
+  if(FC.stop){fcTone('re');return}                                  // confirm the stopped piece first
+  if(FC.sc[code]!==undefined){fcTone('re');fcFlash('r',FC.p[code],FC.sc[code]);return}
+  const ts=fcNow();FC.sc[code]=ts;FC.q.push({code,ts});fcSave();
+  const p=FC.p[code];if(p){fcTone('ok');fcFlash('g',p);fcLast(p);fcUpdate();return}
+  fcStopShow(code)}
+async function fcStopShow(code){FC.stop=true;fcTone('al');const box=$('fcStopB');$('fcStop').classList.add('on');
+  box.innerHTML=`<div class="r"><div class="fc-ph">!</div><div><b style="font-size:24px">جاري التحقق…</b><br>${esc(code)}</div></div>`;
+  let a={code,why:'ملصق غير معروف'};try{a=await api('stocktake_check',FC.id,code)}catch(e){}
+  if(!FC)return;FC.al=FC.al.filter(x=>x.code!==a.code).concat([a]);
+  box.innerHTML=`<div class="r"><div class="fc-ph" style="background:#b36400;color:#fff;font-size:34px">!</div><div><b style="font-size:24px">${esc(a.why||'')}</b><br>${esc(a.code)}${a.title?' · '+esc(a.title):''}${a.weight?' · '+a.weight+' جم':''}</div></div>
+    <div class="x">${a.invoice?`انباعت بفاتورة <b>${esc(a.invoice)}</b> يوم ${esc(String(a.sold_at||'').slice(0,10))}${a.customer?' للعميل '+esc(a.customer):''}.<br>`:''}ممكن الملصق انحط على قطعة ثانية. افصل القطعة وتأكد منها.</div>
+    <div class="t">يوصل تنبيه لصاحب المحل في تليجرام.</div><button class="btn gold" type="button" onclick="fcStopOk()">فصلت القطعة — كمّل الجرد</button>`;fcUpdate()}
+function fcStopOk(){$('fcStop').classList.remove('on');if(FC)FC.stop=false;fcUpdate()}
+async function fcSave(){if(!FC||FC.busy||!FC.q.length)return;FC.busy=true;const batch=FC.q.slice(0,200);
+  try{await window.pywebview.api.stocktake_add(FC.id,batch).then(r=>{if(!r||!r.ok)throw new Error((r&&r.error)||'save');FC.q.splice(0,batch.length)})}
+  catch(e){setTimeout(fcSave,2000)}finally{if(FC)FC.busy=false}
+  if(FC&&FC.q.length)setTimeout(fcSave,60)}
+async function fcSaveAll(){for(let i=0;i<40&&FC&&(FC.q.length||FC.busy);i++){if(!FC.busy)await fcSave();await new Promise(r=>setTimeout(r,150))}return !FC||!FC.q.length}
+/* the reader types the label and Enter, wherever the focus is; the keys' places are read, so an Arabic keyboard layout
+   can't turn the code into Arabic letters */
+const FC_K={Slash:'/',Period:'.',Minus:'-',Semicolon:':',Equal:'=',Comma:',',Space:' '};
+let _fcB='',_fcT=0;document.addEventListener('keydown',e=>{if(!FC||!$('v-count').classList.contains('on')||e.ctrlKey||e.altKey||e.metaKey)return;
+  const t=performance.now();if(t-_fcT>2500)_fcB='';_fcT=t;
+  if($('mbg').style.display==='flex'&&!$('fcStop').classList.contains('on'))return;
+  if(e.key==='Enter'){e.preventDefault();const v=_fcB;_fcB='';if(v)fcScan(v);return}
+  let ch='';if(/^Key[A-Z]$/.test(e.code))ch=e.code.slice(3);else if(/^(Digit|Numpad)[0-9]$/.test(e.code))ch=e.code.slice(-1);
+  else if(e.code==='Semicolon'&&e.shiftKey)ch=':';else if(FC_K[e.code])ch=FC_K[e.code];else if(e.key&&e.key.length===1&&e.key.charCodeAt(0)<128)ch=e.key;
+  if(ch){e.preventDefault();_fcB+=ch}},true);
 /* «إقفال اليوم»: the stocktake, the cash drawer, then one report to the owner and a backup */
 async function closeDay(){window._closingDay=1;let d;try{d=await api('day_status')}catch(e){return}
   const step=(n,done,title,body)=>`<div class="nt" style="align-items:flex-start"><div class="k" style="${done?'background:#2e9e5b;color:#fff':''}">${done?'✓':n}</div><div style="flex:1"><b>${title}</b><div style="margin-top:6px">${body}</div></div></div>`;
@@ -1870,7 +2014,7 @@ function custInv(p,n){custOpen(p,'inv')}
 async function loadShifts(){await shiftChip();const s=SHIFT;
   $('shiftBox').innerHTML=s?`<div class="glass card"><h3>الوردية مفتوحة من ${esc(s.opened_at)}${s.opened_by?' · فتحها '+esc(s.opened_by):''}</h3><div class="cnt">${[['المبيعات',fmt(s.sales_amount)+' ر.ي'],['الفواتير',s.sales_n],['الجرامات',fmt(s.grams)+' جم']].map(x=>`<div class="kpi glass"><div><small>${x[0]}</small><b>${x[1]}</b></div></div>`).join('')}</div>
     <div class="row"><input id="shC" type="number" placeholder="النقد المعدود (اختياري)" style="max-width:220px"><input id="shN" placeholder="ملاحظة (اختياري)"><input id="shP" type="password" placeholder="كلمة سر المدير" style="max-width:200px" autocomplete="off"><button class="btn gold" onclick="closeShift()">إغلاق الوردية</button></div></div>`
-  :`<div class="glass card"><h3>ما فيه وردية مفتوحة — البيع والشراء مقفولين</h3><div class="row"><input id="shO" type="number" placeholder="افتتاح الدرج (اختياري)" style="max-width:280px"><button class="btn gold" onclick="api('shift_open',+$('shO').value||0).then(()=>{toast('انفتحت الوردية');loadShifts();tillCheck()})">فتح وردية</button></div></div>`;
+  :`<div class="glass card"><h3>ما فيه وردية مفتوحة — البيع والشراء مقفولين</h3><div class="row"><input id="shO" type="number" placeholder="افتتاح الدرج (اختياري)" style="max-width:280px"><button class="btn gold" onclick="shiftOpen(+$('shO').value||0).then(ok=>{if(ok){toast('انفتحت الوردية');loadShifts();tillCheck()}})">فتح وردية</button></div></div>`;
   const rows=await api('shifts');$('shiftT').innerHTML='<tr><th>الموظف</th>'+BC('<th>الفرع</th>')+'<th>من</th><th>إلى</th><th>المبيعات</th><th>الفواتير</th></tr>'+rows.map(r=>{const d=r.closed_at?(r.counted_cash||0)-(r.expected_cash||0):null;
     return `<tr><td>${esc(r.user_name)}</td>${BC('<td>'+esc(r.branch_name||'')+'</td>')}<td class="mut">${esc(r.opened_at)}</td><td class="mut">${esc(r.closed_at||'مفتوحة')}</td><td>${fmt(r.sales_amount)}</td><td>${r.sales_n}</td></tr>`}).join('')}
 async function closeShift(){const pw=$('shP').value;if(!pw){toast('اكتب كلمة سر المدير',true);return}
@@ -2049,14 +2193,16 @@ function tailHTML(l,o){const ty=String(l.type||'');
 function labelHTML(l,price){const o=lbGet();if(o.sz==='tail75')return tailHTML(l,o);const [w,h]=lbDims(o),fs=Math.max(5.5,Math.min(9,h*.34)),qh=h-2,wide=w>=45;
   return `<div class="label" style="width:${w}mm;height:${h}mm;font-size:${fs}px;border:0;margin:0;padding:1mm;box-sizing:border-box;overflow:hidden">${o.q?`<img class="qr" src="${l.qr}" style="height:${qh}mm;width:${qh}mm">`:''}<div style="flex:1;min-width:0;line-height:1.25"><b>${esc(l.code)}</b> · ع${l.karat}<br>${l.weight} جم${wide?' · '+esc(l.type):''}${''}${o.b&&wide&&h>=22?`<br><img class="bc" src="${l.barcode}" style="height:${Math.min(8,h*.25)}mm;width:${Math.min(w*.5,34)}mm">`:''}${o.b&&wide&&h<22&&!o.q?`<br><img class="bc" src="${l.barcode}" style="height:5mm;width:24mm">`:''}</div></div>`}
 let LBN=1;
-async function printLabel(code,n){const l=await api('label',code);const o=lbGet();let price=null;
-  LBN=n||LBN||1;window._lbl={l,price};drawLabelModal(code)}
-function drawLabelModal(code){const {l,price}=window._lbl;const [w,h]=lbDims();$('print').innerHTML=Array(LBN).fill(labelHTML(l,price)).join('');
+async function printLabel(code,n,twins){const l=await api('label',code);const o=lbGet();let price=null;
+  LBN=n||LBN||1;window._lbl={l,price,twins:(twins&&twins.length>1)?twins:null};
+  if(window._lbl.twins&&o.sz!=='tail75'){window._lbl.all=[];for(const c of twins)window._lbl.all.push(await api('label',c))}
+  drawLabelModal(code)}
+function drawLabelModal(code){const {l,price,twins,all}=window._lbl;const [w,h]=lbDims();$('print').innerHTML=all?all.map(x=>labelHTML(x,price)).join(''):Array(LBN).fill(labelHTML(l,price)).join('');
   modal(`<h2>ملصق ${esc(code)}</h2>
   <div class="lbqr"><img src="${l.qr}" alt="QR"><div><b>امسحه من الشاشة للتجربة</b><p class="mut">بكاميرا الجوال: تفتح صفحة القطعة في الموقع.<br>بقارئ المحل: امسحه وهذي الخانة تقول لك إيش قرأ.</p>
    <input id="lbTry" placeholder="امسح هنا بالقارئ" autocomplete="off" oninput="lbTryScan()" onkeydown="if(event.key==='Enter')lbTryScan(1)"><div id="lbTryR" class="mut" style="font-size:13px;margin-top:6px;direction:ltr;text-align:right">${esc(l.link||'')}</div></div></div>
   <div class="pv" style="background:#fff;padding:12px;border-radius:10px;overflow:auto">${lbGet().sz==='tail75'?`<img id="lbPv" alt="" style="display:block;width:120mm;max-width:100%;height:auto;margin:auto;outline:1px dashed #c9c9c9;image-rendering:auto">`:`<div style="zoom:1.6;width:max-content;margin:auto">${labelHTML(l,price)}</div>`}</div><p class="mut" style="font-size:13px">المقاس ${w}×${h} مم. تغيير المقاس والطابعة من الإعدادات ← الأجهزة والملصقات.</p>
-  <div class="row"><label style="margin:0">عدد النسخ</label><input id="lbN" type="number" min="1" max="50" value="${LBN}" style="width:80px" onchange="LBN=Math.max(1,Math.min(50,+this.value||1));drawLabelModal('${code}')"><button class="btn gold" onclick="doPrint()">طباعة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+  <div class="row">${twins?`<b>${twins.length} ملصقات، كل حبة برقمها (${esc(twins[0])} إلى ${esc(twins[twins.length-1])})</b>`:`<label style="margin:0">عدد النسخ</label><input id="lbN" type="number" min="1" max="50" value="${LBN}" style="width:80px" onchange="LBN=Math.max(1,Math.min(50,+this.value||1));drawLabelModal('${code}')">`}<button class="btn gold" onclick="doPrint()">${twins?'طباعة '+twins.length+' ملصقات':'طباعة'}</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
   if(lbGet().sz==='tail75')lbPreview(code)}
 async function lbPreview(code){const o=lbGet();try{const r=await window.pywebview.api.label_png(code,{dx:o.dx||0,dy:o.dy||0,r:o.r||0,en:o.en||0,ls:o.ls||'classic'});const im=$('lbPv');if(im&&r&&r.ok)im.src=r.data}catch(e){}}
 /* in the label window: scan the code on screen with the shop's reader and see what it read */
@@ -2065,6 +2211,9 @@ function lbTryScan(enter){const e=$('lbTry'),r=$('lbTryR');if(!e||!r)return;cons
     r.innerHTML=p?`<span style="color:var(--ok)">✓ قرأ القطعة ${esc(c)} · ${esc(p.type)} · ${p.weight} جم</span>`:`<span style="color:var(--bad)">قرأ «${esc(c)}» — ما هي قطعة معروفة</span>`;e.value=''},enter?0:160)}
 async function lbTest(){lbSave();const rows=await api('list_pieces','available','','');if(!rows.length)return toast('ما فيه قطعة للتجربة',true);printLabel(rows[0].code,1)}
 const _dp=doPrint;doPrint=async function(){const f=$('print').firstElementChild,o=lbGet();
+  if(f&&f.classList&&f.classList.contains('label')&&o.sz==='tail75'&&window._lbl&&window._lbl.twins){let k=0;   // «الحبات»: one label per code, in order
+    for(const c of window._lbl.twins){if(!await directLabel(c,1,o,true))break;k++}
+    if(k)toast(k===window._lbl.twins.length?'انطبعت '+k+' ملصقات':'انطبع '+k+' من '+window._lbl.twins.length+' — اطبع الباقي من صفحة القطع',k!==window._lbl.twins.length);return k>0}
   if(f&&f.classList&&f.classList.contains('label')&&o.sz==='tail75'&&window._lbl&&window._lbl.l)return directLabel(window._lbl.l.code,LBN,o);
   if(f&&f.classList&&f.classList.contains('label')){const [w,h]=lbDims(o);let st=$('pgcss');if(!st){st=document.createElement('style');st.id='pgcss';document.head.appendChild(st)}
     st.textContent=`@media print{@page{size:${w}mm ${h}mm;margin:0}}`;
@@ -2076,12 +2225,12 @@ function printFail(r){const m={no_printer:'ما لقيت طابعة حقيقية
   busy:'الطباعة السابقة لسه شغّالة. انتظر تخلص ثم اطبع.',printer_unavailable:'الطابعة مطفأة أو فيها خطأ (الرول أو الملصقات). شغّلها وتأكد من الرول ثم اطبع.',
   timeout:'الطابعة ما ردّت. تأكد أنها شغّالة ومتصلة، وشوف قائمة الطباعة في ويندوز.',error:'تعذّرت الطباعة المباشرة. تأكد أن الطابعة شغّالة ومتصلة.'};
   toast(m[r]||m.error,true)}
-async function directLabel(code,n,o){if(!(window.pywebview&&window.pywebview.api))return false;
+async function directLabel(code,n,o,quiet){if(!(window.pywebview&&window.pywebview.api))return false;
   if(document.body.classList.contains('printing')){printFail('busy');return false}
   document.body.classList.add('printing');let r;
   try{const x=await window.pywebview.api.print_label(code,n,{pr:o.pr||'',dx:o.dx||0,dy:o.dy||0,r:o.r||0,kind:o.kind||'auto',dpi:o.dpi||0,ink:o.ink||0,en:o.en||0,ls:o.ls||'classic'});r=x&&x.ok?x.data:'error'}
   catch(e){r='error'}finally{document.body.classList.remove('printing')}
-  if(r===true){toast(n>1?'انطبعت '+n+' ملصقات':'انطبع الملصق');return true}
+  if(r===true){if(!quiet)toast(n>1?'انطبعت '+n+' ملصقات':'انطبع الملصق');return true}
   if(r==='not_windows'){toast('الطباعة المباشرة للملصقات تعمل على ويندوز فقط',true);return false}
   printFail(r);return false}
 async function directPrint(a,b,c,d){if(!(window.pywebview&&window.pywebview.api)){window.print();return false}
@@ -2157,7 +2306,15 @@ async function tillCheck(){let why='';try{const r=await window.pywebview.api.til
             :`<div class="row"><button class="btn gold" onclick="go('shifts')">إغلاق الوردية</button></div>`}</div>`;
     el.classList.add('on')});
   return why}
-async function tillOpen(v){const c=$('tlC-'+v);try{await api('shift_open',+(c&&c.value)||0);toast('انفتحت الوردية');shiftChip();await tillCheck();if(v==='sale')$('scan').focus()}catch(e){}}
+/* Dec 2026: a new day opens only after the day before it is closed; in an emergency the manager's password opens it */
+async function shiftOpen(cash){const r=await window.pywebview.api.shift_open(cash);if(r.ok)return true;
+  if(!String(r.error||'').includes('ما انقفل')){toast(r.error,true);return false}
+  return await new Promise(res=>{modal(`<h2>اليوم اللي قبل ما انقفل</h2><p>${esc(r.error)}</p><p class="mut">الأفضل تقفل اليوم من «الجرد» ثم «إقفال اليوم». للطوارئ فقط: كلمة سر المدير، ويوصل تنبيه لصاحب المحل.</p>
+    <input id="shPw" type="password" placeholder="كلمة سر المدير" style="margin-top:6px"><div class="row" style="margin-top:12px"><button class="btn gold" id="shPwOk">فتح الوردية</button><button class="btn" id="shPwNo">إلغاء</button></div>`);
+    setTimeout(()=>{const i=$('shPw');if(i)i.focus()},50);
+    $('shPwNo').onclick=()=>{closeModal();res(false)};
+    $('shPwOk').onclick=async()=>{const x=await window.pywebview.api.shift_open(cash,$('shPw').value);if(x.ok){closeModal();res(true)}else toast(x.error,true)}})}
+async function tillOpen(v){const c=$('tlC-'+v);try{if(!(await shiftOpen(+(c&&c.value)||0)))return;toast('انفتحت الوردية');shiftChip();await tillCheck();if(v==='sale')$('scan').focus()}catch(e){}}
 const _goT=go;go=function(v){_goT(v);if(v==='sale'||v==='buy')tillCheck()};
 setInterval(()=>{if(typeof USER!=='undefined'&&USER&&($('v-sale').classList.contains('on')||$('v-buy').classList.contains('on')))tillCheck()},30000);
 /* the customer's name by voice: press, say it, press again (stops by itself after 10 s) */

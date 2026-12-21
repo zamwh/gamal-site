@@ -141,10 +141,12 @@ class Server:
                       (SELECT MAX(rowid) FROM prices GROUP BY substr(created_at,1,10)) ORDER BY d DESC LIMIT 30""")[::-1]
         res = s.setting("reservation")
         ai = self.app.agent.cfg()
+        alias = {}                   # label code of an identical piece («الحبات») → the one the site shows
         return {"v": 2, "demo": s.mode == "demo", "shop": s.setting("shop"), "prices": prices, "history": hist,
                 "links": self._links(s), "deposit_pct": res["deposit_pct"],
                 "branches": self.shops(),
-                "pieces": self.live_pieces(s, bid),
+                "pieces": self.live_pieces(s, bid, alias),
+                "alias": alias,
                 "soldout": self.soldout(s, bid),
                 "policy": {"deposit": s.policy_text("deposit"), "full": s.policy_text("full")},
                 "ai": bool(ai.get("enabled") and ai.get("api_key")),
@@ -167,13 +169,23 @@ class Server:
                 pass
         return lk
 
-    def live_pieces(self, s, bid=False):
-        """Pieces on offer, plus the ones under a website order: those stay on the page marked «محجوزة»."""
+    def live_pieces(self, s, bid=False, alias=None):
+        """Pieces on offer, plus the ones under a website order: those stay on the page marked «محجوزة».
+        Identical pieces («الحبات», one per label) show once: the free one first; every label's QR still opens it."""
         held = core.held_codes(s)
         out = []
-        for p in s.list_pieces():
-            if p["status"] not in ("available", "reserved") or not core.online_ok(s, p, bid):
-                continue
+        rows = [p for p in s.list_pieces() if p["status"] in ("available", "reserved") and core.online_ok(s, p, bid)]
+        order = {p["code"]: i for i, p in enumerate(rows)}
+        rows.sort(key=lambda p: 1 if (p["status"] == "reserved" or p["code"] in held) and p.get("twin") else 0)
+        rows, al = core.Store.one_of_twins(rows)
+        shown = {p["twin"]: p["code"] for p in rows if p.get("twin")}
+        for p in s.q("SELECT code, twin FROM pieces WHERE twin IS NOT NULL AND status='sold'"):
+            if p["twin"] in shown:
+                al[p["code"]] = shown[p["twin"]]          # a sold label of a piece still on offer opens the one on offer
+        if alias is not None:
+            alias.update(al)
+        rows.sort(key=lambda p: order[p["code"]])
+        for p in rows:
             d = dict(self.app.agent._public(p, p.get("price")), gallery=self.gallery(p))
             if p["code"] in held or p["status"] == "reserved":
                 d["status"] = "reserved"
@@ -220,10 +232,14 @@ class Server:
             return []
         since = (dt.datetime.now() - dt.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
         rows = s.q("SELECT * FROM pieces WHERE status='sold' AND show_online=1 AND category!='clean_scrap' AND updated_at>=? ORDER BY updated_at DESC LIMIT 12", (since,))
-        out = []
+        out, twins = [], set()
         for p in rows:
             if not core.online_ok(s, p, bid):
                 continue
+            if p.get("twin"):              # identical pieces: «نفذ» only once the last one went, and shown once
+                if p["twin"] in twins or s.one("SELECT 1 FROM pieces WHERE twin=? AND status IN ('available','reserved')", (p["twin"],)):
+                    continue
+                twins.add(p["twin"])
             try:
                 out.append(dict(self.app.agent._public(p), gallery=self.gallery(p), price=None))
             except Exception:

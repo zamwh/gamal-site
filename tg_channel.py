@@ -111,9 +111,15 @@ def ready(p, now=None, quiet_min=QUIET_MIN):
     return all(r.get(k) for k in core.PHOTO_ROLES) or _age_s(p["media_at"], now) >= quiet_min * 60
 
 
+def _twin_posted(store, p):
+    """Identical pieces («الحبات») get one post: the first one posted stands for all."""
+    return bool(p.get("twin") and store.one("""SELECT 1 FROM channel_posts c JOIN pieces p ON p.code=c.code
+                                               WHERE p.twin=? AND c.sold=0""", (p["twin"],)))
+
+
 def _postable(store, p):
     return (p and p["status"] == "available" and core.online_ok(store, p) and not posted(store, p["code"])
-            and any(core.piece_roles(p).values()))
+            and not _twin_posted(store, p) and any(core.piece_roles(p).values()))
 
 
 def next_piece(store, now=None):
@@ -138,7 +144,7 @@ def next_piece(store, now=None):
     rows = store.q("""SELECT * FROM pieces WHERE status='available' AND show_online=1 AND COALESCE(media_at,'')>=?
                       AND code NOT IN (SELECT code FROM channel_posts)""" + (" AND branch_id=?" if bid else "") + " ORDER BY media_at",
                    (ch.get("since") or "", bid) if bid else (ch.get("since") or "",))
-    return next((p for p in rows if ready(p, now)), None)
+    return next((p for p in rows if ready(p, now) and not _twin_posted(store, p)), None)
 
 
 def seed_candidates(store, limit=10):
@@ -148,6 +154,7 @@ def seed_candidates(store, limit=10):
     rows = store.q("""SELECT * FROM pieces WHERE status='available' AND show_online=1
                       AND code NOT IN (SELECT code FROM channel_posts)""" + (" AND branch_id=?" if bid else "") + """
                       ORDER BY (COALESCE(new_until,'')>=?) DESC, created_at DESC LIMIT 60""", ((bid, today) if bid else (today,)))
+    rows = core.Store.one_of_twins([p for p in rows if not _twin_posted(store, p)])[0]
     return [p["code"] for p in rows if any(core.piece_roles(p).values())][:limit]
 
 
@@ -302,6 +309,14 @@ def failed(store, code, why, retry_after=None):
 
 def unsold_posts(store, codes):
     codes = [c for c in codes if c]
+    out = []
+    for c in codes:                    # identical pieces («الحبات»): the one post is «تم البيع» only when the last one sells
+        t = (store.one("SELECT twin FROM pieces WHERE code=?", (c,)) or {}).get("twin")
+        if not t:
+            out.append(c)
+        elif not store.one("SELECT 1 FROM pieces WHERE twin=? AND status IN ('available','reserved')", (t,)):
+            out += [r["code"] for r in store.q("SELECT code FROM pieces WHERE twin=?", (t,))]
+    codes = list(dict.fromkeys(out))
     if not codes:
         return []
     return store.q(f"SELECT * FROM channel_posts WHERE sold=0 AND message_id>0 AND code IN ({','.join('?' * len(codes))})", codes)

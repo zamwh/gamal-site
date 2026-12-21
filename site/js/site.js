@@ -564,6 +564,7 @@
   /* ---------- piece page ---------- */
   var openCode = null;
   function renderPiece(code, via) {
+    if (!BY[code] && SITE.alias && SITE.alias[code]) code = SITE.alias[code];   // identical pieces: one page
     var base = BY[code]; if (!base) { $('#pieceWrap').innerHTML = '<div class="empty" style="margin:160px 0">هذه القطعة بيعت أو لم تعد متاحة. <a class="link" href="#collections">شاهد القطع المتوفرة</a></div>'; return }
     openCode = code; T('piece_view', code, null, via === 'ai');
     function draw(p) {
