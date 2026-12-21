@@ -649,17 +649,20 @@ class Api:
         return {"ok": True, "data": {"res": res, "r": r}}
 
     # ---- piece labels: drawn here and sent straight to the printer (label_print.py), never through the screen's engine
-    def _label_data(self, code):
+    def _label_data(self, code, upper=False):
         with self._app.lock:
             self._need_login()
-            return self._s.label(code)
+            d = self._s.label(code)
+        if upper:                 # «كيو آر بحروف كبيرة» (Dec 2026): a smaller grid, so bigger squares; the site takes /P/ too
+            d = dict(d, link=d["link"].upper())
+        return d
 
     def label_png(self, code, opts=None):
         """The tail label exactly as the printer will get it (a 300-dpi picture), for the label window."""
         def f():
             import base64, io, label_print
             o = opts or {}
-            img = label_print.render_tail(self._label_data(code), 300, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
+            img = label_print.render_tail(self._label_data(code, bool(o.get("uq"))), 300, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
                                          bool(o.get("en")), str(o.get("ls") or "classic"))
             buf = io.BytesIO()
             img.convert("L").save(buf, "PNG")
@@ -677,6 +680,8 @@ class Api:
             import base64, io, label_print
             o = opts or {}
             sample = {"code": "D000012", "type": "خاتم", "karat": 21, "weight": 4.35, "link": "https://almshrqigold.com/p/D000012"}
+            if o.get("uq"):
+                sample["link"] = sample["link"].upper()
             if o.get("earring"):
                 sample["type"] = "حلق"
             img = label_print.render_tail(sample, 300, 0, 0, False, bool(o.get("en")), str(style or "classic"))
@@ -700,7 +705,7 @@ class Api:
         o = opts or {}
         try:
             import label_print
-            lab = self._label_data(code)
+            lab = self._label_data(code, bool(o.get("uq")))
             pr = str(o.get("pr") or "").strip()
             how = label_print.print_tail(lab, pr, int(copies or 1), float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
                                          str(o.get("kind") or "auto"), int(o.get("dpi") or 0), float(o.get("ink") or 0),

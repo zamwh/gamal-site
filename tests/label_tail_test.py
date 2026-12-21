@@ -109,7 +109,7 @@ check('9n settings: the design is chosen once (4 buttons with a preview) and sen
       and 'def label_style_png' in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app.py'), encoding='utf-8').read())
 check('9f the other pieces keep the approved design (shop name on face two, untouched by the earring switch)', np.array_equal(ink(LP.render_tail(lab, 300, earring_name=True)), m0))
 ui = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'index.html'), encoding='utf-8').read()
-check('9g settings: arrows move the label by the chosen step (0.1 / 0.5 / 1 mm), and the earring-name switch is sent to the printer', all(x in ui for x in ("lbMove('dx',1)", "lbMove('dy',-1)", 'lbStepSet(0.1)', 'lbStepSet(0.5)', 'lbStepSet(1)', 'lbEnSet(1)', 'lbEnSet(0)', "ink:o.ink||0,en:o.en||0,ls:o.ls||'classic'})", "r:o.r||0,en:o.en||0,ls:o.ls||'classic'})")))
+check('9g settings: arrows move the label by the chosen step (0.1 / 0.5 / 1 mm), and the earring-name switch is sent to the printer', all(x in ui for x in ("lbMove('dx',1)", "lbMove('dy',-1)", 'lbStepSet(0.1)', 'lbStepSet(0.5)', 'lbStepSet(1)', 'lbEnSet(1)', 'lbEnSet(0)', "ink:o.ink||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0})", "r:o.r||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0})", 'lbUqSet(1)', 'lbUqSet(0)')))
 
 # ---- ZPL for a Zebra
 img = LP.render_tail(lab, 203)
