@@ -99,6 +99,25 @@ check("26 the server keeps it out of its figures", abs(srv.one("SELECT outside F
       and srv.one("SELECT outside FROM invoice_items WHERE invoice_id=(SELECT id FROM invoices WHERE number=?)", (si["number"],))["outside"] == 1)
 check("27 no «photos needed» notice for it on the server", not srv.one("SELECT 1 FROM notifications WHERE kind='piece' AND ref='OUT1'"))
 
+# 27b voiding an invoice: the other shop's gold goes back to that shop, never onto our shelf (stocktake, cashier list)
+iv = s.create_sale(owner, [O("خاتم", 2, 120000)], "عميل", "")
+pid_ = s.one("SELECT piece_id FROM invoice_items WHERE invoice_id=(SELECT id FROM invoices WHERE number=?)", (iv["number"],))["piece_id"]
+s.void_invoice(owner, iv["number"], "غلط")
+check("27b a voided other-shop line never comes back as our piece", s.one("SELECT status FROM pieces WHERE id=?", (pid_,))["status"] == "inactive")
+# 27c a refused invoice leaves nothing: not a half-made piece, not a used number (two other-shop lines, refused after them)
+n_p, seq_p, seq_i = s.one("SELECT COUNT(*) n FROM pieces")["n"], s.setting("piece_seq"), s.setting("invoice_seq")
+try:
+    s.create_sale(owner, [O("خاتم", 2, 120000), O("حلق", 1, 60000), {"code": "NOPE-0"}], "عميل", ""); check("27c refused", False)
+except core.GoldError:
+    check("27c a refused invoice leaves nothing behind (pieces, codes, numbers)", s.one("SELECT COUNT(*) n FROM pieces")["n"] == n_p
+          and s.setting("piece_seq") == seq_p and s.setting("invoice_seq") == seq_i, (s.one("SELECT COUNT(*) n FROM pieces")["n"], n_p))
+n_p = s.one("SELECT COUNT(*) n FROM pieces")["n"]
+try:
+    s.create_sale(owner, [{"weighed": {"type": "خاتم", "weight": 2, "making_mode": "gram", "making_value": 100}},
+                          {"weighed": {"type": "حلق", "weight": 1, "making_mode": "gram", "making_value": 100}}, {"code": "NOPE-0"}], "عميل", "")
+except core.GoldError:
+    check("27d the same for «بيع بالوزن» (it used to leave the first piece on the shelf)", s.one("SELECT COUNT(*) n FROM pieces")["n"] == n_p)
+
 # 28 an older database gets the new columns
 cols = {r[1] for r in s.db.execute("PRAGMA table_info(invoices)")} & {r[1] for r in s.db.execute("PRAGMA table_info(invoice_items)")}
 check("28 the new columns are there", "outside" in cols)

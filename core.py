@@ -250,9 +250,10 @@ class Store:
         r = self.one("SELECT value FROM settings WHERE key=?", (key,))
         return json.loads(r["value"]) if r else default
 
-    def set_setting(self, key, value):
+    def set_setting(self, key, value, commit=True):
         self.db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(value)))
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
     def log(self, user_id, action, entity=None, entity_id=None, details=None):
         self.db.execute("INSERT INTO audit (ts,user_id,action,entity,entity_id,details) VALUES (?,?,?,?,?,?)",
@@ -624,9 +625,9 @@ class Store:
         return sorted(rows, key=lambda r: next((i for i, w in enumerate(order) if w in (r["name"] or "")), 99))
 
     # ---- pieces
-    def _next_code(self):
+    def _next_code(self, commit=True):
         seq = int(self.setting("piece_seq", 0)) + 1
-        self.set_setting("piece_seq", seq)
+        self.set_setting("piece_seq", seq, commit)
         # each branch POS has its own prefix (set when it is linked to the server), so codes never collide
         prefix = self.setting("code_prefix") or ("D" if self.mode == "demo" else "G")
         return f"{prefix}{seq:06d}"
@@ -867,9 +868,9 @@ class Store:
         self.db.commit()
 
     # ---- invoices
-    def _next_invoice_no(self, kind):
+    def _next_invoice_no(self, kind, commit=True):
         seq = int(self.setting("invoice_seq", 0)) + 1
-        self.set_setting("invoice_seq", seq)
+        self.set_setting("invoice_seq", seq, commit)
         prefix = {"sale": "S", "purchase": "P"}[kind]
         return f"{'D' if self.mode == 'demo' else ''}{prefix}{seq:06d}"
 
@@ -942,7 +943,7 @@ class Store:
                 mode = w.get("making_mode") or "gram"
                 if mode not in ("gram", "fixed"):
                     raise GoldError("نوع المصنعية غير صحيح")
-                pid, code, ts0 = new_id(), self._next_code(), now()
+                pid, code, ts0 = new_id(), self._next_code(commit=False), now()     # no commit mid-sale: a refused invoice leaves nothing
                 self.db.execute("""INSERT INTO pieces (id, code, type, karat, weight, making_mode, making_value, category,
                                    cost_per_gram, branch_id, status, show_online, notes, created_by, created_at, updated_at)
                                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -1057,7 +1058,7 @@ class Store:
         elif total < 0:
             raise GoldError("الإجمالي لا يمكن أن يكون بالسالب")
         inv_id, ts = new_id(), now()
-        number = self._next_invoice_no("sale")
+        number = self._next_invoice_no("sale", commit=False)
         sig = self._sign(number, total, ts)
         self.db.execute("""INSERT INTO invoices (id, number, kind, branch_id, user_id, customer_name, customer_phone, customer_id_note, subtotal, adjust_amount, adjust_reason, deposit, total, signature, status, void_reason, voided_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (inv_id, number, "sale", branch_id, uid, customer_name, customer_phone, None,
@@ -1316,8 +1317,8 @@ class Store:
         if inv["kind"] != "sale":
             raise GoldError("إلغاء سندات الشراء غير متاح في هذه النسخة")
         for it in inv["items"]:
-            if it["piece_id"]:
-                self.db.execute("UPDATE pieces SET status='available', updated_at=? WHERE id=?",
+            if it["piece_id"]:              # another shop's gold goes back to that shop, never onto this shop's shelf
+                self.db.execute("UPDATE pieces SET status=CASE WHEN category='outside' THEN 'inactive' ELSE 'available' END, updated_at=? WHERE id=?",
                                 (now(), it["piece_id"]))
                 if it.get("resize"):          # lengthened/shortened for this sale: the piece goes back as it was
                     self.db.execute("UPDATE pieces SET weight=ROUND(weight-?,3) WHERE id=?", (it["resize"], it["piece_id"]))
