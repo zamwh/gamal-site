@@ -41,4 +41,29 @@ pos_sync.sync(srv, {"key": key, "sales": [{"ref": "D-DS000009-abcdef1234", "code
 srvno = srv.one("SELECT invoice FROM pos_refs WHERE ref='D-DS000009-abcdef1234'")["invoice"]
 check('6 the server keeps the shop\'s PDF and picture for that sale', IL.stored_pic(srv, srvno, "pdf") == pdfb and IL.stored_pic(srv, srvno, "png"))
 check('7 a file that is not a PDF is refused', not IL.keep_pic(srv, "X1", b"<html>", "pdf") and not IL.keep_pic(srv, "X1", b"%PDF-" + b"0" * 4_000_000, "pdf"))
+# Dec 2026: invoice numbers start again after a reset / new install. A file with the same number made BEFORE this invoice
+# belongs to an older one: the customer's «تحميل» opened an old invoice. It is now set aside (kept) and the right one made.
+old = b"%PDF-1.4 an older invoice with the same number"
+mon = os.path.dirname(p)
+def stale():
+    with open(p, "wb") as f:
+        f.write(old)
+    t = time.mktime(time.strptime(inv["created_at"][:19], "%Y-%m-%d %H:%M:%S")) - 86400
+    os.utime(p, (t, t))
+stale()
+snap = sync_client._snapshot(s, sync_client._cfg(s))
+sale = [x for x in snap["sales"] if x["number"] == inv["number"]][0]
+sent = base64.b64decode(sale["pdf"])
+kept = [f for f in os.listdir(mon) if f.startswith(inv["number"] + " قديمة")]
+check('8 an older invoice\'s file with the same number is never sent: the right PDF is made', sent[:5] == b"%PDF-" and sent != old and open(p, "rb").read() == sent, len(sent))
+check('9 the older file is kept beside, renamed, not deleted', len(kept) == 1 and open(os.path.join(mon, kept[0]), "rb").read() == old, kept)
+check('10 the file made with the invoice is used as it is', base64.b64decode([x for x in sync_client._snapshot(s, sync_client._cfg(s))["sales"] if x["number"] == inv["number"]][0]["pdf"]) == sent)
+for f in kept:
+    os.remove(os.path.join(mon, f))
+stale()
+api._archive_invoice(inv["number"])
+check('11 the shop\'s own folder gets the right PDF too (the older one set aside)', open(p, "rb").read() != old
+      and any(f.startswith(inv["number"] + " قديمة") for f in os.listdir(mon)))
+src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web.py"), encoding="utf-8").read()
+check('12 the phone never shows its own older copy of a PDF or picture', 'kept_pdf, "application/pdf", "no-store"' in src and 'kept_png, "image/png", "no-store"' in src)
 print(f"{sum(res)}/{len(res)} passed")

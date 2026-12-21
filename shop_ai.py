@@ -275,7 +275,7 @@ class ShopAssistant:
         n = {"day": 10, "month": 7, "year": 4}[group]
         rows = self.s.q(f"""SELECT substr(i.created_at,1,{n}) k, COUNT(DISTINCT i.id) invoices, ROUND(SUM(ii.line_total),2) amount,
                             ROUND(SUM(ii.weight),3) grams FROM invoices i JOIN invoice_items ii ON ii.invoice_id=i.id
-                            WHERE i.kind='sale' AND i.status='ok' AND substr(i.created_at,1,10) BETWEEN ? AND ?
+                            WHERE i.kind='sale' AND i.status='ok' AND COALESCE(ii.outside,0)=0 AND substr(i.created_at,1,10) BETWEEN ? AND ?
                             GROUP BY k ORDER BY k""", (a, b))
         out = {"from": a, "to": b, "days": span, "group": group, **cur, "previous_period": {"from": pa, "to": pb, **prev}, "by": rows}
         return out, {"type": "stats", "from": a, "to": b, "cur": cur, "prev": prev, "by": rows, "group": group}

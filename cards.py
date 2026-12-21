@@ -262,6 +262,8 @@ def vip_cap(s, raw, items):
     for it in items:
         if it.get("weighed"):
             w = it["weighed"]
+            if w.get("outside"):          # another shop's gold: no VIP discount out of its money
+                continue
             wt = float(w.get("weight") or 0)
             mv = float(w.get("making_value") or 0)
             mk += mv * wt if (w.get("making_mode") or "gram") == "gram" else mv

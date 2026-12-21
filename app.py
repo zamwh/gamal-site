@@ -596,17 +596,24 @@ class Api:
     def list_printers(self):
         return self._run(lambda: (self._need_login(), self._printers())[1])
 
-    def _pick_printer(self, wanted):
-        """The named printer; or the default one, but never a PDF/XPS/fax «printer» (those open Adobe's dialog): then the first real one."""
-        if wanted:
+    @staticmethod
+    def _is_label_printer(name):
+        import re as _re, label_print
+        return label_print.is_zpl_printer(name) or bool(_re.search(r"label|zebra|tsc|godex|xp-[34]\d\d", (name or "").lower()))
+
+    def _pick_printer(self, wanted, page=False):
+        """The named printer; or the default one, but never a PDF/XPS/fax «printer» (those open Adobe's dialog): then the first real one.
+        A page (statement, voucher) never goes to the label printer, even when Windows made it the default (Dec 2026: a
+        customer statement sent to the Zebra hung the program)."""
+        if wanted and not (page and self._is_label_printer(wanted)):
             return wanted
         lst = self._printers()
         if not lst:
             return ""                        # could not list printers: the default, as before
         dflt = next((x for x in lst if x["default"]), None)
-        if dflt and not dflt["virtual"]:
+        if dflt and not dflt["virtual"] and not (page and self._is_label_printer(dflt["name"])):
             return ""                        # the default is a real printer: leave it
-        real = [x for x in lst if not x["virtual"]]
+        real = [x for x in lst if not x["virtual"] and not (page and self._is_label_printer(x["name"]))]
         return real[0]["name"] if real else None     # None = no real printer at all
 
     # ---- «إحضار التحديثات الآن» on the login screen
@@ -720,17 +727,22 @@ class Api:
             return {"ok": True, "data": False}
         if not Api._print_gate.acquire(blocking=False):
             return {"ok": True, "data": "busy"}
+        import time as _t
+        t0 = _t.time()
         try:
-            return {"ok": True, "data": self._print_now(paper, height_mm, width_mm, printer)}
+            res = self._print_now(paper, height_mm, width_mm, printer)
+            self._print_log("page %s on %r -> %s in %.1fs" % (paper, printer or "default", res, _t.time() - t0))
+            return {"ok": True, "data": res}
         except Exception as e:
             print("print:", e, flush=True)
+            self._print_log("page %s on %r: %r" % (paper, printer or "default", e))
             return {"ok": True, "data": "error"}     # never block a sale on printing
         finally:
             Api._print_gate.release()
 
     def _print_now(self, paper, height_mm, width_mm, printer):
         import webview
-        pick = self._pick_printer(str(printer or "").strip())       # may ask Windows for its printers (a few seconds): no lock held
+        pick = self._pick_printer(str(printer or "").strip(), paper != "label")   # may ask Windows for its printers (a few seconds): no lock held
         if pick is None:
             return "no_printer"              # only PDF «printers» here: nothing real to print on
         w = webview.windows[0]
@@ -938,7 +950,8 @@ class Api:
             with self._app.lock:
                 inv = self._s.invoice(number)
             p = self._archive_path(inv)
-            if os.path.exists(p):
+            import invoice_link
+            if invoice_link.archive_file(p, inv):        # an older invoice's file with the same number is set aside
                 return p
             os.makedirs(os.path.dirname(p), exist_ok=True)
             raw = invoice_render.pdf_e(inv)

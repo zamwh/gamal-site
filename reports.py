@@ -2,6 +2,7 @@
 the kinds sold, the comparison with the period before, and the log day by day (or month by month)."""
 import datetime as dt
 import calendar
+from core import OWN_TOTAL, OWN_N, OWN_ITEM     # gold from another shop is that shop's money: never in these figures
 
 
 def _n(v):
@@ -13,14 +14,14 @@ def _n(v):
 
 def figures(s, a, b):
     w = "substr(created_at,1,10) BETWEEN ? AND ?"
-    sale = s.one(f"""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount,
-                     COALESCE(SUM(CASE WHEN pay_method IS NULL OR pay_method='cash' THEN total END),0) cash,
-                     COALESCE(SUM(CASE WHEN pay_method IN ('transfer','mixed') THEN total END),0) transfer,
-                     COALESCE(SUM(CASE WHEN pay_method='credit' THEN total END),0) credit,
-                     COALESCE(SUM(CASE WHEN pay_method='gift' THEN total END),0) gift
+    sale = s.one(f"""SELECT {OWN_N} n, COALESCE(SUM({OWN_TOTAL}),0) amount,
+                     COALESCE(SUM(CASE WHEN pay_method IS NULL OR pay_method='cash' THEN {OWN_TOTAL} END),0) cash,
+                     COALESCE(SUM(CASE WHEN pay_method IN ('transfer','mixed') THEN {OWN_TOTAL} END),0) transfer,
+                     COALESCE(SUM(CASE WHEN pay_method='credit' THEN {OWN_TOTAL} END),0) credit,
+                     COALESCE(SUM(CASE WHEN pay_method='gift' THEN {OWN_TOTAL} END),0) gift
                      FROM invoices WHERE kind='sale' AND status='ok' AND {w}""", (a, b))
-    g = s.one("""SELECT COALESCE(SUM(ii.weight),0) grams, COALESCE(SUM(ii.making_discount),0) disc, COUNT(*) pieces FROM invoice_items ii
-                 JOIN invoices i ON i.id=ii.invoice_id WHERE i.kind='sale' AND i.status='ok' AND substr(i.created_at,1,10) BETWEEN ? AND ?""", (a, b))
+    g = s.one(f"""SELECT COALESCE(SUM(ii.weight),0) grams, COALESCE(SUM(ii.making_discount),0) disc, COUNT(*) pieces FROM invoice_items ii
+                 JOIN invoices i ON i.id=ii.invoice_id WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND substr(i.created_at,1,10) BETWEEN ? AND ?""", (a, b))
     buy = s.one(f"""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount,
                     COALESCE((SELECT SUM(ii.weight) FROM invoice_items ii JOIN invoices j ON j.id=ii.invoice_id
                               WHERE j.kind='purchase' AND j.status='ok' AND substr(j.created_at,1,10) BETWEEN ? AND ?),0) grams
@@ -74,7 +75,7 @@ def report(s, period="day", anchor=None, date_to=None):
     n = {"day": 10, "month": 7, "year": 4}[group]
     log = s.q(f"""SELECT substr(i.created_at,1,{n}) k, COUNT(DISTINCT i.id) invoices, ROUND(COALESCE(SUM(ii.line_total),0),2) amount,
                   ROUND(COALESCE(SUM(ii.weight),0),3) grams FROM invoices i JOIN invoice_items ii ON ii.invoice_id=i.id
-                  WHERE i.kind='sale' AND i.status='ok' AND substr(i.created_at,1,10) BETWEEN ? AND ? GROUP BY k ORDER BY k""", (a, b))
+                  WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND substr(i.created_at,1,10) BETWEEN ? AND ? GROUP BY k ORDER BY k""", (a, b))
     buys = {r["k"]: r for r in s.q(f"""SELECT substr(i.created_at,1,{n}) k, ROUND(COALESCE(SUM(ii.weight),0),3) grams, ROUND(SUM(i.total),2) amount
                   FROM invoices i JOIN invoice_items ii ON ii.invoice_id=i.id WHERE i.kind='purchase' AND i.status='ok'
                   AND substr(i.created_at,1,10) BETWEEN ? AND ? GROUP BY k""", (a, b))}
@@ -84,9 +85,9 @@ def report(s, period="day", anchor=None, date_to=None):
         if not any(x["k"] == k for x in log):
             log.append({"k": k, "invoices": 0, "amount": 0, "grams": 0, "scrap_grams": r["grams"]})
     log.sort(key=lambda r: r["k"])
-    kinds = s.q("""SELECT COALESCE(p.type, ii.description) kind, COUNT(*) n, ROUND(SUM(ii.weight),3) grams, ROUND(SUM(ii.line_total),2) amount
+    kinds = s.q(f"""SELECT COALESCE(p.type, ii.description) kind, COUNT(*) n, ROUND(SUM(ii.weight),3) grams, ROUND(SUM(ii.line_total),2) amount
                    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id LEFT JOIN pieces p ON p.id=ii.piece_id
-                   WHERE i.kind='sale' AND i.status='ok' AND substr(i.created_at,1,10) BETWEEN ? AND ?
+                   WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND substr(i.created_at,1,10) BETWEEN ? AND ?
                    GROUP BY kind ORDER BY grams DESC LIMIT 10""", (a, b))
     return {"period": period, "from": a, "to": b, "prev_from": pa, "prev_to": pb, "group": group,
             "cur": figures(s, a, b), "prev": figures(s, pa, pb), "log": log, "kinds": kinds}

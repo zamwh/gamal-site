@@ -54,12 +54,13 @@ class StaffAgent:
         if name == "sales_summary":
             a, b = self._range(args.get("date_from"), args.get("date_to"))
             w = "kind='sale' AND status='ok' AND substr(created_at,1,10) BETWEEN ? AND ?"
-            tot = s.one(f"SELECT COUNT(*) invoices, COALESCE(SUM(total),0) total FROM invoices WHERE {w}", (a, b))
+            from core import OWN_TOTAL, OWN_N, OWN_ITEM      # gold from another shop is that shop's money: left out
+            tot = s.one(f"SELECT {OWN_N} invoices, COALESCE(SUM({OWN_TOTAL}),0) total FROM invoices WHERE {w}", (a, b))
             g = s.one(f"""SELECT COALESCE(SUM(ii.weight),0) grams, COALESCE(SUM(ii.making_discount),0) making_discount,
-                         COALESCE(SUM(ii.making),0) making FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id WHERE {w.replace('kind', 'i.kind').replace('status', 'i.status').replace('created_at', 'i.created_at')}""", (a, b))
-            by_b = s.q(f"""SELECT b.name branch, COUNT(*) invoices, COALESCE(SUM(i.total),0) total FROM invoices i JOIN branches b ON b.id=i.branch_id
+                         COALESCE(SUM(ii.making),0) making FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id WHERE {OWN_ITEM} AND {w.replace('kind', 'i.kind').replace('status', 'i.status').replace('created_at', 'i.created_at')}""", (a, b))
+            by_b = s.q(f"""SELECT b.name branch, COUNT(*) invoices, COALESCE(SUM(i.total - i.outside),0) total FROM invoices i JOIN branches b ON b.id=i.branch_id
                           WHERE {w.replace('kind', 'i.kind').replace('status', 'i.status').replace('created_at', 'i.created_at')} GROUP BY b.name""", (a, b))
-            by_d = s.q(f"SELECT substr(created_at,1,10) day, COUNT(*) invoices, SUM(total) total FROM invoices WHERE {w} GROUP BY day ORDER BY day", (a, b))
+            by_d = s.q(f"SELECT substr(created_at,1,10) day, {OWN_N} invoices, SUM({OWN_TOTAL}) total FROM invoices WHERE {w} GROUP BY day ORDER BY day", (a, b))
             buy = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) total FROM invoices WHERE kind='purchase' AND status='ok'
                            AND substr(created_at,1,10) BETWEEN ? AND ?""", (a, b))
             return {"from": a, "to": b, **tot, **g, "by_branch": by_b, "by_day": by_d, "gold_bought_from_customers": buy}

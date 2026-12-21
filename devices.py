@@ -53,7 +53,7 @@ VENDORS = {
 }
 LABEL_HINTS = ("365", "label", "lable", "zd", "gk", "gc4", "tsc", "ttp", "te2", "dt-", "xp-3", "xp-4", "barcode printer")
 NAME_HINTS = [  # when the vendor id is unknown, the name Windows shows tells the kind
-    (r"label|xp-3\d\d|xp-4\d\d|zebra|tsc|godex", "label"),
+    (r"label|xp-3\d\d|xp-4\d\d|zebra|zdesigner|tsc|godex", "label"),     # Zebra's driver is named «ZDesigner ...» (no "zebra")
     (r"pos-?58|pos-?80|receipt|thermal|tm-t|xp-?58|xp-?80|xp-n160|rp80|rongta|gprinter|80mm|58mm", "receipt"),
     (r"acr12|nfc|smart ?card|contactless|omnikey", "nfc"),
     (r"barcode|scanner|qr|honeywell|newland|symbol|datalogic", "scanner"),

@@ -59,7 +59,34 @@ def branch_key(store, branch_id):
     return str((store.setting("pos_keys", {}) or {}).get(str(branch_id)) or "")
 
 
-KEEP_DAYS = 60          # the server keeps each electronic invoice this long (owner, Dec 2026); the shop computer keeps them all
+def archive_file(p, inv):
+    """The shop's saved PDF of this invoice, or None when it must be made. Numbers start again after a reset or a new
+    install, so a file with the same number made BEFORE this invoice belongs to an older invoice: it is kept beside, under
+    another name (never deleted), and the caller makes the right one (Dec 2026: the customer's «تحميل» opened an old one)."""
+    import datetime
+    try:
+        made = os.path.getmtime(p)
+    except OSError:
+        return None
+    try:
+        born = datetime.datetime.fromisoformat(str(inv.get("created_at") or "")[:19]).timestamp()
+    except ValueError:
+        born = 0
+    if made >= born - 120:                 # made with or after the invoice (two minutes for a slow first save)
+        try:
+            with open(p, "rb") as f:
+                return f.read()
+        except OSError:
+            return None
+    old = "%s قديمة %s.pdf" % (p[:-4], datetime.datetime.fromtimestamp(made).strftime("%Y%m%d-%H%M%S"))
+    try:
+        os.replace(p, old)
+    except OSError:
+        pass
+    return None
+
+
+KEEP_DAYS = 60         # the server keeps each electronic invoice this long (owner, Dec 2026); the shop computer keeps them all
 
 
 def pic_path(store, server_number, ext="png"):

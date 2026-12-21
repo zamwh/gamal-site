@@ -38,4 +38,9 @@ if made: shutil.rmtree(os.path.join(devices.HERE, "drivers"))
 r2 = devices.install(d, run=False); sc2 = open(r2["script"], encoding="utf-8-sig").read()
 check('12 nothing local: Windows Update searches these exact devices', "Microsoft.Update.Session" in sc2 and "VID_0483&PID_5743" in sc2, sc2[:200])
 check('13 nothing needs a driver: nothing runs', devices.install([x for x in d if not x["needs_driver"]], run=False)["ran"] is False)
+# Dec 2026: Zebra's Windows driver is «ZDesigner ...» (no "zebra" in it): it was taken for an office printer and could
+# become the invoice/statement printer. It is the label printer; the Epson stays the invoice printer.
+pz = devices.plan([], devices.printers([{"Name": "ZDesigner ZD230-203dpi ZPL", "DriverName": "ZDesigner ZD230-203dpi ZPL", "PortName": "USB002"},
+                                        {"Name": "EPSON L1250 Series", "DriverName": "EPSON L1250 Series", "PortName": "USB001"}]))
+check('14 the Zebra (ZDesigner) is the label printer, never the invoice printer', pz.get("label", "").startswith("ZDesigner") and pz.get("doc") == "EPSON L1250 Series", pz)
 print('%d/%d' % (sum(res), len(res))); sys.exit(0 if all(res) else 1)

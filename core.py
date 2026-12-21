@@ -88,6 +88,12 @@ class GoldError(Exception):
     """Business-rule error with an Arabic message meant for the user."""
 
 
+# Dec 2026: gold brought from another shop is sold on our invoice but its money is that shop's: this shop's figures leave it out
+OWN_TOTAL = "(total - COALESCE(outside,0))"                                  # an invoice's amount that is this shop's
+OWN_N = "COUNT(CASE WHEN COALESCE(outside,0)=0 OR total<>outside THEN 1 END)"   # invoices that are not only another shop's gold
+OWN_ITEM = "COALESCE(ii.outside,0)=0"                                        # lines that are this shop's pieces
+
+
 def now():
     return dt.datetime.now().replace(microsecond=0).isoformat(sep=" ")
 
@@ -262,8 +268,10 @@ class Store:
         "reservations": [("kind", "TEXT NOT NULL DEFAULT 'deposit'"), ("payer_name", "TEXT"),
                          ("receipt", "TEXT"), ("amount", "REAL"), ("source", "TEXT"), ("session", "TEXT"),
                          ("pickup", "TEXT"), ("grp", "TEXT")],
-        "invoice_items": [("std_making", "REAL"), ("making_discount", "REAL NOT NULL DEFAULT 0"), ("resize", "REAL NOT NULL DEFAULT 0")],
-        "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0"), ("pay_currency", "TEXT"), ("pay_foreign", "REAL")],
+        "invoice_items": [("std_making", "REAL"), ("making_discount", "REAL NOT NULL DEFAULT 0"), ("resize", "REAL NOT NULL DEFAULT 0"),
+                          ("outside", "INTEGER NOT NULL DEFAULT 0")],
+        "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0"), ("pay_currency", "TEXT"), ("pay_foreign", "REAL"),
+                     ("outside", "REAL NOT NULL DEFAULT 0")],
     }
 
     def _migrate(self):
@@ -902,7 +910,10 @@ class Store:
         """synced: a sale already made in the shop program, sent by its sync. It happened: its own prices, making and deposit are
         recorded as they were (the shop already applied the rules and the manager's approvals)."""
         """items: [{"code": str, "gram_price": optional, "making": optional lower making}]
-           or a piece sold by weight that was never registered: {"weighed": {"type","weight","karat","making_mode","making_value","note"}}"""
+           or a piece sold by weight that was never registered: {"weighed": {"type","weight","karat","making_mode","making_value","note"}}
+           or gold brought from another shop (Dec 2026): {"weighed": {"outside": true, "type": name, "weight", "amount"}} — the
+           seller types the whole amount; the invoice reads like any other, but the money is the other shop's: it stays out of
+           this shop's sales, grams and drawer (category «outside», invoices.outside)."""
         u = self.user(uid)
         if not items:
             raise GoldError("الفاتورة فاضية")
@@ -917,6 +928,17 @@ class Store:
                 weight = float(w.get("weight") or 0)
                 if weight <= 0:
                     raise GoldError("اكتب وزن القطعة")
+                if w.get("outside"):              # from another shop: the amount as typed, split as gold at today's price + the rest
+                    amount = round(float(w.get("amount") or 0))
+                    if amount <= 0:
+                        raise GoldError("اكتب مبلغ القطعة")
+                    if not (w.get("type") or "").strip():
+                        raise GoldError("اكتب اسم القطعة")
+                    today = self.gram_price(21, "sell")
+                    gp = today if amount >= weight * today else amount / weight
+                    w = {"type": w["type"], "weight": weight, "karat": 21, "making_mode": "fixed",
+                         "making_value": max(0.0, amount - weight * gp), "note": "", "_outside": True}
+                    i["gram_price"], i["making"] = gp, None
                 mode = w.get("making_mode") or "gram"
                 if mode not in ("gram", "fixed"):
                     raise GoldError("نوع المصنعية غير صحيح")
@@ -925,8 +947,8 @@ class Store:
                                    cost_per_gram, branch_id, status, show_online, notes, created_by, created_at, updated_at)
                                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                                 (pid, code, (w.get("type") or "قطعة").strip(), int(w.get("karat") or 21), round(weight, 3),
-                                 mode, float(w.get("making_value") or 0), "weighed", None, br, "available", 0,
-                                 ("بيع بالوزن " + (w.get("note") or "")).strip(), uid, ts0, ts0))
+                                 mode, float(w.get("making_value") or 0), "outside" if w.get("_outside") else "weighed", None, br, "available", 0,
+                                 "من محل آخر" if w.get("_outside") else ("بيع بالوزن " + (w.get("note") or "")).strip(), uid, ts0, ts0))
                 if (w.get("note") or "").strip():
                     self.db.execute("UPDATE pieces SET title=? WHERE id=?", (w["note"].strip(), pid))
                 i["code"] = code
@@ -1043,6 +1065,9 @@ class Store:
                          None, None, ts))
         if pay_method:
             self.db.execute("UPDATE invoices SET pay_method=? WHERE id=?", (str(pay_method)[:20], inv_id))
+        outside = sum(pr["total"] for p, _, pr in lines if p.get("category") == "outside")
+        if outside:                                   # the other shop's money: kept apart from this shop's figures
+            self.db.execute("UPDATE invoices SET outside=? WHERE id=?", (outside, inv_id))
         if pay_currency in ("SAR", "USD"):          # the currency it was paid in (ticked on the invoice); Yemeni rial when none
             try:                                     # how much of it the customer handed over (the owner works out the rate himself)
                 fa = round(float(pay_foreign), 2) if pay_foreign not in (None, "") else None
@@ -1073,11 +1098,11 @@ class Store:
             if rz:
                 desc += " (%s %s جم)" % ("تطويل" if rz > 0 else "تقصير", ("%.2f" % abs(rz)).rstrip("0").rstrip("."))
             self.db.execute("""INSERT INTO invoice_items (id, invoice_id, piece_id, description, karat, weight,
-                               base_gram_price, gram_price, making, line_total, as_scrap, std_making, making_discount, resize)
-                               VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?)""",
+                               base_gram_price, gram_price, making, line_total, as_scrap, std_making, making_discount, resize, outside)
+                               VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)""",
                             (new_id(), inv_id, p["id"], desc, p["karat"], p["weight"], base,
                              price["gram_price"], price["making"], price["total"], price["std_making"],
-                             price["making_discount"], rz))
+                             price["making_discount"], rz, 1 if p.get("category") == "outside" else 0))
             self.db.execute("UPDATE pieces SET status='sold', updated_at=? WHERE id=?", (ts, p["id"]))
             if rz:
                 self.db.execute("UPDATE pieces SET weight=? WHERE id=?", (p["weight"], p["id"]))
@@ -1089,7 +1114,7 @@ class Store:
                     self.db.execute("INSERT INTO scrap_lots VALUES (?,?,?,?,?,?,?)",
                                     (new_id(), p["karat"], round(-rz, 3), cost, branch_id, inv_id, ts))
                 self.log(uid, "resize", "piece", p["id"], {"invoice": number, "code": p["code"], "from": p["_w0"], "to": p["weight"], "grams": rz})
-            if price["gram_price"] != base:
+            if price["gram_price"] != base and p.get("category") != "outside":
                 self.log(uid, "price_override", "piece", p["id"],
                          {"invoice": number, "base": base, "used": price["gram_price"]})
         for rn in reserved_numbers:
@@ -1134,6 +1159,10 @@ class Store:
             if synced:
                 return None
             raise GoldError(f"القطعة {code} مو مباعة (حالتها الآن في المحل)")
+        if p.get("category") == "outside":
+            if synced:
+                return None
+            raise GoldError(f"القطعة {code} من محل آخر، ما تنستبدل هنا")
         it = self.one("""SELECT ii.weight, ii.karat, ii.making, i.id inv_id, i.number FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                          WHERE ii.piece_id=? AND i.kind='sale' AND i.status='ok' ORDER BY i.created_at DESC LIMIT 1""", (p["id"],))
         w = round(float(it["weight"] if it else p["weight"]), 3)
@@ -1512,17 +1541,17 @@ class Store:
     # ---- reports
     def dashboard(self):
         today = dt.date.today().isoformat()
-        sales = self.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount FROM invoices
+        sales = self.one(f"""SELECT {OWN_N} n, COALESCE(SUM({OWN_TOTAL}),0) amount FROM invoices
                             WHERE kind='sale' AND status='ok' AND created_at>=?""", (today,))
-        grams = self.one("""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii
+        grams = self.one(f"""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii
                             JOIN invoices i ON i.id=ii.invoice_id
-                            WHERE i.kind='sale' AND i.status='ok' AND i.created_at>=?""", (today,))
+                            WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND i.created_at>=?""", (today,))
         bought = self.one("""SELECT COALESCE(SUM(ii.weight),0) g, COALESCE(SUM(ii.line_total),0) amount
                              FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                              WHERE i.kind='purchase' AND i.created_at>=?""", (today,))
         stock = self.q("""SELECT karat, COUNT(*) n, ROUND(SUM(weight),2) g FROM pieces
                           WHERE status='available' GROUP BY karat ORDER BY karat""")
-        by_branch = self.q("""SELECT b.name, COUNT(i.id) n, COALESCE(SUM(i.total),0) amount
+        by_branch = self.q("""SELECT b.name, COUNT(i.id) n, COALESCE(SUM(i.total - i.outside),0) amount
                               FROM branches b LEFT JOIN invoices i ON i.branch_id=b.id AND i.kind='sale'
                               AND i.status='ok' AND i.created_at>=? GROUP BY b.id ORDER BY b.rowid""", (today,))
         scrap = self.q("SELECT karat, ROUND(SUM(weight),2) g FROM scrap_lots GROUP BY karat ORDER BY karat")

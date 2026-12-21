@@ -700,6 +700,7 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
         <div class="cchips">
           <button class="cchip" id="custChip" onclick="pickCustomer()"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0113 0M19 8v6M16 11h6"/></svg><span id="custLbl">عميل</span><span class="kbd">F3</span></button>
           <button class="cchip" id="wChip" onclick="setMode(SMODE==='weight'?'code':'weight')"><svg viewBox="0 0 24 24"><path d="M5 20h14l-2-11H7zM9 9a3 3 0 016 0"/></svg><span>بيع بالوزن</span></button>
+          <button class="cchip" id="oChip" onclick="outsideModal()" title="قطعة جبتها من محل ثاني: تطلع في الفاتورة عادي وفلوسها ما تدخل حساب المحل"><svg viewBox="0 0 24 24"><path d="M3 10l1.6-4.5h6.8L13 10M3.5 10v9h9v-9M6.5 19v-4h3v4"/><path d="M15 14.5h6M18.5 12l2.5 2.5-2.5 2.5"/></svg><span>من محل آخر</span></button>
           <span class="sp"></span><span class="mut" id="cartN" style="font-size:13px"></span>
         </div>
         <input type="hidden" id="cn"><input type="hidden" id="cp">
@@ -1217,25 +1218,39 @@ function setMk(i,v){const c=CART[i];v=+v;if(isNaN(v)||v<0)v=0;if(v>c.std)v=c.std
 function renderCart(keepFocus){
   $('cartN').textContent=CART.length?CART.length+(CART.length===1?' قطعة':' قطع'):'';
   if(!keepFocus)$('cart').innerHTML=CART.map((c,i)=>{const L=lineParts(c);const op=i===OPEN;
-    const th=c.weighed?'<div class="th gold">جم</div>':`<div class="th" style="${c.photo?`background-image:url('${c.photo}')`:''}">${c.photo?'':esc((c.title||'')[0]||'')}</div>`;
-    return `<div class="ln ${op?'op':''}" onclick="if(!event.target.closest('.mk,.x')){OPEN=${op?-1:i};renderCart()}">${th}<div class="t"><b>${esc(c.title)}</b><span>${c.weighed?'بالوزن · غير مسجلة':c.code} · عيار ${c.karat} · ${c.weight} جم${c.rz?(c.rz>0?' · تطويل ':' · تقصير ')+Math.abs(c.rz)+' جم':''}${c.res?' · حجز '+c.res:''}</span></div><div class="v" id="lv${i}">${fmt(L.total)}</div><span class="x" onclick="CART.splice(${i},1);OPEN=-1;renderGrid();renderCart()">×</span>
-      ${op?`<div class="mk"><div><span class="lb">الذهب ${c.weight} × ${fmt(c.gp)}</span><b>${fmt(L.gold)}</b></div>
+    const th=c.outside?'<div class="th gold" style="font-size:12px">محل</div>':c.weighed?'<div class="th gold">جم</div>':`<div class="th" style="${c.photo?`background-image:url('${c.photo}')`:''}">${c.photo?'':esc((c.title||'')[0]||'')}</div>`;
+    return `<div class="ln ${op&&!c.outside?'op':''}" onclick="if(!event.target.closest('.mk,.x')){OPEN=${op?-1:i};renderCart()}">${th}<div class="t"><b>${esc(c.title)}</b><span>${c.outside?'من محل آخر · فلوسها مو للمحل':c.weighed?'بالوزن · غير مسجلة':c.code} · عيار ${c.karat} · ${c.weight} جم${c.rz?(c.rz>0?' · تطويل ':' · تقصير ')+Math.abs(c.rz)+' جم':''}${c.res?' · حجز '+c.res:''}</span></div><div class="v" id="lv${i}">${fmt(L.total)}</div><span class="x" onclick="CART.splice(${i},1);OPEN=-1;renderGrid();renderCart()">×</span>
+      ${op&&!c.outside?`<div class="mk"><div><span class="lb">الذهب ${c.weight} × ${fmt(c.gp)}</span><b>${fmt(L.gold)}</b></div>
       <div><span class="lb">المصنعية ${c.mode==='gram'?'للجرام':'للقطعة'}</span>${c.mv<c.std?`<s>${fmt(c.std)}</s>`:''}<input type="number" value="${c.mv}" oninput="setMk(${i},this.value)" onclick="this.select()"><b id="lm${i}">${fmt(L.mk)}</b></div>
       <div class="ds" id="ld${i}" style="${L.disc?'':'display:none'}"><span class="lb">خصم المصنعية للزبون</span><b>− ${fmt(L.disc)}</b></div>
       ${c.weighed?'':`<div class="rz"><span class="lb">تطويل / تقصير (جرام)</span><div class="stp"><button type="button" onclick="rzStep(${i},-0.5)">−</button><input type="number" step="0.01" value="${c.rz||0}" onchange="setRz(${i},this.value)" onclick="this.select()"><button type="button" onclick="rzStep(${i},0.5)">+</button></div>${c.rz?`<small>${c.rz>0?'تطويل':'تقصير'} ${Math.abs(c.rz)} جم · الوزن ${c.w0} ← ${c.weight} جم${c.rz<0?' · المقصوص يبقى للمحل':''}</small>`:''}</div>`}
       ${c.setRest?`<div class="rz"><span class="lb">من طقم «${esc(c.setTitle)}» · باقي: ${esc(c.setRest)}</span><button class="btn sm gold" onclick="setToCart('${c.set}')">أضف باقي الطقم</button></div>`:''}</div>`:''}</div>`}).join('')||'<div class="empty" style="padding:50px 0">امسح أول قطعة أو اضغط عليها</div>';
   else CART.forEach((c,i)=>{const L=lineParts(c);if($('lv'+i))$('lv'+i).textContent=fmt(L.total);if($('lm'+i))$('lm'+i).textContent=fmt(L.mk);const d=$('ld'+i);if(d){d.style.display=L.disc?'':'none';d.querySelector('b').textContent='− '+fmt(L.disc)}});
   let gold=0,mk=0,disc=0,w=0;CART.forEach(c=>{const L=lineParts(c);gold+=L.gold;mk+=L.mk;disc+=L.disc;w+=c.weight});
-  const dep=CART.reduce((a,c)=>a+(c.deposit||0),0);const total=gold+mk-dep;
-  $('csum').innerHTML=CART.length?`<div><span>الذهب (${Math.round(w*1000)/1000} جم)</span><span>${fmt(gold)}</span></div><div><span>المصنعية</span><span>${fmt(mk)}</span></div>${disc?`<div class="d"><span>خصم المصنعية</span><span>− ${fmt(disc)}</span></div>`:''}${dep?`<div><span>العربون المدفوع</span><span>− ${fmt(dep)}</span></div>`:''}`:'';
+  const dep=CART.reduce((a,c)=>a+(c.deposit||0),0);const total=gold+mk-dep;const out=CART.reduce((a,c)=>a+(c.outside?lineParts(c).total:0),0);
+  $('csum').innerHTML=CART.length?`<div><span>الذهب (${Math.round(w*1000)/1000} جم)</span><span>${fmt(gold)}</span></div><div><span>المصنعية</span><span>${fmt(mk)}</span></div>${disc?`<div class="d"><span>خصم المصنعية</span><span>− ${fmt(disc)}</span></div>`:''}${dep?`<div><span>العربون المدفوع</span><span>− ${fmt(dep)}</span></div>`:''}${out?`<div class="mut"><span>منها لمحل آخر (ما تدخل الدرج)</span><span>${fmt(out)}</span></div>`:''}`:'';
   $('ctotal').textContent=fmt(total);$('sellBtn').disabled=!CART.length}
 document.addEventListener('click',e=>{const s=e.target.closest('#cpay span');if(s){PAY=s.dataset.v;document.querySelectorAll('#cpay span').forEach(x=>x.classList.toggle('on',x===s))}});
 let SELLING=false;
 async function checkout(){if(!CART.length||SELLING)return;SELLING=true;$('sellBtn').disabled=true;
-  try{const items=CART.map(c=>c.weighed?{weighed:{type:c.wtype,weight:c.weight,karat:21,making_mode:c.mode,making_value:c.mv,note:c.note}}:{code:c.code,making:c.mv<c.std?c.mv:null,resize:c.rz||0});
+  try{const items=CART.map(c=>c.outside?{weighed:{outside:true,type:c.title,weight:c.weight,amount:c.amount}}:c.weighed?{weighed:{type:c.wtype,weight:c.weight,karat:21,making_mode:c.mode,making_value:c.mv,note:c.note}}:{code:c.code,making:c.mv<c.std?c.mv:null,resize:c.rz||0});
     const inv=await api('create_sale',{items,customer_name:$('cn').value,customer_phone:$('cp').value,pay_method:PAY});
     CART=[];OPEN=-1;setCust('','',true);toast('تمت الفاتورة '+inv.number);printInvoice(inv,true);loadSale()}
   catch(e){}finally{SELLING=false;renderCart()}}
+/* gold brought from another shop (Dec 2026): the seller types the name, the weight and the whole amount. The customer's
+   invoice reads like any other; the money is the other shop's, so it stays out of our sales and out of the drawer. */
+function outsideModal(){if(!INFO.prices)return toast('أدخل سعر اليوم أولاً',true);
+  modal(`<h2>ذهب من محل آخر</h2><p class="mut">القطعة تطلع في فاتورة العميل عادي باسمها. فلوسها للمحل الثاني: ما تنحسب في مبيعاتنا، وتنخصم من المفروض في الدرج.</p>
+    <div class="fld"><label>اسم القطعة (يطلع في الفاتورة)</label><input id="oN" placeholder="مثل: خاتم، سلسلة، أسورة" style="height:50px"></div>
+    <div class="grid g2" style="margin-top:10px"><div class="fld"><label>الوزن بالجرام</label><input id="oW" type="number" step="0.001" placeholder="0.000" style="height:50px"></div>
+    <div class="fld"><label>المبلغ كامل (ر.ي)</label><input id="oA" type="number" placeholder="0" style="height:50px" onkeydown="if(event.key==='Enter')outsideAdd()"></div></div>
+    <div class="row" style="margin-top:14px"><button class="btn gold" style="flex:1" onclick="outsideAdd()">أضف للفاتورة</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`);
+  setTimeout(()=>{const x=$('oN');if(x)x.focus()},60)}
+function outsideAdd(){const n=($('oN').value||'').trim(),w=Math.round((+$('oW').value||0)*1000)/1000,a=Math.round(+$('oA').value||0);
+  if(n.length<2)return toast('اكتب اسم القطعة',true);if(!(w>0))return toast('اكتب الوزن',true);if(!(a>0))return toast('اكتب المبلغ',true);
+  const t=INFO.prices.k21_sell,gp=a>=w*t?t:a/w,mv=Math.max(0,a-Math.round(w*gp));     // the same split the program records: gold at today's price + the rest
+  CART.push({weighed:true,outside:true,code:'O'+Date.now(),title:n,wtype:n,note:'',karat:21,weight:w,amount:a,gp,mode:'fixed',std:mv,mv});
+  closeModal();OPEN=-1;renderCart();toast('أضيفت للفاتورة')}
 /* sell by weight */
 function wSetMode(m){WMODE=m;document.querySelectorAll('#wMode span').forEach(s=>s.classList.toggle('on',s.dataset.v===m));wCalc()}
 function wCalc(){const p=INFO.prices;const w=+$('wW').value||0,m=+$('wM').value||0;const gp=p?p.k21_sell:0;
@@ -1803,7 +1818,7 @@ async function closeDay(){window._closingDay=1;let d;try{d=await api('day_status
   const step=(n,done,title,body)=>`<div class="nt" style="align-items:flex-start"><div class="k" style="${done?'background:#2e9e5b;color:#fff':''}">${done?'✓':n}</div><div style="flex:1"><b>${title}</b><div style="margin-top:6px">${body}</div></div></div>`;
   const cnt=d.count==='closed'?`<span class="ok-t">انتهى الجرد${d.count_missing?' — ناقص '+d.count_missing:' — كله موجود'}</span>`
     :`<button class="btn gold" onclick="closeModal();go('count');${d.count==='open'?'':'setTimeout(startCount,300)'}">${d.count==='open'?'كمّل الجرد المفتوح':'ابدأ الجرد'}</button>`;
-  const cash=d.shift?`<span class="mut">المفروض في الدرج: ${fmt(d.expected_cash)} ر.ي</span><div class="row" style="margin-top:6px"><input id="cdC" type="number" placeholder="المعدود في الدرج" style="max-width:180px"><input id="cdP" type="password" placeholder="كلمة سر المدير" style="max-width:170px"><button class="btn" onclick="cdCash()">اعتماد</button></div>`
+  const cash=d.shift?`<span class="mut">المفروض في الدرج: ${fmt(d.expected_cash)} ر.ي${d.outside>0?` · انسحب لمحل آخر ${fmt(d.outside)} ر.ي (مخصوم من المفروض)`:''}</span><div class="row" style="margin-top:6px"><input id="cdC" type="number" placeholder="المعدود في الدرج" style="max-width:180px"><input id="cdP" type="password" placeholder="كلمة سر المدير" style="max-width:170px"><button class="btn" onclick="cdCash()">اعتماد</button></div>`
     :'<span class="mut">ما فيه وردية مفتوحة (أو انقفلت).</span>';
   modal(`<h2>إقفال اليوم</h2>${step(1,d.count==='closed','الجرد',cnt)}${step(2,!d.shift,'عدّ الدرج',cash)}
     ${step(3,d.closed,'التقرير والنسخة الاحتياطية',d.closed?'<span class="ok-t">انقفل اليوم وانرسل التقرير</span>':'<span class="mut">يوصل لصاحب المحل في تليجرام، وتنعمل نسخة احتياطية.</span>')}

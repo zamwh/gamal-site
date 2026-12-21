@@ -550,13 +550,13 @@ document.getElementById('wa').onclick=openWA;
                             if not kept_pdf:
                                 import invoice_render
                                 kept_pdf = invoice_render.pdf_e(inv)
-                            return self._send(200, kept_pdf, "application/pdf", "private, max-age=3600",
+                            return self._send(200, kept_pdf, "application/pdf", "no-store",          # numbers repeat after a reset: never a phone's old copy
                                               {"Content-Disposition": 'inline; filename="invoice-%s.pdf"' % inv["number"], "X-Robots-Tag": "noindex"})
                         if mi.group(3) == ".png":
                             if not kept_png:
                                 import invoice_render
                                 kept_png = invoice_render.png(inv, "customer", 1600)
-                            return self._send(200, kept_png, "image/png", "private, max-age=3600", {"X-Robots-Tag": "noindex"})
+                            return self._send(200, kept_png, "image/png", "no-store", {"X-Robots-Tag": "noindex"})
                         base = "/i/%s/%s" % (mi.group(1), mi.group(2))
                         full = core.SITE_DEFAULT + base
                         page = ('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'

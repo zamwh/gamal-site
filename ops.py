@@ -5,7 +5,7 @@ import datetime as dt
 import json
 import re
 
-from core import GoldError, new_id, now
+from core import GoldError, new_id, now, OWN_TOTAL, OWN_N, OWN_ITEM
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS customers (
@@ -91,8 +91,8 @@ def restock_cfg(s):
 
 
 def grams_since(s, since):
-    r = s.one("""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
-                 WHERE i.kind='sale' AND i.status='ok' AND (? IS NULL OR i.created_at>=?)""", (since, since))
+    r = s.one(f"""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                 WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND (? IS NULL OR i.created_at>=?)""", (since, since))
     return round(r["g"], 2)
 
 
@@ -174,6 +174,8 @@ def missing_photos(s, limit=30, kind="any"):
 
 
 def on_new_piece(s, p):
+    if p.get("category") == "outside":        # another shop's gold, sold on the spot: no "photos needed" notice
+        return
     try:
         from core import piece_roles
         r = piece_roles(p)
@@ -390,19 +392,22 @@ def shift_numbers(s, sh):
         who, arg = "branch_id=?", sh["branch_id"]
     else:                                                 # an old shift that kept no branch
         who, arg = "user_id=?", sh["user_id"]
-    sales = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount,
-                            COALESCE(SUM(CASE WHEN pay_method IS NULL OR pay_method='cash' THEN total ELSE 0 END),0) cash
-                     FROM invoices WHERE kind='sale' AND status='ok' AND %s AND created_at>=? AND created_at<=?""" % who,
+    # gold from another shop: its money went to that shop, so it is neither this shop's sale nor in the drawer
+    sales = s.one("""SELECT %s n, COALESCE(SUM(%s),0) amount,
+                            COALESCE(SUM(CASE WHEN pay_method IS NULL OR pay_method='cash' THEN %s ELSE 0 END),0) cash,
+                            COALESCE(SUM(outside),0) outside
+                     FROM invoices WHERE kind='sale' AND status='ok' AND %s AND created_at>=? AND created_at<=?""" % (OWN_N, OWN_TOTAL, OWN_TOTAL, who),
                   (arg, sh["opened_at"], end))
     grams = s.one("""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
-                     WHERE i.kind='sale' AND i.status='ok' AND i.%s AND i.created_at>=? AND i.created_at<=?""" % who,
+                     WHERE i.kind='sale' AND i.status='ok' AND %s AND i.%s AND i.created_at>=? AND i.created_at<=?""" % (OWN_ITEM, who),
                   (arg, sh["opened_at"], end))
     buys = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount FROM invoices
                     WHERE kind='purchase' AND status='ok' AND %s AND created_at>=? AND created_at<=?""" % who,
                  (arg, sh["opened_at"], end))
     expected = float(sh["opening_cash"] or 0) + sales["cash"] - buys["amount"]
     return {"sales_n": sales["n"], "sales_amount": sales["amount"], "sales_cash": sales["cash"], "grams": round(grams["g"], 2),
-            "buys_n": buys["n"], "buys_amount": buys["amount"], "expected_now": round(expected, 2)}
+            "buys_n": buys["n"], "buys_amount": buys["amount"], "expected_now": round(expected, 2),
+            "outside": round(float(sales["outside"] or 0), 2)}
 
 
 def open_shift(s, uid, opening_cash=0):
@@ -428,7 +433,8 @@ def close_shift(s, uid, counted_cash, note=""):
     u = s.user(uid)
     notify(s, "shift", f"إغلاق وردية — {u['name']}",
            f"المبيعات {sh['sales_amount']:,.0f} ({sh['sales_n']} فاتورة، {sh['grams']:.2f} جم) · المتوقع في الدرج {sh['expected_now']:,.0f} · "
-           f"المعدود {float(counted_cash or 0):,.0f} · {'زيادة' if diff > 0 else 'عجز' if diff < 0 else 'مطابق'} {abs(diff):,.0f}")
+           f"المعدود {float(counted_cash or 0):,.0f} · {'زيادة' if diff > 0 else 'عجز' if diff < 0 else 'مطابق'} {abs(diff):,.0f}"
+           + (f"\nانسحب لمحل آخر {sh['outside']:,.0f} (ذهب جاب من محل آخر، مو محسوب في المبيعات ولا في الدرج)" if sh.get("outside") else ""))
     r = s.one("SELECT * FROM shifts WHERE id=?", (sh["id"],))
     r.update(shift_numbers(s, r))
     return r
@@ -544,7 +550,7 @@ def day_status(s, uid):
     sh = current_shift(s, uid)
     return {"count": (st["status"] if st else ""), "count_id": st["id"] if st else None,
             "count_missing": len((json.loads(st["result"]) or {}).get("missing", [])) if st and st["result"] else None,
-            "shift": bool(sh), "expected_cash": sh["expected_now"] if sh else None,
+            "shift": bool(sh), "expected_cash": sh["expected_now"] if sh else None, "outside": sh["outside"] if sh else 0,
             "closed": s.setting("closed_day") == today}
 
 
@@ -559,14 +565,16 @@ def close_day(s, uid):
         raise GoldError("لازم تسوي جرد اليوم وتنهيه قبل إقفال اليوم")
     if current_shift(s, uid):
         raise GoldError("لازم تعدّ الدرج وتقفل الوردية بكلمة سر المدير قبل إقفال اليوم")
-    sales = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount FROM invoices
+    sales = s.one(f"""SELECT {OWN_N} n, COALESCE(SUM({OWN_TOTAL}),0) amount, COALESCE(SUM(outside),0) outside FROM invoices
                      WHERE kind='sale' AND status='ok' AND created_at>=?""", (today,))
-    grams = s.one("""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
-                     WHERE i.kind='sale' AND i.status='ok' AND i.created_at>=?""", (today,))
+    grams = s.one(f"""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                     WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND i.created_at>=?""", (today,))
     st = s.one("SELECT status, result FROM stocktakes WHERE started_at>=? AND status='closed' ORDER BY closed_at DESC LIMIT 1", (today,))
     res = json.loads(st["result"]) if st and st["result"] else None
     sh = s.one("SELECT * FROM shifts WHERE closed_at>=? ORDER BY closed_at DESC LIMIT 1", (today,))
     lines = [f"المبيعات: {sales['n']} فاتورة · {sales['amount']:,.0f} ر.ي · {grams['g']:.2f} جم"]
+    if sales["outside"]:
+        lines.append(f"انسحب لمحل آخر: {sales['outside']:,.0f} ر.ي (ذهب من محل آخر، مخصوم من الدرج ومو من مبيعات المحل)")
     if res:
         lines.append("الجرد: " + ("كله موجود ✅" if not res["missing"] else f"ناقص {len(res['missing'])} ⚠️ ({'، '.join(m['code'] for m in res['missing'][:10])})")
                      + f" — {res['found_n']} من {res['expected_n']}")

@@ -22,10 +22,11 @@ def _views_today(analytics, day):
 def build(store, analytics, day):
     """The report text for one local day (YYYY-MM-DD)."""
     nxt = (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
-    sales = store.q("""SELECT i.branch_id, COUNT(*) n, COALESCE(SUM(i.total),0) amount FROM invoices i
+    from core import OWN_TOTAL, OWN_N, OWN_ITEM          # gold from another shop is that shop's money: not in the report
+    sales = store.q(f"""SELECT i.branch_id, {OWN_N} n, COALESCE(SUM({OWN_TOTAL}),0) amount FROM invoices i
                        WHERE i.kind='sale' AND i.status='ok' AND i.created_at>=? AND i.created_at<? GROUP BY i.branch_id""", (day, nxt))
-    grams = store.one("""SELECT COALESCE(SUM(ii.weight),0) g, COUNT(ii.piece_id) pieces FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
-                         WHERE i.kind='sale' AND i.status='ok' AND i.created_at>=? AND i.created_at<?""", (day, nxt))
+    grams = store.one(f"""SELECT COALESCE(SUM(ii.weight),0) g, COUNT(ii.piece_id) pieces FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+                         WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND i.created_at>=? AND i.created_at<?""", (day, nxt))
     n = sum(r["n"] for r in sales)
     amount = sum(float(r["amount"]) for r in sales)
     lines = [f"📊 تقرير اليوم · {day}", "",

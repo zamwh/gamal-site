@@ -64,14 +64,12 @@ def _pending_sales(s, c):
 
 def _archived_pdf(s, inv):
     """The sale's electronic PDF: the copy already in the shop's invoice folder, or made now (and kept there)."""
-    import os, invoice_render
+    import os, invoice_render, invoice_link
     d = str(s.setting("invoice_dir", "") or "") or os.path.join(os.path.expanduser("~"), "Documents", "فواتير جمال المشرقي")
     p = os.path.join(d, str(inv.get("created_at") or "")[:7] or "other", "%s.pdf" % inv["number"])
-    try:
-        with open(p, "rb") as fh:
-            return fh.read()
-    except OSError:
-        pass
+    kept = invoice_link.archive_file(p, inv)       # an older invoice's file with the same number is set aside, not sent
+    if kept:
+        return kept
     raw = invoice_render.pdf_e(inv)
     try:
         os.makedirs(os.path.dirname(p), exist_ok=True)
