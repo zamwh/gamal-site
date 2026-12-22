@@ -662,7 +662,7 @@ class Api:
         def f():
             import base64, io, label_print
             o = opts or {}
-            img = label_print.render_tail(self._label_data(code, bool(o.get("uq"))), 300, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
+            img = label_print.render_tail(self._label_data(code, bool(o.get("uq"))), 300, float(o.get("dx") or 0), 0, bool(o.get("r")),       # up/down corrects the printer, not the label's design
                                          bool(o.get("en")), str(o.get("ls") or "classic"))
             buf = io.BytesIO()
             img.convert("L").save(buf, "PNG")

@@ -15,6 +15,7 @@ before = s.one("SELECT COUNT(*) n FROM pieces")["n"]
 notes0 = s.one("SELECT COUNT(*) n FROM notifications")["n"]
 p = s.add_piece(owner, "خاتم", 21, 4.35, "gram", 3000, br, title="خاتم الوردة", media={"card": "a.jpg"})
 codes = s.add_twins(owner, p["code"], 10)
+s.db.execute("UPDATE pieces SET created_at=? WHERE twin=?", (core.now(), p["code"])); s.db.commit()     # one second for all: the order is the codes'
 rows = [s.piece(c) for c in codes]
 check("1 ten pieces, ten different codes", len(codes) == 10 and len(set(codes)) == 10 and s.one("SELECT COUNT(*) n FROM pieces")["n"] == before + 10, codes)
 check("2 the same weight, name, type and making for all", all(r["weight"] == 4.35 and r["title"] == "خاتم الوردة" and r["type"] == "خاتم"

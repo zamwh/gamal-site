@@ -324,6 +324,7 @@ body.one .brx{display:none!important}
 #v-sale{grid-template-columns:440px minmax(0,1fr);gap:14px;height:100%}
 .cart{padding:16px;gap:0}
 .scan2{display:flex;align-items:center;gap:10px;height:62px;padding:0 14px;border:2px solid var(--gold);border-radius:18px;background:var(--glass2);box-shadow:0 0 0 4px rgba(214,168,78,.14)}
+.scan2.rm{border-color:var(--bad);box-shadow:0 0 0 4px rgba(192,80,58,.2)}.scan2.rm svg{stroke:var(--bad)}.payrow{display:flex;gap:10px;align-items:stretch;flex:none}.payrow .sell{flex:1;min-width:0}.rmb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:128px;border-radius:18px;border:2px solid var(--bad);background:transparent;color:var(--bad);font:700 15.5px Plex;cursor:pointer;flex:none}.rmb svg{width:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.rmb.on{background:#b2472f;border-color:#b2472f;color:#fff}.rmc{display:flex;gap:18px;align-items:center;margin:14px 0 18px}.rmc .ph{width:130px;height:130px;border-radius:16px;background:#1a1508 center/cover;color:var(--gold);display:grid;place-items:center;font-size:44px;flex:none}.rmc b{display:block;font-size:22px}.rmc span{display:block;margin:6px 0;color:var(--mut)}.rmc i{font:700 22px Plex;color:var(--gold)}.btn.red.rmgo{background:#b2472f;border-color:#b2472f;color:#fff;width:100%;min-height:60px;font-size:19px;margin-bottom:10px}
 .scan2 svg{width:26px;stroke:var(--gold);fill:none;stroke-width:1.7;flex:none}
 .scan2 input{flex:1;border:0;background:transparent;font:600 18px Plex;outline:0;box-shadow:none;padding:0}
 .cchips{display:flex;align-items:center;gap:5px;margin:12px 0 8px}
@@ -461,7 +462,7 @@ html.dark .lgu .ua.on{background:linear-gradient(165deg,rgba(246,220,150,.28),rg
 
 .ivadj{display:grid;grid-template-columns:repeat(4,auto);gap:14px;align-items:end;margin-top:12px;justify-content:start}
 .stp{display:flex;align-items:center;gap:6px}.stp button{width:40px;height:40px;border-radius:12px;border:1px solid rgba(214,168,78,.45);background:var(--glass2);color:var(--gold);font-size:18px;cursor:pointer}
-.stp button:active{transform:scale(.94)}.bseg{display:inline-flex;border:1px solid rgba(214,168,78,.45);border-radius:12px;overflow:hidden}.bseg button{border:0;background:var(--glass2);color:var(--txt);font:600 14px Plex;padding:8px 14px;cursor:pointer}.bseg button+button{border-inline-start:1px solid rgba(214,168,78,.3)}.bseg button.on{background:var(--gg);color:var(--ggt);box-shadow:var(--ggsh);font-weight:700}.stp b{min-width:84px;text-align:center;font:600 15px Plex}
+.stp button:active{transform:scale(.94)}.stp .lbmm{width:74px;height:40px;text-align:center;font:700 16px Plex;padding:0 4px}.stp .lbdir{width:auto;min-width:76px;padding:0 10px;font:600 14px Plex;color:var(--txt)}.bseg{display:inline-flex;border:1px solid rgba(214,168,78,.45);border-radius:12px;overflow:hidden}.bseg button{border:0;background:var(--glass2);color:var(--txt);font:600 14px Plex;padding:8px 14px;cursor:pointer}.bseg button+button{border-inline-start:1px solid rgba(214,168,78,.3)}.bseg button.on{background:var(--gg);color:var(--ggt);box-shadow:var(--ggsh);font-weight:700}.stp b{min-width:84px;text-align:center;font:600 15px Plex}
 .ivprev{margin-top:14px}.ivprev img{display:block;width:100%;max-width:620px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.35);background:#fff}.ivprev small{display:block;margin-top:6px}
 #ivMg span{cursor:pointer}
 
@@ -771,7 +772,10 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
           <button onclick="showHeld()"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg>المعلقة <span class="kbd">F5</span><i id="heldN"></i></button>
           <button class="red" onclick="cancelCart()"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>إلغاء</button>
         </div>
+        <div class="payrow">
         <button class="sell" id="sellBtn" onclick="payModal()"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>دفع <span class="kbd">F2</span><b id="payAmt">0</b></button>
+        <button class="rmb" id="rmBtn" type="button" style="display:none" onclick="rmMode()"><svg viewBox="0 0 24 24"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7.5 12h9"/></svg><span id="rmBtnT">إزالة قطعة</span></button>
+        </div>
       </div>
       <div class="sm-l">
         <div class="ctop glass">
@@ -949,8 +953,8 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
               <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:12px;text-align:center"><img id="lbLsPv" alt="" style="max-width:100%;height:auto;image-rendering:auto"></div>
               <label>تحريك الطباعة على الملصق</label>
               <div class="row" style="align-items:center;gap:8px;margin:4px 0 8px"><span class="mut" style="font-size:13px">مقدار الضغطة</span><div class="bseg" id="lbStep"><button type="button" data-s="0.1" onclick="lbStepSet(0.1)">0.1 مم</button><button type="button" data-s="0.5" onclick="lbStepSet(0.5)">0.5 مم</button><button type="button" data-s="1" onclick="lbStepSet(1)">1 مم</button></div></div>
-              <div class="grid g2"><div class="row" style="align-items:center;gap:8px"><span class="mut" style="font-size:13px;min-width:70px">يمين / يسار</span><div class="stp"><button type="button" title="يمين" onclick="lbMove('dx',1)">▶</button><b id="lbDxV">0</b><button type="button" title="يسار" onclick="lbMove('dx',-1)">◀</button></div></div>
-              <div class="row" style="align-items:center;gap:8px"><span class="mut" style="font-size:13px;min-width:70px">فوق / تحت</span><div class="stp"><button type="button" title="فوق" onclick="lbMove('dy',-1)">▲</button><b id="lbDyV">0</b><button type="button" title="تحت" onclick="lbMove('dy',1)">▼</button></div></div></div>
+              <div class="grid g2"><div class="row" style="align-items:center;gap:8px"><span class="mut" style="font-size:13px;min-width:70px">يمين / يسار</span><div class="stp"><button type="button" title="يمين" onclick="lbMove('dx',1)">▶</button><input id="lbDxV" class="lbmm" type="number" inputmode="decimal" step="0.1" min="0" value="0" title="اكتب المقدار بالملي" onclick="this.select()" onchange="lbType('dx',this.value)"><button type="button" id="lbDxVw" class="lbdir" title="اضغط لعكس الاتجاه" onclick="lbFlip('dx')">مم</button><button type="button" title="يسار" onclick="lbMove('dx',-1)">◀</button></div></div>
+              <div class="row" style="align-items:center;gap:8px"><span class="mut" style="font-size:13px;min-width:70px">فوق / تحت</span><div class="stp"><button type="button" title="فوق" onclick="lbMove('dy',-1)">▲</button><input id="lbDyV" class="lbmm" type="number" inputmode="decimal" step="0.1" min="0" value="0" title="اكتب المقدار بالملي" onclick="this.select()" onchange="lbType('dy',this.value)"><button type="button" id="lbDyVw" class="lbdir" title="اضغط لعكس الاتجاه" onclick="lbFlip('dy')">مم</button><button type="button" title="تحت" onclick="lbMove('dy',1)">▼</button></div></div></div>
               <div class="row" style="margin-top:6px"><button type="button" class="btn" onclick="lbMoveReset()">رجّع التحريك للصفر</button></div>
               <input id="lbDx" type="hidden" value="0"><input id="lbDy" type="hidden" value="0">
               <div class="row" style="align-items:center;gap:10px;margin:12px 0 0"><span>اسم المحل على ملصق الحلق</span><div class="bseg" id="lbEn"><button type="button" data-v="1" onclick="lbEnSet(1)">تشغيل</button><button type="button" data-v="0" onclick="lbEnSet(0)">إطفاء</button></div></div>
@@ -959,7 +963,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
               <div class="mut" style="font-size:12px;margin-top:4px">شغّال من الأساس، وللملصقات الجديدة فقط. امسح ملصق جديد بأكثر من جوال: إذا ما فتح الموقع أطفئه. الملصقات القديمة والجديدة كلها تنقرأ في البرنامج.</div></div>
             <div class="grid g2" id="lbZw"><div><label>نوع طابعة الملصقات</label><select id="lbKind" onchange="lbSave()"><option value="auto">تلقائي (زيبرا تُعرف من اسمها)</option><option value="zpl">زيبرا (ZPL)</option><option value="gdi">طابعة عادية</option></select></div>
               <div><label>دقة الطابعة</label><select id="lbDpi" onchange="lbSave()"><option value="0">تلقائي (من الطابعة)</option><option value="203">203</option><option value="300">300</option><option value="600">600</option></select></div></div>
-            <label class="row" id="lbRw" style="margin:6px 0 0;color:var(--txt)"><input type="checkbox" id="lbR" style="width:auto" onchange="lbSave()"> اقلب الملصق (إذا طلع الذيل في الجهة الغلط)</label>
+            <label class="row" id="lbRw" style="margin:6px 0 0;color:var(--txt)"><input type="checkbox" id="lbR" style="width:auto" onchange="lbSave()"> ذيل الملصق على اليمين (للرول المعكوس) — الكتابة تبقى مستقيمة</label>
             <div class="grid g2" id="lbCu" style="display:none"><div><label>العرض (مم)</label><input id="lbW" type="number" value="50" onchange="lbSave()"></div><div><label>الارتفاع (مم)</label><input id="lbH" type="number" value="30" onchange="lbSave()"></div></div>
             <div class="row" style="margin-top:10px"><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbQ" checked style="width:auto" onchange="lbSave()"> رمز QR</label><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="lbB" style="width:auto" onchange="lbSave()"> باركود</label></div>
             <div class="row" style="margin-top:12px"><button class="btn gold" onclick="lbSave();prefsSave()">حفظ إعدادات الملصقات</button><button class="btn" onclick="lbTest()">طباعة ملصق تجريبي</button></div>
@@ -1262,14 +1266,28 @@ function renderGrid(){const q=($('scan').value||'').trim().toUpperCase();
 /* a tap on the card of identical pieces adds the next one not yet in the invoice (scanning a label adds that exact one) */
 function addTwin(t){const n=PIECES.filter(p=>p.twin===t&&p.status!=='reserved'&&!CART.some(c=>c.code===p.code)).sort((a,b)=>a.code<b.code?-1:1)[0];
   if(!n)return toast('كل الحبات في الفاتورة');addCode(n.code)}
+/* «إزالة قطعة»: press the button, scan the piece: it comes up in front of you, and only your press takes it out */
+let RMODE=false;
+function rmMode(on){RMODE=on===undefined?!RMODE:!!on;if(RMODE&&!CART.length)RMODE=false;rmPaint();$('scan').value='';renderGrid();$('scan').focus()}
+function rmPaint(){const b=$('rmBtn');if(!b)return;if(!CART.length)RMODE=false;b.style.display=CART.length?'':'none';b.classList.toggle('on',RMODE);$('rmBtnT').textContent=RMODE?'تراجع':'إزالة قطعة';
+  const s=$('scan');s.closest('.scan2').classList.toggle('rm',RMODE);s.placeholder=RMODE?'امسح القطعة اللي تبغى تشيلها...':'امسح الباركود أو اكتب رقم القطعة...'}
+function rmFind(v){let i=CART.findIndex(c=>c.code===v);if(i<0){const m=CART.map((c,j)=>[c,j]).filter(([c])=>!c.weighed&&c.code.includes(v));if(m.length===1)i=m[0][1]}
+  $('scan').value='';renderGrid();if(i<0)return toast('القطعة '+v+' مو في الفاتورة',true);rmShow(i)}
+function rmShow(i){const c=CART[i];if(!c)return;window._rm=c;
+  modal(`<h2>إزالة من الفاتورة</h2><div class="rmc"><div class="ph" style="${c.photo?`background-image:url('${c.photo}')`:''}">${c.photo?'':esc((c.title||'')[0]||'')}</div><div><b>${esc(c.title)}</b><span>${c.outside?'من محل آخر':c.weighed?'بالوزن':esc(c.code)} · عيار ${c.karat} · ${c.weight} جم</span><i>${fmt(lineParts(c).total)} ر.ي</i></div></div>
+   <button class="btn red rmgo" id="rmYes" onclick="rmGo()">إزالة من الفاتورة</button><button class="btn" id="rmNo" style="width:100%" onclick="closeModal();rmMode(false)">تراجع، خلّها</button>`)}
+function rmGo(){const i=CART.indexOf(window._rm);closeModal();if(i>=0){const c=CART[i];CART.splice(i,1);OPEN=-1;renderCart();toast('انشالت من الفاتورة: '+(c.weighed?c.title:c.code))}rmMode(false)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&RMODE)rmMode(false)});
 async function addToCart(){const v=$('scan').value.trim().toUpperCase();if(!v)return;
+  if(RMODE)return rmFind(v);
   if(/^SET[A-Z0-9]+$/.test(v)){$('scan').value='';return setToCart(v)}
   const exact=PIECES.find(p=>p.code===v);const list=PIECES.filter(p=>p.code.includes(v));
   await addCode(exact?exact.code:(list.length===1?list[0].code:v))}
 async function addCode(code,quiet){
-  if(CART.find(c=>c.code===code)){if(quiet)return;const i=CART.findIndex(c=>c.code===code);OPEN=i;renderCart();$('scan').value='';     // scanned again: offer to take it out
-    return modal(`<h2>القطعة ${esc(code)} موجودة في الفاتورة</h2><p class="mut">مسحتها مرة ثانية. تبي تشيلها من الفاتورة؟</p><div class="row"><button class="btn red" id="rmYes" onclick="CART.splice(${i},1);OPEN=-1;closeModal();renderGrid();renderCart();$('scan').focus()">إزالة من الفاتورة</button><button class="btn" onclick="closeModal();$('scan').focus()">تبقى</button></div>`)}
+  if(CART.find(c=>c.code===code)){if(quiet)return;const i=CART.findIndex(c=>c.code===code);OPEN=i;renderCart();$('scan').value='';     // scanned again: nothing changes; taking out has its own button (rmMode)
+    renderGrid();toast('القطعة '+code+' موجودة في الفاتورة من قبل');$('scan').focus();return}
   let p;try{p=await api('piece',code)}catch(e){return}
+  if(CART.find(c=>c.code===code)){$('scan').value='';return}                 // the same label twice in one instant
   if(p.status==='reserved'&&!p.reservation)return toast('القطعة محجوزة',true);
   if(p.reservation&&p.reservation.web&&p.reservation.status==='pending')return toast('محجوزة من الموقع للعميل '+(p.reservation.name||'')+' ('+(p.reservation.order||'')+') — بانتظار تأكيد التحويل',true);
   if(p.reservation&&p.reservation.web)toast('طلب الموقع '+(p.reservation.order||'')+' للعميل '+(p.reservation.name||'')+' '+(p.reservation.phone||'')+(p.reservation.kind==='full'?' — مدفوعة بالكامل':' — العربون يُخصم'));
@@ -1292,7 +1310,7 @@ function renderCart(keepFocus){
   $('cartN').textContent=CART.length?CART.length+(CART.length===1?' قطعة':' قطع'):'';
   if(!keepFocus)$('cart').innerHTML=CART.map((c,i)=>{const L=lineParts(c);const op=i===OPEN;
     const th=c.outside?'<div class="th gold" style="font-size:12px">محل</div>':c.weighed?'<div class="th gold">جم</div>':`<div class="th" style="${c.photo?`background-image:url('${c.photo}')`:''}">${c.photo?'':esc((c.title||'')[0]||'')}</div>`;
-    return `<div class="ln ${op&&!c.outside?'op':''}" onclick="if(!event.target.closest('.mk,.x')){OPEN=${op?-1:i};renderCart()}">${th}<div class="t"><b>${esc(c.title)}</b><span>${c.outside?'من محل آخر · فلوسها مو للمحل':c.weighed?'بالوزن · غير مسجلة':c.code} · عيار ${c.karat} · ${c.weight} جم${c.rz?(c.rz>0?' · تطويل ':' · تقصير ')+Math.abs(c.rz)+' جم':''}${c.res?' · حجز '+c.res:''}</span></div><div class="v" id="lv${i}">${fmt(L.total)}</div><span class="x" onclick="CART.splice(${i},1);OPEN=-1;renderGrid();renderCart()">×</span>
+    return `<div class="ln ${op&&!c.outside?'op':''}" onclick="if(RMODE)return rmShow(${i});if(!event.target.closest('.mk,.x')){OPEN=${op?-1:i};renderCart()}">${th}<div class="t"><b>${esc(c.title)}</b><span>${c.outside?'من محل آخر · فلوسها مو للمحل':c.weighed?'بالوزن · غير مسجلة':c.code} · عيار ${c.karat} · ${c.weight} جم${c.rz?(c.rz>0?' · تطويل ':' · تقصير ')+Math.abs(c.rz)+' جم':''}${c.res?' · حجز '+c.res:''}</span></div><div class="v" id="lv${i}">${fmt(L.total)}</div><span class="x" onclick="CART.splice(${i},1);OPEN=-1;renderGrid();renderCart()">×</span>
       ${op&&!c.outside?`<div class="mk"><div><span class="lb">الذهب ${c.weight} × ${fmt(c.gp)}</span><b>${fmt(L.gold)}</b></div>
       <div><span class="lb">المصنعية ${c.mode==='gram'?'للجرام':'للقطعة'}</span>${c.mv<c.std?`<s>${fmt(c.std)}</s>`:''}<input type="number" value="${c.mv}" oninput="setMk(${i},this.value)" onclick="this.select()"><b id="lm${i}">${fmt(L.mk)}</b></div>
       <div class="ds" id="ld${i}" style="${L.disc?'':'display:none'}"><span class="lb">خصم المصنعية للزبون</span><b>− ${fmt(L.disc)}</b></div>
@@ -1302,7 +1320,7 @@ function renderCart(keepFocus){
   let gold=0,mk=0,disc=0,w=0;CART.forEach(c=>{const L=lineParts(c);gold+=L.gold;mk+=L.mk;disc+=L.disc;w+=c.weight});
   const dep=CART.reduce((a,c)=>a+(c.deposit||0),0);const total=gold+mk-dep;const out=CART.reduce((a,c)=>a+(c.outside?lineParts(c).total:0),0);
   $('csum').innerHTML=CART.length?`<div><span>الذهب (${Math.round(w*1000)/1000} جم)</span><span>${fmt(gold)}</span></div><div><span>المصنعية</span><span>${fmt(mk)}</span></div>${disc?`<div class="d"><span>خصم المصنعية</span><span>− ${fmt(disc)}</span></div>`:''}${dep?`<div><span>العربون المدفوع</span><span>− ${fmt(dep)}</span></div>`:''}${out?`<div class="mut"><span>منها لمحل آخر (ما تدخل الدرج)</span><span>${fmt(out)}</span></div>`:''}`:'';
-  $('ctotal').textContent=fmt(total);$('sellBtn').disabled=!CART.length}
+  $('ctotal').textContent=fmt(total);$('sellBtn').disabled=!CART.length;rmPaint()}
 document.addEventListener('click',e=>{const s=e.target.closest('#cpay span');if(s){PAY=s.dataset.v;document.querySelectorAll('#cpay span').forEach(x=>x.classList.toggle('on',x===s))}});
 let SELLING=false;
 async function checkout(){if(!CART.length||SELLING)return;SELLING=true;$('sellBtn').disabled=true;
@@ -2201,20 +2219,25 @@ async function readerTest(){const raw=$('rdT').value.trim();if(!raw)return;$('rd
   box.innerHTML=`<div class="k">✓</div><div><b style="direction:ltr;display:inline-block">${esc(raw)}</b><small>${esc(what)}</small></div>`;$('rdT').focus()}
 function lbGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_label')||'{}')}catch(e){}
   if(!o.m75&&(!o.sz||o.sz==='62x14')){o.sz='tail75';o.m75=1;try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}}    // the shop's real label is the 75×13 tail
-  return Object.assign({sz:'tail75',w:50,h:30,q:1,b:0,p:0,pr:'',doc:'',dx:0,dy:0,r:0,m75:1,kind:'auto',dpi:0,en:0,st:0.5,ls:'classic',uq:1},o)}
+  if(!o.st1){o.st=1;o.st1=1;try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}}      // each press is 1 mm again (Dec 2026)
+  return Object.assign({sz:'tail75',w:50,h:30,q:1,b:0,p:0,pr:'',doc:'',dx:0,dy:0,r:0,m75:1,kind:'auto',dpi:0,en:0,st:1,ls:'classic',uq:1},o)}
 function lbPut(k,v){const o=lbGet();o[k]=v;try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}}
-function mmTxt(v,pos,neg){v=Math.round(v*10)/10;return v?(v>0?pos:neg)+' '+Math.abs(v)+' مم':'0'}
-function lbAdjShow(){const o=lbGet();if($('lbDxV'))$('lbDxV').textContent=mmTxt(+o.dx||0,'يمين','يسار');if($('lbDyV'))$('lbDyV').textContent=mmTxt(+o.dy||0,'تحت','فوق');
-  document.querySelectorAll('#lbStep button').forEach(b=>b.classList.toggle('on',+b.dataset.s===(+o.st||0.5)));document.querySelectorAll('#lbEn button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(o.en?1:0)));document.querySelectorAll('#lbUq button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(o.uq?1:0)));document.querySelectorAll('#lbLs button').forEach(b=>b.classList.toggle('on',b.dataset.v===(o.ls||'classic')))}
+/* the move shows as a number you can type over, and its direction («مم فوق»), which a tap turns around */
+function mmShow(id,v,pos,neg){const e=$(id),w=$(id+'w');v=Math.round(v*10)/10;if(e&&document.activeElement!==e)e.value=Math.abs(v);if(w)w.textContent=v?'مم '+(v>0?pos:neg):'مم'}
+function lbSetMm(k,v){const lim=k==='dx'?10:5;v=Math.max(-lim,Math.min(lim,Math.round(v*10)/10))||0;lbPut(k,v);const h=$(k==='dx'?'lbDx':'lbDy');if(h)h.value=v;const e=$(k==='dx'?'lbDxV':'lbDyV');if(e)e.value=Math.abs(v);lbAdjShow()}
+function lbType(k,t){const n=Math.abs(parseFloat(String(t).replace(',','.'))||0),old=+lbGet()[k]||0;lbSetMm(k,n*(old?Math.sign(old):k==='dy'?-1:1))}      // from zero: up, or right
+function lbFlip(k){lbSetMm(k,-(+lbGet()[k]||0))}
+function lbAdjShow(){const o=lbGet();mmShow('lbDxV',+o.dx||0,'يمين','يسار');mmShow('lbDyV',+o.dy||0,'تحت','فوق');
+  document.querySelectorAll('#lbStep button').forEach(b=>b.classList.toggle('on',+b.dataset.s===(+o.st||1)));document.querySelectorAll('#lbEn button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(o.en?1:0)));document.querySelectorAll('#lbUq button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(o.uq?1:0)));document.querySelectorAll('#lbLs button').forEach(b=>b.classList.toggle('on',b.dataset.v===(o.ls||'classic')))}
 function lbStepSet(v){lbPut('st',v);lbAdjShow()}
-function lbMove(k,dir){const o=lbGet(),lim=k==='dx'?10:5,v=Math.max(-lim,Math.min(lim,Math.round(((+o[k]||0)+dir*(+o.st||0.5))*10)/10));lbPut(k,v);if($(k==='dx'?'lbDx':'lbDy'))$(k==='dx'?'lbDx':'lbDy').value=v;lbAdjShow()}
-function lbMoveReset(){lbPut('dx',0);lbPut('dy',0);if($('lbDx'))$('lbDx').value=0;if($('lbDy'))$('lbDy').value=0;lbAdjShow()}
+function lbMove(k,dir){const o=lbGet();lbSetMm(k,(+o[k]||0)+dir*(+o.st||1))}
+function lbMoveReset(){lbSetMm('dx',0);lbSetMm('dy',0)}
 function lbEnSet(v){lbPut('en',v?1:0);lbAdjShow()}
 function lbUqSet(v){lbPut('uq',v?1:0);lbAdjShow();lbLsPreview()}
 function lbLsSet(v){lbPut('ls',v);lbAdjShow();lbLsPreview()}
 async function lbLsPreview(){const o=lbGet(),im=$('lbLsPv');if(!['classic','hero','badge','rules'].includes(o.ls)){o.ls='classic';lbPut('ls','classic')}if(!im||!window.pywebview)return;try{const r=await window.pywebview.api.label_style_png(o.ls||'classic',{en:o.en||0,uq:o.uq||0});if(r&&r.ok)im.src=r.data}catch(e){}}
 function lbDims(o){o=o||lbGet();if(o.sz==='tail75')return[75,13];if(o.sz==='custom')return[Math.max(15,+o.w||50),Math.max(10,+o.h||30)];const a=o.sz.split('x');return[+a[0],+a[1]]}
-function lbSave(){const o={szSet:1,m75:1,kind:($('lbKind')||{}).value||'auto',dpi:+(($('lbDpi')||{}).value||0),dx:Math.max(-10,Math.min(10,+$('lbDx').value||0)),dy:Math.max(-5,Math.min(5,+$('lbDy').value||0)),r:$('lbR').checked?1:0,sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim(),ink:Math.max(-50,Math.min(50,+(($('lbInk')||{}).value||0))),en:lbGet().en?1:0,st:+lbGet().st||0.5,ls:lbGet().ls||'classic'};
+function lbSave(){const o={szSet:1,m75:1,kind:($('lbKind')||{}).value||'auto',dpi:+(($('lbDpi')||{}).value||0),dx:Math.max(-10,Math.min(10,+$('lbDx').value||0)),dy:Math.max(-5,Math.min(5,+$('lbDy').value||0)),r:$('lbR').checked?1:0,sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim(),ink:Math.max(-50,Math.min(50,+(($('lbInk')||{}).value||0))),en:lbGet().en?1:0,st:+lbGet().st||1,st1:1,uq:lbGet().uq?1:0,ls:lbGet().ls||'classic'};
   try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}$('lbCu').style.display=o.sz==='custom'?'':'none';lbTailRows(o)}
 function lbTailRows(o){const t=o.sz==='tail75';if($('lbAdj'))$('lbAdj').style.display=t?'':'none';if($('lbRw'))$('lbRw').style.display=t?'':'none';if($('lbZw'))$('lbZw').style.display=t?'':'none'}
 async function loadPrinters(){try{const r=await window.pywebview.api.list_printers();if(!r||!r.ok)return;const L=r.data||[],real=L.filter(x=>!x.virtual);

@@ -63,7 +63,18 @@ m0 = ink(LP.render_tail(lab, 300)); m1 = ink(LP.render_tail(lab, 300, dx=2, dy=-
 y0, x0 = np.argwhere(m0).min(0); y1, x1 = np.argwhere(m1).min(0)
 check('8 «move 2 mm right, 0.5 mm up» moves the print by exactly that', abs((x1 - x0) / (300 / 25.4) - 2) < .1 and abs((y1 - y0) / (300 / 25.4) + .5) < .1, ((x1 - x0), (y1 - y0)))
 fl = ink(LP.render_tail(lab, 300, flip=True))
-check('9 «turn the label» puts the QR on the other end', fl[:, :int(31 * 300 / 25.4)].sum() > 0 and fl[:, int(44.1 * 300 / 25.4):].sum() == 0 and np.array_equal(fl, np.rot90(m0, 2)))
+K = 300 / 25.4
+check('9 «tail on the right»: writing on the left, the QR beside the tail, nothing on the tail, nothing on the fold', fl[:, :int(21.4 * K)].sum() > 0
+      and fl[:, int(22.6 * K):int(44 * K)].sum() > 0 and fl[:, int(44.1 * K):].sum() == 0 and fl[:, int(21.6 * K):int(22.4 * K)].sum() == 0)
+same = lambda a, b: np.array_equal(a[np.ix_(a.any(1), a.any(0))], b[np.ix_(b.any(1), b.any(0))])
+check('9x and every part upright, the very same dots at the same height', same(fl[:, :int(22 * K)], m0[:, int(53 * K):]) and same(fl[:, int(22 * K):], m0[:, :int(53 * K)])
+      and np.array_equal(fl.any(1), m0.any(1)) and qr_read(fl) == qr_read(m0) != '')
+for dpi_ in (203, 300):
+    k_ = dpi_ / 25.4; e0 = ink(LP.render_tail(dict(lab, type='حلق'), dpi_)); e1 = ink(LP.render_tail(dict(lab, type='حلق'), dpi_, flip=True))
+    q0 = np.argwhere(e0[:, int(31 * k_):int(44.5 * k_)]).min(0)[1] / k_; right = np.argwhere(e1[:, int(30.5 * k_):int(44 * k_)]).max(0)[1] / k_ + 30.5
+    check(f'9y.{dpi_} an earring too: the QR stays at the tail, the middle blank to be cut, the text at the far end', qr_read(e1) == qr_read(e0) != '' and abs((44 - right) - q0) < .35
+          and e1[:, int(14.5 * k_):int(29.5 * k_)].sum() == 0 and e1[:, :int(13.6 * k_)].sum() > 0 and e1[:, int(44.1 * k_):].sum() == 0
+          and e1.sum() == e0.sum(), (q0, right, e0.sum(), e1.sum()))
 
 # ---- earrings: the QR moves toward the tail, the writing sits on the far end, the middle (across the fold) stays blank to be cut
 K3 = 300 / 25.4
@@ -109,7 +120,7 @@ check('9n settings: the design is chosen once (4 buttons with a preview) and sen
       and 'def label_style_png' in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app.py'), encoding='utf-8').read())
 check('9f the other pieces keep the approved design (shop name on face two, untouched by the earring switch)', np.array_equal(ink(LP.render_tail(lab, 300, earring_name=True)), m0))
 ui = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'index.html'), encoding='utf-8').read()
-check('9g settings: arrows move the label by the chosen step (0.1 / 0.5 / 1 mm), and the earring-name switch is sent to the printer', all(x in ui for x in ("lbMove('dx',1)", "lbMove('dy',-1)", 'lbStepSet(0.1)', 'lbStepSet(0.5)', 'lbStepSet(1)', 'lbEnSet(1)', 'lbEnSet(0)', "ink:o.ink||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0})", "r:o.r||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0})", 'lbUqSet(1)', 'lbUqSet(0)')))
+check('9g settings: arrows move the label by the chosen step (0.1 / 0.5 / 1 mm), and the earring-name switch is sent to the printer', all(x in ui for x in ("lbMove('dx',1)", "lbMove('dy',-1)", 'lbStepSet(0.1)', 'lbStepSet(0.5)', 'lbStepSet(1)', 'lbEnSet(1)', 'lbEnSet(0)', "lbType('dy',this.value)", "ink:o.ink||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0})", "r:o.r||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0})", 'lbUqSet(1)', 'lbUqSet(0)')))
 
 # ---- ZPL for a Zebra
 img = LP.render_tail(lab, 203)

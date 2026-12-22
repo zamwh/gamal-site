@@ -103,6 +103,7 @@ LABEL_STYLES = ("classic", "hero", "badge", "rules")     # the regular piece lab
 
 def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, style="classic"):
     """The tail label as a black-and-white picture, exactly 75×13 mm at `dpi` dots per inch. dx/dy (mm) nudge the whole print.
+    flip: the roll's tail is on the right: the parts change sides, the writing stays upright.
     An earring (type «حلق») keeps the QR exactly where it always is, and its writing in a block the QR's size mirrored
     across the fold: everything between them stays blank, so the spare part can be cut off after sticking.
     The shop's name is left off an earring unless earring_name is on.
@@ -208,14 +209,30 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
         px0 = int(round(f2x + (f2w - x.width) / 2))
         can.paste(x, (px0, int(round(y))), Image.eval(x, lambda v: 255 - v))
         y += x.height + gap
-    return _finish(can, k, flip, dx, dy)
+    return _finish(can, k, flip, dx, dy, ear)
 
 
-def _finish(can, k, flip, dx, dy):
+def _tail_right(im, k, ear):
+    """The same label for a roll wound with its tail on the right (the factory's, Dec 2026): each part changes sides and keeps
+    its writing upright — the text, the fold, the QR, then the tail. (It used to be a half turn: right on the piece, but it
+    came out of the printer upside down.) An earring's cut lines change sides with the parts they cut."""
+    a, b, c, w = TAIL["tail"], TAIL["tail"] + TAIL["face"], TAIL["tail"] + TAIL["face"] + TAIL["fold"], TAIL["w"]
+    parts = [(a, b), (c, w)]
+    if ear:
+        t = .3
+        parts = [(a, EAR_CUT_L - t), (EAR_CUT_L - t, EAR_CUT_L + t), (EAR_CUT_R - t, EAR_CUT_R + t), (EAR_CUT_R + t, w)]
+    out = Image.new(im.mode, im.size, 1 if im.mode == "1" else 255)
+    for x0, x1 in parts:
+        p0, p1 = int(round(x0 * k)), min(im.width, int(round(x1 * k)))
+        out.paste(im.crop((p0, 0, p1, im.height)), (im.width - p1, 0))
+    return out
+
+
+def _finish(can, k, flip, dx, dy, ear=False):
     # black and white only: a thermal printer has no grey
     out = can.point(lambda v: 0 if v < 185 else 255, "1")       # edges count as ink: strokes stay full, as on screen
     if flip:
-        out = out.transpose(Image.Transpose.ROTATE_180 if hasattr(Image, "Transpose") else Image.ROTATE_180)
+        out = _tail_right(out, k, ear)
     sx, sy = int(round(dx * k)), int(round(dy * k))
     if sx or sy:
         moved = Image.new("1", out.size, 1)
@@ -313,9 +330,10 @@ def _styled(label, dpi, style):
 
 
 # ---------------------------------------------------------------- ZPL (Zebra): the picture as one graphic field
-def zpl(img, copies=1, ink=0.0):
+def zpl(img, copies=1, ink=0.0, top=0):
     """^GF with the picture's own dots: 1 = black in ZPL; Pillow's '1' mode stores 1 = white, so the bits are flipped.
-    ink −50…+50 %: the Zebra's own darkness, relative to its setting (^MD −30…+30)."""
+    ink −50…+50 %: the Zebra's own darkness, relative to its setting (^MD −30…+30).
+    top: dot rows the whole print moves, minus = up (^LT, the printer's own label top: nothing is cut off the picture)."""
     img = img.convert("1")
     w, h = img.size
     row = (w + 7) // 8
@@ -333,8 +351,9 @@ def zpl(img, copies=1, ink=0.0):
         md = 0
     # ^MNY: labels with a gap between them; the printer finds each gap with its sensor and starts every label there,
     # instead of counting ^LL dots from the first one (which slides the print a little further on every label).
-    return ("^XA^CI28^MNY%s^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^PQ%d,0,1,Y^XZ"
-            % ("^MD%d" % md if md else "", w, h, total, total, row, raw.hex().upper(), max(1, min(50, int(copies))))).encode("ascii")
+    # ^LT is sent every time (0 too): the printer keeps the last one it was given
+    return ("^XA^CI28^MNY%s^LT%d^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^PQ%d,0,1,Y^XZ"
+            % ("^MD%d" % md if md else "", max(-120, min(120, int(top))), w, h, total, total, row, raw.hex().upper(), max(1, min(50, int(copies))))).encode("ascii")
 
 
 def zpl_picture(data):
@@ -575,7 +594,8 @@ def print_tail(label, printer="", copies=1, dx=0.0, dy=0.0, flip=False, kind="au
     if zebra:
         res = int(dpi or 0) or dpi_from_name(name) or printer_dpi(name) or 203
         res = min((203, 300, 600), key=lambda v: abs(v - res))
-        send_raw(name, zpl(render_tail(label, res, dx, dy, flip, earring_name, style), copies, ink))
+        # up/down is the printer's job (Dec 2026): moved inside the picture, «مجوهرات» on the top edge was cut off at half a millimetre
+        send_raw(name, zpl(render_tail(label, res, dx, 0, flip, earring_name, style), copies, ink, int(round(dy * res / 25.4))))
         return "zpl"
     res = int(dpi or 0) or printer_dpi(name) or 300
     gdi_print(name, render_tail(label, res, dx, dy, flip, earring_name, style), TAIL["w"], TAIL["h"], copies)
