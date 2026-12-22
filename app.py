@@ -203,7 +203,11 @@ class Api:
         self._app.last_activity = __import__("time").time()     # an update never restarts the program while someone is using it
         try:
             with self._app.lock:
-                return {"ok": True, "data": fn(*a, **k)}
+                try:
+                    return {"ok": True, "data": fn(*a, **k)}
+                except Exception:
+                    self._app.store.db.rollback()     # stopped half way: nothing half-written waits for the next save
+                    raise
         except GoldError as e:
             return {"ok": False, "error": str(e)}
         except Exception as e:
@@ -264,7 +268,17 @@ class Api:
 
     def pw_reset_request(self, username):
         """«نسيت كلمة السر»: the server sends a code to the owner's Telegram."""
-        return self._run(lambda: self._server_post("/api/pos/pw_code", {"username": username}))
+        return self._net(lambda: self._server_post("/api/pos/pw_code", {"username": username}))
+
+    @staticmethod
+    def _net(fn):
+        """A call to the server, outside the program's lock: a slow line never freezes the rest of the program."""
+        try:
+            return {"ok": True, "data": fn()}
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
 
     def pw_reset_finish(self, username, code, new_password):
         def f():
@@ -273,7 +287,7 @@ class Api:
             self._server_post("/api/pos/pw_check", {"username": username, "code": code})
             with self._app.lock:
                 return self._s.reset_password(username, new_password)
-        return self._run(f)
+        return self._net(f)
 
     def features(self):
         try:

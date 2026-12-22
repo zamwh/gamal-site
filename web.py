@@ -316,6 +316,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
         server = self
 
         class H(BaseHTTPRequestHandler):
+            timeout = 75                      # a visitor whose line died never keeps a thread for ever
             server_version = "GM"
             sys_version = ""
 

@@ -247,7 +247,7 @@ async def m():
         check('29 a second press meanwhile says «wait» and sends nothing', 'لسه' in await pg.inner_text('#toast'))
         await pg.wait_for_timeout(800)
         check('30 done: «printed» and the button is back', 'انطبعت 3' in await pg.inner_text('#toast') and not await pg.evaluate("document.body.classList.contains('printing')"))
-        await pg.evaluate("window.__psd=0; window.__psr='printer_unavailable'; doPrint()"); await pg.wait_for_timeout(300)
+        await pg.evaluate("window.__psd=0; window.__psr='printer_unavailable'; directLabel.t=0; doPrint()"); await pg.wait_for_timeout(300)
         check('31 a stopped printer is said plainly; the screen never opens a print window', 'مطفأة' in await pg.inner_text('#toast') and await pg.evaluate("__opened") == 0)
         await pg.evaluate("localStorage.setItem('gm_label', JSON.stringify(Object.assign(lbGet(), {sz:'40x30'})))")
         await pg.evaluate(f"printLabel('{code}', 1)"); await pg.wait_for_timeout(500)

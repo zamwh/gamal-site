@@ -1121,7 +1121,13 @@ async function updNow(){const b=$('updBtn'),s=$('updSt');if(!b||b.dataset.busy)r
   try{const r=await window.pywebview.api.update_now();if(r&&r.ok)d=r.data}catch(e){}
   s.textContent=(UPD_MSG[d.res]||UPD_MSG.error)+(d.r&&d.res!=='ready'&&d.res!=='installer_ready'?' (النسخة '+d.r+')':'');
   if(d.res!=='ready'&&d.res!=='installer_ready'){delete b.dataset.busy;b.style.opacity=''}}
-async function api(m,...a){const r=await window.pywebview.api[m](...a);if(!r.ok){toast(r.error,true);throw r.error}return r.data}
+/* what saves money, a record or paper is done once: the same call again while the first is on its way, or right after it (a nervous
+   double press), is dropped without a word. The same thing on purpose, a moment later, goes through. */
+const ONCE=new Set('create_sale create_purchase debt_pay card_issue card_topup card_adjust save_customer save_supplier supplier_tx add_piece create_set create_user shift_open shift_close close_day stocktake_start stocktake_close confirm_reservation close_reservation void_invoice restock_done set_prices set_piece_status transfer_piece print_label print_invoice sheet_print sheet_save backup_now'.split(' ')),_FLY={};
+async function api(m,...a){const k=ONCE.has(m)?m+JSON.stringify(a):'';if(k&&_FLY[k]>Date.now())throw 'twice';if(k)_FLY[k]=Infinity;
+  let r;try{r=await window.pywebview.api[m](...a)}catch(e){delete _FLY[k];throw e}
+  if(k){if(r.ok)_FLY[k]=Date.now()+1200;else delete _FLY[k]}
+  if(!r.ok){toast(r.error,true);throw r.error}return r.data}
 function toast(t,bad){const e=$('toast');e.textContent=t;e.style.display='block';e.style.borderColor=bad?'var(--bad)':'var(--gold)';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3800)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
@@ -2361,6 +2367,10 @@ async function loadPrinters(){try{const r=await window.pywebview.api.list_printe
   $('prnNote').textContent=t}catch(e){}}
 function lbLoad(){if(!$('lbSz'))return;loadPrinters();if($('devT')&&!lbLoad._s){lbLoad._s=1;devScan()}const o=lbGet();$('lbSz').value=o.sz;$('lbW').value=o.w;$('lbH').value=o.h;$('lbQ').checked=!!o.q;$('lbB').checked=!!o.b;$('lbPr').value=o.pr;$('lbDoc').value=o.doc;$('lbDx').value=o.dx||0;if($('lbInk')){$('lbInk').value=o.ink||0;$('lbInkV').textContent=inkTxt(o.ink)}$('lbDy').value=o.dy||0;$('lbR').checked=!!o.r;if($('lbKind'))$('lbKind').value=o.kind||'auto';if($('lbDpi'))$('lbDpi').value=String(o.dpi||0);$('lbCu').style.display=o.sz==='custom'?'':'none';lbTailRows(o);lbAdjShow();lbLsPreview()}
 const _ls2=loadSettings;loadSettings=async function(){await _ls2();lbLoad()};
+/* «حسابي» for everyone but the owner: his own name and password only, without the shop's settings around it */
+const _ls3=loadSettings;loadSettings=async function(){const me=USER.role!=='owner';$('snav').style.display=me?'none':'';$('usersAdmin').style.display=me?'none':'';
+  if(!me)return _ls3();SPANE='users';document.querySelectorAll('.sp-p').forEach(x=>x.classList.toggle('on',x.dataset.p==='users'));
+  $('myN').value=USER.name||'';$('myU').value=USER.username||'';$('myCP').value='';$('myNP').value=''};
 function tailHTML(l,o){const ty=String(l.type||'');
   return `<div class="label lt"><div class="lti" style="transform:translate(${+o.dx||0}mm,${+o.dy||0}mm)${o.r?' rotate(180deg)':''}"><div class="ltf lq">${o.q===0?'':`<img src="${l.qr}" alt="">`}</div><div class="ltf ld"><span class="lts"><i>مجوهرات</i><b>جمال المشرقي</b></span><b class="ltt">${esc(ty)} · ع${l.karat}</b><b class="ltc">${esc(l.code)}</b><span class="ltw">${+l.weight} جم</span></div></div></div>`}
 function labelHTML(l,price){const o=lbGet();if(o.sz==='tail75')return tailHTML(l,o);const [w,h]=lbDims(o),fs=Math.max(5.5,Math.min(9,h*.34)),qh=h-2,wide=w>=45;
@@ -2400,10 +2410,11 @@ function printFail(r){const m={no_printer:'ما لقيت طابعة حقيقية
   toast(m[r]||m.error,true)}
 async function directLabel(code,n,o,quiet){if(!(window.pywebview&&window.pywebview.api))return false;
   if(document.body.classList.contains('printing')){printFail('busy');return false}
+  if(!quiet&&directLabel.k===code&&Date.now()-directLabel.t<1200)return true;      // a double press is one label
   document.body.classList.add('printing');let r;
   try{const x=await window.pywebview.api.print_label(code,n,{pr:o.pr||'',dx:o.dx||0,dy:o.dy||0,r:o.r||0,kind:o.kind||'auto',dpi:o.dpi||0,ink:o.ink||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0});r=x&&x.ok?x.data:'error'}
   catch(e){r='error'}finally{document.body.classList.remove('printing')}
-  if(r===true){if(!quiet)toast(n>1?'انطبعت '+n+' ملصقات':'انطبع الملصق');return true}
+  if(r===true){directLabel.k=code;directLabel.t=Date.now();if(!quiet)toast(n>1?'انطبعت '+n+' ملصقات':'انطبع الملصق');return true}
   if(r==='not_windows'){toast('الطباعة المباشرة للملصقات تعمل على ويندوز فقط',true);return false}
   printFail(r);return false}
 async function directPrint(a,b,c,d){if(!(window.pywebview&&window.pywebview.api)){window.print();return false}

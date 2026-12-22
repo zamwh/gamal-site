@@ -18,6 +18,7 @@ import time
 import secrets
 import shutil
 import sqlite3
+import threading
 import uuid
 
 APP_NAME = "GamalAlmshrqi"
@@ -215,6 +216,7 @@ class Store:
         os.makedirs(base_dir, exist_ok=True)
         self.path = os.path.join(base_dir, f"{mode}.db")
         fresh = not os.path.exists(self.path)
+        self._io = threading.RLock()
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
@@ -239,12 +241,16 @@ class Store:
             self.db.commit()
 
     # ---- helpers
+    # one reader at a time: two threads running the same query on this one connection take each other's rows (Dec 2026: a visitor's
+    # page that came back empty or as an error once in a while)
     def q(self, sql, args=()):
-        return [dict(r) for r in self.db.execute(sql, args).fetchall()]
+        with self._io:
+            return [dict(r) for r in self.db.execute(sql, args).fetchall()]
 
     def one(self, sql, args=()):
-        r = self.db.execute(sql, args).fetchone()
-        return dict(r) if r else None
+        with self._io:
+            r = self.db.execute(sql, args).fetchone()
+            return dict(r) if r else None
 
     def setting(self, key, default=None):
         r = self.one("SELECT value FROM settings WHERE key=?", (key,))
