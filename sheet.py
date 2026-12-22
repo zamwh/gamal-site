@@ -18,6 +18,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 AR, LAT, MES = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", "label-messiri-700.ttf"
 INK, MUT, GOLD, HEAD, SOFT, RULE = (34, 27, 16), (110, 97, 72), (143, 101, 22), (244, 237, 220), (251, 248, 240), (222, 210, 184)
 W_MM, DPI = 210.0, 200
+STAMP = "*"
 SHOP = "جمال المشرقي للذهب والمجوهرات"
 
 
@@ -125,7 +126,7 @@ def pages(doc, h_mm=297.0):
             cells(p, r, y)
         y += rh
         p.line(L, R, y)
-    need = (17 if doc.get("sum") else 0) + (20 if doc.get("sign") else 0)
+    need = (17 if doc.get("sum") else 0) + (29 if doc.get("sign") else 0)
     if y + need > h_mm - foot:
         p = _Sheet(h_mm)
         out.append(p)
@@ -143,6 +144,11 @@ def pages(doc, h_mm=297.0):
         n = len(doc["sign"])
         cw = (R - L) / n
         for i, a in enumerate(doc["sign"]):
+            if a == STAMP:                             # the shop's stamp in the place of its signature
+                import invoice_render
+                lay = invoice_render.stamp_image(doc.get("day") or "", int(25 * p.k))
+                p.img.paste(lay, (int((R - cw * (i + .5)) * p.k - lay.width / 2), int((y + 15) * p.k - lay.height / 2)), lay)
+                continue
             p.line(R - cw * (i + 1) + 8, R - cw * i - 8, y + 13, (168, 154, 124), .25)
             p.text(a, R - cw * (i + 1), R - cw * i, y + 13.5, y + 19, 3.1, "center", MUT)
     for i, q in enumerate(out):

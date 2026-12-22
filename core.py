@@ -279,7 +279,8 @@ class Store:
         "invoice_items": [("std_making", "REAL"), ("making_discount", "REAL NOT NULL DEFAULT 0"), ("resize", "REAL NOT NULL DEFAULT 0"),
                           ("outside", "INTEGER NOT NULL DEFAULT 0")],
         "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0"), ("pay_currency", "TEXT"), ("pay_foreign", "REAL"),
-                     ("outside", "REAL NOT NULL DEFAULT 0")],
+                     ("outside", "REAL NOT NULL DEFAULT 0"),
+                     ("cash_in", "REAL"), ("cash_out", "REAL"), ("voided_at", "TEXT")],      # what really moved in the drawer (ops.drawer)
     }
 
     def _migrate(self):
@@ -1373,8 +1374,8 @@ class Store:
         self.db.execute("DELETE FROM scrap_lots WHERE invoice_id=?", (inv["id"],))
         for x in self.q("SELECT piece_id FROM exchanges WHERE invoice_id=?", (inv["id"],)):
             self.db.execute("UPDATE pieces SET status='sold', updated_at=? WHERE id=? AND status='available'", (now(), x["piece_id"]))
-        self.db.execute("UPDATE invoices SET status='void', void_reason=?, voided_by=? WHERE id=?",
-                        (reason, uid, inv["id"]))
+        self.db.execute("UPDATE invoices SET status='void', void_reason=?, voided_by=?, voided_at=? WHERE id=?",
+                        (reason, uid, now(), inv["id"]))
         self.log(uid, "invoice_void", "invoice", inv["id"], {"number": number, "reason": reason})
         self.db.commit()
         import cards

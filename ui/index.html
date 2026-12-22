@@ -618,7 +618,8 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
 .day-d{font:700 17px Plex;color:var(--gold2)}.day-d.late{color:var(--bad)}.day-k .rp-k b small,.su-k b small{display:inline;font-size:13px;color:var(--mut)}
 .day-st{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}.day-st div{padding:11px 20px;border-radius:18px;background:var(--glass);border:1px solid var(--line);color:var(--mut)}
 .day-st b{display:block;font:700 19px Plex}.day-st small{font-size:13.5px}.day-st .now{background:var(--gg);color:var(--ggt);box-shadow:var(--ggsh);border-color:transparent}.day-st .dn{border-color:var(--ok);color:var(--ok)}
-.day-b{padding:18px 26px 22px}.day-b h2{font-size:25px;margin:0 0 4px}.day-b p{font-size:16.5px;margin:4px 0 8px}.day-k .rp-k{padding:11px 18px}.day-go{display:block;width:100%;padding:18px!important;font-size:20px!important;margin-top:8px}.day-in{font:700 22px Plex!important;height:58px}.day-df{font-weight:700;min-height:26px}
+.day-b{padding:18px 26px 22px}.day-b h2{font-size:25px;margin:0 0 4px}.day-b p{font-size:16.5px;margin:4px 0 8px}.day-k .rp-k{padding:11px 18px}.day-w{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,42%);gap:26px;align-items:start;margin:6px 0 8px}.day-w .l>div{display:flex;justify-content:space-between;padding:5px 2px;border-bottom:1px solid var(--line);font-size:15.5px}.day-w .l b{font-variant-numeric:tabular-nums}.day-w .t{background:rgba(214,168,78,.16);border-radius:16px;display:flex;align-items:baseline;justify-content:center;gap:10px;padding:9px}.day-w label{margin:6px 0 3px}.day-w .day-df{margin:3px 0 0}.day-w .t b{font:700 29px Plex;color:var(--gold2)}.day-w .t small{color:var(--mut);font-size:13.5px}
+.day-go{display:block;width:100%;padding:18px!important;font-size:20px!important;margin-top:8px}.day-in{font:700 22px Plex!important;height:58px}.day-df{font-weight:700;min-height:26px}
 .su-w{display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;align-items:start}.su-l{padding:14px}.su-t{padding:14px 6px 12px}.su-t small{display:block;color:var(--mut);font-size:13px}.su-t b{font:700 22px/1.45 Plex;color:var(--gold2)}.su-t b small{display:inline}
 .su-i{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:right;padding:12px 14px;margin-top:8px;border-radius:16px;border:1px solid var(--line);background:var(--glass2);color:var(--txt);font-family:Plex;cursor:pointer;align-items:center}.su-i b{font-size:16px}.su-i span{font:700 14.5px/1.5 Plex;text-align:left;grid-row:span 2}.su-i small{color:var(--mut);font-size:12.5px}.su-i.on,.rp-d.on{border-color:var(--gold);background:rgba(214,168,78,.2)}
 .su-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0}.su-k div{padding:13px 16px;border-radius:16px;background:rgba(127,127,127,.06)}.su-k .m{background:rgba(214,168,78,.16)}.su-k small{display:block;color:var(--mut);font-size:13px}.su-k b{font:700 21px Plex;white-space:nowrap}#appv.ai-on .su-k b{font-size:18px}.su-k .m b{color:var(--gold2)}
@@ -842,6 +843,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
         <div id="buyLines"></div>
         <button class="btn sm" onclick="addBuyLine()">+ قطعة</button>
         <div class="row" style="margin-top:16px"><div class="sp"></div><div class="mut">الإجمالي:</div><b class="gold-t" style="font-size:24px" id="btotal">0</b></div>
+        <div class="row" style="margin-top:12px"><label style="margin:0">دفعنا للبائع</label><div class="bseg" id="buyM" data-v="drawer"><button type="button" class="on" onclick="paySegSet(this,'drawer')">من الدرج</button><button type="button" onclick="paySegSet(this,'other')">من خارج الدرج أو تحويل</button></div></div>
         <button class="btn gold" id="buySave" style="margin-top:10px" onclick="doBuy()">حفظ السند وطباعته</button>
         <p class="mut" style="font-size:13px">"كسر" يدخل مخزون الكسر بالوزن. "قطعة نظيفة" تدخل كقطعة بملصق جديد بتصنيف كسر نظيف، وتكلفة الجرام تُحفظ لحماية هامش الربح.</p>
       </div>
@@ -1379,9 +1381,9 @@ document.addEventListener('click',e=>{const s=e.target.closest('#cpay span');if(
 let SELLING=false;
 async function checkout(){if(!CART.length||SELLING)return;SELLING=true;$('sellBtn').disabled=true;
   try{const items=CART.map(c=>c.outside?{weighed:{outside:true,type:c.title,weight:c.weight,amount:c.amount}}:c.weighed?{weighed:{type:c.wtype,weight:c.weight,karat:21,making_mode:c.mode,making_value:c.mv,note:c.note}}:{code:c.code,making:c.mv<c.std?c.mv:null,resize:c.rz||0});
-    const inv=await api('create_sale',{items,customer_name:$('cn').value,customer_phone:$('cp').value,pay_method:PAY});
+    const inv=await api('create_sale',{items,customer_name:$('cn').value,customer_phone:$('cp').value,pay_method:PAY,cash_part:PAY==='mixed'?CASH_PART:null});
     CART=[];OPEN=-1;setCust('','',true);toast('تمت الفاتورة '+inv.number);printInvoice(inv,true);loadSale()}
-  catch(e){}finally{SELLING=false;renderCart()}}
+  catch(e){}finally{SELLING=false;CASH_PART=null;renderCart()}}
 /* gold brought from another shop (Dec 2026): the seller types the name, the weight and the whole amount. The customer's
    invoice reads like any other; the money is the other shop's, so it stays out of our sales and out of the drawer. */
 function outsideModal(){if(!INFO.prices)return toast('أدخل سعر اليوم أولاً',true);
@@ -1429,7 +1431,8 @@ async function idScan(){if(IDBUSY)return;IDBUSY=true;idDraw();try{IDC=await api(
 async function idTurn(){try{IDC=await api('id_turn')}catch(e){}idDraw()}
 async function idDrop(){IDC=null;idDraw();try{await api('id_clear')}catch(e){}}
 async function doBuy(){if(IDBUSY)return toast('لحظة، السكانر لسه يمسح الهوية',true);const items=[...document.querySelectorAll('#buyLines>div')].map(d=>({type:d.querySelector('.bt').value,karat:+d.querySelector('.bk').value,weight:+d.querySelector('.bw').value,gram_price:+d.querySelector('.bg').value||null,as_scrap:d.querySelector('.bs').value==='1'})).filter(i=>i.weight>0);
-  const inv=await api('create_purchase',{items,customer_name:$('bn').value,customer_phone:$('bp').value,customer_id_note:$('bi').value,id_token:IDC?IDC.token:''});
+  const inv=await api('create_purchase',{items,customer_name:$('bn').value,customer_phone:$('bp').value,customer_id_note:$('bi').value,id_token:IDC?IDC.token:'',paid_from:paySegV('buyM','drawer')});
+  if(inv.cash_out!=null&&inv.cash_out>0)toast('الدرج فيه '+fmt(inv.cash_out)+' بس، والباقي '+fmt(inv.total-inv.cash_out)+' انحسب من خارج الدرج');paySegSet($('buyM').querySelector('button'),'drawer');
   IDC=null;idDraw();if(inv.id_failed)toast('انحفظ السند لكن صورة الهوية ما انحفظت',true);
   $('buyLines').innerHTML='';addBuyLine();['bn','bp','bi'].forEach(i=>$(i).value='');buyTotal();toast('تم السند '+inv.number);printInvoice(inv,true)}
 
@@ -1939,6 +1942,17 @@ function dropHeld(i){const a=heldGet();a.splice(i,1);heldSet(a);showHeld()}
 function cancelCart(){if(!CART.length)return;if(!confirm('إلغاء الفاتورة الحالية؟'))return;CART=[];OPEN=-1;setCust('','',true);renderGrid();renderCart()}
 /* pay F2 */
 let PAY_CUR='YER',PAY_FX=0;
+/* «نقد وتحويل»: how much of it is cash, so the drawer comes out right */
+let CASH_PART=null;
+function mixModal(){window._payOpen=false;const t=+(($('payBig')||$('ctotal')).textContent.replace(/[^0-9]/g,'')||0);window._mixT=t;
+  modal(`<h2>نقد وتحويل</h2><p class="mut">الإجمالي ${fmt(t)} ر.ي</p><label>كم منها نقداً؟</label><input id="mxC" type="number" class="day-in" oninput="$('mxR').textContent=fmt(Math.max(0,window._mixT-(+this.value||0)))" onkeydown="if(event.key==='Enter')mixGo()"><p>الباقي تحويل: <b id="mxR" class="gold-t">${fmt(t)}</b> ر.ي</p>
+  <div class="row" style="margin-top:12px"><button class="btn gold" style="flex:1" onclick="mixGo()">تأكيد الدفع</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`);setTimeout(()=>$('mxC').focus(),40)}
+function mixGo(){const c=+$('mxC').value;if($('mxC').value===''||c<0)return toast('اكتب كم منها نقداً',true);if(c>window._mixT)return toast('النقد أكبر من الإجمالي',true);PAY='mixed';CASH_PART=c;closeModal();checkout()}
+/* a small choice of how the money came: cash goes into the drawer, a transfer does not */
+const paySeg=(id,a)=>`<div class="bseg" id="${id}" data-v="${a[0][0]}">${a.map((x,i)=>`<button type="button" class="${i?'':'on'}" onclick="paySegSet(this,'${x[0]}')">${x[1]}</button>`).join('')}</div>`;
+function paySegSet(b,v){b.parentElement.dataset.v=v;b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}
+const paySegV=(id,d)=>$(id)?$(id).dataset.v:d;
+const CASH_TR=[['cash','نقداً'],['transfer','تحويل']];
 function payOK(){if(PAY_CUR!=='YER'&&!(PAY_FX>0)){toast('اكتب المبلغ اللي دفعه بال'+(PAY_CUR==='SAR'?'ريال السعودي':'دولار'),true);const f=$('payFxA');if(f)f.focus();return false}return true}
 function payCur(c){PAY_CUR=c;document.querySelectorAll('#payCur span').forEach((x,i)=>x.classList.toggle('on',['YER','SAR','USD'][i]===c));
   const f=$('payFx');if(f){f.style.display=c==='YER'?'none':'';$('payFxL').textContent='المبلغ المدفوع بال'+(c==='SAR'?'ريال السعودي':'دولار');if(c!=='YER')setTimeout(()=>$('payFxA').focus(),30)}}
@@ -1949,10 +1963,10 @@ function payModal(){if(!CART.length)return toast('الفاتورة فاضية',t
   <div id="payFx" class="pfx" style="${PAY_CUR==='YER'?'display:none':''}"><label id="payFxL">المبلغ المدفوع بالعملة</label><input id="payFxA" type="number" step="0.01" placeholder="كم دفع؟" value="${PAY_FX||''}" oninput="PAY_FX=+this.value||0" onkeydown="if(event.key==='Enter')event.preventDefault()"><small class="mut">احسبها أنت باليمني، الإجمالي فوق باليمني</small></div>
   <div id="payTrade" class="ptr"></div>
   <div id="payExch" class="ptr"></div>
-  <div class="grid g3" id="payBtns">${[['cash','نقداً','1'],['transfer','تحويل','2'],['mixed','نقد وتحويل','3']].map(x=>`<button class="btn ${x[0]==='cash'?'gold':''}" style="padding:22px 0;font-size:18px" onclick="if(!payOK())return;PAY='${x[0]}';closeModal();checkout()">${x[1]} <span class="kbd">${x[2]}</span></button>`).join('')}</div>
+  <div class="grid g3" id="payBtns">${[['cash','نقداً','1'],['transfer','تحويل','2'],['mixed','نقد وتحويل','3']].map(x=>`<button class="btn ${x[0]==='cash'?'gold':''}" style="padding:22px 0;font-size:18px" onclick="if(!payOK())return;PAY='${x[0]}';if(PAY==='mixed')return mixModal();closeModal();checkout()">${x[1]} <span class="kbd">${x[2]}</span></button>`).join('')}</div>
   <p class="mut" style="font-size:13px;margin-top:12px">Enter = نقداً · بعد الدفع تنطبع الفاتورة تلقائياً.</p>`);window._payOpen=true;payTradeInit();payExchDraw()}
 document.addEventListener('keydown',e=>{
-  if(window._payOpen&&$('mbg').style.display==='flex'&&$('modal').textContent.startsWith('الدفع')&&!(/^(INPUT|SELECT|TEXTAREA)$/.test((e.target&&e.target.tagName)||'')&&$('modal').contains(e.target))){if(e.key==='4'){e.preventDefault();window._payOpen=false;creditModal();return}const m={Enter:'cash','1':'cash','2':'transfer','3':'mixed'}[e.key];if(m){e.preventDefault();if(!payOK())return;PAY=m;closeModal();window._payOpen=false;checkout();return}}
+  if(window._payOpen&&$('mbg').style.display==='flex'&&$('modal').textContent.startsWith('الدفع')&&!(/^(INPUT|SELECT|TEXTAREA)$/.test((e.target&&e.target.tagName)||'')&&$('modal').contains(e.target))){if(e.key==='4'){e.preventDefault();window._payOpen=false;creditModal();return}const m={Enter:'cash','1':'cash','2':'transfer','3':'mixed'}[e.key];if(m){e.preventDefault();if(!payOK())return;PAY=m;if(m==='mixed'){mixModal();return}closeModal();window._payOpen=false;checkout();return}}
   if(!$('v-sale').classList.contains('on')||$('mbg').style.display==='flex')return;
   const k={F1:()=>{setMode('code');$('scan').focus()},F2:payModal,F3:pickCustomer,F4:holdCart,F5:showHeld,F8:discountAll,F9:payModal}[e.key];
   if(k){e.preventDefault();e.stopImmediatePropagation();k()}},true);
@@ -2112,15 +2126,17 @@ async function loadDay(){let d;try{d=await api('day_status')}catch(e){return}win
   const cntDone=d.count_missing?`<span class="bad-t">ناقص ${d.count_missing}</span>`:'كله موجود';
   const body=st===1?`<h2>الجرد</h2><p>${d.count==='open'?`الجرد مفتوح، انمسح <b>${cn}</b>. كمّل المسح، ولما تنهيه ترجع هنا لحالك.`:'امسح كل القطع الموجودة بالقارئ، ولما تنهي الجرد ترجع هنا لحالك.'}</p>
       <button class="btn gold day-go" onclick="dayCount()">${d.count==='open'?'كمّل الجرد المفتوح':'ابدأ الجرد'}</button>`
-    :st===2?`<h2>عدّ الدرج</h2><p>المفروض في الدرج <b>${fmt(d.expected_cash)} ر.ي</b>${d.outside>0?` · انسحب لمحل آخر ${fmt(d.outside)} ر.ي (مخصوم من المفروض)`:''}</p>
-      <div class="grid g2"><div><label>كم لقيت في الدرج؟</label><input id="cdC" type="number" class="day-in" oninput="dayDiff()"></div><div><label>كلمة سر المدير</label><input id="cdP" type="password" class="day-in" autocomplete="off" onkeydown="if(event.key==='Enter')cdCash()"></div></div><p id="cdD" class="day-df"></p>
-      <button class="btn gold day-go" onclick="cdCash()">اعتماد المبلغ وإغلاق الوردية</button>`
+    :st===2?`<h2>عدّ الدرج</h2>${drawerBox(d,`<div><label>كم لقيت في الدرج؟</label><input id="cdC" type="number" class="day-in" oninput="dayDiff()"></div><p id="cdD" class="day-df"></p><div><label>كلمة سر المدير</label><input id="cdP" type="password" class="day-in" autocomplete="off" onkeydown="if(event.key==='Enter')cdCash()"></div>
+      <button class="btn gold day-go" onclick="cdCash()">اعتماد وإغلاق الوردية</button>`)}`
     :st===3?`<h2>إقفال اليوم</h2><p>يوصل التقرير لصاحب المحل في تليجرام، وتنحفظ نسخة احتياطية.</p><button class="btn gold day-go" id="cdGo" onclick="cdFinish()">إقفال اليوم وإرسال التقرير</button>`
     :`<h2 class="ok-t">انقفل اليوم</h2>${(window._dayLines||[]).length?window._dayLines.map(l=>`<p>${esc(l.replace(/[\u2705\u26a0\ufe0f]/g,'').trim())}</p>`).join(''):'<p>انرسل التقرير وانحفظت النسخة الاحتياطية. افتح وردية جديدة لما تبدأ البيع.</p>'}`;
   $('dayBox').innerHTML=`<div class="vh"><h2>نهاية اليوم</h2><span class="day-d ${late?'late':''}">${late?'تقفل يوم ':''}${dayName(d.day)}</span></div>
-    <div class="rp-kpis day-k">${[['المبيعات',fmt(d.sales_amount)+' <small>ر.ي</small>'],['الجرامات',(+d.grams||0).toFixed(2)+' <small>جم</small>'],['الفواتير',d.sales_n],['سندات شراء الذهب',d.buys_n]].map(x=>`<div class="glass rp-k"><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>
+    <div class="rp-kpis day-k"${st===2?' style="display:none"':''}>${[['المبيعات',fmt(d.sales_amount)+' <small>ر.ي</small>'],['الجرامات',(+d.grams||0).toFixed(2)+' <small>جم</small>'],['الفواتير',d.sales_n],['سندات شراء الذهب',d.buys_n]].map(x=>`<div class="glass rp-k"><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>
     <div class="day-st">${tab(1,'الجرد',(cn?cn+' · ':'')+cntDone)}${tab(2,'عدّ الدرج',dr)}${tab(3,'الإقفال والتقرير','تم')}</div><div class="glass card day-b">${body}</div>`;
   if(st===2)setTimeout(()=>{if($('cdC'))$('cdC').focus()},60)}
+function drawerBox(d,form){const w=d.drawer||{},L=[['بداية الدرج',w.opening],['بيع نقداً',w.sales],['مقدم الآجل والنقد من المختلط',w.part],['سداد ديون',w.debts],['بطاقات',w.cards],['شراء ذهب',w.buys],['فواتير ملغاة من وردية سابقة',w.voids]].filter((x,i)=>i<2||x[1]);
+  return `<div class="day-w"><div><div class="l">${L.map(x=>`<div><span>${x[0]}</span><b class="${x[1]<0?'bad-t':''}">${x[1]<0?'− ':''}${fmt(Math.abs(x[1]||0))}</b></div>`).join('')}</div>${[d.outside>0?`انسحب لمحل آخر ${fmt(d.outside)} ر.ي، وهو مخصوم من المفروض.`:'',w.buys_other>0?`شراء ذهب بمبلغ ${fmt(w.buys_other)} ر.ي اندفع من خارج الدرج، وما ينحسب هنا.`:'',(w.foreign||[]).length?`داخل المبلغ عملة أجنبية: ${w.foreign.map(x=>fmt(x.amount)+' '+(x.cur==='SAR'?'سعودي':'دولار')).join('، ')}، محسوبة باليمني.`:''].filter(Boolean).map(x=>`<p class="mut" style="font-size:14px">${x}</p>`).join('')}</div>
+    <div><div class="t"><small>المفروض في الدرج</small><b>${fmt(d.expected_cash)}</b><small>ريال يمني</small></div>${form}</div></div>`}
 function dayCount(){window._closingDay=1;const open=window._day&&window._day.count==='open';go('count');if(!open)setTimeout(startCount,300)}
 function dayDiff(){const v=$('cdC').value,e=$('cdD');if(v===''){e.textContent='';return}const x=+v-(window._day.expected_cash||0);e.className='day-df '+(Math.abs(x)<1?'ok-t':'bad-t');e.textContent=Math.abs(x)<1?'الدرج مطابق':(x>0?'زيادة ':'عجز ')+fmt(Math.abs(x))+' ر.ي'}
 async function cdCash(){const c=$('cdC').value,pw=$('cdP').value;if(c===''){$('cdC').focus();return toast('اكتب المبلغ المعدود',true)}if(!pw){$('cdP').focus();return toast('اكتب كلمة سر المدير',true)}
@@ -2173,8 +2189,8 @@ async function custOpen(phone,focus){if(!$('v-cust').classList.contains('on')){g
   $('cuPane').innerHTML=`<div class="cu-hd"><div class="cu-av">${esc((d.name||'?')[0])}</div><div style="flex:1;min-width:0"><h2>${esc(d.name||'بدون اسم')}</h2><small>${esc(d.phone||phone)}</small></div>
       <button class="ai-hb cu-back" onclick="custClose()" title="رجوع للقائمة"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><button class="ai-hb" onclick="custClose()" title="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="cu-owe ${d.owed>0?'bad':''}"><small>عليه الآن</small><b>${fmt(d.owed||0)}</b> <span class="mut">ر.ي</span>${d.owed>0&&due?`<small>آخر يوم للسداد ${esc(due)}${late?' · <b style="font-size:13px;color:#c0453a">متأخر</b>':''}</small>`:d.owed>0?'':'<small>ما عليه شي</small>'}</div>
-    ${d.owed>0?`<div class="row" style="margin-top:10px"><input id="acA" type="number" placeholder="المبلغ المسدد" style="flex:1;min-width:120px"><input id="acN" placeholder="ملاحظة (اختياري)" style="flex:1;min-width:120px"></div><button class="btn gold" style="width:100%;margin-top:8px" onclick="payDebt()">سداد وطباعة سند القبض</button>`:''}
-    <div class="row" style="margin-top:10px"><button class="btn sm" onclick="$('print').innerHTML=stmtHTML(window._acct);doPrint()">طباعة الكشف</button><button class="btn sm" onclick="editCustomer('${phone}','${esc(nm)}')">تعديل البيانات</button><button class="btn sm" onclick="aiOpenInvList('${phone}','')">في شاشة الفواتير</button></div>
+    ${d.owed>0?`<div class="row" style="margin-top:10px"><input id="acA" type="number" placeholder="المبلغ المسدد" style="flex:1;min-width:120px"><input id="acN" placeholder="ملاحظة (اختياري)" style="flex:1;min-width:120px"></div><div style="margin-top:8px">${paySeg('acM',CASH_TR)}</div><button class="btn gold" style="width:100%;margin-top:8px" onclick="payDebt()">سداد وطباعة سند القبض</button>`:''}
+    <div class="row" style="margin-top:10px"><button class="btn sm" onclick="sheetOpen('customer',{phone:'${phone}'},'كشف حساب عميل')">كشف الحساب</button><button class="btn sm" onclick="editCustomer('${phone}','${esc(nm)}')">تعديل البيانات</button><button class="btn sm" onclick="aiOpenInvList('${phone}','')">في شاشة الفواتير</button></div>
     <h3 id="cuInvH">الفواتير (${inv.length})</h3>${inv.slice(0,30).map(r=>`<div class="cu-it"><span class="n">${esc(r.number)}</span><span class="w">${esc((r.created_at||'').slice(0,16))}</span><span class="v">${fmt(r.total)}</span><button class="btn sm" onclick="api('invoice','${r.number}').then(printInvoice)">عرض</button></div>`).join('')||'<p class="mut">ما فيه فواتير</p>'}
     <h3>حركات الحساب</h3>${(d.lines||[]).slice().reverse().slice(0,30).map(l=>`<div class="cu-it"><span class="n">${esc((l.ts||'').slice(0,10))}</span><span class="w">${esc(l.note||'')}${l.due?' · موعد '+esc(l.due):''}</span><span class="v" style="${l.amount<0?'color:#2e9e5b':''}">${l.amount>0?'+':''}${fmt(l.amount)}</span>${l.voucher?`<button class="btn sm" onclick="printVoucher('${l.voucher}')">السند</button>`:''}</div>`).join('')||'<p class="mut">لا توجد حركات</p>'}`;
   $('cuWrap').classList.add('open');$('cuPane').scrollTop=0;
@@ -2218,21 +2234,21 @@ let CK_KIND='gift';
 function issueCard(){if(!canCards())return toast('إصدار البطاقات للمدير فقط',true);CK_KIND='gift';
   modal(`<h2>بطاقة جديدة</h2><div class="pills" id="ckK" style="margin:8px 0"><span data-v="gift" class="on" onclick="ckKind('gift')">بطاقة هدية</span><span data-v="vip" onclick="ckKind('vip')">بطاقة VIP</span></div>
   <label>رقم البطاقة <span class="mut">(قرّب البطاقة من القارئ وينكتب الرقم لحاله)</span></label><input id="ckU" style="direction:ltr;text-align:right" placeholder="قرّب البطاقة..." onkeydown="if(event.key==='Enter'){event.preventDefault();$(CK_KIND==='vip'?'ckN':'ckA').focus()}">
-  <div id="ckGift"><label>مبلغ الهدية (ر.ي)</label><input id="ckA" type="number" placeholder="0"><label>اسم صاحب الهدية (اختياري)</label><input id="ckH"></div>
+  <div id="ckGift"><label>مبلغ الهدية (ر.ي)</label><input id="ckA" type="number" placeholder="0"><label>كيف اندفعت؟</label>${paySeg('ckM',[...CASH_TR,['free','هدية من المحل']])}<label>اسم صاحب الهدية (اختياري)</label><input id="ckH"></div>
   <div id="ckVip" style="display:none"><label>الاسم</label><input id="ckN"><label>الجوال</label><input id="ckP" style="direction:ltr;text-align:right"><label>نسبة الخصم من المصنعية %</label><input id="ckD" type="number" value="10"></div>
   <div class="row" style="margin-top:14px"><button class="btn gold" onclick="saveCard()">إصدار</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`);setTimeout(()=>$('ckU').focus(),40)}
 function ckKind(k){CK_KIND=k;document.querySelectorAll('#ckK span').forEach(x=>x.classList.toggle('on',x.dataset.v===k));$('ckGift').style.display=k==='gift'?'':'none';$('ckVip').style.display=k==='vip'?'':'none'}
 async function saveCard(){const v=CK_KIND==='vip';
-  const d=v?{kind:'vip',uid:$('ckU').value,holder_name:$('ckN').value,holder_phone:$('ckP').value,discount_pct:+$('ckD').value}:{kind:'gift',uid:$('ckU').value,amount:+$('ckA').value,holder_name:$('ckH').value};
+  const d=v?{kind:'vip',uid:$('ckU').value,holder_name:$('ckN').value,holder_phone:$('ckP').value,discount_pct:+$('ckD').value}:{kind:'gift',uid:$('ckU').value,amount:+$('ckA').value,holder_name:$('ckH').value,method:paySegV('ckM','cash')};
   const c=await api('card_issue',d);closeModal();toast('تم إصدار البطاقة '+c.number);loadCards()}
 async function cardView(u){const c=await api('card_lookup',u);window._ck=c;
   const KH={issue:'إصدار',topup:'شحن',spend:'دفع',refund:'استرجاع',adjust:'تعديل'};
   modal(`<h2>${esc(c.number)} · ${CKIND[c.kind]}</h2><p class="mut">${esc(c.holder_name||'')} ${esc(c.holder_phone||'')}</p>
   <div style="font:700 30px Plex;margin:6px 0 12px" class="gold-t">${c.kind==='vip'?c.discount_pct+'% خصم على المصنعية':fmt(c.balance)+' <small style="font-size:14px">ر.ي رصيد</small>'}</div>
-  ${c.kind==='gift'?`<div class="row"><input id="ckT" type="number" placeholder="مبلغ الشحن" style="width:160px"><button class="btn gold" onclick="topCard()">شحن الرصيد</button>${USER.role==='owner'?'<button class="btn" onclick="adjCard()">تصحيح الرصيد</button>':''}</div>`:''}
+  ${c.kind==='gift'?`<div class="row"><input id="ckT" type="number" placeholder="مبلغ الشحن" style="width:160px">${paySeg('ckTM',CASH_TR)}<button class="btn gold" onclick="topCard()">شحن الرصيد</button>${USER.role==='owner'?'<button class="btn" onclick="adjCard()">تصحيح الرصيد</button>':''}</div>`:''}
   <div class="row" style="margin-top:10px">${canCards()?`<button class="btn ${c.status==='active'?'red':'gold'}" onclick="stCard('${c.status==='active'?'blocked':'active'}')">${c.status==='active'?'إيقاف البطاقة (ضاعت)':'إعادة تفعيل'}</button>`:''}<button class="btn" onclick="closeModal()">إغلاق</button></div>
   <table style="margin-top:12px"><tr><th>التاريخ</th><th>العملية</th><th>المبلغ</th><th>الرصيد بعدها</th><th>الفاتورة</th></tr>${(c.history||[]).map(h=>`<tr><td class="mut">${esc(h.ts)}</td><td>${KH[h.kind]||h.kind}</td><td>${fmt(h.amount)}</td><td>${fmt(h.balance_after)}</td><td>${esc(h.invoice||'')}</td></tr>`).join('')||'<tr><td class="mut" colspan="5">لا توجد حركات</td></tr>'}</table>`)}
-async function topCard(){const a=+$('ckT').value;if(!(a>0))return toast('اكتب مبلغ الشحن',true);await api('card_topup',window._ck.uid,a);toast('تم الشحن');cardView(window._ck.uid);loadCards()}
+async function topCard(){const a=+$('ckT').value;if(!(a>0))return toast('اكتب مبلغ الشحن',true);await api('card_topup',window._ck.uid,a,'',paySegV('ckTM','cash'));toast('تم الشحن');cardView(window._ck.uid);loadCards()}
 async function stCard(st){await api('card_status',window._ck.uid,st);toast(st==='blocked'?'تم إيقاف البطاقة':'تم تفعيل البطاقة');closeModal();loadCards()}
 async function adjCard(){const b=prompt('الرصيد الصحيح للبطاقة');if(b===null)return;const n=prompt('سبب التصحيح');if(!n)return;await api('card_adjust',window._ck.uid,+b,n);cardView(window._ck.uid);loadCards()}
 /* in the sale: scanning a card attaches it to the open invoice */
@@ -2271,6 +2287,8 @@ function thInv(inv){const sale=inv.kind==='sale';const disc=(inv.items||[]).redu
   ${inv.card_paid?`<div class="thr"><span>من بطاقة الهدية ${esc(inv.card_number||'')}</span><span>${fmt(inv.card_paid)}</span></div>`:''}${inv.debt_rest?`<div class="thr"><b>المتبقي دين عليه</b><b>${fmt(inv.debt_rest)}</b></div>`:''}
   <div class="thc"><img class="thqr" src="${inv.qr}" alt=""><small>${inv.cert?'امسح لشهادة القطعة':'امسح للتحقق من الفاتورة'}</small></div>${sale?'<div class="thw">البيع نهائي ولا يوجد إرجاع أو استبدال.</div>':''}${inv.status==='void'?'<div class="thc"><b>ملغاة</b></div>':''}</div>`}
 const _ih3=invHTML;invHTML=function(inv){let h=TH()?thInv(inv):_ih3(inv);if(!TH()&&inv.debt_rest)h=h.replace('<div class="igr">',`<div><span>المتبقي دين على العميل</span><b>${fmt(inv.debt_rest)}</b></div><div class="igr">`);return h};
+async function vPrint(no){const st=$('prst');if(PRINT_SIZE!=='a5'){const ok=await doPrint();if(st)st.textContent=ok?'انرسلت للطابعة':'';return ok}
+  if(st)st.textContent='جاري الطباعة…';const ok=await directInvoice(no);if(st)st.textContent=ok?'انرسلت للطابعة':'';return ok}
 function voucherHTML(v){const kind=v.kind==='receipt';const s=v.shop||{};
   if(TH())return `<div class="inv th">${v.demo?'<div class="thc"><b>نسخة تجريبية</b></div>':''}${thHead(v,v.kind_label,v.number)}<div class="thr"><span>التاريخ</span><span>${esc(v.ts)}</span></div><div class="thr"><span>العميل</span><span>${esc(v.name||'—')} ${esc(v.phone)}</span></div><div class="thsep"></div>
     <div class="thr thtot"><span>${kind?'المبلغ المقبوض':'المبلغ المسجل دين'}</span><b>${fmt(v.amount)} ريال</b></div><div class="thw">${esc(v.words)}</div>${v.invoice?`<div class="thr"><span>الفاتورة</span><span>${esc(v.invoice)}</span></div>`:''}${v.note?`<div class="thw">${esc(v.note)}</div>`:''}${v.due?`<div class="thr"><span>موعد السداد</span><b>${esc(v.due)}</b></div>`:''}
@@ -2280,20 +2298,21 @@ function voucherHTML(v){const kind=v.kind==='receipt';const s=v.shop||{};
   <div class="itot" style="min-width:100%"><div class="igr"><span>${kind?'المبلغ المقبوض':'المبلغ المسجل دين على العميل'}</span><b>${fmt(v.amount)} ريال يمني</b></div><div class="iwd">${esc(v.words)}</div>${v.note?`<div class="iwd">${esc(v.note)}</div>`:''}${v.due?`<div><span>آخر موعد للسداد</span><b>${esc(v.due)}</b></div>`:''}<div><span>المتبقي على العميل بعد هذا السند</span><b>${fmt(v.balance_after)} ريال يمني</b></div></div>
   <div class="isig"><div>توقيع العميل<span></span></div><div>توقيع الموظف<span></span></div></div></div>`}
 async function printVoucher(no){const v=await api('voucher',no);$('print').innerHTML=voucherHTML(v);
-  modal(`<h2>${esc(v.kind_label)} ${esc(v.number)}</h2><p>${fmt(v.amount)} ريال · المتبقي على العميل ${fmt(v.balance_after)}</p><div id="prst" class="mut" style="margin:-4px 0 10px"></div><div class="row"><button class="btn gold" onclick="doPrint().then(s=>{$('prst').textContent=s?'انرسلت للطابعة':''})">طباعة</button><button class="btn" onclick="closeModal()">إغلاق</button></div><div class="invprev"><div>${$('print').innerHTML}</div></div>`)}
+  modal(`<h2>${esc(v.kind_label)} ${esc(v.number)}</h2><p>${fmt(v.amount)} ريال · المتبقي على العميل ${fmt(v.balance_after)}</p><div id="prst" class="mut" style="margin:-4px 0 10px"></div><div class="row"><button class="btn gold" onclick="vPrint('${esc(v.number)}')">طباعة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>${PRINT_SIZE==='a5'?`<div class="invprev" style="background:#fff;padding:8px;border-radius:10px"><img id="invPv" alt="" style="display:block;width:100%;height:auto"></div>`:`<div class="invprev"><div>${$('print').innerHTML}</div></div>`}`);
+  if(PRINT_SIZE==='a5'){try{const r=await api('invoice_png',v.number),im=$('invPv');if(im)im.src=r}catch(e){}}}
 function stmtHTML(d){const s=d.shop||{};const rows=d.lines.slice().reverse();
   return `<div class="inv ${TH()?'th':PRINT_SIZE}"><div class="thc"><b class="thn">${esc(s.name||'جمال المشرقي للذهب والمجوهرات')}</b><b>كشف حساب عميل</b></div><div class="thr"><span>العميل</span><b>${esc(d.name||'—')} ${esc(d.phone)}</b></div><div class="thsep"></div>
   <table class="itb"><thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>${rows.map(l=>`<tr><td>${esc((l.ts||'').slice(0,10))}</td><td>${esc(l.note||'')}${l.due?' · موعد السداد '+esc(l.due):''}</td><td>${l.amount>0?fmt(l.amount):''}</td><td>${l.amount<0?fmt(-l.amount):''}</td><td>${fmt(l.running)}</td></tr>`).join('')}</tbody></table>
   <div class="thr thtot"><span>المتبقي على العميل</span><b>${fmt(d.owed)} ريال يمني</b></div></div>`}
 function custAcct(phone){custOpen(phone)}
-async function payDebt(){const a=+$('acA').value;if(!(a>0))return toast('اكتب المبلغ',true);const v=await api('debt_pay',window._acct.phone,a,$('acN').value);toast('تم تسجيل السداد '+v.number);loadCustomers();if($('cuWrap').classList.contains('open'))custOpen(window._acct.phone);bellCount();await printVoucher(v.number);if(AUTO_PRINT){doPrint()}}
+async function payDebt(){const a=+$('acA').value;if(!(a>0))return toast('اكتب المبلغ',true);const v=await api('debt_pay',window._acct.phone,a,$('acN').value,paySegV('acM','cash'));toast('تم تسجيل السداد '+v.number);loadCustomers();if($('cuWrap').classList.contains('open'))custOpen(window._acct.phone);bellCount();await printVoucher(v.number);if(AUTO_PRINT)vPrint(v.number)}
 /* selling on credit from the pay window */
 let CREDIT=null;
 const _pm=payModal;payModal=function(){_pm();const g=document.querySelector('#modal .grid.g3');if(g)g.insertAdjacentHTML('afterend','<button class="btn" id="creditBtn" style="width:100%;margin-top:10px;padding:14px 0;font-size:16px" onclick="creditModal()">آجل (دين على العميل) <span class="kbd">4</span></button>')};
 function creditModal(){const total=+($('ctotal').textContent.replace(/[^0-9]/g,'')||0);
   if(($('cp').value||'').replace(/\D/g,'').length<7){closeModal();toast('البيع الآجل يحتاج جوال العميل، اختره أولاً',true);return pickCustomer()}
   modal(`<h2>بيع آجل</h2><p class="mut">${esc($('cn').value||'')} · ${esc($('cp').value)}</p><div style="font:700 30px Plex" class="gold-t">${fmt(total)} <small style="font-size:14px">ر.ي الإجمالي</small></div>
-  <label>المدفوع الآن (يبقى الباقي دين عليه)</label><input id="crP" type="number" value="0" oninput="$('crR').textContent=fmt(Math.max(0,${total}-(+this.value||0)))"><p>الباقي دين: <b id="crR" style="color:#c0453a">${fmt(total)}</b> ر.ي</p>
+  <label>المدفوع الآن (يبقى الباقي دين عليه)</label><input id="crP" type="number" value="0" oninput="$('crR').textContent=fmt(Math.max(0,${total}-(+this.value||0)))">${paySeg('crM',CASH_TR)}<p>الباقي دين: <b id="crR" style="color:#c0453a">${fmt(total)}</b> ر.ي</p>
   <label>مهلة السداد (بالأيام)</label><div class="crdays" id="crDs">${[7,15,30,60].map(n=>`<span data-n="${n}" onclick="crDays(${n})">${n} يوم</span>`).join('')}<span data-n="0" onclick="crDays(0)">بدون مهلة</span></div>
   <div class="row" style="margin-top:6px;align-items:center"><input id="crD" type="number" min="0" max="3650" value="${DUE_DAYS}" style="width:110px" oninput="crShow()"><span id="crDt" class="mut"></span></div>
   <p class="mut" style="font-size:12.5px;margin:6px 0 0">قبل الموعد بيوم يوصل العميل تذكير بالواتساب، وفي يوم الموعد تجيك قائمة الاتصال على تلجرام.</p>
@@ -2303,8 +2322,8 @@ function crDate(n){const d=new Date();d.setDate(d.getDate()+n);return d.toLocale
 function crShow(){const n=Math.max(0,Math.floor(+$('crD').value||0));$('crDt').textContent=n>0?'آخر موعد: '+crDate(n):'بدون موعد، ما يوصل تذكير';
   document.querySelectorAll('#crDs span').forEach(b=>b.classList.toggle('on',+b.dataset.n===n))}
 function crDays(n){$('crD').value=n;crShow()}
-function creditGo(){const n=Math.max(0,Math.floor(+$('crD').value||0));if(n>3650)return toast('المهلة طويلة جداً',true);DUE_DAYS=n||DUE_DAYS;CREDIT={paid:+$('crP').value||0,days:n};closeModal();window._payOpen=false;checkout()}
-const _api2=api;api=async function(m,...a){if(m==='create_sale'&&CREDIT&&a[0]){a[0].credit=true;a[0].paid_now=CREDIT.paid;a[0].due_days=CREDIT.days||0;a[0].pay_method='credit'}
+function creditGo(){const n=Math.max(0,Math.floor(+$('crD').value||0));if(n>3650)return toast('المهلة طويلة جداً',true);DUE_DAYS=n||DUE_DAYS;CREDIT={paid:+$('crP').value||0,days:n,by:paySegV('crM','cash')};closeModal();window._payOpen=false;checkout()}
+const _api2=api;api=async function(m,...a){if(m==='create_sale'&&CREDIT&&a[0]){a[0].credit=true;a[0].paid_now=CREDIT.paid;a[0].paid_by=CREDIT.by;a[0].due_days=CREDIT.days||0;a[0].pay_method='credit'}
   try{const r=await _api2(m,...a);if(m==='create_sale'&&CREDIT){CREDIT=null;if(r&&r.debt_voucher)toast('سُجّل الدين، المتبقي على العميل '+fmt(r.debt_balance))}return r}catch(e){if(m==='create_sale')CREDIT=null;throw e}};
 
 /* ===== readers (QR / barcode / NFC) and the label printer ===== */

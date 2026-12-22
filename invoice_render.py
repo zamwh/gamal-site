@@ -43,6 +43,38 @@ def _weight_parts(w):
     return str(g), ("%03d" % m if m else "000")
 
 
+def stamp_image(date, size, paper=True):
+    """The shop's round stamp as real ink, `size` dots across, with the day under the name; turned a little like a hand does."""
+    ring = Image.open(STAMP).getchannel("A")
+    n = ring.width
+    if paper:                                        # the same stamp, but a printed paper is not «an electronic invoice»: «معتمد»
+        ring = ring.copy()
+        ring.paste(0, (int(n * .27), int(n * .655), int(n * .73), int(n * .728)))
+        w = label_print._line("معتمد", "label-messiri-700.ttf", LAT, int(n * .062))
+        ring.paste(255, (int(n / 2 - w.width / 2), int(n * .69 - w.height / 2)), w.convert("L").point(lambda v: 255 - v))
+    if date:
+        y, m, dd = (date.split("-") + ["", "", ""])[:3]
+        txt = "%s / %s / %s" % (y, m, dd) if dd else date
+        f = label_print._font(LAT, int(n * .072))            # day / month / year, left to right like the paper
+        ln = Image.new("L", (int(f.getlength(txt)) + 8, int(n * .15)), 255)
+        ImageDraw.Draw(ln).text((4, 4), txt, font=f, fill=0)
+        ln = ln.crop(Image.eval(ln, lambda v: 255 - v).getbbox())
+        if ln.width > n * .36:
+            ln = ln.resize((int(n * .36), max(1, int(ln.height * n * .36 / ln.width))), Image.LANCZOS)
+        ring = ring.copy()
+        ring.paste(255, (int(n / 2 - ln.width / 2), int(n * .585 - ln.height / 2)), ln.point(lambda v: 255 - v))
+    ring = ring.resize((size, size), Image.LANCZOS)
+    # real ink: the pressure is uneven across the stamp (soft patches) and the pad leaves tiny dry specks
+    press = Image.effect_noise((10, 10), 50).resize((size, size), Image.BICUBIC).point(lambda v: 200 + int(v * 55 / 255))
+    grain = Image.effect_noise((size, size), 100).point(lambda v: 255 if v > 18 else 110)
+    alpha = Image.composite(ring, Image.eval(ring, lambda v: int(v * .35)), grain)
+    alpha = ImageChops.multiply(alpha, press)
+    lay = Image.new("RGBA", (size, size), STAMP_INK + (0,))
+    lay.putalpha(alpha)
+    lay = lay.rotate(-8, expand=True, resample=Image.BICUBIC)
+    return lay
+
+
 class _Page:
     def __init__(self, which, dpi):
         self.k = dpi / 72.0
@@ -109,31 +141,18 @@ class _Page:
         """The electronic invoice: the two signature boxes give way to the shop's round stamp, dated the day of the sale."""
         k = self.k * 72 / 300.0                          # the design's own pixels (300 dpi) to this picture's
         self.d.rectangle((38 * k, 1366 * k, 878 * k, 1636 * k), fill=(255, 255, 255))
-        ring = Image.open(STAMP).getchannel("A")
-        n = ring.width
-        if date:
-            y, m, dd = (date.split("-") + ["", "", ""])[:3]
-            txt = "%s / %s / %s" % (y, m, dd) if dd else date
-            f = label_print._font(LAT, int(n * .072))            # day / month / year, left to right like the paper
-            ln = Image.new("L", (int(f.getlength(txt)) + 8, int(n * .15)), 255)
-            ImageDraw.Draw(ln).text((4, 4), txt, font=f, fill=0)
-            ln = ln.crop(Image.eval(ln, lambda v: 255 - v).getbbox())
-            if ln.width > n * .36:
-                ln = ln.resize((int(n * .36), max(1, int(ln.height * n * .36 / ln.width))), Image.LANCZOS)
-            ring = ring.copy()
-            ring.paste(255, (int(n / 2 - ln.width / 2), int(n * .585 - ln.height / 2)), ln.point(lambda v: 255 - v))
-        size = int(330 * k)
-        ring = ring.resize((size, size), Image.LANCZOS)
-        # real ink: the pressure is uneven across the stamp (soft patches) and the pad leaves tiny dry specks
-        press = Image.effect_noise((10, 10), 50).resize((size, size), Image.BICUBIC).point(lambda v: 200 + int(v * 55 / 255))
-        grain = Image.effect_noise((size, size), 100).point(lambda v: 255 if v > 18 else 110)
-        alpha = Image.composite(ring, Image.eval(ring, lambda v: int(v * .35)), grain)
-        alpha = ImageChops.multiply(alpha, press)
-        lay = Image.new("RGBA", (size, size), STAMP_INK + (0,))
-        lay.putalpha(alpha)
-        lay = lay.rotate(-8, expand=True, resample=Image.BICUBIC)
-        cx, cy = 470 * k, 1522 * k
-        self.img.paste(lay, (int(cx - lay.width / 2), int(cy - lay.height / 2)), lay)
+        self._press(date, 330, 470, 1522, False)
+
+    def shop_seal(self, date):
+        """On paper (Dec 2026): the shop's stamp in the place of the seller's signature; the customer still signs in his box."""
+        k = self.k * 72 / 300.0
+        self.d.rectangle((474 * k, 1366 * k, 884 * k, 1636 * k), fill=(255, 255, 255))
+        self._press(date, 284, 680, 1506)
+
+    def _press(self, date, size, cx, cy, paper=True):
+        k = self.k * 72 / 300.0
+        lay = stamp_image(date, int(size * k), paper)
+        self.img.paste(lay, (int(cx * k - lay.width / 2), int(cy * k - lay.height / 2)), lay)
 
     def stamp(self, s, color):
         """A big slanted word across the copy (ملغاة / تجريبية)."""
@@ -217,6 +236,8 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
                 pg.text("يتبع في الصفحة التالية", 168, 408, 299.5, 317, 8, "right")
             if e:
                 pg.seal(date)
+            else:
+                pg.shop_seal(date)
             if inv.get("status") == "void":
                 pg.stamp("ملغاة", (176, 20, 20))
             elif inv.get("demo"):
@@ -257,18 +278,35 @@ class _BuyPage(_Page):
         self.put(BUY_NOTE, 250, self.top + 3, 855, self.top + 17, 9.6, (120, 100, 60))
 
     def put(self, s, x0, y0, x1, y1, px, fill=INK, align="center"):
+        s = str(s).translate({40: 41, 41: 40}) if any("\u0600" <= c <= "\u06ff" for c in str(s)) else s      # brackets in a right-to-left line
         ln = label_print._line(s, AR, LAT, int(px * self.S))
         x = int(x1 * self.S - ln.width) if align == "right" else int(x0 * self.S + ((x1 - x0) * self.S - ln.width) / 2)
         y = int(y0 * self.S + ((y1 - y0) * self.S - ln.height) / 2)
         self.img.paste(Image.new("RGB", ln.size, fill), (x, y), ln.point(lambda v: 255 - v))
 
+    def party(self, name, extra=""):
+        """The line of the name: the name, «المحترم» right after it, then his phone (and the number of his ID)."""
+        S = self.S
+        self.d.rectangle([18 * S, 264 * S, 126 * S, 298 * S], fill=(255, 255, 255))        # the design's own «المحترم», far on the left
+        x, x_min = 1096.0, 392.0                                                            # clear of the barcode
+        parts = [(str(name or "").strip(), 21, INK, 14), ("المحترم", 20, (150, 110, 30), 34), (extra, 16, INK, 0)]
+        for t, px, fill, gap in parts:
+            if not t:
+                continue
+            w = label_print._line(t, AR, LAT, int(px * S)).width / S
+            while px > 10 and x - w < x_min + (0 if t == extra else 330 if px == 21 or len(t) > 9 else 0):
+                px *= .94
+                w = label_print._line(t, AR, LAT, int(px * S)).width / S
+            self.put(t, x - w, 264, x, 298, px, fill, "right")
+            x -= w + gap
+
     def card(self, img):
         """The seller's ID, as large as the room allows, in its own shape."""
         S = self.S
-        room_w, room_h = 600 * S, (848 - (self.top + 22) - 4) * S
+        room_w, room_h = 430 * S, (848 - (self.top + 22) - 4) * S
         k = min(room_w / img.width, room_h / img.height)
         im = img.convert("RGB").resize((max(1, int(img.width * k)), max(1, int(img.height * k))), Image.LANCZOS)
-        x, y = int(548 * S - im.width / 2), int((self.top + 22) * S)
+        x, y = int(636 * S - im.width / 2), int((self.top + 22) * S)          # between the stamp and the contact box
         self.img.paste(im, (x, y))
         self.d.rectangle([x, y, x + im.width - 1, y + im.height - 1], outline=(170, 160, 135), width=2)
 
@@ -294,8 +332,8 @@ def render_purchase(inv, dpi=300, copies=("customer", "shop"), id_img=None):
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
             nx = pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
             pg.barcode(str(inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)
-            pg.text(inv.get("customer_name") or "", 296, 530, 121, 136, 10.5, "right")
-            pg.text(who, 176, 290, 122.5, 136, 7.2, "right")            # clear of the barcode
+            pg.party(inv.get("customer_name"), who)
+            pg.shop_seal(date)
             for r, it in enumerate(chunk):
                 y0, y1 = ROWS[r], ROWS[r + 1]
                 g, m = _weight_parts(it.get("weight"))
@@ -328,6 +366,87 @@ def render_purchase(inv, dpi=300, copies=("customer", "shop"), id_img=None):
             if abs(dpi - 300) > .5:
                 img = img.resize((int(round(PAGE_MM[0] / 25.4 * dpi)), int(round(PAGE_MM[1] / 25.4 * dpi))), Image.LANCZOS)
             out.append(img)
+    return out
+
+
+# ------------------------------------------------------------------ the receipt and the debt vouchers («سند قبض» / «سند دين», Dec 2026)
+class _MoneyPage(_BuyPage):
+    """The same paper again for money alone: no table of pieces, the amount large in its place."""
+
+    def __init__(self, which, title, who):
+        _Page.__init__(self, which, 300)
+        S = self.S = self.img.width / 1240.0
+        white, gold = (255, 255, 255), (150, 110, 30)
+        self.d.rectangle([500 * S, 199.5 * S, 742 * S, 245 * S], fill=white)
+        self.d.rectangle([507 * S, 240.3 * S, 733 * S, 243 * S], fill=(168, 122, 34))
+        self.put(title, 500, 199, 742, 238, 25, (20, 20, 20))
+        self.d.rectangle([1108 * S, 266 * S, 1217 * S, 296 * S], fill=white)
+        self.put(who, 1108, 266, 1212, 296, 15.5, gold, "right")
+        self.d.rectangle([16 * S, 303 * S, 1224 * S, 684.5 * S], fill=white)
+        self.d.rectangle([436 * S, 686 * S, 860 * S, 815 * S], fill=white)      # the thanks and the exchange rule are for pieces
+
+    def frame(self, x0, y0, x1, y1, fill=None, w=2.4):
+        S = self.S
+        self.d.rounded_rectangle([x0 * S, y0 * S, x1 * S, y1 * S], int(12 * S), fill=fill, outline=(190, 146, 40), width=int(w * S))
+
+    def tickbox(self, x, y, label, on):
+        """A choice: its box on the right of the word."""
+        S, k = self.S, 17
+        self.d.rounded_rectangle([(x - k) * S, y * S, x * S, (y + k) * S], int(4 * S), outline=(150, 110, 30), width=int(1.8 * S))
+        if on:
+            self.d.line([((x - k + 3.5) * S, (y + 9) * S), ((x - k + 7.5) * S, (y + 13.5) * S), ((x - 3) * S, (y + 3.5) * S)], fill=INK, width=int(2.6 * S))
+        self.put(label, x - k - 160, y - 4, x - k - 7, y + k + 4, 17, INK, "right")
+
+
+def render_voucher(v, dpi=300, copies=("customer", "shop")):
+    """[pictures] of a receipt (the customer paid some of his debt) or of a debt voucher, on the invoice's paper."""
+    rec = v.get("kind") == "receipt"
+    when = str(v.get("ts") or "")
+    date, time_ = when[:10], when[11:16]
+    if time_:
+        h = int(time_[:2])
+        time_ = "%d:%s %s" % ((h % 12) or 12, time_[3:5], "م" if h >= 12 else "ص")
+    amt, left = float(v.get("amount") or 0), float(v.get("balance_after") or 0)
+    was = left + amt if rec else left - amt
+    gold = (150, 110, 30)
+    out = []
+    for which in copies:
+        pg = _MoneyPage(which, "سند قبض" if rec else "سند دين", "استلمنا من:" if rec else "على العميل:")
+        pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")
+        pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
+        nx = pg.text(str(v.get("number") or ""), 40, 146, 96, 110, 10.5, "right")
+        pg.barcode(str(v.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)
+        pg.party(v.get("name"), ("جوال " + str(v["phone"])) if v.get("phone") else "")
+        pg.shop_seal(date)
+        # the amount
+        pg.frame(24, 318, 1216, 462, w=3)
+        pg.put("المبلغ المقبوض" if rec else "المبلغ المسجل دين", 900, 332, 1192, 362, 19, gold, "right")
+        pg.put(_money(amt) + " ريال يمني", 640, 362, 1192, 424, 45, (20, 20, 20), "right")
+        pg.put(v.get("words") or "", 300, 424, 1192, 454, 16.5, (90, 72, 40), "right")
+        if rec:
+            pg.put("طريقة الدفع", 60, 332, 330, 362, 19, gold, "right")
+            tr = v.get("method") == "transfer"
+            pg.tickbox(330, 376, "نقداً", not tr)
+            pg.tickbox(200, 376, "تحويل", tr)
+        elif v.get("due"):
+            pg.put("آخر موعد للسداد", 60, 332, 330, 362, 19, gold, "right")
+            pg.put(str(v["due"]), 60, 366, 330, 404, 25, INK, "right")
+        # the account: before, this voucher, what is left
+        w = 1192 / 3.0
+        for i, (a, b, strong) in enumerate((("كان عليه", was, False), ("سدد الآن" if rec else "دين هذي الفاتورة", amt, False), ("الباقي عليه", left, True))):
+            x1 = 1216 - w * i
+            pg.frame(x1 - w + (8 if i < 2 else 0), 480, x1 - (0 if i == 0 else 0), 578, w=3 if strong else 1.8)
+            pg.put(a, x1 - w + 20, 489, x1 - 12, 517, 17.5, gold)
+            pg.put((_money(b) if b > 0.4 else "0" if not strong else "ما عليه شي") + (" ريال" if b > 0.4 else ""), x1 - w + 20, 519, x1 - 12, 568, 31 if strong else 26, (20, 20, 20))
+        line = "  ·  ".join(x for x in (("عن: " + str(v["note"])) if v.get("note") else "", ("الفاتورة " + str(v["invoice"])) if v.get("invoice") and str(v["invoice"]) not in str(v.get("note") or "") else "",
+                                         ("الموظف: " + str(v["user_name"])) if v.get("user_name") else "") if x)
+        pg.put(line, 40, 594, 1200, 626, 17, (70, 58, 36), "right")
+        if v.get("demo"):
+            pg.stamp("نسخة تجريبية", (150, 110, 30))
+        img = pg.img
+        if abs(dpi - 300) > .5:
+            img = img.resize((int(round(PAGE_MM[0] / 25.4 * dpi)), int(round(PAGE_MM[1] / 25.4 * dpi))), Image.LANCZOS)
+        out.append(img)
     return out
 
 

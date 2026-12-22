@@ -21,6 +21,10 @@ def ensure(s):
     if "due" not in [r[1] for r in s.db.execute("PRAGMA table_info(debts)").fetchall()]:
         s.db.execute("ALTER TABLE debts ADD COLUMN due TEXT")          # the last day to pay this debt (reminders go out on it)
         s.db.commit()
+    for t in ("debts", "vouchers"):                                    # how it was paid: cash goes into the drawer, a transfer does not
+        if "method" not in [r[1] for r in s.db.execute(f"PRAGMA table_info({t})").fetchall()]:
+            s.db.execute(f"ALTER TABLE {t} ADD COLUMN method TEXT")
+            s.db.commit()
 
 
 def _due_date(days):
@@ -87,7 +91,7 @@ def add_sale_debt(s, uid, inv, paid_now, due_days=None):
     return num
 
 
-def receive(s, uid, phone, amount, note=""):
+def receive(s, uid, phone, amount, note="", method="cash"):
     s.require(uid, "owner", "manager", "seller", "accountant")
     ph = ops._norm_phone(phone)
     have = owed(s, ph)
@@ -99,12 +103,14 @@ def receive(s, uid, phone, amount, note=""):
         raise GoldError("اكتب مبلغ السداد")
     if amt > have + 0.005:
         raise GoldError(f"المبلغ أكبر من الدين الحالي ({have:,.0f} ر.ي)")
+    method = "transfer" if method == "transfer" else "cash"
     c = s.one("SELECT name FROM customers WHERE phone=?", (ph,)) or {}
-    s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,note,user_id) VALUES (?,?,?,?,?,?,?)",
-                 (ph, c.get("name") or "", now(), "payment", -amt, (note or "سداد")[:200], uid))
+    s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,note,user_id,method) VALUES (?,?,?,?,?,?,?,?)",
+                 (ph, c.get("name") or "", now(), "payment", -amt, (note or "سداد")[:200], uid, method))
     num = _voucher(s, uid, "receipt", ph, c.get("name") or "", amt, None, note or "سداد من الدين")
     s.db.execute("UPDATE debts SET voucher=? WHERE id=(SELECT MAX(id) FROM debts)", (num,))
-    s.log(uid, "debt_payment", "customer", ph, {"amount": amt, "voucher": num})
+    s.db.execute("UPDATE vouchers SET method=? WHERE number=?", (method, num))
+    s.log(uid, "debt_payment", "customer", ph, {"amount": amt, "voucher": num, "method": method})
     s.db.commit()
     return voucher(s, num)
 
@@ -164,6 +170,22 @@ def statement(s, phone):
         r["running"] = run
     c = s.one("SELECT name FROM customers WHERE phone=?", (ph,)) or {}
     return {"phone": ph, "name": c.get("name") or (rows[0]["name"] if rows else ""), "owed": run, "lines": rows[::-1], "shop": s.setting("shop")}
+
+
+def statement_doc(s, phone):
+    """The customer's account as a paper, a PDF or an Excel file (sheet.py), like the suppliers' one."""
+    d = statement(s, phone)
+    rows, day = d["lines"][::-1], now()[:10]
+    plus = round(sum(r["amount"] for r in rows if r["amount"] > 0), 2)
+    minus = round(-sum(r["amount"] for r in rows if r["amount"] < 0), 2)
+    way = {"cash": " · نقداً", "transfer": " · تحويل"}
+    return {"title": "كشف حساب عميل", "sub": "تاريخ الكشف " + day, "name": "كشف %s %s" % (d["name"] or d["phone"], day),
+            "info": [("العميل", d["name"] or "—"), ("الجوال", d["phone"]), ("من", rows[0]["ts"][:10] if rows else day), ("إلى", day)],
+            "head": ["التاريخ", "البيان", "السند", "عليه (ر.ي)", "سدد (ر.ي)", "الباقي عليه (ر.ي)"], "w": [15, 40, 16, 17, 17, 19], "num": {3: 0, 4: 0, 5: 0},
+            "rows": [[r["ts"][:10], (r["note"] or "").replace("(", "· ").replace(")", "") + (way.get(r.get("method") or "", "") if r["kind"] == "payment" else "") + (" · موعد " + r["due"] if r.get("due") else ""),
+                      r["voucher"] or "", r["amount"] if r["amount"] > 0 else None, -r["amount"] if r["amount"] < 0 else None, r["running"]] for r in rows],
+            "total": ["", "المجموع", "", plus, minus, d["owed"]], "sum": [("الباقي عليه", "{:,.0f} ر.ي".format(d["owed"]))],
+            "sign": ["توقيع العميل", "*"], "day": day}
 
 
 def totals(s):

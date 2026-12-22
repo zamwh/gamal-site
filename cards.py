@@ -22,6 +22,13 @@ MAX_VIP_PCT = 50
 
 def ensure(s):
     s.db.executescript(SCHEMA)
+    if "method" not in [r[1] for r in s.db.execute("PRAGMA table_info(card_tx)").fetchall()]:
+        s.db.execute("ALTER TABLE card_tx ADD COLUMN method TEXT")     # cash (goes into the drawer) / transfer / free (a present from the shop)
+        s.db.commit()
+
+
+def _method(s, m):
+    s.db.execute("UPDATE card_tx SET method=? WHERE id=(SELECT MAX(id) FROM card_tx)", (m if m in ("transfer", "free") else "cash",))
 
 
 def norm_uid(raw):
@@ -125,6 +132,7 @@ def issue(s, uid, d):
                   (d.get("note") or "")[:200], now(), uid))
     if kind == "gift":
         _tx(s, cid, "issue", bal, bal, None, uid, "إصدار بطاقة هدية")
+        _method(s, d.get("method"))
     s.log(uid, "card_issue", "card", cid, {"number": number, "kind": kind, "amount": bal, "pct": pct})
     s.db.commit()
     return view(s, find(s, cu))
@@ -158,7 +166,7 @@ def listing(s, search="", kind=""):
     return out
 
 
-def topup(s, uid, raw, amount, note=""):
+def topup(s, uid, raw, amount, note="", method="cash"):
     s.require(uid, "owner", "manager", "seller", "accountant")
     c = find(s, raw)
     if not c:
@@ -171,6 +179,7 @@ def topup(s, uid, raw, amount, note=""):
     bal = round(c["balance"] + amt, 2)
     s.db.execute("UPDATE cards SET balance=? WHERE id=?", (bal, c["id"]))
     _tx(s, c["id"], "topup", amt, bal, None, uid, note or "شحن رصيد")
+    _method(s, method)
     s.log(uid, "card_topup", "card", c["id"], {"number": c["number"], "amount": amt})
     s.db.commit()
     return view(s, find(s, c["uid"]))

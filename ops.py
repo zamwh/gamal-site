@@ -406,7 +406,7 @@ def supplier_doc(s, sid=None, a="", b=""):
             "open": ["", "رصيد سابق", None, None, None, pre["due"]] + ([pre["due_g"]] if g else []) if a > (allr[0]["ts"][:10] if allr else a) else None,
             "rows": out, "total": ["", "المجموع", None, plus, minus, end[0]] + ([end[1]] if g else []),
             "sum": [("الباقي له", "{:,.0f} ر.ي".format(end[0]))] + ([("الباقي له ذهب", "{:,.2f} جم".format(end[1]))] if g else [])
-            + [("استلمنا في الفترة", "{:,.2f} جم".format(here["grams"]))], "sign": ["توقيع المورد", "توقيع المحل"]}
+            + [("استلمنا في الفترة", "{:,.2f} جم".format(here["grams"]))], "sign": ["توقيع المورد", "*"], "day": today}
 
 
 # ---------------- shifts (cash drawer)
@@ -460,6 +460,35 @@ def till_gate(s, uid):
         raise GoldError(why)
 
 
+def drawer(s, sh):
+    """Every riyal that went in or out of the drawer in a shift, by kind (Dec 2026). In: the opening cash, cash sales, the cash part
+    of the others (paid now on credit, cash and transfer, the rest after a card), debts paid in cash, cards sold or charged for
+    cash. Out: gold bought, as far as it was paid from the drawer, and the cash of a sale voided after its own shift had closed.
+    The suppliers are the owner's own account: never here."""
+    a, b = sh["opened_at"], sh.get("closed_at") or "9999"
+    who, arg = ("branch_id=?", sh["branch_id"]) if sh.get("branch_id") else ("user_id=?", sh["user_id"])
+    from core import OWN_TOTAL
+    # gold from another shop: its part of the money goes on to that shop, so it is not counted in
+    cash = f"""(CASE WHEN cash_in IS NOT NULL THEN CASE WHEN cash_in>0 THEN MAX(0, cash_in-COALESCE(outside,0)) ELSE cash_in END
+                     WHEN pay_method IS NULL OR pay_method='cash' THEN {OWN_TOTAL} ELSE 0 END)"""
+
+    def one(sql, *p):
+        return round(float((s.one(sql, p) or {}).get("v") or 0), 2)
+    in_ = f"{who} AND created_at>=? AND created_at<=?"
+    d = {"opening": float(sh["opening_cash"] or 0),
+         "sales": one(f"SELECT SUM({cash}) v FROM invoices WHERE kind='sale' AND status='ok' AND (pay_method IS NULL OR pay_method='cash') AND {in_}", arg, a, b),
+         "part": one(f"SELECT SUM({cash}) v FROM invoices WHERE kind='sale' AND status='ok' AND pay_method<>'cash' AND {in_}", arg, a, b),
+         "debts": one("SELECT -SUM(amount) v FROM debts WHERE kind='payment' AND COALESCE(method,'cash')='cash' AND ts>=? AND ts<=?", a, b),
+         "cards": one("SELECT SUM(amount) v FROM card_tx WHERE kind IN ('issue','topup') AND method='cash' AND ts>=? AND ts<=?", a, b),
+         "buys": -one(f"SELECT SUM(COALESCE(cash_out,total)) v FROM invoices WHERE kind='purchase' AND status='ok' AND {in_}", arg, a, b),
+         "voids": -one(f"SELECT SUM({cash}) v FROM invoices WHERE kind='sale' AND status='void' AND created_at<? AND voided_at>=? AND voided_at<=? AND {who}", a, a, b, arg)}
+    d["expected"] = round(sum(d.values()), 2)
+    d["buys_other"] = one(f"SELECT SUM(total-cash_out) v FROM invoices WHERE kind='purchase' AND status='ok' AND cash_out IS NOT NULL AND {in_}", arg, a, b)
+    d["foreign"] = s.q(f"""SELECT pay_currency cur, SUM(pay_foreign) amount FROM invoices WHERE kind='sale' AND status='ok' AND pay_currency IN ('SAR','USD')
+                           AND (pay_method IS NULL OR pay_method='cash') AND {in_} GROUP BY pay_currency""", (arg, a, b))
+    return d
+
+
 def shift_numbers(s, sh):
     end = sh.get("closed_at") or "9999"
     if sh.get("branch_id"):                               # the branch's drawer: every employee's sales in the shift
@@ -478,10 +507,11 @@ def shift_numbers(s, sh):
     buys = s.one("""SELECT COUNT(*) n, COALESCE(SUM(total),0) amount FROM invoices
                     WHERE kind='purchase' AND status='ok' AND %s AND created_at>=? AND created_at<=?""" % who,
                  (arg, sh["opened_at"], end))
-    expected = float(sh["opening_cash"] or 0) + sales["cash"] - buys["amount"]
+    dr = drawer(s, sh)
+    expected = dr["expected"]
     return {"sales_n": sales["n"], "sales_amount": sales["amount"], "sales_cash": sales["cash"], "grams": round(grams["g"], 2),
             "buys_n": buys["n"], "buys_amount": buys["amount"], "expected_now": round(expected, 2),
-            "outside": round(float(sales["outside"] or 0), 2)}
+            "outside": round(float(sales["outside"] or 0), 2), "drawer": dr}
 
 
 UNCLOSED = "ما انقفل"      # in the refusal below: the screen then asks for the manager's password
@@ -775,7 +805,7 @@ def day_status(s, uid):
         n = [res.get("found_n"), res.get("expected_n")]
     return {"day": day, "today": now()[:10], "count": "closed" if _no_count(s) else (st["status"] if st else ""), "count_id": st["id"] if st else None,
             "count_n": n, "count_missing": len(res.get("missing", [])) if res else None, "old_open": old["started_at"][:10] if old else "",
-            "shift": bool(sh), "expected_cash": sh["expected_now"] if sh else None, "outside": sh["outside"] if sh else 0,
+            "shift": bool(sh), "drawer": sh["drawer"] if sh else None, "expected_cash": sh["expected_now"] if sh else None, "outside": sh["outside"] if sh else 0,
             "drawer_diff": round(float(done["counted_cash"] or 0) - float(done["expected_cash"] or 0)) if done else None,
             "sales_n": f["invoices"], "sales_amount": f["amount"], "grams": f["grams"], "buys_n": f["scrap_bought"]["invoices"],
             "closed": _day_closed(s, day, since)}

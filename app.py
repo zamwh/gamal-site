@@ -530,6 +530,9 @@ class Api:
         import ops, reports
         with self._app.lock:
             uid = self._need_login()
+            if kind == "customer":                    # whoever takes the payment prints the customer's account
+                import ledger
+                return ledger.statement_doc(self._s, str(o.get("phone") or ""))
             self._s.require(uid, "owner", "manager", "accountant")
             if kind == "supplier":
                 return ops.supplier_doc(self._s, str(o.get("id") or "") or None, str(o.get("a") or ""), str(o.get("b") or ""))
@@ -1040,6 +1043,7 @@ class Api:
                                 pay_foreign=d.get("foreign_amount") if d.get("currency") in ("SAR", "USD") else None,
                                 exchange=d.get("exchange") if isinstance(d.get("exchange"), list) else None,
                                 exchange_ok=bool(d.get("exchange")) and s.check_manager_password(d.get("exchange_password") or ""))
+            self._cash_part(s, inv, d, credit, gamt if gift else 0)
             if credit:
                 try:
                     vno = ledger.add_sale_debt(s, uid, inv, d.get("paid_now") or 0, d.get("due_days"))
@@ -1056,6 +1060,30 @@ class Api:
         if r.get("ok") and r["data"].get("number"):           # the electronic invoice goes into the shop's invoice folder
             threading.Thread(target=self._archive_invoice, args=(r["data"]["number"],), daemon=True).start()
         return r
+
+    @staticmethod
+    def _cash_part(s, inv, d, credit, card):
+        """What of this sale went into the drawer as cash, when it is not simply all of it or none of it."""
+        total, pm = float(inv["total"]), d.get("pay_method")
+        cash = None
+        if credit:
+            cash = 0 if d.get("paid_by") == "transfer" else min(max(0.0, float(d.get("paid_now") or 0)), max(0.0, total))
+        elif card > 0:                                    # a card, then the rest: in cash unless the seller chose a transfer
+            rest = max(0.0, total - card)
+            cash = 0 if pm == "transfer" else min(rest, max(0.0, float(d.get("cash_part") or 0))) if pm == "mixed" else rest
+        elif pm == "mixed" and d.get("cash_part") not in (None, ""):
+            cash = float(d["cash_part"])
+            if not 0 <= cash <= total:
+                cash = max(0.0, min(cash, total))
+        elif total < 0 and pm in (None, "", "cash"):      # more given back than the drawer holds: the rest came from outside it
+            import ops
+            sh = ops.current_shift(s, inv.get("user_id")) or {}
+            now_ = float(sh.get("expected_now") or 0)
+            if sh and now_ < 0:
+                cash = min(0.0, total - now_)
+        if cash is not None:
+            s.db.execute("UPDATE invoices SET cash_in=? WHERE id=?", (round(cash, 2), inv["id"]))
+            s.db.commit()
 
     # ---- the shop's own folder of electronic invoices (every one, kept on this computer; the server keeps 60 days)
     def _invoice_dir(self):
@@ -1112,8 +1140,8 @@ class Api:
     def card_issue(self, d):
         return self._cards("issue", d)
 
-    def card_topup(self, raw, amount, note=""):
-        return self._cards("topup", raw, amount, note)
+    def card_topup(self, raw, amount, note="", method="cash"):
+        return self._cards("topup", raw, amount, note, method)
 
     def card_status(self, raw, status):
         return self._cards("set_status", raw, status)
@@ -1130,9 +1158,9 @@ class Api:
         import ledger
         return self._run(lambda: (self._need_login(), ledger.statement(self._s, phone))[1])
 
-    def debt_pay(self, phone, amount, note=""):
+    def debt_pay(self, phone, amount, note="", method="cash"):
         import ledger
-        return self._run(lambda: ledger.receive(self._s, self._need_login(), phone, amount, note))
+        return self._run(lambda: ledger.receive(self._s, self._need_login(), phone, amount, note, method))
 
     def voucher(self, number):
         import ledger
@@ -1216,8 +1244,16 @@ class Api:
             ops.till_gate(self._s, uid)
             if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
                 raise GoldError("اكتب اسم البائع — ما تطلع فاتورة شراء بدون اسم")
+            sh = ops.current_shift(self._s, uid)
+            have = max(0.0, float(sh["expected_now"])) if sh else None      # what the drawer holds before he is paid
             inv = self._s.create_purchase(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""),
                                           d.get("customer_id_note", ""))
+            # paid from the drawer as far as it reaches; the rest (or all of it, when the seller says so) came from outside it
+            out = 0.0 if d.get("paid_from") == "other" else inv["total"] if have is None else min(have, inv["total"])
+            if out < inv["total"]:
+                self._s.db.execute("UPDATE invoices SET cash_out=? WHERE id=?", (round(out, 2), inv["id"]))
+                self._s.db.commit()
+                inv = dict(inv, cash_out=round(out, 2))
             c = getattr(self, "_idcard", None)
             if c and d.get("id_token") and d["id_token"] == c["token"]:       # this seller's card, never the one before
                 try:
@@ -1429,10 +1465,25 @@ class Api:
         with self._app.lock:
             return seller_id.load(self._s, number)
 
+    @staticmethod
+    def _is_voucher(number):
+        return bool(re.fullmatch(r"(RC|DB)-\d{3,9}", str(number or "").strip().upper()))
+
+    def _voucher_data(self, number):
+        import ledger
+        with self._app.lock:
+            self._need_login()
+            return ledger.voucher(self._s, number)
+
     def invoice_png(self, number):
         """The customer's copy as a picture, for the invoice window."""
         try:
             import base64, io, invoice_render
+            if self._is_voucher(number):
+                b = io.BytesIO()
+                img = invoice_render.render_voucher(self._voucher_data(number), 300, ("shop",))[0]
+                img.resize((1700, int(img.height * 1700 / img.width))).save(b, "PNG")
+                return {"ok": True, "data": "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()}
             inv = self._invoice_data(number)
             if inv["kind"] == "purchase":                 # the shop's copy: the one with the seller's ID
                 img = invoice_render.render_purchase(inv, 300, ("shop",), self._seller_card(number))[-1]
@@ -1458,12 +1509,13 @@ class Api:
         t0, res, o = _t.time(), "error", opts or {}
         try:
             import invoice_render, label_print
-            inv = self._invoice_data(number)
+            inv = {"kind": "voucher"} if self._is_voucher(number) else self._invoice_data(number)
             which = {"customer": ("customer",), "shop": ("shop",)}.get(str(o.get("copies") or ""), ("customer", "shop"))
             pr = str(o.get("pr") or "").strip() or label_print.default_printer()
             if not pr:
                 raise OSError("no_printer")
-            pages = (invoice_render.render_purchase(inv, 300, which, self._seller_card(number)) if inv["kind"] == "purchase"
+            pages = (invoice_render.render_voucher(self._voucher_data(number), 300, which) if inv["kind"] == "voucher" else
+                     invoice_render.render_purchase(inv, 300, which, self._seller_card(number)) if inv["kind"] == "purchase"
                      else invoice_render.render(inv, 300, which))
             pages = [invoice_render.ink(invoice_render.fit_page(p, *self._inv_fit(o)), o.get("ink")) for p in pages]
             color = o.get("color")
