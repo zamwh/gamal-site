@@ -1037,6 +1037,61 @@ class Api:
         import ledger
         return self._run(lambda: (self._need_login(), ledger.voucher(self._s, number))[1])
 
+    # ---- the seller's ID for the purchase voucher: scanned on the shop's printer, kept on this computer only (seller_id.py)
+    _scan_gate = threading.Lock()
+
+    def _id_view(self):
+        import base64, seller_id
+        c = getattr(self, "_idcard", None)
+        if not c:
+            return None
+        return {"token": c["token"], "sure": c["sure"],
+                "img": "data:image/jpeg;base64," + base64.b64encode(seller_id.jpeg(c["img"], 85, 900)).decode()}
+
+    def id_scan(self):
+        """Scan the card on the glass, cut it out and turn it. About twenty seconds; the shop's lock is not held."""
+        import seller_id, uuid
+        if not self._uid:
+            return {"ok": False, "error": "سجّل الدخول أولاً"}
+        if not Api._scan_gate.acquire(blocking=False):
+            return {"ok": False, "error": seller_id.ERRORS["busy"]}
+        try:
+            img, sure = seller_id.take()
+            self._idcard = {"token": uuid.uuid4().hex, "img": img, "sure": sure}
+            return {"ok": True, "data": self._id_view()}
+        except seller_id.ScanError as e:
+            self._print_log("id scan: %s %s" % (e.code, e.detail))
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            self._print_log("id scan: %r" % (e,))
+            return {"ok": False, "error": seller_id.ERRORS["error"]}
+        finally:
+            Api._scan_gate.release()
+
+    def id_turn(self):
+        """«تدوير»: a quarter turn each press."""
+        def f():
+            import seller_id
+            self._need_login()
+            c = getattr(self, "_idcard", None)
+            if c:
+                c["img"], c["sure"] = seller_id.turn(c["img"], 90), True
+            return self._id_view()
+        return self._run(f)
+
+    def id_clear(self):
+        self._idcard = None
+        return {"ok": True, "data": True}
+
+    def purchase_list(self, period="day", anchor=None, date_to=None):
+        """The reports page: the purchase vouchers of the chosen day, month, year or range."""
+        def f():
+            import reports, seller_id
+            self._s.require(self._need_login(), "owner", "manager", "accountant")
+            a, b = reports.bounds(period, anchor, date_to)[:2]
+            return seller_id.purchases(self._s, a, b)
+        return self._run(f)
+
     def create_purchase(self, d):
         def f():
             import ops
@@ -1044,8 +1099,18 @@ class Api:
             ops.till_gate(self._s, uid)
             if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
                 raise GoldError("اكتب اسم البائع — ما تطلع فاتورة شراء بدون اسم")
-            return self._s.create_purchase(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""),
-                                           d.get("customer_id_note", ""))
+            inv = self._s.create_purchase(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""),
+                                          d.get("customer_id_note", ""))
+            c = getattr(self, "_idcard", None)
+            if c and d.get("id_token") and d["id_token"] == c["token"]:       # this seller's card, never the one before
+                try:
+                    import seller_id
+                    seller_id.save(self._s, inv["number"], c["img"])
+                except Exception as e:                    # the voucher is already saved: say so, never save it twice
+                    self._print_log("id save %s: %r" % (inv["number"], e))
+                    inv["id_failed"] = True
+            self._idcard = None
+            return inv
         return self._run(f)
 
     # ---- the customer's name by voice: live words while speaking (the microphone button next to the name)
@@ -1242,11 +1307,22 @@ class Api:
             self._need_login()
             return self._s.invoice(number)
 
+    def _seller_card(self, number):
+        import seller_id
+        with self._app.lock:
+            return seller_id.load(self._s, number)
+
     def invoice_png(self, number):
         """The customer's copy as a picture, for the invoice window."""
         try:
-            import base64, invoice_render
-            return {"ok": True, "data": "data:image/png;base64," + base64.b64encode(invoice_render.png(self._invoice_data(number), "customer", 1700)).decode()}
+            import base64, io, invoice_render
+            inv = self._invoice_data(number)
+            if inv["kind"] == "purchase":                 # the shop's copy: the one with the seller's ID
+                img = invoice_render.render_purchase(inv, 300, ("shop",), self._seller_card(number))[-1]
+                b = io.BytesIO()
+                img.resize((1700, int(img.height * 1700 / img.width))).save(b, "PNG")
+                return {"ok": True, "data": "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()}
+            return {"ok": True, "data": "data:image/png;base64," + base64.b64encode(invoice_render.png(inv, "customer", 1700)).decode()}
         except GoldError as e:
             return {"ok": False, "error": str(e)}
         except Exception as e:
@@ -1270,7 +1346,8 @@ class Api:
             pr = str(o.get("pr") or "").strip() or label_print.default_printer()
             if not pr:
                 raise OSError("no_printer")
-            pages = invoice_render.render(inv, 300, which)
+            pages = (invoice_render.render_purchase(inv, 300, which, self._seller_card(number)) if inv["kind"] == "purchase"
+                     else invoice_render.render(inv, 300, which))
             pages = [invoice_render.ink(invoice_render.fit_page(p, *self._inv_fit(o)), o.get("ink")) for p in pages]
             color = o.get("color")
             label_print.gdi_pages(pr, pages, 210.0, 148.5, paper=11, landscape=True,

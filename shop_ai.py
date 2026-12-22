@@ -620,7 +620,7 @@ class ShopAssistant:
         if not re.match(r"(?is)^\s*(select|with)\b", sql) or ";" in sql or re.search(
                 r"(?i)\b(attach|pragma|insert|update|delete|drop|alter|create|replace|vacuum|load_extension)\b", sql):
             return {"error": "مسموح استعلام قراءة واحد فقط (SELECT)"}, None
-        if re.search(r"(?i)\b(users|settings|sessions|audit)\b", sql):
+        if re.search(r"(?i)\b(users|settings|sessions|audit|seller_ids)\b", sql):
             return {"error": "هذا الجدول محمي"}, None
         db = sqlite3.connect("file:%s?mode=ro" % self.s.path, uri=True)
         db.row_factory = sqlite3.Row

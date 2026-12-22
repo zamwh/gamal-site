@@ -632,6 +632,7 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
 
 /* Dec 2026: the fast count — one big number, one big bar, a small bar per kind, the missing by kind; the whole screen
    flashes green (counted) or red (already counted), a label that isn't on the shelf stops everything */
+.idbx{margin-top:16px}.idc{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.idc img{width:260px;max-width:100%;border-radius:10px;border:1px solid var(--line);background:#fff}.idc p{margin:6px 0 10px;font-size:13px}.idw{display:flex;align-items:center;gap:10px;padding:12px 0}
 .fc-hero{display:grid;grid-template-columns:1fr 340px;gap:22px;align-items:center;padding:22px 26px}
 .fc-big{display:flex;align-items:baseline;gap:12px}
 .fc-big b{font:700 96px/1 Plex;color:var(--gold2);letter-spacing:-1px}
@@ -810,11 +811,12 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
       <div class="vh"><h2>شراء ذهب من زبون</h2></div>
       <div class="glass card">
         <div class="grid g3"><div><label>اسم البائع *</label><div class="nmrow"><input id="bn"><button class="micb" type="button" title="إملاء الاسم بالصوت" onclick="micName(this,'bn')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg></button></div></div><div><label>جواله</label><input id="bp"></div><div><label>رقم الهوية / ملاحظة</label><input id="bi"></div></div>
+        <div id="idBox" class="idbx"></div>
         <h3 style="margin-top:18px">القطع</h3>
         <div id="buyLines"></div>
         <button class="btn sm" onclick="addBuyLine()">+ قطعة</button>
         <div class="row" style="margin-top:16px"><div class="sp"></div><div class="mut">الإجمالي:</div><b class="gold-t" style="font-size:24px" id="btotal">0</b></div>
-        <button class="btn gold" style="margin-top:10px" onclick="doBuy()">حفظ السند وطباعته</button>
+        <button class="btn gold" id="buySave" style="margin-top:10px" onclick="doBuy()">حفظ السند وطباعته</button>
         <p class="mut" style="font-size:13px">"كسر" يدخل مخزون الكسر بالوزن. "قطعة نظيفة" تدخل كقطعة بملصق جديد بتصنيف كسر نظيف، وتكلفة الجرام تُحفظ لحماية هامش الربح.</p>
       </div>
     </section>
@@ -872,6 +874,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
         <div class="glass card"><h3>طريقة الدفع</h3><div id="rpPay"></div><h3 style="margin-top:16px">الأكثر بيعاً</h3><table id="rpKinds"></table></div>
       </div>
       <div class="glass card" style="margin-top:16px"><h3 id="rpLogT">السجل</h3><div class="tw"><table id="rpLog"></table></div></div>
+      <div class="glass card" style="margin-top:16px"><h3>سندات شراء الذهب <small class="mut" id="rpBuyN"></small></h3><div class="tw"><table id="rpBuy"></table></div></div>
       <div class="grid g2" style="margin-top:16px">
         <div class="glass card"><h3>تنبيه الشراء</h3><div id="restockBox"></div></div>
         <div class="glass card brx"><h3>المبيعات حسب الفرع اليوم</h3><table id="byBranch"></table></div>
@@ -1193,7 +1196,7 @@ async function syncChip(){try{const r=await window.pywebview.api.sync_status();i
   $('syncChip').innerHTML=!st.linked?(st.pair==='pending'?'<span class="dot w"></span>ينتظر موافقتك في تليجرام':st.pair==='rejected'?'<span class="dot off"></span>رُفض الربط':st.pair==='trial'?'<span class="dot off"></span>جهاز تجربة: ما ينربط بالموقع الحقيقي':'<span class="dot off"></span>غير مربوط بالموقع'):q?`<span class="dot w"></span>بانتظار الإرسال: ${q}`:st.last_error&&!st.last_ok?'<span class="dot w"></span>بدون نت · البيع شغال':'<span class="dot"></span>متصل بالموقع'}catch(e){}}
 function go(v){document.querySelectorAll('.view').forEach(e=>e.classList.remove('on'));$('v-'+v).classList.add('on');document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   $('mainv').classList.toggle('fit',v==='sale');
-  ({sale:loadSale,dash:loadDash,pieces:loadPieces,prices:loadPrices,res:loadRes,inv:loadInvoices,ai:loadAI,log:loadLog,set:loadSettings,buy:()=>{if(!$('buyLines').children.length)addBuyLine()}}[v]||(()=>{}))()}
+  ({sale:loadSale,dash:loadDash,pieces:loadPieces,prices:loadPrices,res:loadRes,inv:loadInvoices,ai:loadAI,log:loadLog,set:loadSettings,buy:()=>{idDraw();if(!$('buyLines').children.length)addBuyLine()}}[v]||(()=>{}))()}
 
 /* the shop's own date (Aden time on its PC): world time (toISOString) is still yesterday from midnight to 3 am */
 function LDAY(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -1225,6 +1228,8 @@ async function loadDash(){let r;try{r=await api('report',RP.period,RP.anchor,RP.
     $('rpLogT').textContent=r.group==='day'?'السجل يوم بيوم':r.group==='month'?'السجل شهر بشهر':'السجل سنة بسنة';
     $('rpLog').innerHTML='<tr><th>'+(r.group==='day'?'اليوم':r.group==='month'?'الشهر':'السنة')+'</th><th>الفواتير</th><th>الجرامات</th><th>المبلغ</th><th>شراء الكسر</th><th></th></tr>'+(r.log.slice().reverse().map(x=>`<tr><td>${r.group==='day'?DAY_AR[new Date(x.k+'T12:00:00').getDay()]+' '+x.k:r.group==='month'?MON_AR[+x.k.slice(5,7)-1]+' '+x.k.slice(0,4):x.k}</td><td>${x.invoices}</td><td class="gold-t">${(+x.grams).toFixed(2)} جم</td><td>${fmt(x.amount)}</td><td>${x.scrap_grams?(+x.scrap_grams).toFixed(2)+' جم':'—'}</td>
       <td>${r.group!=='year'?`<button class="btn sm" onclick="RP.period='${r.group==='day'?'day':'month'}';RP.anchor='${r.group==='day'?x.k:x.k+'-01'}';document.querySelectorAll('#rpP span').forEach(s=>s.classList.toggle('on',s.dataset.v===RP.period));loadDash()">تفاصيل</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="mut" style="text-align:center;padding:16px">ما فيه حركة</td></tr>')}
+  try{const v=await api('purchase_list',RP.period,RP.anchor,RP.to);$('rpBuyN').textContent=v.length?'· '+v.length+' سند':'';
+    $('rpBuy').innerHTML='<tr><th>الرقم</th><th>البائع</th><th>الجرامات</th><th>المبلغ</th><th>الهوية</th><th>الموظف</th><th>التاريخ</th><th></th></tr>'+(v.map(i=>`<tr><td>${esc(i.number)}</td><td>${esc(i.customer_name||'')}${i.customer_phone?'<div class="mut">'+esc(i.customer_phone)+'</div>':''}</td><td class="gold-t">${(+i.grams||0).toFixed(2)} جم</td><td>${fmt(i.total)}</td><td>${i.has_id?'<span class="pill available">موجودة</span>':'<span class="mut">بدون</span>'}</td><td>${esc(i.user_name)}</td><td class="mut">${esc(i.created_at)}</td><td><button class="btn sm" onclick="api('invoice','${esc(i.number)}').then(printInvoice)">عرض وطباعة</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut" style="text-align:center;padding:16px">ما فيه شراء في هذي الفترة</td></tr>')}catch(e){}
   let d={};try{d=await api('dashboard')}catch(e){return}
   $('byBranch').innerHTML='<tr><th>الفرع</th><th>الفواتير</th><th>المبلغ</th></tr>'+d.by_branch.map(b=>`<tr><td>${esc(b.name)}</td><td>${b.n}</td><td>${fmt(b.amount)}</td></tr>`).join('');
   $('stockT').innerHTML='<tr><th>العيار</th><th>القطع</th><th>الوزن</th></tr>'+d.stock.map(s=>`<tr><td>${s.karat}</td><td>${s.n}</td><td>${fmt(s.g)} جم</td></tr>`).join('');
@@ -1339,8 +1344,21 @@ function addBuyLine(){const d=document.createElement('div');d.className='grid';d
   d.innerHTML=`<input placeholder="النوع (أسورة، خاتم...)" class="bt"><select class="bk"><option>21</option><option>18</option><option>24</option></select><input type="number" placeholder="الوزن" class="bw" oninput="buyTotal()"><input type="number" placeholder="سعر الجرام (فاضي = سعر اليوم)" class="bg" oninput="buyTotal()"><select class="bs"><option value="1">كسر</option><option value="0">قطعة نظيفة</option></select><button class="btn sm red" onclick="this.parentElement.remove();buyTotal()">✕</button>`;
   $('buyLines').appendChild(d)}
 function buyTotal(){const p=INFO.prices||{};let t=0;document.querySelectorAll('#buyLines>div').forEach(d=>{const k=d.querySelector('.bk').value;const w=+d.querySelector('.bw').value||0;const g=+d.querySelector('.bg').value||p['k'+k+'_buy']||0;t+=w*g});$('btotal').textContent=fmt(Math.round(t))}
-async function doBuy(){const items=[...document.querySelectorAll('#buyLines>div')].map(d=>({type:d.querySelector('.bt').value,karat:+d.querySelector('.bk').value,weight:+d.querySelector('.bw').value,gram_price:+d.querySelector('.bg').value||null,as_scrap:d.querySelector('.bs').value==='1'})).filter(i=>i.weight>0);
-  const inv=await api('create_purchase',{items,customer_name:$('bn').value,customer_phone:$('bp').value,customer_id_note:$('bi').value});
+/* the seller's ID: on the printer's glass, one press, and it comes cut out and the right way up (seller_id.py). It stays on this computer */
+let IDC=null,IDBUSY=false;
+const IC_IDC='<svg viewBox="0 0 24 24" class="ic16"><rect x="2.5" y="5" width="19" height="14" rx="2.2"/><circle cx="8.5" cy="11" r="2.1"/><path d="M5.2 16c.6-1.7 1.8-2.5 3.3-2.5s2.7.8 3.3 2.5M14.5 10h4M14.5 13.5h4"/></svg>',
+ IC_TURN='<svg viewBox="0 0 24 24" class="ic16"><path d="M20 5v5h-5"/><path d="M19.5 10a8 8 0 10.4 4.5"/></svg>';
+function idDraw(){const b=$('idBox');if(!b)return;const s=$('buySave');if(s)s.disabled=IDBUSY;
+  if(IDBUSY){b.innerHTML='<div class="idw"><span class="ai-dots"><i></i><i></i><i></i></span> السكانر يمسح الهوية… خلّ الغطاء مسكّر (حوالي 20 ثانية)</div>';return}
+  b.innerHTML=IDC?`<div class="idc"><img src="${IDC.img}" alt="هوية البائع"><div><b>هوية البائع</b><p class="mut">${IDC.sure?'تنطبع في نسخة المحل من السند، وتنحفظ في هذا الجهاز فقط.':'تأكد من اتجاهها: إذا مقلوبة اضغط «تدوير».'}</p>
+     <div class="row"><button class="btn sm" id="idTurn" onclick="idTurn()">${IC_TURN}تدوير</button><button class="btn sm" onclick="idScan()">امسح مرة ثانية</button><button class="btn sm red" id="idDel" onclick="idDrop()">شيلها</button></div></div></div>`
+   :`<div class="row"><button class="btn" id="idGo" onclick="idScan()">${IC_IDC}امسح الهوية</button><span class="mut" style="font-size:13px">حط وجه الهوية على زجاج الطابعة وسكّر الغطاء. بدون هوية؟ كمّل عادي بالاسم.</span></div>`}
+async function idScan(){if(IDBUSY)return;IDBUSY=true;idDraw();try{IDC=await api('id_scan')}catch(e){}IDBUSY=false;idDraw()}
+async function idTurn(){try{IDC=await api('id_turn')}catch(e){}idDraw()}
+async function idDrop(){IDC=null;idDraw();try{await api('id_clear')}catch(e){}}
+async function doBuy(){if(IDBUSY)return toast('لحظة، السكانر لسه يمسح الهوية',true);const items=[...document.querySelectorAll('#buyLines>div')].map(d=>({type:d.querySelector('.bt').value,karat:+d.querySelector('.bk').value,weight:+d.querySelector('.bw').value,gram_price:+d.querySelector('.bg').value||null,as_scrap:d.querySelector('.bs').value==='1'})).filter(i=>i.weight>0);
+  const inv=await api('create_purchase',{items,customer_name:$('bn').value,customer_phone:$('bp').value,customer_id_note:$('bi').value,id_token:IDC?IDC.token:''});
+  IDC=null;idDraw();if(inv.id_failed)toast('انحفظ السند لكن صورة الهوية ما انحفظت',true);
   $('buyLines').innerHTML='';addBuyLine();['bn','bp','bi'].forEach(i=>$(i).value='');buyTotal();toast('تم السند '+inv.number);printInvoice(inv,true)}
 
 /* pieces */
@@ -1540,8 +1558,8 @@ async function printInvoice(inv,auto){const sale=inv.kind==='sale';window._lastI
   <div class="row" style="flex-wrap:wrap"><button class="btn gold" onclick="doPrint().then(s=>{$('prst').textContent=s?'انرسلت للطابعة':''})">طباعة</button>${inv.debt_voucher?`<button class="btn" onclick="printVoucher('${inv.debt_voucher}')">سند الدين</button>`:''}${sale?'<button class="btn" onclick="sendWA()">إرسال للعميل واتساب</button>':''}
     <label class="row" style="color:var(--txt);margin:0"><input type="checkbox" ${AUTO_PRINT?'checked':''} style="width:auto" onchange="AUTO_PRINT=this.checked;try{localStorage.setItem('gm_autoprint',this.checked?'1':'0')}catch(e){}"> طباعة تلقائية بعد كل بيع</label>
   <button class="btn" onclick="closeModal()">إغلاق</button></div>
-  ${sale&&PRINT_SIZE==='a5'?`<div class="invprev" style="background:#fff;padding:8px;border-radius:10px"><img id="invPv" alt="" style="display:block;width:100%;height:auto"></div>`:`<div class="invprev"><div>${$('print').innerHTML}</div></div>`}`);
-  if(sale&&PRINT_SIZE==='a5'){try{window.pywebview.api.invoice_png(inv.number).then(r=>{const im=$('invPv');if(im&&r&&r.ok)im.src=r.data})}catch(e){}}
+  ${PRINT_SIZE==='a5'?`<div class="invprev" style="background:#fff;padding:8px;border-radius:10px"><img id="invPv" alt="" style="display:block;width:100%;height:auto"></div>`:`<div class="invprev"><div>${$('print').innerHTML}</div></div>`}`);
+  if(PRINT_SIZE==='a5'){try{window.pywebview.api.invoice_png(inv.number).then(r=>{const im=$('invPv');if(im&&r&&r.ok)im.src=r.data})}catch(e){}}
   if(auto&&AUTO_PRINT){$('prst').textContent='جاري الطباعة...';const ok=await doPrint();$('prst').textContent=ok?'انرسلت للطابعة تلقائياً':''}}
 async function printLabelOld(code){const l=await api('label',code);
   $('print').innerHTML=`<div class="label"><img class="qr" src="${l.qr}"><div style="flex:1"><b>${l.code}</b> · ع${l.karat}<br>${l.weight} جم · ${esc(l.type)}<br><img class="bc" src="${l.barcode}"></div></div>`;
@@ -1739,7 +1757,7 @@ Object.assign(IC,{
  res:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'});
 const NAV2=[['sale','الكاشير'],['pieces','القطع'],['buy','شراء ذهب'],['sup','الموردين',['owner','manager','accountant']],['cust','العملاء'],['cards','البطاقات'],['inv','الفواتير'],['res','الحجوزات'],['shifts','الورديات'],['dash','التقارير',['owner','manager','accountant']],['set','الإعدادات',['owner']]];
 const LOADERS={sale:()=>loadSale(),dash:()=>loadDash(),pieces:()=>loadPieces(),prices:()=>loadPrices(),res:()=>loadRes(),inv:()=>loadInvoices(),ai:()=>loadAI(),log:()=>loadLog(),set:()=>loadSettings(),
-  buy:()=>{if(!$('buyLines').children.length)addBuyLine()},count:()=>loadCount(),sup:()=>loadSuppliers(),cust:()=>loadCustomers(),cards:()=>loadCards(),shifts:()=>loadShifts()};
+  buy:()=>{idDraw();if(!$('buyLines').children.length)addBuyLine()},count:()=>loadCount(),sup:()=>loadSuppliers(),cust:()=>loadCustomers(),cards:()=>loadCards(),shifts:()=>loadShifts()};
 enter=async function(){$('login').style.display='none';$('appv').style.display='grid';
   const demo=INFO.mode==='demo';$('modeTop').innerHTML=demo?'<span class="badge demo">وضع التجربة</span>':'';
   BR=await api('branches');oneMode();
@@ -2236,7 +2254,7 @@ const _dp=doPrint;doPrint=async function(){const f=$('print').firstElementChild,
   if(f&&f.classList&&f.classList.contains('label')){const [w,h]=lbDims(o);let st=$('pgcss');if(!st){st=document.createElement('style');st.id='pgcss';document.head.appendChild(st)}
     st.textContent=`@media print{@page{size:${w}mm ${h}mm;margin:0}}`;
     return directPrint('label',h,w,o.pr||'')}
-  const iv=window._lastInv;if(PRINT_SIZE==='a5'&&f&&f.classList&&f.classList.contains('inv')&&iv&&iv.kind==='sale')return directInvoice(iv.number);
+  const iv=window._lastInv;if(PRINT_SIZE==='a5'&&f&&f.classList&&f.classList.contains('inv')&&iv&&(iv.kind==='sale'||iv.kind==='purchase'))return directInvoice(iv.number);
   const h=printHeightMm();pageCss(h);return directPrint(PRINT_SIZE,h,0,o.doc||'')};
 
 function printFail(r){const m={no_printer:'ما لقيت طابعة حقيقية على الجهاز (فقط PDF). ثبّت تعريف الطابعة ثم أعد المحاولة.',no_webview:'تعذّر الوصول لمحرك الطباعة. أعد تشغيل البرنامج.',

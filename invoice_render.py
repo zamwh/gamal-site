@@ -225,6 +225,112 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
     return out
 
 
+# ------------------------------------------------------------------ the purchase voucher («سند شراء ذهب», Dec 2026)
+BUY_ROWS = 6
+BUY_NOTE = "أقرّ أن الذهب المذكور ملكي، وبعته للمحل بكامل رضاي بالسعر المذكور."
+_LIFT = ROWS[8] - ROWS[BUY_ROWS]         # the total line moves up by the two rows taken out
+
+
+class _BuyPage(_Page):
+    """The invoice's own design turned into the purchase voucher: its title, «اشترينا من», six rows, one signature (the
+    seller's), and the room under the table for the seller's ID."""
+
+    def __init__(self, which):
+        super().__init__(which, 300)
+        S = self.img.width / 1240.0              # laid out on a 1240-wide picture of the page
+        self.S = S
+
+        def wipe(x0, y0, x1, y1):
+            self.d.rectangle([x0 * S, y0 * S, x1 * S, y1 * S], fill=(255, 255, 255))
+        gold = (150, 110, 30)
+        wipe(500, 199.5, 742, 245)
+        self.d.rectangle([507 * S, 240.3 * S, 733 * S, 243 * S], fill=(168, 122, 34))
+        self.put("سند شراء ذهب", 500, 199, 742, 238, 25, (20, 20, 20))
+        wipe(1108, 266, 1217, 296)
+        self.put("اشترينا من:", 1108, 266, 1212, 296, 15.5, gold, "right")
+        y = 362 + BUY_ROWS * 33.75
+        total = self.img.crop((int(20 * S), int(632 * S), int(1222 * S), int(683 * S)))
+        wipe(20, y, 1222, 684.5)
+        self.img.paste(total, (int(20 * S), int(y * S)))
+        self.top = y + 51                                        # where the room under the table starts
+        wipe(240, self.top, 860, 848)
+        self.put(BUY_NOTE, 250, self.top + 3, 855, self.top + 17, 9.6, (120, 100, 60))
+
+    def put(self, s, x0, y0, x1, y1, px, fill=INK, align="center"):
+        ln = label_print._line(s, AR, LAT, int(px * self.S))
+        x = int(x1 * self.S - ln.width) if align == "right" else int(x0 * self.S + ((x1 - x0) * self.S - ln.width) / 2)
+        y = int(y0 * self.S + ((y1 - y0) * self.S - ln.height) / 2)
+        self.img.paste(Image.new("RGB", ln.size, fill), (x, y), ln.point(lambda v: 255 - v))
+
+    def card(self, img):
+        """The seller's ID, as large as the room allows, in its own shape."""
+        S = self.S
+        room_w, room_h = 600 * S, (848 - (self.top + 22) - 4) * S
+        k = min(room_w / img.width, room_h / img.height)
+        im = img.convert("RGB").resize((max(1, int(img.width * k)), max(1, int(img.height * k))), Image.LANCZOS)
+        x, y = int(548 * S - im.width / 2), int((self.top + 22) * S)
+        self.img.paste(im, (x, y))
+        self.d.rectangle([x, y, x + im.width - 1, y + im.height - 1], outline=(170, 160, 135), width=2)
+
+
+def render_purchase(inv, dpi=300, copies=("customer", "shop"), id_img=None):
+    """[pictures] of the purchase voucher, like render(). The seller's ID goes on the shop's copy only: his own copy is
+    a paper he may lose. No ID (some sellers do not hand one over): the same voucher, name and signature."""
+    items = list(inv.get("items") or [])
+    chunks = [items[i:i + BUY_ROWS] for i in range(0, len(items), BUY_ROWS)] or [[]]
+    when = str(inv.get("created_at") or "")
+    date, time_ = (when[:10], when[11:16]) if len(when) >= 16 else (when[:10], "")
+    if time_:
+        h = int(time_[:2])
+        time_ = "%d:%s %s" % ((h % 12) or 12, time_[3:5], "م" if h >= 12 else "ص")
+    who = " · ".join(x for x in (("جوال " + str(inv["customer_phone"]).strip()) if str(inv.get("customer_phone") or "").strip() else "",
+                                 ("هوية " + str(inv["customer_id_note"]).strip()) if str(inv.get("customer_id_note") or "").strip() else "") if x)
+    out = []
+    for ci, chunk in enumerate(chunks):
+        last = ci == len(chunks) - 1
+        for which in copies:
+            pg = _BuyPage(which)
+            pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")
+            pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
+            nx = pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
+            pg.barcode(str(inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)
+            pg.text(inv.get("customer_name") or "", 296, 530, 121, 136, 10.5, "right")
+            pg.text(who, 176, 290, 122.5, 136, 7.2, "right")            # clear of the barcode
+            for r, it in enumerate(chunk):
+                y0, y1 = ROWS[r], ROWS[r + 1]
+                g, m = _weight_parts(it.get("weight"))
+                desc = str(it.get("description") or "كسر").strip()
+                pg.text(desc + "  ·  سعر الجرام " + _money(it.get("gram_price")) if it.get("gram_price") else desc,
+                        COL["item"][0] + 3, COL["item"][1] - 3, y0, y1, 8.6, "right")
+                kt = int(it.get("karat") or 21)
+                if kt != 21:
+                    X0, Y0 = pg.px(COL["karat"][0] + 1.2, y0 + 1.2)
+                    X1, Y1 = pg.px(COL["karat"][1] - 1.2, y1 - 1.2)
+                    pg.d.rectangle([X0, Y0, X1, Y1], fill=(255, 255, 255))
+                    pg.text(str(kt), *COL["karat"], y0, y1, 9.5)
+                pg.text(g, *COL["gram"], y0, y1, 9)
+                pg.text(m, *COL["milli"], y0, y1, 9)
+                pg.text("1", *COL["count"], y0, y1, 9)
+                pg.text(_money(it.get("line_total")), COL["total"][0] + 2, COL["total"][1] - 2, y0, y1, 9)
+            if last:
+                pg.text(_money(inv.get("total")), 461.6, 547.8, 298.5 - _LIFT, 318 - _LIFT, 10.5)
+                pg.text(inv.get("words") or "", 168, 408, 299.5 - _LIFT, 317 - _LIFT, 8, "right")
+                pg.tick(111.9, 304.5 - _LIFT, 118.5, 311.1 - _LIFT)
+                if id_img is not None and which == "shop":
+                    pg.card(id_img)
+            else:
+                pg.text("يتبع في الصفحة التالية", 168, 408, 299.5 - _LIFT, 317 - _LIFT, 8, "right")
+            if inv.get("status") == "void":
+                pg.stamp("ملغاة", (176, 20, 20))
+            elif inv.get("demo"):
+                pg.stamp("نسخة تجريبية", (150, 110, 30))
+            img = pg.img
+            if abs(dpi - 300) > .5:
+                img = img.resize((int(round(PAGE_MM[0] / 25.4 * dpi)), int(round(PAGE_MM[1] / 25.4 * dpi))), Image.LANCZOS)
+            out.append(img)
+    return out
+
+
 def png(inv, which="customer", width=1600):
     """One copy as a PNG (first page), for Telegram and the invoice link."""
     img = render(inv, 300, (which,), e=True)[0]

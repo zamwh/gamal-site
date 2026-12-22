@@ -129,7 +129,7 @@ class StaffAgent:
             sql = str(args.get("sql", "")).strip().rstrip(";")
             if not re.match(r"(?is)^\s*(select|with)\b", sql) or ";" in sql or re.search(r"(?i)\b(attach|pragma|insert|update|delete|drop|alter|create|replace|vacuum)\b", sql):
                 return {"error": "مسموح استعلام قراءة واحد فقط (SELECT)"}
-            if re.search(r"(?i)\b(users|sessions_tokens|settings)\b", sql):
+            if re.search(r"(?i)\b(users|sessions_tokens|settings|seller_ids)\b", sql):
                 return {"error": "هذا الجدول محمي"}
             db = sqlite3.connect(f"file:{self.store.path}?mode=ro", uri=True)       # read-only connection
             db.row_factory = sqlite3.Row
