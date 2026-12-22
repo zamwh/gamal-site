@@ -666,14 +666,21 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 .fc-mi .fc-ph{width:42px;height:42px;border-radius:10px;font-size:13px}
 .fc-mi b{font-size:14px}.fc-mi span{color:var(--mut);font-size:13px;margin-right:auto}
 .fc-mi.al{background:rgba(214,110,0,.14)}
-#fcFlash{position:fixed;inset:0;z-index:900;pointer-events:none;display:grid;place-items:center;opacity:0;transition:opacity .45s}
+/* plain panels while counting: frosted glass is redrawn with every flash, and an ordinary laptop falls behind */
+#v-count .glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--solid,rgba(255,252,244,.93))}html.dark #v-count .glass{background:rgba(38,30,18,.94)}
+/* the light: the whole screen fills with deep emerald or ruby, brighter in the middle, a soft shine crosses it, and it fades slowly.
+   Only opacity and movement change, and nothing is blurred («.g» is also the frosted-glass class), so it costs the laptop nothing */
+#fcFlash,#fcFlash.g{position:fixed;inset:0;z-index:900;pointer-events:none;display:grid;place-items:center;overflow:hidden;opacity:0;transition:opacity .6s ease-out;will-change:opacity;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #fcFlash.on{opacity:1;transition:none}
-#fcFlash.g{background:rgba(46,170,90,.34)}#fcFlash.r{background:rgba(205,40,30,.36)}
-#fcFlash .bd{border-radius:30px;padding:24px 48px;text-align:center;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.3);max-width:80vw}
-#fcFlash.g .bd{background:#2e9e5b}#fcFlash.r .bd{background:#c62828}
-#fcFlash .bd b{display:flex;gap:14px;align-items:center;justify-content:center;font:700 58px/1.1 Plex}
-#fcFlash .bd b svg{width:58px;height:58px;stroke:#fff;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-#fcFlash .bd div{font-size:21px;margin-top:8px;opacity:.96}
+#fcFlash.g{background:radial-gradient(ellipse at 50% 46%,rgba(58,205,135,.93),rgba(14,142,86,.95) 42%,rgba(3,70,44,.97))}
+#fcFlash.r{background:radial-gradient(ellipse at 50% 46%,rgba(244,84,76,.93),rgba(188,24,32,.95) 42%,rgba(88,5,16,.97))}
+#fcFlash .gl{position:absolute;left:50%;top:46%;width:120vmax;height:120vmax;margin:-60vmax 0 0 -60vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.55),rgba(255,255,255,.14) 28%,transparent 56%);opacity:0;will-change:transform,opacity}
+#fcFlash .sh{position:absolute;top:-20%;bottom:-20%;left:0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.34) 50%,transparent);opacity:0;will-change:transform,opacity}
+#fcFlash .bd{position:relative;text-align:center;color:#fff;max-width:86vw;text-shadow:0 2px 18px rgba(0,0,0,.35)}
+#fcFlash .bd b{display:block;font:700 84px/1.15 Plex;letter-spacing:-.5px}
+#fcFlash .bd div{font:500 27px Plex;margin-top:12px;opacity:.95}
+#fcFlash .bd .ct{font:700 40px Plex;color:#fff3cf;margin-top:16px}
+#fcFlash .bd hr{width:150px;height:2px;border:0;margin:18px auto 0;background:linear-gradient(90deg,transparent,#ffe7a8,transparent)}
 #fcStop{position:fixed;inset:0;z-index:950;background:rgba(60,20,0,.58);display:none;place-items:center}
 #fcStop.on{display:grid}
 #fcStop .w{width:660px;max-width:92vw;background:#fff8ec;border-radius:30px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);border:4px solid #d35400;color:#3b2705}
@@ -828,7 +835,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
     <section class="view" id="v-count">
       <div class="vh"><h2>الجرد</h2><span class="sp"></span><select id="stBr" class="brx" style="width:200px"></select><button class="btn gold" onclick="startCount()">بدء جرد جديد</button><button class="btn" onclick="closeDay()"><svg viewBox="0 0 24 24" class="ic16"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>إقفال اليوم</button></div>
       <div id="countBox"></div>
-      <div id="fcFlash"><div class="bd"></div></div>
+      <div id="fcFlash"><div class="gl"></div><div class="sh"></div><div class="bd"></div></div>
       <div id="fcStop"><div class="w"><div class="h"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>توقّف — تأكد من هذي القطعة</div><div class="b" id="fcStopB"></div></div></div>
       <div class="glass card" style="margin-top:16px"><h3>الجرد السابق</h3><div class="tw"><table id="countT"></table></div></div>
     </section>
@@ -1067,7 +1074,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 <script>
 /* Dec 2026: the screen's settings live in the program's database too (the window forgets them when it closes):
    every change is written there, and on start they come back from there */
-const PREF_KEYS=['gm_inv','gm_label','gm_paper','gm_autoprint','gm_a5','theme'];
+const PREF_KEYS=['gm_fcsnd','gm_inv','gm_label','gm_paper','gm_autoprint','gm_a5','theme'];
 const _lsSet=Storage.prototype.setItem;let PREF_Q={};
 function prefFlush(){try{if(window.pywebview&&window.pywebview.api&&window.pywebview.api.ui_pref_set){const q=PREF_Q;PREF_Q={};for(const x in q)window.pywebview.api.ui_pref_set(x,q[x])}}catch(e){}}
 function prefPush(k,v){PREF_Q[k]=v;prefFlush()}
@@ -1938,14 +1945,13 @@ async function closeCount(){if(!confirm('إنهاء الجرد؟ الناقص و
    again: the screen flashes red with the time it was first counted. A label that is not on the shelf (sold, stopped,
    unknown) stops the count until the employee confirms, and the owner is told. */
 let FC=null;
-const FC_IC={ok:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',re:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/><path d="M3 21h18" opacity=".6"/></svg>'};
 const fcCat=p=>{const t=(p.type||'')+' '+(p.title||'');const c=CATS.slice(1).find(c=>t.includes(c[0]));return c?c[1]:'أخرى'};
 const fcNow=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds())};
 const fcCode=raw=>{const c=String(raw||'').trim().toUpperCase();const m=c.match(/\/[PC]\/([A-Z0-9]+)\s*$/);return m?m[1]:c};
 const fcTime=ts=>{if(!ts)return '';const [d,t]=ts.split(' ');const [h,mi]=(t||'').split(':');const H=+h;return (H%12||12)+':'+mi+(H<12?' ص':' م')+' · '+d};
 async function fcOpen(id){let b;try{b=await api('stocktake_board',id)}catch(e){return}
   FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
-  (b.pieces||[]).forEach(p=>{p._cat=fcCat(p);FC.p[p.code]=p});fcDraw()}
+  (b.pieces||[]).forEach(p=>{p._cat=fcCat(p);FC.p[p.code]=p});FC.S=fcStats();fcDraw()}
 function fcStats(){let n=0,found=0,g=0,fg=0;const cats={};
   for(const c in FC.p){const p=FC.p[c],k=p._cat;cats[k]=cats[k]||{n:0,f:0};cats[k].n++;n++;g+=+p.weight||0;if(FC.sc[c]!==undefined){cats[k].f++;found++;fg+=+p.weight||0}}
   return {n,found,g,fg,cats}}
@@ -1954,41 +1960,69 @@ function fcDraw(){if(!FC)return;$('countBox').innerHTML=`<div class="glass card 
     <div><div class="fc-last" id="fcLast"><small>جاهز — امسح الملصقات ورا بعض</small><div class="r"><div class="fc-ph"></div><div><b>بدون ما تلمس الشاشة</b><p>كل ملصق ينحسب مرة وحدة</p></div></div></div>
     <div class="fc-chips"><div class="fc-chip ok"><span>انمسحت</span><span id="fcCk">0</span></div><div class="fc-chip al"><span>تنبيهات</span><span id="fcAl">0</span></div></div></div></div>
   <div class="fc-grid"><div class="glass card"><h3 style="margin-top:0">حسب النوع</h3><div id="fcCats"></div>
-      <div class="fc-foot"><span class="tm" id="fcTm"></span><button class="btn gold" onclick="closeCount()">إنهاء الجرد وحفظ التقرير</button></div></div>
-    <div class="glass card"><h3 style="margin-top:0" id="fcMh">الناقص</h3><div class="fc-miss" id="fcMiss"></div></div></div>`;fcUpdate(true)}
-let _fcR=0;function fcUpdate(now){if(now){_fcPaint();return}cancelAnimationFrame(_fcR);_fcR=requestAnimationFrame(_fcPaint)}
-function _fcPaint(){if(!FC||!$('fcN'))return;const S=fcStats(),pct=S.n?Math.floor(100*S.found/S.n):0;
+      <div class="fc-foot"><span class="tm" id="fcTm"></span><button class="btn sm" id="fcSnd" type="button" onclick="fcSndSet();this.blur()"></button><button class="btn gold" onclick="closeCount()">إنهاء الجرد وحفظ التقرير</button></div></div>
+    <div class="glass card"><h3 style="margin-top:0" id="fcMh">الناقص</h3><div class="fc-miss" id="fcMiss"></div></div></div>`;fcSndShow();fcUpdate(true)}
+/* a scan costs one light paint (the number, the bars): the long list of the missing waits for a pause in the scanning, so the
+   reader's continuous mode never has to wait for the screen (Dec 2026) */
+let _fcR=0,_fcL=0,_fcLt=0;function fcUpdate(now){if(now){_fcPaint();_fcList();return}
+  if(!_fcR)_fcR=requestAnimationFrame(()=>{_fcR=0;_fcPaint()});
+  clearTimeout(_fcL);_fcL=setTimeout(_fcList,performance.now()-_fcLt>4000?250:700)}
+const fcOrder=()=>CATS.slice(1).map(c=>c[1]).concat(['أخرى']).filter(k=>FC.S.cats[k]);
+function _fcPaint(){if(!FC||!$('fcN'))return;const S=FC.S,pct=S.n?Math.floor(100*S.found/S.n):0;
   $('fcN').textContent=S.found;$('fcOf').textContent='من '+S.n+' قطعة';$('fcSub').textContent=fmt(Math.round(S.fg*100)/100)+' جم من '+fmt(Math.round(S.g*100)/100)+' جم · باقي '+(S.n-S.found)+' قطعة';
-  $('fcBar').style.width=pct+'%';$('fcBar').classList.toggle('done',S.n&&S.found===S.n);$('fcPct').textContent=pct+'٪';
-  $('fcCk').textContent=S.found;$('fcAl').textContent=FC.al.length;
-  const order=CATS.slice(1).map(c=>c[1]).concat(['أخرى']).filter(k=>S.cats[k]);
-  $('fcCats').innerHTML=order.map(k=>{const c=S.cats[k],w=Math.round(100*c.f/c.n),d=c.f===c.n;return `<div class="fc-cat"><span class="t">${k}</span><div class="fc-sb"><i class="${d?'done':''}" style="width:${w}%"></i></div><span class="n">${c.f} من ${c.n}${d?' ✓':''}</span></div>`}).join('');
-  const miss={};for(const c in FC.p)if(FC.sc[c]===undefined){const k=FC.p[c]._cat;(miss[k]=miss[k]||[]).push(FC.p[c])}
-  $('fcMh').textContent='الناقص ('+(S.n-S.found)+')';
-  $('fcMiss').innerHTML=order.filter(k=>miss[k]).map(k=>`<div class="fc-mg">${k} · ${miss[k].length}</div>`+miss[k].slice(0,12).map(p=>{const ph=photoOf(p);
+  $('fcBar').style.width=pct+'%';$('fcBar').classList.toggle('done',!!S.n&&S.found===S.n);$('fcPct').textContent=pct+'٪';
+  $('fcCk').textContent=S.found;$('fcAl').textContent=FC.al.length;$('fcMh').textContent='الناقص ('+(S.n-S.found)+')';
+  const box=$('fcCats');if(box._id!==FC.id||!box.firstChild){box._id=FC.id;FC.cat={};box.innerHTML=fcOrder().map(k=>`<div class="fc-cat" data-k="${k}"><span class="t">${k}</span><div class="fc-sb"><i></i></div><span class="n"></span></div>`).join('');
+    box.querySelectorAll('.fc-cat').forEach(e=>FC.cat[e.dataset.k]={i:e.querySelector('i'),n:e.querySelector('.n'),f:-1})}
+  for(const k in FC.cat){const e=FC.cat[k],c=S.cats[k];if(!c||e.f===c.f)continue;e.f=c.f;const d=c.f===c.n;e.i.style.width=Math.round(100*c.f/c.n)+'%';e.i.className=d?'done':'';e.n.textContent=c.f+' من '+c.n+(d?' ✓':'')}
+  const L=FC.show;if(L){FC.show=null;if(L.p)fcLast(L.p);else if(L.bad)fcLastBad();if(L.fl)fcFlash(...L.fl)}}
+function _fcList(){clearTimeout(_fcL);if(!FC||!$('fcMiss'))return;_fcLt=performance.now();const miss={},num={};
+  for(const c in FC.p)if(FC.sc[c]===undefined){const k=FC.p[c]._cat;num[k]=(num[k]||0)+1;if(num[k]<=12)(miss[k]=miss[k]||[]).push(FC.p[c])}
+  $('fcMiss').innerHTML=fcOrder().filter(k=>miss[k]).map(k=>`<div class="fc-mg">${k} · ${num[k]}</div>`+miss[k].map(p=>{const ph=photoOf(p);
       return `<div class="fc-mi"><div class="fc-ph" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc((p.type||'')[0]||'')}</div><b>${esc(titleOf(p))}</b><span>${p.code} · ${p.weight} جم</span></div>`}).join('')
-      +(miss[k].length>12?`<div class="mut" style="font-size:13px;margin:0 8px 8px">و${miss[k].length-12} غيرها</div>`:'')).join('')
+      +(num[k]>12?`<div class="mut" style="font-size:13px;margin:0 8px 8px">و${num[k]-12} غيرها</div>`:'')).join('')
     +(FC.al.length?`<div class="fc-mg">تنبيهات (${FC.al.length})</div>`+FC.al.map(a=>`<div class="fc-mi al"><div class="fc-ph" style="background:#b36400;color:#fff">!</div><b>${esc(a.code)} · ${esc(a.why||'')}</b><span>${a.invoice?'فاتورة '+esc(a.invoice):''}</span></div>`).join(''):'')
     ||'<p class="ok-t">كل القطع انمسحت</p>';
   fcTick()}
 function fcTick(){if(!FC||!$('fcTm'))return;const s=Math.max(0,Math.round((Date.now()-FC.t0)/1000)),m=Math.floor(s/60),n=Object.keys(FC.sc).length;
   $('fcTm').textContent='مدة الجرد '+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0')+(m?' · '+Math.round(n/Math.max(1,s/60))+' قطعة بالدقيقة':'')}
 setInterval(()=>{if(FC&&$('v-count').classList.contains('on'))fcTick()},1000);
-function fcTone(kind){try{const A=window._ac||(window._ac=new (window.AudioContext||window.webkitAudioContext)());const t=A.currentTime;
-  const one=(f,a,b,v,type)=>{const o=A.createOscillator(),g=A.createGain();o.type=type||'sine';o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(A.destination);o.start(t+a);o.stop(t+b)};
-  if(kind==='ok')one(1320,0,.09,.12);
-  else if(kind==='re'){one(420,0,.12,.16,'square');one(420,.18,.3,.16,'square')}
-  else for(let i=0;i<6;i++)one(i%2?520:980,i*.2,i*.2+.18,.22,'sawtooth')}catch(e){}}
-let _fcF=0;function fcFlash(kind,p,ts){const f=$('fcFlash');if(!f)return;clearTimeout(_fcF);
-  f.className=kind;f.querySelector('.bd').innerHTML=kind==='g'?`<b>${FC_IC.ok}${esc(p?titleOf(p):'')}</b><div>${p?p.code+' · '+p.weight+' جم':''}</div>`
-    :`<b>${FC_IC.ok}انمسحت</b><div>${esc(p?titleOf(p)+' · ':'')}${p?p.code:''}${ts?'<br>من قبل الساعة '+fcTime(ts):''}</div>`;
-  void f.offsetWidth;f.classList.add('on');_fcF=setTimeout(()=>f.classList.remove('on'),kind==='g'?380:900)}
+/* soft bell-like notes: heard across the shop, never harsh. A new label: two quick high notes. A repeat: two low, quiet ones, not
+   more than once in a while. A label that stops the count: a clear chime, four times. The switch mutes the first two only. */
+const fcSnd=()=>{try{return localStorage.getItem('gm_fcsnd')!=='0'}catch(e){return true}};
+function fcSndSet(){try{localStorage.setItem('gm_fcsnd',fcSnd()?'0':'1')}catch(e){}fcSndShow();if(fcSnd())fcTone('ok')}
+function fcSndShow(){const b=$('fcSnd');if(b)b.textContent=fcSnd()?'صوت اللابتوب: شغّال':'صوت اللابتوب: ساكت'}
+function fcNotes(A,t,kind){const out=A.createBiquadFilter();out.type='lowpass';out.frequency.value=kind==='re'?1500:4200;out.connect(A.destination);
+  const bell=(f,at,len,v)=>[[1,1],[2,.28],[3,.09]].forEach(([m,k])=>{const o=A.createOscillator(),g=A.createGain(),a=t+at;o.type='sine';o.frequency.value=f*m;
+    g.gain.setValueAtTime(.0001,a);g.gain.exponentialRampToValueAtTime(v*k,a+.008);g.gain.exponentialRampToValueAtTime(.0001,a+len/Math.sqrt(m));o.connect(g);g.connect(out);o.start(a);o.stop(a+len+.02)});
+  if(kind==='ok'){bell(1046.5,0,.16,.16);bell(1568,.055,.26,.15)}
+  else if(kind==='re'){bell(392,0,.2,.2);bell(311.1,.1,.32,.2)}
+  else for(let i=0;i<4;i++){bell(880,i*.42,.34,.42);bell(659.3,i*.42+.17,.4,.42)}}
+let _fcTn=0;function fcTone(kind){if(kind!=='al'&&!fcSnd())return;const n=performance.now();if(kind==='re'){if(n-_fcTn<900)return;_fcTn=n}
+  try{const A=window._ac||(window._ac=new (window.AudioContext||window.webkitAudioContext)());if(A.state==='suspended')A.resume();fcNotes(A,A.currentTime+.005,kind)}catch(e){}}
+let _fcF=0,_fcA=[];function fcFlash(kind,p,ts){const f=$('fcFlash');if(!f)return;clearTimeout(_fcF);
+  f.querySelector('.bd').innerHTML=kind==='g'?`<b>${esc(p?titleOf(p):'')}</b><hr><div>${p?p.code+' · '+p.weight+' جم':''}</div><div class="ct">${FC?FC.S.found+' من '+FC.S.n:''}</div>`
+    :`<b>انمسحت</b><hr><div>${esc(p?titleOf(p)+' · ':'')}${p?p.code:''}${ts?'<br>من قبل الساعة '+fcTime(ts):''}</div>`;
+  f.className=kind+' on';_fcA.forEach(a=>a.cancel());_fcA=[];
+  if(f.animate){const g=f.querySelector('.gl'),h=f.querySelector('.sh'),o={easing:'cubic-bezier(.16,.8,.3,1)'};
+    _fcA=[g.animate([{transform:'scale(.25)',opacity:.95},{transform:'scale(1)',opacity:0}],{duration:700,...o}),
+      h.animate([{transform:'translateX(-140%) skewX(-14deg)',opacity:1},{transform:'translateX(330%) skewX(-14deg)',opacity:.15}],{duration:750,...o}),
+      f.querySelector('.bd').animate([{transform:'scale(.94)'},{transform:'scale(1)'}],{duration:260,...o})]}
+  _fcF=setTimeout(()=>f.classList.remove('on'),kind==='g'?300:850)}
 function fcLast(p){const ph=photoOf(p);$('fcLast').innerHTML=`<small>آخر مسحة صحيحة</small><div class="r"><div class="fc-ph" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc((p.type||'')[0]||'')}</div><div><b>${esc(titleOf(p))}</b><p>${p.code} · ${p.weight} جم</p></div></div>`}
-function fcScan(raw){if(!FC)return;const code=fcCode(raw);if(!code)return;
-  if(FC.stop){fcTone('re');return}                                  // confirm the stopped piece first
-  if(FC.sc[code]!==undefined){fcTone('re');fcFlash('r',FC.p[code],FC.sc[code]);return}
-  const ts=fcNow();FC.sc[code]=ts;FC.q.push({code,ts});fcSave();
-  const p=FC.p[code];if(p){fcTone('ok');fcFlash('g',p);fcLast(p);fcUpdate();return}
+function fcLastBad(){$('fcLast').innerHTML='<small style="color:var(--warn)">ما انقرأ الملصق كامل</small><div class="r"><div><b>امسحه مرة ثانية</b><p>ما انحسب شي</p></div></div>'}
+let _fcSv=0;
+function fcScan(raw){if(!FC)return;raw=String(raw).toUpperCase();
+  const parts=raw.split(/(?=HTTPS?:)/);if(parts.length>1&&parts[0]){parts.forEach(fcScan);return}       // two labels run together (a lost Enter)
+  const code=fcCode(raw);if(!code)return;
+  if(FC.stop)return;                                                // confirm the stopped piece first
+  const t=performance.now(),same=FC.last===code&&t-FC.lastT<1500;FC.last=code;FC.lastT=t;
+  if(same)return;                                                   // the same label, still under the reader: not a repeat
+  // a link with letters missing or a code of the wrong length is a bad read, not a strange label: read it again, no alarm
+  if(!FC.p[code]&&FC.sc[code]===undefined&&/[:\/]|HTTP/.test(raw)&&!/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/.test(raw)){FC.show={bad:1};fcUpdate();return}
+  if(FC.sc[code]!==undefined){fcTone('re');FC.show={fl:['r',FC.p[code],FC.sc[code]]};fcUpdate();return}
+  const ts=fcNow();FC.sc[code]=ts;FC.q.push({code,ts});clearTimeout(_fcSv);_fcSv=setTimeout(fcSave,FC.q.length>=25?0:350);
+  const p=FC.p[code];if(p){const S=FC.S,w=+p.weight||0;S.found++;S.fg+=w;S.cats[p._cat].f++;fcTone('ok');FC.show={p,fl:['g',p]};fcUpdate();return}
   fcStopShow(code)}
 async function fcStopShow(code){FC.stop=true;fcTone('al');const box=$('fcStopB');$('fcStop').classList.add('on');
   box.innerHTML=`<div class="r"><div class="fc-ph">!</div><div><b style="font-size:24px">جاري التحقق…</b><br>${esc(code)}</div></div>`;
@@ -2001,7 +2035,7 @@ function fcStopOk(){$('fcStop').classList.remove('on');if(FC)FC.stop=false;fcUpd
 async function fcSave(){if(!FC||FC.busy||!FC.q.length)return;FC.busy=true;const batch=FC.q.slice(0,200);
   try{await window.pywebview.api.stocktake_add(FC.id,batch).then(r=>{if(!r||!r.ok)throw new Error((r&&r.error)||'save');FC.q.splice(0,batch.length)})}
   catch(e){setTimeout(fcSave,2000)}finally{if(FC)FC.busy=false}
-  if(FC&&FC.q.length)setTimeout(fcSave,60)}
+  if(FC&&FC.q.length)setTimeout(fcSave,200)}
 async function fcSaveAll(){for(let i=0;i<40&&FC&&(FC.q.length||FC.busy);i++){if(!FC.busy)await fcSave();await new Promise(r=>setTimeout(r,150))}return !FC||!FC.q.length}
 /* the reader types the label and Enter, wherever the focus is; the keys' places are read, so an Arabic keyboard layout
    can't turn the code into Arabic letters */
