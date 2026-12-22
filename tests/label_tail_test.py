@@ -76,6 +76,13 @@ for dpi_ in (203, 300):
           and e1[:, int(14.5 * k_):int(29.5 * k_)].sum() == 0 and e1[:, :int(13.6 * k_)].sum() > 0 and e1[:, int(44.1 * k_):].sum() == 0
           and e1.sum() == e0.sum(), (q0, right, e0.sum(), e1.sum()))
 
+for dpi_ in (203, 300):          # Dec 2026: «مجوهرات» was small, thin and on the very edge: cut or faint on every label
+    k_ = dpi_ / 25.4; ok_ = []
+    for typ_, w_ in (('خاتم', 5), ('أسورة', 23.45), ('سلسلة', 148.65), ('سلسلة طويلة مع تعليقة', 148.65)):
+        f_ = ink(LP.render_tail(dict(lab, type=typ_, weight=w_), dpi_))[:, int(53.5 * k_):]; r_ = np.where(f_.any(1))[0]; c_ = np.where(f_.any(0))[0]
+        ok_.append(r_[0] / k_ > 1 and (f_.shape[0] - 1 - r_[-1]) / k_ > 1 and c_[0] / k_ > .8 and (f_.shape[1] - 1 - c_[-1]) / k_ > .8)
+    check(f'9z.{dpi_} the writing keeps 1 mm clear above and below, whatever the type and weight', all(ok_), ok_)
+
 # ---- earrings: the QR moves toward the tail, the writing sits on the far end, the middle (across the fold) stays blank to be cut
 K3 = 300 / 25.4
 ear_lab = dict(lab, type='حلق')

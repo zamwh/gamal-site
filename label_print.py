@@ -140,7 +140,7 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
     # face 2: the shop, a line, type · karat, code, weight — fitted to the face, shrinking together if a long type needs it
     f2x = (TAIL["tail"] + TAIL["face"] + TAIL["fold"]) * k
     f2w = TAIL["face"] * k
-    pad_x, top, bottom = 0.9 * k, 0.45 * k, H - 0.45 * k
+    pad_x, top, bottom = 0.9 * k, 1.15 * k, H - 1.15 * k        # room above and below: a roll a little off cuts nothing (Dec 2026)
     ear = is_earring(label)
     with_name = (not ear) or bool(earring_name)
     if ear:                                            # breathing room above and below (less when the name takes a line)
@@ -151,24 +151,33 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
         f2w, pad_x = (TAIL["w"] - 1.3 - EAR_CUT_R - 1.3) * k, 0.3 * k
     typ = str(label.get("type") or "").strip()
     weight = ("%g" % float(label.get("weight") or 0))
-    sizes = {"top": 1.8, "name": 3.15, "type": 2.5, "code": 3.0, "w": 2.45}        # font size, mm
+    sizes = {"top": 2.15, "name": 2.75, "type": 2.1, "code": 2.6, "w": 2.1}        # font size, mm
     if ear:                                            # smaller writing on the earring's short block
         sizes.update(name=2.6, type=2.1, code=2.4, w=2.2)
+    tk = "%s · ع%s" % (typ, label.get("karat")) if typ else "ع%s" % label.get("karat")
+    one = None                                         # type · karat · weight on one line under the code: four clear lines, not five tight ones
+    if not ear:
+        sizes = {"top": 2.15, "name": 2.75, "type": 2.0, "code": 2.6}
+        full = lambda mm: _line(tk + " · " + weight + " جم", "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", max(6, int(round(mm * k))))
+        one = next((x for x in (full(mm) for mm in (2.1, 2.0, 1.9, 1.8, 1.7)) if x.width <= f2w - 2 * pad_x), None)
+        if one is None:                                # a very long type: the weight keeps its own line
+            sizes = {"top": 2.15, "name": 2.75, "type": 2.1, "code": 2.6, "w": 2.1}
     for scale in (1.0, .95, .9, .85, .8, .75, .7, .65, .6, .55, .5):
         px = {key: max(6, int(round(v * scale * k))) for key, v in sizes.items()}
-        lines = (([] if ear else [_line(SHOP_TOP, "label-messiri-600.ttf", "label-plex-lat-700.ttf", px["top"])]) + [
+        lines = (([] if ear else [_line(SHOP_TOP, "label-messiri-700.ttf", "label-plex-lat-700.ttf", px["top"])]) + [
             _line(SHOP_NAME, "label-messiri-700.ttf", "label-plex-lat-700.ttf", px["name"]),
             "rule",
-        ] if with_name else []) + [
+        ] if with_name else []) + ([
+            _line(str(label["code"]), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["code"]), one] if one is not None else [
             _line("%s · ع%s" % (typ, label.get("karat")) if typ else "ع%s" % label.get("karat"), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["type"]),
             _line(str(label["code"]), "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["code"]),
             _line(weight + " جم", "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", px["w"]),
-        ]
+        ])
         ink = [x for x in lines if x != "rule"]
         rule_h = max(1, int(round(.2 * k)))
         need = sum(x.height for x in ink) + (rule_h if with_name else 0)
         widest = max(x.width for x in ink)
-        if widest <= f2w - 2 * pad_x and need <= (bottom - top) * .86:
+        if widest <= f2w - 2 * pad_x and need <= (bottom - top) * (.97 if one is None and not ear else .86):
             break
     if ear and with_name:
         # the name keeps its small size; its line sits right under it; the type, code and weight below get the room left, larger
