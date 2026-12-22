@@ -24,6 +24,7 @@ COL = {"n": (549.8, 582.9), "total": (459.6, 549.8), "milli": (425.1, 459.6), "g
 INK = (24, 20, 14)
 AR, LAT = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf"
 PER_PAGE = 8
+LABELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "labels")
 STAMP = os.path.join(BASE, "assets", "stamp_ring.png")
 STAMP_INK = (24, 48, 138)                # stamp-pad blue
 
@@ -146,20 +147,54 @@ class _Page:
         y = int(y0 * (self.img.width / 1240.0) + ((y1 - y0) * (self.img.width / 1240.0) - ln.height) / 2)
         self.img.paste(Image.new("RGB", ln.size, fill), (x, y), ln.point(lambda v: 255 - v))
 
-    def party(self, name, extra=""):
+    def word(self, key, x1, base, scale=1.0, dry=False, fill=(140, 98, 19)):
+        """One of the design's gold words (assets/labels), its right edge at x1, standing on the line `base`. Returns its width."""
+        S = self.img.width / 1240.0
+        im = Image.open(os.path.join(LABELS, key + ".png"))
+        k = .2125 * scale * S                           # 120-dot letters to the size of «مباع للأخ:» on the design
+        if not dry:
+            m = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
+            self.img.paste(Image.new("RGB", m.size, fill), (int(x1 * S - m.width), int(base * S - 135 * k)), m)
+        return im.width * k / S
+
+    def heading(self, key):
+        """The paper's name in the middle, in the lettering of «فاتورة بيع نقداً»."""
+        k = 1.08
+        self.word(key, 620 + self.word(key, 0, 0, k, True) / 2, 232, k, fill=(26, 26, 26))
+
+    def party(self, name, phone="", id_no="", who=None):
         """The line of the name (Dec 2026): the name has the whole line; «المحترم» always in the same place, whatever its length;
-        his phone (and ID) at the end of the page, under the number and its barcode."""
+        «الجوال:» and his number (and «الهوية:») at the end of the page, under the number and its barcode."""
         S = self.img.width / 1240.0
         self.d.rectangle([18 * S, 264 * S, 107 * S, 298 * S], fill=(255, 255, 255))        # the design's own «المحترم», far on the left
-        name, px, room = str(name or "").strip(), 21.0, 1096 - 500
+        x1 = 1096.0
+        if who:                                          # «استلمنا من:» in the place of «مباع للأخ:»
+            self.d.rectangle([1108 * S, 262 * S, 1220 * S, 298 * S], fill=(255, 255, 255))
+            x1 = min(x1, 1217 - self.word(who, 1217, 289, .95) - 16)
+        name, px, room = str(name or "").strip(), 21.0, x1 - 546
         while name and px > 11 and label_print._line(name, AR, LAT, int(px * S)).width / S > room:
             px *= .95
-        self.put(name, 500, 264, 1096, 298, px, INK, "right")
-        self.put("المحترم", 400, 264, 484, 298, 20, (150, 110, 30), "right")
-        px = 16.0
-        while extra and px > 9 and label_print._line(extra, AR, LAT, int(px * S)).width / S > 350:
-            px *= .95
-        self.put(extra, 40, 274, 392, 299, px, INK) if extra else None
+        self.put(name, 546, 264, x1, 298, px, INK, "right")
+        self.word("mohtaram", 530, 289, .95)
+        parts = [(k, str(v).strip()) for k, v in (("jawwal", phone), ("hawiya", id_no)) if str(v or "").strip()]
+        k = .86
+        while parts:
+            f = label_print._font(LAT, max(8, int(21 * k * S)))
+            wide = [(a, b, self.word(a, 0, 0, k, True), (f.getlength(b) if b.isascii() else label_print._line(b, AR, LAT, int(18 * k * S)).width) / S) for a, b in parts]
+            tot = sum(w + n + 8 for _, _, w, n in wide) + 20 * (len(wide) - 1)
+            if tot <= 356 or k < .5:
+                break
+            k *= .95
+        if parts:
+            x = min(392.0, 216 + tot / 2)
+            for a, b, w, n in wide:
+                self.word(a, x, 292, k)
+                x -= w + 8
+                if b.isascii():
+                    self.d.text((x * S, 292 * S), b, font=f, fill=INK, anchor="rs")
+                else:
+                    self.put(b, x - n - 2, 272, x, 300, 18 * k, INK, "right")
+                x -= n + 20
 
     def seal(self, date):
         """The electronic invoice: the two signature boxes give way to the shop's round stamp, dated the day of the sale."""
@@ -215,9 +250,9 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
             pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")        # level with «التاريخ:» and «الساعة:» on the design
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
             ph = str(inv.get("customer_phone") or "").strip()
-            pg.party(inv.get("customer_name"), "جوال " + ph if ph and not e else "")         # his phone on the paper, not on the link
+            pg.party(inv.get("customer_name"), "" if e else ph)         # his phone on the paper, not on the link
             nx = pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
-            pg.barcode(str(inv.get("scan") or inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)    # under the number
+            pg.barcode(str(inv.get("scan") or inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.2, 123.2, centre=True)    # under the number
             for r, it in enumerate(chunk):
                 y0, y1 = ROWS[r], ROWS[r + 1]
                 g, m = _weight_parts(it.get("weight"))
@@ -291,9 +326,7 @@ class _BuyPage(_Page):
         gold = (150, 110, 30)
         wipe(500, 199.5, 742, 245)
         self.d.rectangle([507 * S, 240.3 * S, 733 * S, 243 * S], fill=(168, 122, 34))
-        self.put("سند شراء ذهب", 500, 199, 742, 238, 25, (20, 20, 20))
-        wipe(1108, 266, 1217, 296)
-        self.put("اشترينا من:", 1108, 266, 1212, 296, 15.5, gold, "right")
+        self.heading("t_buy")
         y = 362 + BUY_ROWS * 33.75
         total = self.img.crop((int(20 * S), int(632 * S), int(1222 * S), int(683 * S)))
         wipe(20, y, 1222, 684.5)
@@ -323,8 +356,6 @@ def render_purchase(inv, dpi=300, copies=("customer", "shop"), id_img=None):
     if time_:
         h = int(time_[:2])
         time_ = "%d:%s %s" % ((h % 12) or 12, time_[3:5], "م" if h >= 12 else "ص")
-    who = " · ".join(x for x in (("جوال " + str(inv["customer_phone"]).strip()) if str(inv.get("customer_phone") or "").strip() else "",
-                                 ("هوية " + str(inv["customer_id_note"]).strip()) if str(inv.get("customer_id_note") or "").strip() else "") if x)
     out = []
     for ci, chunk in enumerate(chunks):
         last = ci == len(chunks) - 1
@@ -332,9 +363,9 @@ def render_purchase(inv, dpi=300, copies=("customer", "shop"), id_img=None):
             pg = _BuyPage(which)
             pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
-            pg.party(inv.get("customer_name"), who)
+            pg.party(inv.get("customer_name"), inv.get("customer_phone"), inv.get("customer_id_note"), "ishtarayna")
             nx = pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
-            pg.barcode(str(inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)
+            pg.barcode(str(inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.2, 123.2, centre=True)
             pg.shop_seal(date)
             for r, it in enumerate(chunk):
                 y0, y1 = ROWS[r], ROWS[r + 1]
@@ -375,15 +406,13 @@ def render_purchase(inv, dpi=300, copies=("customer", "shop"), id_img=None):
 class _MoneyPage(_BuyPage):
     """The same paper again for money alone: no table of pieces, the amount large in its place."""
 
-    def __init__(self, which, title, who):
+    def __init__(self, which, title):
         _Page.__init__(self, which, 300)
         S = self.S = self.img.width / 1240.0
         white, gold = (255, 255, 255), (150, 110, 30)
         self.d.rectangle([500 * S, 199.5 * S, 742 * S, 245 * S], fill=white)
         self.d.rectangle([507 * S, 240.3 * S, 733 * S, 243 * S], fill=(168, 122, 34))
-        self.put(title, 500, 199, 742, 238, 25, (20, 20, 20))
-        self.d.rectangle([1108 * S, 266 * S, 1217 * S, 296 * S], fill=white)
-        self.put(who, 1108, 266, 1212, 296, 15.5, gold, "right")
+        self.heading(title)
         self.d.rectangle([16 * S, 303 * S, 1224 * S, 684.5 * S], fill=white)
         self.d.rectangle([436 * S, 686 * S, 860 * S, 815 * S], fill=white)      # the thanks and the exchange rule are for pieces
 
@@ -413,12 +442,12 @@ def render_voucher(v, dpi=300, copies=("customer", "shop")):
     gold = (150, 110, 30)
     out = []
     for which in copies:
-        pg = _MoneyPage(which, "سند قبض" if rec else "سند دين", "استلمنا من:" if rec else "على العميل:")
+        pg = _MoneyPage(which, "t_receipt" if rec else "t_debt")
         pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")
         pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
-        pg.party(v.get("name"), ("جوال " + str(v["phone"])) if v.get("phone") else "")
+        pg.party(v.get("name"), v.get("phone"), "", "min" if rec else "ala")
         nx = pg.text(str(v.get("number") or ""), 40, 146, 96, 110, 10.5, "right")
-        pg.barcode(str(v.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)
+        pg.barcode(str(v.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.2, 123.2, centre=True)
         pg.shop_seal(date)
         # the amount
         pg.frame(24, 318, 1216, 462, w=3)
