@@ -131,12 +131,13 @@ def pages(doc, h_mm=297.0):
         out.append(p)
         y = 8.0
     if doc.get("sum"):
-        p.box(L, y + 3, R, y + 16, GOLD, 2)
+        k = p.k                                   # a thin frame, not a filled band: this is printed, and a band drinks the ink
+        p.d.rounded_rectangle((L * k, (y + 3) * k, R * k, (y + 16) * k), int(2 * k), outline=(199, 154, 69), width=max(2, int(.35 * k)))
         cw = (R - L - 8) / len(doc["sum"])
         for i, (a, b) in enumerate(doc["sum"]):
             x1 = R - 4 - cw * i
-            p.text(a, x1 - cw + 2, x1, y + 4, y + 8.6, 2.9, fill=(251, 236, 203))
-            p.text(b, x1 - cw + 2, x1, y + 8.4, y + 15, 4.6, fill=(255, 255, 255))
+            p.text(a, x1 - cw + 2, x1, y + 4, y + 8.6, 2.9, fill=MUT)
+            p.text(b, x1 - cw + 2, x1, y + 8.4, y + 15, 4.6)
         y += 17
     if doc.get("sign"):
         n = len(doc["sign"])
