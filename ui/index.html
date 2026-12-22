@@ -666,6 +666,7 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
 .fc-chips{display:flex;gap:10px;margin-top:10px}
 .fc-chip{flex:1;border-radius:12px;padding:8px 12px;font-size:14px;font-weight:700;display:flex;justify-content:space-between}
 .fc-chip.ok{background:rgba(46,158,91,.13);color:var(--ok)}.fc-chip.al{background:rgba(214,110,0,.14);color:var(--warn)}
+.fc-chips{gap:7px}.fc-chip{padding:8px 9px;gap:6px;font-size:13.5px;white-space:nowrap;flex:1 1 auto}.fc-chip.rd{flex:0 0 126px}.fc-chip.rd{background:rgba(46,158,91,.13);color:var(--ok)}.fc-chip.rd.on{background:var(--gg);color:var(--ggt)}
 .fc-grid{display:grid;grid-template-columns:1fr 1.05fr;gap:14px;margin-top:14px}
 .fc-cat{display:grid;grid-template-columns:90px 1fr 96px;gap:12px;align-items:center;margin-bottom:11px;font-size:15px}
 .fc-cat .t{font-weight:700}.fc-cat .n{text-align:left;color:var(--mut);font-size:14px;direction:rtl}
@@ -2004,7 +2005,7 @@ function beep(ok){try{const A=window._ac||(window._ac=new (window.AudioContext||
 async function countScan(){const v=$('cscan').value.trim();if(!v)return;$('cscan').value='';COUNT=await api('stocktake_scan',COUNT.id,v);const l=COUNT.last;drawCount();
   const bad=l.dup||!!COUNT.extra.find(x=>x.code===l.code);beep(!bad);
   toast(l.dup?'انمسحت قبل: '+l.code:(COUNT.extra.find(x=>x.code===l.code)?'غير متوقعة هنا: '+l.code:'تم: '+l.code),bad)}
-async function closeCount(){if(!confirm('إنهاء الجرد؟ الناقص والزائد ينحفظ في التقرير ويوصل تنبيه لصاحب المحل.'))return;
+async function closeCount(){if(FC&&fcReading())return toast('باقي ملصقات توصل من القارئ. انتظر لين يطلع «وصل كله» ثم اضغط مرة ثانية',true);if(!confirm('إنهاء الجرد؟ الناقص والزائد ينحفظ في التقرير ويوصل تنبيه لصاحب المحل.'))return;
   if(FC&&!(await fcSaveAll()))return toast('ما قدرت أحفظ آخر المسحات، جرّب مرة ثانية',true);await api('stocktake_close',COUNT.id);COUNT=null;FC=null;toast('تم حفظ تقرير الجرد');loadCount();
   if(window._closingDay)setTimeout(closeDay,400)}
 
@@ -2019,7 +2020,7 @@ const fcNow=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getF
 const fcCode=raw=>{const c=String(raw||'').trim().toUpperCase();const m=c.match(/\/[PC]\/([A-Z0-9]+)\s*$/);return m?m[1]:c};
 const fcTime=ts=>{if(!ts)return '';const [d,t]=ts.split(' ');const [h,mi]=(t||'').split(':');const H=+h;return (H%12||12)+':'+mi+(H<12?' ص':' م')+' · '+d};
 async function fcOpen(id){let b;try{b=await api('stocktake_board',id)}catch(e){return}
-  FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
+  FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],hold:[],busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
   (b.pieces||[]).forEach(p=>{p._cat=fcCat(p);FC.p[p.code]=p});FC.S=fcStats();fcDraw()}
 function fcStats(){let n=0,found=0,g=0,fg=0;const cats={};
   for(const c in FC.p){const p=FC.p[c],k=p._cat;cats[k]=cats[k]||{n:0,f:0};cats[k].n++;n++;g+=+p.weight||0;if(FC.sc[c]!==undefined){cats[k].f++;found++;fg+=+p.weight||0}}
@@ -2027,7 +2028,7 @@ function fcStats(){let n=0,found=0,g=0,fg=0;const cats={};
 function fcDraw(){if(!FC)return;$('countBox').innerHTML=`<div class="glass card fc-hero"><div><div class="fc-big"><b id="fcN">0</b><span id="fcOf"></span></div><div class="fc-sub" id="fcSub"></div>
     <div class="fc-bar"><i id="fcBar"></i><em id="fcPct"></em></div></div>
     <div><div class="fc-last" id="fcLast"><small>جاهز — امسح الملصقات ورا بعض</small><div class="r"><div class="fc-ph"></div><div><b>بدون ما تلمس الشاشة</b><p>كل ملصق ينحسب مرة وحدة</p></div></div></div>
-    <div class="fc-chips"><div class="fc-chip ok"><span>انمسحت</span><span id="fcCk">0</span></div><div class="fc-chip al"><span>تنبيهات</span><span id="fcAl">0</span></div></div></div></div>
+    <div class="fc-chips"><div class="fc-chip ok"><span>انمسحت</span><span id="fcCk">0</span></div><div class="fc-chip al"><span>تنبيهات</span><span id="fcAl">0</span></div><div class="fc-chip rd" id="fcRd"><span>القارئ</span><span>وصل كله</span></div></div></div></div>
   <div class="fc-grid"><div class="glass card"><h3 style="margin-top:0">حسب النوع</h3><div id="fcCats"></div>
       <div class="fc-foot"><span class="tm" id="fcTm"></span><button class="btn sm" id="fcSnd" type="button" onclick="fcSndSet();this.blur()"></button><button class="btn gold" onclick="closeCount()">إنهاء الجرد وحفظ التقرير</button></div></div>
     <div class="glass card"><h3 style="margin-top:0" id="fcMh">الناقص</h3><div class="fc-miss" id="fcMiss"></div></div></div>`;fcSndShow();fcUpdate(true)}
@@ -2067,7 +2068,7 @@ function fcNotes(A,t,kind){const out=A.createBiquadFilter();out.type='lowpass';o
   if(kind==='ok'){bell(1046.5,0,.16,.16);bell(1568,.055,.26,.15)}
   else if(kind==='re'){bell(392,0,.2,.2);bell(311.1,.1,.32,.2)}
   else for(let i=0;i<4;i++){bell(880,i*.42,.34,.42);bell(659.3,i*.42+.17,.4,.42)}}
-let _fcTn=0;function fcTone(kind){if(kind!=='al'&&!fcSnd())return;const n=performance.now();if(kind==='re'){if(n-_fcTn<900)return;_fcTn=n}
+let _fcTn=0,_fcMute=false;function fcTone(kind){if(kind!=='al'&&(_fcMute||!fcSnd()))return;const n=performance.now();if(kind==='re'){if(n-_fcTn<900)return;_fcTn=n}
   try{const A=window._ac||(window._ac=new (window.AudioContext||window.webkitAudioContext)());if(A.state==='suspended')A.resume();fcNotes(A,A.currentTime+.005,kind)}catch(e){}}
 let _fcF=0,_fcA=[];function fcFlash(kind,p,ts){const f=$('fcFlash');if(!f)return;clearTimeout(_fcF);
   f.querySelector('.bd').innerHTML=kind==='g'?`<b>${esc(p?titleOf(p):'')}</b><hr><div>${p?p.code+' · '+p.weight+' جم':''}</div><div class="ct">${FC?FC.S.found+' من '+FC.S.n:''}</div>`
@@ -2084,8 +2085,10 @@ let _fcSv=0;
 function fcScan(raw){if(!FC)return;raw=String(raw).toUpperCase();
   const parts=raw.split(/(?=HTTPS?:)/);if(parts.length>1&&parts[0]){parts.forEach(fcScan);return}       // two labels run together (a lost Enter)
   const code=fcCode(raw);if(!code)return;
-  if(FC.stop)return;                                                // confirm the stopped piece first
-  const t=performance.now(),same=FC.last===code&&t-FC.lastT<1500;FC.last=code;FC.lastT=t;
+  const t=performance.now();
+  if(FC.stop){                                                      // confirm the stopped piece first; what is read meanwhile waits, nothing is lost
+    if(FC.last!==code||t-FC.lastT>=1500){FC.hold.push(raw);fcHeld()}FC.last=code;FC.lastT=t;return}
+  const same=FC.last===code&&t-FC.lastT<1500;FC.last=code;FC.lastT=t;
   if(same)return;                                                   // the same label, still under the reader: not a repeat
   // a link with letters missing or a code of the wrong length is a bad read, not a strange label: read it again, no alarm
   if(!FC.p[code]&&FC.sc[code]===undefined&&/[:\/]|HTTP/.test(raw)&&!/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/.test(raw)){FC.show={bad:1};fcUpdate();return}
@@ -2099,8 +2102,12 @@ async function fcStopShow(code){FC.stop=true;fcTone('al');const box=$('fcStopB')
   if(!FC)return;FC.al=FC.al.filter(x=>x.code!==a.code).concat([a]);
   box.innerHTML=`<div class="r"><div class="fc-ph" style="background:#b36400;color:#fff;font-size:34px">!</div><div><b style="font-size:24px">${esc(a.why||'')}</b><br>${esc(a.code)}${a.title?' · '+esc(a.title):''}${a.weight?' · '+a.weight+' جم':''}</div></div>
     <div class="x">${a.invoice?`انباعت بفاتورة <b>${esc(a.invoice)}</b> يوم ${esc(String(a.sold_at||'').slice(0,10))}${a.customer?' للعميل '+esc(a.customer):''}.<br>`:''}ممكن الملصق انحط على قطعة ثانية. افصل القطعة وتأكد منها.</div>
-    <div class="t">يوصل تنبيه لصاحب المحل في تليجرام.</div><button class="btn gold" type="button" onclick="fcStopOk()">فصلت القطعة — كمّل الجرد</button>`;fcUpdate()}
-function fcStopOk(){$('fcStop').classList.remove('on');if(FC)FC.stop=false;fcUpdate()}
+    <div class="t">يوصل تنبيه لصاحب المحل في تليجرام.<b id="fcHd" style="display:block"></b></div><button class="btn gold" type="button" onclick="fcStopOk()">فصلت القطعة — كمّل الجرد</button>`;fcHeld();fcUpdate()}
+function fcHeld(){const e=$('fcHd');if(e&&FC&&FC.hold.length)e.textContent='ملصقات انمسحت بعدها: '+FC.hold.length+'، محفوظة وتنحسب لما تكمّل.'}
+/* the labels read during the alert are counted now, with one sound for all; another strange one among them stops again and the rest keep waiting */
+function fcStopOk(){$('fcStop').classList.remove('on');if(!FC)return;FC.stop=false;const L=FC.hold,n=FC.S.found;FC.hold=[];FC.last=null;_fcMute=true;
+  while(L.length&&!FC.stop)fcScan(L.shift());
+  _fcMute=false;if(FC.stop)FC.hold=L;else if(FC.S.found>n)fcTone('ok');fcUpdate()}
 async function fcSave(){if(!FC||FC.busy||!FC.q.length)return;FC.busy=true;const batch=FC.q.slice(0,200);
   try{await window.pywebview.api.stocktake_add(FC.id,batch).then(r=>{if(!r||!r.ok)throw new Error((r&&r.error)||'save');FC.q.splice(0,batch.length)})}
   catch(e){setTimeout(fcSave,2000)}finally{if(FC)FC.busy=false}
@@ -2108,9 +2115,14 @@ async function fcSave(){if(!FC||FC.busy||!FC.q.length)return;FC.busy=true;const 
 async function fcSaveAll(){for(let i=0;i<40&&FC&&(FC.q.length||FC.busy);i++){if(!FC.busy)await fcSave();await new Promise(r=>setTimeout(r,150))}return !FC||!FC.q.length}
 /* the reader types the label and Enter, wherever the focus is; the keys' places are read, so an Arabic keyboard layout
    can't turn the code into Arabic letters */
+/* the reader beeps when it reads, and its labels reach the laptop after that: the chip says whether some are still arriving,
+   and the count can't be closed before the last one is in (its Enter would also press the question's button) */
+const FC_QUIET=1200;let _fcRd=0;const fcReading=()=>_fcT>0&&performance.now()-_fcT<FC_QUIET;
+function fcRdShow(on){const e=$('fcRd');if(e){e.classList.toggle('on',on);e.lastElementChild.textContent=on?'يوصل…':'وصل كله'}}
+function fcRead(){if(_fcRd)return;fcRdShow(true);_fcRd=setInterval(()=>{if(fcReading())return;clearInterval(_fcRd);_fcRd=0;fcRdShow(false)},200)}
 const FC_K={Slash:'/',Period:'.',Minus:'-',Semicolon:':',Equal:'=',Comma:',',Space:' '};
 let _fcB='',_fcT=0;document.addEventListener('keydown',e=>{if(!FC||!$('v-count').classList.contains('on')||e.ctrlKey||e.altKey||e.metaKey)return;
-  const t=performance.now();if(t-_fcT>2500)_fcB='';_fcT=t;
+  const t=performance.now();if(t-_fcT>2500)_fcB='';_fcT=t;fcRead();
   if($('mbg').style.display==='flex'&&!$('fcStop').classList.contains('on'))return;
   if(e.key==='Enter'){e.preventDefault();const v=_fcB;_fcB='';if(v)fcScan(v);return}
   let ch='';if(/^Key[A-Z]$/.test(e.code))ch=e.code.slice(3);else if(/^(Digit|Numpad)[0-9]$/.test(e.code))ch=e.code.slice(-1);
