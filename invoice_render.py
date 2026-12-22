@@ -137,6 +137,30 @@ class _Page:
             if b == "1":
                 self.d.rectangle([x + i * m, int(Y0), x + (i + 1) * m - 1, int(Y1)], fill=(0, 0, 0))
 
+    def put(self, s, x0, y0, x1, y1, px, fill=INK, align="center"):
+        if not str(s or "").strip():
+            return
+        s = str(s).translate({40: 41, 41: 40}) if any("\u0600" <= c <= "\u06ff" for c in str(s)) else s      # brackets in a right-to-left line
+        ln = label_print._line(s, AR, LAT, int(px * (self.img.width / 1240.0)))
+        x = int(x1 * (self.img.width / 1240.0) - ln.width) if align == "right" else int(x0 * (self.img.width / 1240.0) + ((x1 - x0) * (self.img.width / 1240.0) - ln.width) / 2)
+        y = int(y0 * (self.img.width / 1240.0) + ((y1 - y0) * (self.img.width / 1240.0) - ln.height) / 2)
+        self.img.paste(Image.new("RGB", ln.size, fill), (x, y), ln.point(lambda v: 255 - v))
+
+    def party(self, name, extra=""):
+        """The line of the name (Dec 2026): the name has the whole line; «المحترم» always in the same place, whatever its length;
+        his phone (and ID) at the end of the page, under the number and its barcode."""
+        S = self.img.width / 1240.0
+        self.d.rectangle([18 * S, 264 * S, 107 * S, 298 * S], fill=(255, 255, 255))        # the design's own «المحترم», far on the left
+        name, px, room = str(name or "").strip(), 21.0, 1096 - 500
+        while name and px > 11 and label_print._line(name, AR, LAT, int(px * S)).width / S > room:
+            px *= .95
+        self.put(name, 500, 264, 1096, 298, px, INK, "right")
+        self.put("المحترم", 400, 264, 484, 298, 20, (150, 110, 30), "right")
+        px = 16.0
+        while extra and px > 9 and label_print._line(extra, AR, LAT, int(px * S)).width / S > 350:
+            px *= .95
+        self.put(extra, 40, 274, 392, 299, px, INK) if extra else None
+
     def seal(self, date):
         """The electronic invoice: the two signature boxes give way to the shop's round stamp, dated the day of the sale."""
         k = self.k * 72 / 300.0                          # the design's own pixels (300 dpi) to this picture's
@@ -190,9 +214,10 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
             pg = _Page(which, dpi)
             pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")        # level with «التاريخ:» and «الساعة:» on the design
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
+            ph = str(inv.get("customer_phone") or "").strip()
+            pg.party(inv.get("customer_name"), "جوال " + ph if ph and not e else "")         # his phone on the paper, not on the link
             nx = pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
             pg.barcode(str(inv.get("scan") or inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)    # under the number
-            pg.text(inv.get("customer_name") or "", 125, 530, 121, 136, 10.5, "right")
             for r, it in enumerate(chunk):
                 y0, y1 = ROWS[r], ROWS[r + 1]
                 g, m = _weight_parts(it.get("weight"))
@@ -277,29 +302,6 @@ class _BuyPage(_Page):
         wipe(240, self.top, 860, 848)
         self.put(BUY_NOTE, 250, self.top + 3, 855, self.top + 17, 9.6, (120, 100, 60))
 
-    def put(self, s, x0, y0, x1, y1, px, fill=INK, align="center"):
-        s = str(s).translate({40: 41, 41: 40}) if any("\u0600" <= c <= "\u06ff" for c in str(s)) else s      # brackets in a right-to-left line
-        ln = label_print._line(s, AR, LAT, int(px * self.S))
-        x = int(x1 * self.S - ln.width) if align == "right" else int(x0 * self.S + ((x1 - x0) * self.S - ln.width) / 2)
-        y = int(y0 * self.S + ((y1 - y0) * self.S - ln.height) / 2)
-        self.img.paste(Image.new("RGB", ln.size, fill), (x, y), ln.point(lambda v: 255 - v))
-
-    def party(self, name, extra=""):
-        """The line of the name: the name, «المحترم» right after it, then his phone (and the number of his ID)."""
-        S = self.S
-        self.d.rectangle([18 * S, 264 * S, 126 * S, 298 * S], fill=(255, 255, 255))        # the design's own «المحترم», far on the left
-        x, x_min = 1096.0, 392.0                                                            # clear of the barcode
-        parts = [(str(name or "").strip(), 21, INK, 14), ("المحترم", 20, (150, 110, 30), 34), (extra, 16, INK, 0)]
-        for t, px, fill, gap in parts:
-            if not t:
-                continue
-            w = label_print._line(t, AR, LAT, int(px * S)).width / S
-            while px > 10 and x - w < x_min + (0 if t == extra else 330 if px == 21 or len(t) > 9 else 0):
-                px *= .94
-                w = label_print._line(t, AR, LAT, int(px * S)).width / S
-            self.put(t, x - w, 264, x, 298, px, fill, "right")
-            x -= w + gap
-
     def card(self, img):
         """The seller's ID, as large as the room allows, in its own shape."""
         S = self.S
@@ -330,9 +332,9 @@ def render_purchase(inv, dpi=300, copies=("customer", "shop"), id_img=None):
             pg = _BuyPage(which)
             pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
+            pg.party(inv.get("customer_name"), who)
             nx = pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
             pg.barcode(str(inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)
-            pg.party(inv.get("customer_name"), who)
             pg.shop_seal(date)
             for r, it in enumerate(chunk):
                 y0, y1 = ROWS[r], ROWS[r + 1]
@@ -414,9 +416,9 @@ def render_voucher(v, dpi=300, copies=("customer", "shop")):
         pg = _MoneyPage(which, "سند قبض" if rec else "سند دين", "استلمنا من:" if rec else "على العميل:")
         pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")
         pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
+        pg.party(v.get("name"), ("جوال " + str(v["phone"])) if v.get("phone") else "")
         nx = pg.text(str(v.get("number") or ""), 40, 146, 96, 110, 10.5, "right")
         pg.barcode(str(v.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.5, 124.5, centre=True)
-        pg.party(v.get("name"), ("جوال " + str(v["phone"])) if v.get("phone") else "")
         pg.shop_seal(date)
         # the amount
         pg.frame(24, 318, 1216, 462, w=3)

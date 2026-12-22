@@ -295,4 +295,18 @@ async def ui():
         check('46 no script errors', not errs, errs[:3])
         await b.close()
 asyncio.run(ui())
+import invoice_render as _R
+def _row(img): return img.crop((int(img.width * .33), int(img.height * .302), int(img.width * .395), int(img.height * .335))).convert('L').point(lambda v: 0 if v < 200 else 255).tobytes()
+def _sale(name, n, ph='770000001'): return {'number': 'S-000145', 'scan': 'S-000145-4F7A2C', 'created_at': '2026-12-22 13:00:00', 'customer_name': name, 'customer_phone': ph, 'total': 5,
+                             'items': [{'description': 'خاتم', 'karat': 21, 'weight': 1, 'line_total': 5}] * n}
+_a = [_R.render(_sale(nm, n), 300, ('customer',), e=e)[0] for nm, n, e in (('علي', 1, False), ('عبدالرحمن محمد عبدالله أحمد الصالحي المرادي', 1, False), ('علي', 9, True), ('', 1, False))]
+check('47 «المحترم» stays in one place, whatever the length of the name (none too)', len({_row(x) for x in _a}) == 1)
+try:
+    import zxingcpp
+    _v = _R.render_voucher({'kind': 'receipt', 'number': 'RC-00012', 'ts': '2026-12-22 13:00:00', 'name': 'علي', 'phone': '770000001', 'amount': 5, 'balance_after': 0}, copies=('shop',))[0]
+    _p = _R.render_purchase(dict(_sale('علي', 1), number='P-000012', customer_id_note='0123456789'), copies=('shop',))[0]
+    got = [[r.text for r in zxingcpp.read_barcodes(x.resize((x.width * 200 // 300, x.height * 200 // 300))) if 'Code128' in str(r.format).replace(' ', '')] for x in _a + [_v, _p]]
+    check('48 every paper\'s barcode reads whole, with the phone under it', got == [['S-000145-4F7A2C']] * 4 + [['RC-00012'], ['P-000012']], got)
+except ImportError:
+    pass
 print('%d/%d passed' % (sum(res), len(res))); sys.exit(0 if all(res) else 1)
