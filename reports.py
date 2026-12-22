@@ -1,6 +1,7 @@
 """Reports (Dec 2026): one day, a month, a year, or any range — grams, amounts, invoices, how they were paid, scrap bought,
 the kinds sold, the comparison with the period before, and the log day by day (or month by month)."""
 import datetime as dt
+import json
 import calendar
 from core import OWN_TOTAL, OWN_N, OWN_ITEM     # gold from another shop is that shop's money: never in these figures
 
@@ -91,3 +92,127 @@ def report(s, period="day", anchor=None, date_to=None):
                    GROUP BY kind ORDER BY grams DESC LIMIT 10""", (a, b))
     return {"period": period, "from": a, "to": b, "prev_from": pa, "prev_to": pb, "group": group,
             "cur": figures(s, a, b), "prev": figures(s, pa, pb), "log": log, "kinds": kinds}
+
+
+# ------------------------------------------------------------------ «التقارير» (Dec 2026): pick the day from a list, then the kind
+KINDS = ("sales", "buys", "counts", "drawer", "sup")
+
+
+def day_list(s, period="day", limit=90):
+    """The days (or months, or years) with something in them, the newest first, with a word on each; today is always there."""
+    n = {"month": 7, "year": 4}.get(period, 10)
+    out = {}
+
+    def row(k):
+        return out.setdefault(k, {"k": k, "sales": 0, "grams": 0, "amount": 0, "buys": 0, "count": None, "missing": 0, "sup": 0})
+    row(dt.date.today().isoformat()[:n])
+    for r in s.q(f"""SELECT substr(i.created_at,1,{n}) k, COUNT(DISTINCT i.id) c, ROUND(SUM(ii.weight),2) g, SUM(ii.line_total) a FROM invoices i
+                     JOIN invoice_items ii ON ii.invoice_id=i.id WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} GROUP BY k ORDER BY k DESC LIMIT ?""", (limit,)):
+        row(r["k"]).update(sales=r["c"], grams=r["g"] or 0, amount=r["a"] or 0)
+    for r in s.q(f"SELECT substr(created_at,1,{n}) k, COUNT(*) c FROM invoices WHERE kind='purchase' AND status='ok' GROUP BY k ORDER BY k DESC LIMIT ?", (limit,)):
+        row(r["k"])["buys"] = r["c"]
+    for r in s.q(f"SELECT substr(ts,1,{n}) k, COUNT(*) c FROM supplier_tx GROUP BY k ORDER BY k DESC LIMIT ?", (limit,)):
+        row(r["k"])["sup"] = r["c"]
+    for r in s.q("SELECT started_at, status, result FROM stocktakes ORDER BY started_at DESC LIMIT ?", (limit * 3,)):
+        x = row(r["started_at"][:n])
+        if x["count"] is None:
+            x["count"] = r["status"]
+            x["missing"] = len((json.loads(r["result"]) or {}).get("missing") or []) if r["result"] else 0
+    for r in s.q(f"SELECT DISTINCT substr(opened_at,1,{n}) k FROM shifts ORDER BY k DESC LIMIT ?", (limit,)):
+        row(r["k"])
+    return sorted(out.values(), key=lambda x: x["k"], reverse=True)[:limit]
+
+
+def counts(s, a=None, b=None, limit=60):
+    """The stocktakes between two days (none given: the latest one): what was expected, found, missing by name, the strange labels."""
+    import ops
+    ids = (s.q("SELECT id FROM stocktakes WHERE substr(started_at,1,10) BETWEEN ? AND ? ORDER BY started_at DESC LIMIT ?", (a, b, limit)) if a
+           else s.q("SELECT id FROM stocktakes ORDER BY started_at DESC LIMIT 1"))
+    rows = []
+    for r in ids:
+        t = ops.stocktake_get(s, r["id"])
+        res = t.get("result") if t["status"] == "closed" and isinstance(t.get("result"), dict) else t
+        u = s.one("SELECT name FROM users WHERE id=?", (t.get("user_id"),)) or {}
+        mins = None
+        try:
+            end = t.get("closed_at") or dt.datetime.now().isoformat(sep=" ", timespec="seconds")
+            mins = int((dt.datetime.fromisoformat(end) - dt.datetime.fromisoformat(t["started_at"])).total_seconds() // 60)
+        except Exception:
+            pass
+        rows.append({"id": t["id"], "open": t["status"] != "closed", "started_at": t["started_at"], "closed_at": t.get("closed_at"),
+                     "by": u.get("name") or "", "minutes": mins, "expected_n": res.get("expected_n"), "found_n": res.get("found_n"),
+                     "expected_g": res.get("expected_g"), "found_g": res.get("found_g"),
+                     "missing": [{"code": m.get("code"), "title": m.get("title") or m.get("type") or "", "weight": m.get("weight")}
+                                 for m in (res.get("missing") or [])][:200],
+                     "missing_n": len(res.get("missing") or []),
+                     "extra": [{"code": x.get("code"), "why": x.get("why")} for x in (res.get("extra") or [])][:50]})
+    return rows
+
+
+def detail(s, kind, a, b, owner=False):
+    """One kind of report between two days, row by row."""
+    if kind == "sales":
+        return s.q(f"""SELECT i.number, i.created_at, i.customer_name, i.customer_phone, i.pay_method, i.status, {OWN_TOTAL} AS total, u.name AS user_name,
+                       (SELECT ROUND(COALESCE(SUM(ii.weight),0),3) FROM invoice_items ii WHERE ii.invoice_id=i.id AND {OWN_ITEM}) grams,
+                       (SELECT GROUP_CONCAT(ii.description, '، ') FROM invoice_items ii WHERE ii.invoice_id=i.id) what
+                       FROM invoices i JOIN users u ON u.id=i.user_id WHERE i.kind='sale' AND substr(i.created_at,1,10) BETWEEN ? AND ?
+                       ORDER BY i.created_at DESC LIMIT 500""", (a, b))
+    if kind == "buys":
+        import seller_id
+        return seller_id.purchases(s, a, b, 500)
+    if kind == "counts":
+        return counts(s, a, b)
+    if kind == "sup":
+        return s.q("""SELECT t.ts, t.kind, t.karat, t.grams, t.amount, t.note, p.name FROM supplier_tx t JOIN suppliers p ON p.id=t.supplier_id
+                      WHERE substr(t.ts,1,10) BETWEEN ? AND ? ORDER BY t.ts DESC LIMIT 500""", (a, b))
+    if kind == "drawer":
+        import ops
+        rows = []
+        for r in s.q("""SELECT sh.*, u.name AS user_name FROM shifts sh JOIN users u ON u.id=sh.user_id WHERE substr(sh.opened_at,1,10) BETWEEN ? AND ?
+                        ORDER BY sh.opened_at DESC LIMIT 200""", (a, b)):
+            n = ops.shift_numbers(s, r)
+            x = {"user_name": r["user_name"], "opened_at": r["opened_at"], "closed_at": r["closed_at"], "sales_n": n["sales_n"], "sales_amount": n["sales_amount"],
+                 "grams": n["grams"], "buys_amount": n["buys_amount"]}
+            if owner and r["closed_at"]:             # the drawer's own numbers stay off the screen; the owner sees how it came out
+                x["diff"] = round(float(r["counted_cash"] or 0) - float(r["expected_cash"] or 0))
+            rows.append(x)
+        return rows
+    raise ValueError("نوع التقرير غير معروف")
+
+
+def sheet_doc(s, kind, a, b, owner=False):
+    """One report as a printed page, a PDF or an Excel file (sheet.py)."""
+    import ops
+    rows = detail(s, kind, a, b, owner)
+    when = a if a == b else a + " إلى " + b
+    d = {"info": [("الفترة", when)], "sub": "تاريخ التقرير " + dt.date.today().isoformat(), "total": None}
+
+    def tot(i):
+        return round(sum(float(r[i] or 0) for r in d["rows"]), 2)
+    if kind == "sales":
+        ok = [r for r in rows if r["status"] == "ok" and r["total"]]
+        d.update(title="تقرير البيع", head=["الفاتورة", "الوقت", "العميل", "القطع", "الوزن (جم)", "المبلغ (ر.ي)"], w=[14, 20, 22, 32, 13, 18], num={4: 2, 5: 0},
+                 rows=[[r["number"], r["created_at"][:16], r["customer_name"] or "", r["what"] or "", r["grams"], r["total"]] for r in ok])
+        d["total"] = ["المجموع", "", "%d فاتورة" % len(ok), "", tot(4), tot(5)]
+        d["sum"] = [("المبيعات", "{:,.0f} ر.ي".format(tot(5))), ("الجرامات", "{:,.2f} جم".format(tot(4))), ("الفواتير", str(len(ok)))]
+    elif kind == "buys":
+        ok = [r for r in rows if r["status"] == "ok"]
+        d.update(title="تقرير شراء الذهب", head=["السند", "الوقت", "البائع", "الجوال", "الوزن (جم)", "المبلغ (ر.ي)"], w=[14, 20, 28, 18, 14, 18], num={4: 2, 5: 0},
+                 rows=[[r["number"], r["created_at"][:16], r["customer_name"] or "", r["customer_phone"] or "", r["grams"], r["total"]] for r in ok])
+        d["total"] = ["المجموع", "", "%d سند" % len(ok), "", tot(4), tot(5)]
+        d["sum"] = [("الشراء", "{:,.0f} ر.ي".format(tot(5))), ("الجرامات", "{:,.2f} جم".format(tot(4)))]
+    elif kind == "sup":
+        d.update(title="حركات الموردين", head=["التاريخ", "المورد", "الحركة", "الوزن (جم)", "المبلغ (ر.ي)", "ملاحظة"], w=[14, 24, 24, 13, 17, 24], num={3: 2, 4: 0},
+                 rows=[[r["ts"][:10], r["name"], ops.SUP_KINDS.get(r["kind"], r["kind"]), r["grams"] or None, r["amount"] or None, r["note"] or ""] for r in rows])
+    elif kind == "drawer":
+        def out(r):
+            v = r.get("diff")
+            return "" if v is None else "مطابق" if abs(v) < 1 else ("زيادة " if v > 0 else "عجز ") + "{:,.0f}".format(abs(v))
+        d.update(title="تقرير الورديات", head=["الموظف", "فتح", "قفل", "الفواتير", "الجرامات", "المبيعات (ر.ي)"] + (["الدرج"] if owner else []),
+                 w=[22, 20, 20, 10, 13, 18] + ([18] if owner else []), num={3: 0, 4: 2, 5: 0},
+                 rows=[[r["user_name"], r["opened_at"][:16], (r["closed_at"] or "مفتوحة")[:16], r["sales_n"], r["grams"], r["sales_amount"]] + ([out(r)] if owner else []) for r in rows])
+    else:
+        d.update(title="تقرير الجرد", head=["البداية", "النهاية", "سواه", "المفروض", "الموجود", "الناقص", "القطع الناقصة"], w=[19, 19, 18, 11, 11, 10, 34], num={3: 0, 4: 0, 5: 0},
+                 rows=[[r["started_at"][:16], (r["closed_at"] or "مفتوح")[:16], r["by"], r["expected_n"], r["found_n"], r["missing_n"], "، ".join(m["code"] or "" for m in r["missing"][:12])] for r in rows])
+    d["name"] = d["title"] + " " + when
+    return d

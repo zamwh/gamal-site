@@ -512,6 +512,93 @@ class Api:
     def supplier_tx(self, d):
         return self._opsu("supplier_tx", d)
 
+    def _doc(self, kind, o):
+        import ops, reports
+        with self._app.lock:
+            uid = self._need_login()
+            self._s.require(uid, "owner", "manager", "accountant")
+            if kind == "supplier":
+                return ops.supplier_doc(self._s, str(o.get("id") or "") or None, str(o.get("a") or ""), str(o.get("b") or ""))
+            if kind not in reports.KINDS:
+                raise GoldError("نوع التقرير غير معروف")
+            a, b = reports.bounds(o.get("period") or "day", o.get("anchor"), o.get("to"))[:2]
+            return reports.sheet_doc(self._s, kind, a, b, self._s.user(uid)["role"] == "owner")
+
+    def sheet_view(self, kind, o=None):
+        """A statement or a report as it will look on paper: its pages as pictures."""
+        try:
+            import base64, io, sheet
+            ps = sheet.pages(self._doc(kind, o or {}))
+            out = []
+            for p in ps[:12]:
+                b = io.BytesIO()
+                p.resize((1240, int(p.height * 1240 / p.width))).save(b, "PNG")
+                out.append("data:image/png;base64," + base64.b64encode(b.getvalue()).decode())
+            return {"ok": True, "data": {"pages": out, "n": len(ps)}}
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
+
+    def sheet_save(self, kind, o=None, what="pdf"):
+        """Saves it as PDF or Excel in «الكشوفات والتقارير», inside the shop's invoices folder, and opens it."""
+        try:
+            import re as _re, sheet
+            doc = self._doc(kind, o or {})
+            ext = "xlsx" if what == "xlsx" else "pdf"
+            d = os.path.join(self._invoice_dir(), "الكشوفات والتقارير")
+            os.makedirs(d, exist_ok=True)
+            base = _re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", doc["name"]).strip(" .")[:90] or "كشف"
+            raw = sheet.xlsx(doc) if ext == "xlsx" else sheet.pdf(doc)
+            for i in range(1, 30):                       # the same file still open in Excel is locked: the next name
+                p = os.path.join(d, base + ("" if i == 1 else " (%d)" % i) + "." + ext)
+                try:
+                    with open(p, "wb") as fh:
+                        fh.write(raw)
+                    break
+                except PermissionError:
+                    continue
+            else:
+                raise GoldError("الملف مفتوح في برنامج ثاني، اقفله وجرّب")
+            if sys.platform == "win32":
+                try:
+                    os.startfile(p)                      # noqa: lint-ok (Windows only)
+                except OSError:
+                    pass                                 # nothing here opens this kind of file: it is saved all the same
+            return {"ok": True, "data": {"path": p, "file": os.path.basename(p)}}
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": "ما قدرت أحفظ الملف: " + str(e)}
+
+    def sheet_print(self, kind, o=None, opts=None):
+        """Straight to the invoice printer, on the A5 paper already in it. True, or a reason like print_invoice's."""
+        if not self._uid:
+            return {"ok": False, "error": "سجّل الدخول أولاً"}
+        if sys.platform != "win32":
+            return {"ok": True, "data": "not_windows"}
+        if not Api._print_gate.acquire(blocking=False):
+            return {"ok": True, "data": "busy"}
+        res, opts = "error", opts or {}
+        try:
+            import invoice_render, label_print, sheet
+            pr = str(opts.get("pr") or "").strip() or label_print.default_printer()
+            if not pr:
+                raise OSError("no_printer")
+            ps = [invoice_render.ink(invoice_render.fit_page(p, *self._inv_fit(opts), dpi=sheet.DPI), opts.get("ink")) for p in sheet.pages(self._doc(kind, o or {}), 148.5)]
+            label_print.gdi_pages(pr, ps, 210.0, 148.5, paper=11, landscape=True, color=None, title="Gamal " + kind)
+            res = True
+        except GoldError as e:
+            return {"ok": False, "error": str(e)}
+        except OSError as e:
+            res = str(e) if str(e) in ("no_printer", "printer_unavailable") else "error"
+            self._print_log("sheet %s: %s" % (kind, e))
+        except Exception as e:
+            self._print_log("sheet %s: %r" % (kind, e))
+        finally:
+            Api._print_gate.release()
+        return {"ok": True, "data": res}
+
     def supplier_statement(self, sid):
         return self._ops("supplier_statement", sid)
 
@@ -1082,6 +1169,22 @@ class Api:
     def id_clear(self):
         self._idcard = None
         return {"ok": True, "data": True}
+
+    def report_days(self, period="day"):
+        """The list on the reports page: the days (months, years) to pick from."""
+        import reports
+        return self._run(lambda: (self._s.require(self._need_login(), "owner", "manager", "accountant"), reports.day_list(self._s, period))[1])
+
+    def report_detail(self, kind, period="day", anchor=None, date_to=None):
+        def f():
+            import reports
+            uid = self._need_login()
+            self._s.require(uid, "owner", "manager", "accountant")
+            if kind not in reports.KINDS:
+                raise GoldError("نوع التقرير غير معروف")
+            a, b = reports.bounds(period, anchor, date_to)[:2]
+            return reports.detail(self._s, kind, a, b, self._s.user(uid)["role"] == "owner")
+        return self._run(f)
 
     def purchase_list(self, period="day", anchor=None, date_to=None):
         """The reports page: the purchase vouchers of the chosen day, month, year or range."""

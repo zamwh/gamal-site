@@ -104,8 +104,8 @@ async def m():
         # close the day in the official window
         await ask("نقفل اليوم")
         await pg.wait_for_timeout(600)
-        check('17 «let\'s close the day»: the official close-day window opens, with the steps in the chat',
-              await pg.evaluate("getComputedStyle($('mbg')).display") != 'none' and 'إقفال اليوم' in await pg.inner_text('#modal')
+        check('17 «let\'s close the day»: the official end-of-day page opens, with the steps in the chat',
+              await pg.evaluate("$('v-day').classList.contains('on')") and 'نهاية اليوم' in await pg.inner_text('#dayBox')
               and 'عدّ الدرج' in await pg.inner_text('.ai-cards >> nth=-1'))
         await pg.evaluate("closeModal()")
         await pg.click('.ai-hb[title="محادثة جديدة"]'); await pg.wait_for_timeout(300)

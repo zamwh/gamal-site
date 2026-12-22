@@ -273,11 +273,35 @@ def suppliers(s):
     return rows
 
 
+# what each movement does to the two balances: (money we owe him, gold we owe him)
+SUP_KINDS = {"buy": "استلام ذهب", "buyg": "استلام ذهب (يُسدد ذهب)", "pay": "دفعة نقدية", "payg": "سداد ذهب", "return": "مرتجع"}
+
+
+def _sup_move(r):
+    k = r["kind"]
+    return (r["amount"] if k in ("buy", "buyg") else -r["amount"] if k in ("pay", "return") else 0.0,
+            r["grams"] if k == "buyg" else -r["grams"] if k == "payg" else 0.0)
+
+
+def _sup_sum(rows):
+    b = {"grams": 0.0, "due": 0.0, "due_g": 0.0, "paid": 0.0, "paid_g": 0.0, "n": len(rows), "last": rows[-1]["ts"] if rows else ""}
+    for r in rows:
+        m, g = _sup_move(r)
+        b["due"] += m
+        b["due_g"] += g
+        if r["kind"] in ("buy", "buyg"):
+            b["grams"] += r["grams"]
+        elif r["kind"] == "return":
+            b["grams"] -= r["grams"]
+        elif r["kind"] == "pay":
+            b["paid"] += r["amount"]
+        else:
+            b["paid_g"] += r["grams"]
+    return {k: (round(v, 2) + 0.0 if isinstance(v, float) else v) for k, v in b.items()}
+
+
 def supplier_balance(s, sid):
-    r = s.one("""SELECT COALESCE(SUM(CASE WHEN kind='buy' THEN grams WHEN kind='return' THEN -grams ELSE 0 END),0) g,
-                        COALESCE(SUM(CASE WHEN kind IN ('buy') THEN amount WHEN kind IN ('pay','return') THEN -amount ELSE 0 END),0) due
-                 FROM supplier_tx WHERE supplier_id=?""", (sid,))
-    return {"grams": round(r["g"], 2), "due": round(r["due"], 2)}
+    return _sup_sum(s.q("SELECT kind, grams, amount, ts FROM supplier_tx WHERE supplier_id=? ORDER BY ts", (sid,)))
 
 
 def save_supplier(s, uid, d):
@@ -298,25 +322,29 @@ def save_supplier(s, uid, d):
 
 
 def supplier_tx(s, uid, d):
-    """kind: buy (gold received: grams + amount owed), pay (money paid to supplier), return (gold sent back)."""
+    """kind: buy (gold received: grams + money owed), buyg (gold received that is paid back in gold; the amount is the wages),
+    pay (money paid to him), payg (gold paid to him), return (gold sent back)."""
     s.require(uid, "owner", "manager", "accountant")
     kind = d.get("kind")
-    if kind not in ("buy", "pay", "return"):
+    if kind not in SUP_KINDS:
         raise GoldError("نوع الحركة غير معروف")
     if not s.one("SELECT 1 FROM suppliers WHERE id=?", (d.get("supplier_id"),)):
         raise GoldError("المورد غير موجود")
     grams = float(d.get("grams") or 0)
     amount = float(d.get("amount") or 0)
-    if kind in ("buy", "return") and grams <= 0:
+    if kind != "pay" and grams <= 0:
         raise GoldError("اكتب الوزن بالجرام")
     if kind == "pay" and amount <= 0:
         raise GoldError("اكتب المبلغ المدفوع")
+    if grams < 0 or amount < 0:
+        raise GoldError("اكتب الرقم بدون سالب")
+    grams, amount = (0.0 if kind == "pay" else grams), (0.0 if kind == "payg" else amount)
     tid = new_id()
     s.db.execute("INSERT INTO supplier_tx (id,supplier_id,ts,kind,karat,grams,amount,note,user_id) VALUES (?,?,?,?,?,?,?,?,?)",
                  (tid, d["supplier_id"], now(), kind, int(d.get("karat") or 21), grams, amount, (d.get("note") or "")[:200], uid))
     s.log(uid, "supplier_tx", "supplier", d["supplier_id"], {"kind": kind, "grams": grams, "amount": amount})
     s.db.commit()
-    if kind == "buy":
+    if kind in ("buy", "buyg"):
         restock_done(s, uid) if s.user(uid)["role"] in ("owner", "manager") else None
     return tid
 
@@ -329,14 +357,56 @@ def supplier_statement(s, sid):
                   WHERE supplier_id=? ORDER BY ts""", (sid,))
     g = due = 0.0
     for r in rows:
-        if r["kind"] == "buy":
-            g += r["grams"]; due += r["amount"]
-        elif r["kind"] == "return":
-            g -= r["grams"]; due -= r["amount"]
-        else:
-            due -= r["amount"]
-        r["bal_grams"], r["bal_due"] = round(g, 2), round(due, 2)
+        a, b = _sup_move(r)
+        due, g = due + a, g + b
+        r["label"], r["bal_grams"], r["bal_due"] = SUP_KINDS.get(r["kind"], r["kind"]), round(g, 2) + 0.0, round(due, 2) + 0.0
     return {"supplier": sup, "rows": rows, "balance": supplier_balance(s, sid)}
+
+
+def supplier_doc(s, sid=None, a="", b=""):
+    """The statement of one supplier between two days (with what was before them), or everyone's balances: for sheet.py."""
+    today = now()[:10]
+    if not sid:
+        rows = suppliers(s)
+        g = any(r["due_g"] for r in rows)
+        t = {k: round(sum(r[k] for r in rows), 2) for k in ("grams", "paid", "due", "due_g")}
+        d = {"title": "أرصدة الموردين", "sub": "حتى " + today, "name": "أرصدة الموردين " + today, "info": [],
+             "head": ["المورد", "الجوال", "استلمنا (جم)", "دفعنا (ر.ي)", "الباقي له (ر.ي)"], "w": [30, 18, 16, 19, 19], "num": {2: 2, 3: 0, 4: 0},
+             "rows": [[r["name"], r["phone"] or "", r["grams"], r["paid"], r["due"]] for r in rows], "total": ["المجموع", "", t["grams"], t["paid"], t["due"]],
+             "sum": [("الباقي للموردين", "{:,.0f} ر.ي".format(t["due"]))]}
+        if g:
+            d["head"].append("الباقي له (جم)")
+            d["w"].append(16)
+            d["num"][5] = 2
+            for x, r in zip(d["rows"], rows):
+                x.append(r["due_g"])
+            d["total"].append(t["due_g"])
+            d["sum"].append(("الباقي ذهب", "{:,.2f} جم".format(t["due_g"])))
+        return d
+    st = supplier_statement(s, sid)
+    sup, allr = st["supplier"], st["rows"]
+    a, b = a or (allr[0]["ts"][:10] if allr else today), b or today
+    if a > b:
+        a, b = b, a
+    pre, rows = _sup_sum([r for r in allr if r["ts"][:10] < a]), [r for r in allr if a <= r["ts"][:10] <= b]
+    here = _sup_sum(rows)
+    end = (rows[-1]["bal_due"], rows[-1]["bal_grams"]) if rows else (pre["due"], pre["due_g"])
+    g = any(r["kind"] in ("buyg", "payg") for r in allr)
+    out = []
+    plus = minus = 0.0
+    for r in rows:
+        m, _ = _sup_move(r)
+        plus, minus = plus + max(m, 0), minus + max(-m, 0)
+        out.append([r["ts"][:10], r["label"] + (" · " + r["note"] if r["note"] else ""), r["grams"] or None, m if m > 0 else None, -m if m < 0 else None, r["bal_due"]]
+                   + ([r["bal_grams"]] if g else []))
+    return {"title": "كشف حساب مورد", "sub": "تاريخ الكشف " + today, "name": "كشف %s %s" % (sup["name"], b),
+            "info": [("المورد", sup["name"]), ("الجوال", sup["phone"] or "—"), ("من", a), ("إلى", b)],
+            "head": ["التاريخ", "البيان", "الوزن (جم)", "له (ر.ي)", "سددنا (ر.ي)", "الباقي له (ر.ي)"] + (["الباقي له (جم)"] if g else []),
+            "w": [14, 34, 13, 16, 16, 18] + ([16] if g else []), "num": {2: 2, 3: 0, 4: 0, 5: 0, 6: 2} if g else {2: 2, 3: 0, 4: 0, 5: 0},
+            "open": ["", "رصيد سابق", None, None, None, pre["due"]] + ([pre["due_g"]] if g else []) if a > (allr[0]["ts"][:10] if allr else a) else None,
+            "rows": out, "total": ["", "المجموع", None, plus, minus, end[0]] + ([end[1]] if g else []),
+            "sum": [("الباقي له", "{:,.0f} ر.ي".format(end[0]))] + ([("الباقي له ذهب", "{:,.2f} جم".format(end[1]))] if g else [])
+            + [("استلمنا في الفترة", "{:,.2f} جم".format(here["grams"]))], "sign": ["توقيع المورد", "توقيع المحل"]}
 
 
 # ---------------- shifts (cash drawer)
@@ -657,35 +727,81 @@ def stocktake_close(s, uid, tid):
     return stocktake_get(s, tid)
 
 
-def day_status(s, uid):
-    """For «إقفال اليوم»: is today's stocktake done, is a shift open and how much cash should be in the drawer."""
+def closing_day(s):
+    """(the day being closed, from when its stocktake counts). Normally today. A day left unclosed, with nothing opened since
+    (closing after midnight, or the next morning before selling): that day, so its report is its own and today still gets its
+    own closing. The stocktake must be newer than the day's last shift: the shelf after the selling, not before it."""
     today = now()[:10]
-    st = s.one("SELECT id, status, result FROM stocktakes WHERE started_at>=? ORDER BY started_at DESC LIMIT 1", (today,))
+    day = today
+    old = day_unclosed(s)
+    if not s.one("SELECT 1 FROM shifts WHERE substr(opened_at,1,10)=?", (today,)):
+        if old:
+            day = old
+        elif str(s.setting("closed_at") or "")[:10] == today:      # closed this morning, nothing opened since: still that day, done
+            day = s.setting("closed_day") or today
+    last = s.one("SELECT MAX(opened_at) t FROM shifts WHERE substr(opened_at,1,10)=?", (day,))
+    return day, (last and last["t"]) or day
+
+
+def _day_closed(s, day, since):
+    return s.setting("closed_day") == day and str(s.setting("closed_at") or "9") >= since
+
+
+def _no_count(s):
+    try:
+        import core
+        return core.features(s).get("count") is False
+    except Exception:
+        return False
+
+
+def day_status(s, uid):
+    """For «إقفال اليوم»: is the day's stocktake done, is a shift open and how much cash should be in the drawer."""
+    day, since = closing_day(s)
+    st = s.one("SELECT id, status, result FROM stocktakes WHERE started_at>=? ORDER BY started_at DESC LIMIT 1", (since,))
+    old = s.one("SELECT id, started_at FROM stocktakes WHERE status='open' AND started_at<? ORDER BY started_at DESC LIMIT 1", (since,))
+    res = (json.loads(st["result"]) or {}) if st and st["result"] else None
     sh = current_shift(s, uid)
-    return {"count": (st["status"] if st else ""), "count_id": st["id"] if st else None,
-            "count_missing": len((json.loads(st["result"]) or {}).get("missing", [])) if st and st["result"] else None,
+    done = None
+    if not sh:
+        done = s.one("SELECT closed_at, counted_cash, expected_cash FROM shifts WHERE closed_at IS NOT NULL AND substr(opened_at,1,10)=? ORDER BY closed_at DESC LIMIT 1", (day,))
+    import reports
+    f = reports.figures(s, day, day)
+    n = None
+    if st and st["status"] == "open":
+        b = stocktake_get(s, st["id"])
+        n = [b["found_n"], b["expected_n"]]
+    elif res:
+        n = [res.get("found_n"), res.get("expected_n")]
+    return {"day": day, "today": now()[:10], "count": "closed" if _no_count(s) else (st["status"] if st else ""), "count_id": st["id"] if st else None,
+            "count_n": n, "count_missing": len(res.get("missing", [])) if res else None, "old_open": old["started_at"][:10] if old else "",
             "shift": bool(sh), "expected_cash": sh["expected_now"] if sh else None, "outside": sh["outside"] if sh else 0,
-            "closed": s.setting("closed_day") == today}
+            "drawer_diff": round(float(done["counted_cash"] or 0) - float(done["expected_cash"] or 0)) if done else None,
+            "sales_n": f["invoices"], "sales_amount": f["amount"], "grams": f["grams"], "buys_n": f["scrap_bought"]["invoices"],
+            "closed": _day_closed(s, day, since)}
 
 
 def close_day(s, uid):
     """The end of the day in one report: sales, grams, stocktake, cash drawer, and a backup of the shop's data."""
     s.require(uid, "owner", "manager")
-    today = now()[:10]
+    day, since = closing_day(s)
+    if _day_closed(s, day, since):
+        raise GoldError("هذا اليوم انقفل من قبل")
+    nxt = (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
     # Dec 2026: no closing the day around the controls — today's stocktake finished, and the drawer counted (shift closed
     # with the manager's password), both before the report
-    done = s.one("SELECT 1 FROM stocktakes WHERE started_at>=? AND status='closed' LIMIT 1", (today,))
-    if not done:
+    done = s.one("SELECT 1 FROM stocktakes WHERE started_at>=? AND status='closed' LIMIT 1", (since,))
+    if not done and not _no_count(s):
         raise GoldError("لازم تسوي جرد اليوم وتنهيه قبل إقفال اليوم")
     if current_shift(s, uid):
         raise GoldError("لازم تعدّ الدرج وتقفل الوردية بكلمة سر المدير قبل إقفال اليوم")
     sales = s.one(f"""SELECT {OWN_N} n, COALESCE(SUM({OWN_TOTAL}),0) amount, COALESCE(SUM(outside),0) outside FROM invoices
-                     WHERE kind='sale' AND status='ok' AND created_at>=?""", (today,))
+                     WHERE kind='sale' AND status='ok' AND created_at>=? AND created_at<?""", (day, nxt))
     grams = s.one(f"""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
-                     WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND i.created_at>=?""", (today,))
-    st = s.one("SELECT status, result FROM stocktakes WHERE started_at>=? AND status='closed' ORDER BY closed_at DESC LIMIT 1", (today,))
+                     WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND i.created_at>=? AND i.created_at<?""", (day, nxt))
+    st = s.one("SELECT status, result FROM stocktakes WHERE started_at>=? AND status='closed' ORDER BY closed_at DESC LIMIT 1", (since,))
     res = json.loads(st["result"]) if st and st["result"] else None
-    sh = s.one("SELECT * FROM shifts WHERE closed_at>=? ORDER BY closed_at DESC LIMIT 1", (today,))
+    sh = s.one("SELECT * FROM shifts WHERE closed_at>=? AND opened_at<? ORDER BY closed_at DESC LIMIT 1", (day, nxt))
     lines = [f"المبيعات: {sales['n']} فاتورة · {sales['amount']:,.0f} ر.ي · {grams['g']:.2f} جم"]
     if sales["outside"]:
         lines.append(f"انسحب لمحل آخر: {sales['outside']:,.0f} ر.ي (ذهب من محل آخر، مخصوم من الدرج ومو من مبيعات المحل)")
@@ -708,12 +824,13 @@ def close_day(s, uid):
         ok = False
         lines.append("النسخة الاحتياطية: فشلت ⚠️ " + str(e)[:80])
     u = s.user(uid) or {}
-    s.set_setting("closed_day", today)
-    s.log(uid, "close_day", "day", today, {"sales": sales["n"]})
+    s.set_setting("closed_day", day)
+    s.set_setting("closed_at", now())
+    s.log(uid, "close_day", "day", day, {"sales": sales["n"]})
     s.db.commit()
     br = "" if len(s.branches()) <= 1 else " — " + ((s.one("SELECT name FROM branches WHERE id=?", (u.get("branch_id"),)) or {}).get("name") or "")
-    notify(s, "closeday", f"🌙 إقفال اليوم {today}{br} — {u.get('name', '')}", "\n".join(lines))
-    return {"lines": lines, "backup": ok}
+    notify(s, "closeday", f"🌙 إقفال اليوم {day}{br} — {u.get('name', '')}", "\n".join(lines))
+    return {"lines": lines, "backup": ok, "day": day}
 
 
 def stocktakes(s, limit=30):

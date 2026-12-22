@@ -10,8 +10,8 @@ app, api = H.make_app(); s = app.store
 async def m():
     async with async_playwright() as p:
         b, pg, errs = await H.open_ui(p, api)
-        check('1 the program opened and the cards entry is in the menu', await pg.evaluate("!!document.querySelector('#nav a[data-v=cards]')"), errs)
-        await pg.click('#nav a[data-v=cards]'); await pg.wait_for_timeout(500)
+        check('1 the program opened and the cards entry is in the menu', await pg.evaluate("!!SUBS.cust.some(x=>x[0]==='cards')&&document.querySelector('#nav a[data-v=cust]')"), errs)
+        await pg.evaluate("go('cards')"); await pg.wait_for_timeout(500)
         await pg.click('#cdNew'); await pg.wait_for_timeout(200)
         await pg.type('#ckU', '04A1B2C3'); await pg.press('#ckU', 'Enter')            # the reader types and presses Enter
         check('2 after the reader presses Enter the amount field has the focus', await pg.evaluate("document.activeElement.id") == 'ckA')
@@ -53,7 +53,7 @@ async def m():
         # seller cannot issue
         await b.close()
         b2, pg2, e2 = await H.open_ui(p, api, 'seller')
-        await pg2.click('#nav a[data-v=cards]'); await pg2.wait_for_timeout(400)
+        await pg2.evaluate("go('cards')"); await pg2.wait_for_timeout(400)
         check('12 a seller sees the cards but not the issue button', await pg2.evaluate("getComputedStyle(document.querySelector('#cdNew')).display") == 'none')
         await b2.close()
 asyncio.run(m())

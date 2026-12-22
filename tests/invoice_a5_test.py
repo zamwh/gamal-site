@@ -270,7 +270,7 @@ async def ui():
               await pg.evaluate("$('stPaper').value") == 'a5' and await pg.is_visible('#ivCp') and await pg.is_visible('#ivCl') and await pg.is_visible('#ivPr'))
         await pg.select_option('#ivCp', 'customer'); await pg.select_option('#ivCl', '0'); await pg.fill('#ivPr', 'HP Color'); await pg.dispatch_event('#ivPr', 'change')
         check('38 the choices are kept', await pg.evaluate("invGet().copies") == 'customer' and await pg.evaluate("invGet().color") == '0' and await pg.evaluate("lbGet().doc") == 'HP Color')
-        await pg.click('#nav a[data-v=inv]'); await pg.wait_for_timeout(700)
+        await pg.evaluate("go('inv')"); await pg.wait_for_timeout(700)
         await pg.fill('#iq', inv['number'][-3:]); await pg.wait_for_timeout(700)
         rows = await pg.eval_on_selector_all('#invT tr td:first-child', 'e=>e.map(x=>x.textContent)')
         check('39 invoices screen: searching by number filters the list', inv['number'] in rows and len(rows) <= 3, rows)

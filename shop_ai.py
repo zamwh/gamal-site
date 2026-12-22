@@ -110,10 +110,10 @@ PROMPT = """أنت «مساعد المحل» داخل برنامج مجوهرا�
 - اسم العميل ممكن يجي بأي كتابة أو ناقص: استخدم customer_account أو find_invoices بالاسم كما قاله، والأداة تلقى القريب منه. إذا رجعت أكثر من عميل اسأله أي واحد يقصد.
 - تقدر تنفّذ هذي الأوامر (كل أمر يطلع لصاحب المحل بطاقة تأكيد، واللي يحتاج كلمة سر تطلب البطاقة كلمة السر بنفسها):
   إعادة طباعة فاتورة (print_invoice) أو ملصق (print_label)، إرسال فاتورة للعميل على واتساب (send_invoice_whatsapp)، ضبط طباعة الفاتورة (adjust_print)، الوضع الليلي/النهاري (set_theme)، فتح أي شاشة (open_screen)،
-  فتح الوردية (open_shift)، إغلاق الوردية (close_shift)، إقفال اليوم (close_day_flow: يفتح نافذة إقفال اليوم الرسمية في البرنامج)، بدء جرد (start_stocktake)،
+  فتح الوردية (open_shift)، إغلاق الوردية (close_shift)، إقفال اليوم (close_day_flow: يفتح صفحة «نهاية اليوم» الرسمية في البرنامج)، بدء جرد (start_stocktake)،
   اعتماد أسعار اليوم (set_prices)، تنبيه الشراء: «اشتريت» (restock_done) وتغيير حد الجرامات (set_restock_limit)، نسخة احتياطية (backup_now)، مزامنة مع الموقع (sync_now).
 - لا تطلب كلمة السر في الكلام أبداً ولا تكررها: بطاقة التأكيد فيها خانة كلمة السر. إذا كتب كلمة سر في المحادثة قل له يكتبها في البطاقة.
-- «يلا نقفل اليوم» أو «نسكر اليوم»: نادِ close_day_flow على طول؛ تنفتح له نافذة إقفال اليوم الرسمية: الجرد أولاً (في شاشة الجرد)، ثم عدّ الدرج، ثم الإقفال. قل له الخطوات باختصار وإنك جنبه لو احتاج شي.
+- «يلا نقفل اليوم» أو «نسكر اليوم»: نادِ close_day_flow على طول؛ تنفتح له صفحة «نهاية اليوم»: الجرد أولاً (في شاشة الجرد)، ثم عدّ الدرج، ثم الإقفال. قل له الخطوات باختصار وإنك جنبه لو احتاج شي.
 - «ابدأ الجرد»: نادِ start_stocktake؛ يكتب كلمة السر في البطاقة وتنفتح له شاشة الجرد الرسمية ويمسح القطع هناك.
 - الطباعة دائماً بعد تأكيد: لقِّ الفاتورة أولاً (find_invoices)، ثم قل له «فاتورة رقم … باسم … بمبلغ … بتاريخ …، أطبعها؟». إذا قال نعم/أيوه/اطبع نادِ print_invoice مع confirmed=true. إذا ما أكّد نادِها بدون confirmed فيطلع له زر تأكيد.
 - قوة الحبر: «خلّ الحبر أقل 20%» أو «وفّر حبر» = adjust_print مع ink_change_percent=-20 (لو ما ذكر رقم 10)، «وضّح الطباعة» أو «زود الحبر 20%» أو «الألوان باهتة» = +20. للملصقات استخدم label_ink_change_percent.
@@ -168,7 +168,7 @@ TOOLS = [
     {"type": "function", "function": {"name": "set_theme", "description": "تغيير شكل البرنامج: dark = الوضع الليلي، light = النهاري.",
      "parameters": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["dark", "light"]}}, "required": ["mode"]}}},
     {"type": "function", "function": {"name": "open_screen", "description": "فتح شاشة في البرنامج.",
-     "parameters": {"type": "object", "properties": {"screen": {"type": "string", "enum": ["sale", "pieces", "buy", "cust", "inv", "res", "shifts", "dash", "count", "prices",
+     "parameters": {"type": "object", "properties": {"screen": {"type": "string", "enum": ["sale", "pieces", "buy", "cust", "inv", "res", "shifts", "dash", "count", "day", "prices",
                                                                                           "settings_invoice", "settings_devices", "settings_users", "settings_backup", "settings_shop", "settings_look", "settings_link", "settings_alerts", "cards", "sup"]}},
                     "required": ["screen"]}}},
     {"type": "function", "function": {"name": "send_invoice_whatsapp", "description": "يفتح واتساب العميل برسالة الشكر ورابط فاتورته (بعد تأكيد).",
@@ -191,7 +191,7 @@ TOOLS = [
     {"type": "function", "function": {"name": "backup_now", "description": "نسخة احتياطية الآن.", "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {"name": "sync_now", "description": "مزامنة البرنامج مع الموقع الآن (إرسال المبيعات وجلب القطع والأسعار).", "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {"name": "run_sql",
-     "description": "استعلام قراءة فقط (SELECT واحد) لأي سؤال ما تغطيه الأدوات. الجداول: invoices(number,kind sale/purchase,total,status ok/void,created_at,customer_name,customer_phone,pay_method), invoice_items(invoice_id,description,karat,weight,line_total,making,making_discount), pieces(code,type,title,karat,weight,status available/sold/reserved/inactive,created_at), customers(name,phone,created_at), debts(phone,name,ts,kind sale/receipt,amount,invoice,due), vouchers(number,kind,phone,name,amount,ts), shifts(opened_at,closed_at,opening_cash,counted_cash,expected_cash), stocktakes(started_at,closed_at,status,result), reservations(number,status,deposit,created_at), suppliers(name), supplier_tx(supplier_id,kind,grams,amount,ts), prices(k21_sell,k21_buy,created_at), notifications(ts,kind,title).",
+     "description": "استعلام قراءة فقط (SELECT واحد) لأي سؤال ما تغطيه الأدوات. الجداول: invoices(number,kind sale/purchase,total,status ok/void,created_at,customer_name,customer_phone,pay_method), invoice_items(invoice_id,description,karat,weight,line_total,making,making_discount), pieces(code,type,title,karat,weight,status available/sold/reserved/inactive,created_at), customers(name,phone,created_at), debts(phone,name,ts,kind sale/receipt,amount,invoice,due), vouchers(number,kind,phone,name,amount,ts), shifts(opened_at,closed_at,opening_cash,counted_cash,expected_cash), stocktakes(started_at,closed_at,status,result), reservations(number,status,deposit,created_at), suppliers(name), supplier_tx(supplier_id,kind buy استلام يُسدد ريال/buyg استلام يُسدد ذهب والمبلغ أجور/pay دفعة ريال/payg سداد ذهب/return مرتجع,grams,amount,ts), prices(k21_sell,k21_buy,created_at), notifications(ts,kind,title).",
      "parameters": {"type": "object", "properties": {"sql": {"type": "string"}}, "required": ["sql"]}}},
 ]
 
@@ -292,36 +292,16 @@ class ShopAssistant:
             if not day:
                 return {"error": "ما فهمت التاريخ «%s»، قله مثل 19/6" % date}, None
             date_from = date_to = day
-        if date_from or date_to:
-            a, b = self._range(date_from, date_to)
-            ids = self.s.q("SELECT id FROM stocktakes WHERE substr(started_at,1,10) BETWEEN ? AND ? ORDER BY started_at DESC LIMIT 7", (a, b))
-        else:
-            a = b = None
-            ids = self.s.q("SELECT id FROM stocktakes ORDER BY started_at DESC LIMIT 1")
-        if not ids:
+        import reports
+        a, b = self._range(date_from, date_to) if date_from or date_to else (None, None)
+        rows = reports.counts(self.s, a, b, 7)
+        if not rows:
             last = self.s.one("SELECT substr(started_at,1,10) d FROM stocktakes WHERE substr(started_at,1,10)<=? ORDER BY started_at DESC LIMIT 1",
                               (b or "9999",))
             return {"found": False, "from": a, "to": b, "last_stocktake_before": last and last["d"],
                     "note": "ما فيه جرد في هذا اليوم"}, None
-        rows = []
-        for r in ids:
-            t = ops.stocktake_get(self.s, r["id"])
-            res = t.get("result") if t["status"] == "closed" and isinstance(t.get("result"), dict) else t
-            u = self.s.one("SELECT name FROM users WHERE id=?", (t.get("user_id"),)) or {}
-            mins = None
-            try:
-                end = t.get("closed_at") or dt.datetime.now().isoformat(sep=" ", timespec="seconds")
-                mins = int((dt.datetime.fromisoformat(end) - dt.datetime.fromisoformat(t["started_at"])).total_seconds() // 60)
-            except Exception:
-                pass
-            rows.append({"id": t["id"], "open": t["status"] != "closed", "started_at": t["started_at"], "closed_at": t.get("closed_at"),
-                         "by": u.get("name") or "", "minutes": mins,
-                         "expected_n": res.get("expected_n"), "found_n": res.get("found_n"),
-                         "expected_g": res.get("expected_g"), "found_g": res.get("found_g"),
-                         "missing": [{"code": m.get("code"), "title": m.get("title") or m.get("type") or "", "weight": m.get("weight")}
-                                     for m in (res.get("missing") or [])][:40],
-                         "missing_n": len(res.get("missing") or []),
-                         "extra": [{"code": x.get("code"), "why": x.get("why")} for x in (res.get("extra") or [])][:20]})
+        for r in rows:
+            r["missing"], r["extra"] = r["missing"][:40], r["extra"][:20]
         out = {"found": True, "from": a, "to": b, "stocktakes": rows}
         return out, {"type": "counts", "from": a, "to": b, "rows": rows}
 

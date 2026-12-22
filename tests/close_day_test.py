@@ -10,23 +10,23 @@ def setup(s, o):
     held.append(s)
 js = """(async()=>{ const w=ms=>new Promise(r=>setTimeout(r,ms)); const out={};
   await w(1300); await api('shift_open',1000);
-  await closeDay(); await w(300); out.first=document.getElementById('modal').innerText; out.dis=document.getElementById('cdGo').disabled; try{await api('close_day');out.early='closed'}catch(e){out.early=String(e)}
-  [...document.querySelectorAll('#modal button')].find(b=>b.textContent.includes('ابدأ الجرد')).click(); await w(1500);
+  await closeDay(); await w(500); out.first=document.getElementById('dayBox').innerText; out.dis=!document.getElementById('cdGo'); try{await api('close_day');out.early='closed'}catch(e){out.early=String(e)}
+  [...document.querySelectorAll('#dayBox button')].find(b=>b.textContent.includes('ابدأ الجرد')).click(); await w(2200);
   const codes=PIECES.filter(p=>p.status==='available').map(p=>p.code); out.n=codes.length;
-  for (const c of codes.slice(0,codes.length-2)){ document.getElementById('cscan').value=c; await countScan(); await w(150) }
+  for (const c of codes.slice(0,codes.length-2)){ fcScan(c); await w(60) }
   out.count=document.getElementById('countBox').innerText;
-  await closeCount(); await w(1500); out.second=document.getElementById('modal').innerText;
+  await closeCount(); await w(1500); out.second=document.getElementById('dayBox').innerText;
   document.getElementById('cdC').value='1000'; document.getElementById('cdP').value='123456'; await cdCash(); await w(800);
-  out.third=document.getElementById('modal').innerText;
-  await cdFinish(); await w(800); out.done=document.getElementById('modal').innerText;
+  out.third=document.getElementById('dayBox').innerText;
+  await cdFinish(); await w(800); out.done=document.getElementById('dayBox').innerText;
   return out })()"""
 v = k.pos(js, setup, shift=False)
 if v is not None:
-    check("1 the close starts with the stocktake", "ابدأ الجرد" in v["first"] and "إقفال اليوم" in v["first"], v["first"][:200])
+    check("1 the close starts with the stocktake", "ابدأ الجرد" in v["first"] and "نهاية اليوم" in v["first"], v["first"][:200])
     check("1b the close button is locked and the program refuses to close the day before the stocktake", v["dis"] and "جرد" in v["early"], (v["dis"], v["early"]))
-    check("2 the stocktake shows «scanned X of Y» live", ("مسحت %d من %d" % (v["n"] - 2, v["n"])) in v["count"], v["count"][:200])
-    check("3 after the stocktake the close comes back with it done and the missing count", "انتهى الجرد" in v["second"] and "ناقص 2" in v["second"], v["second"][:300])
-    check("4 the cash drawer is counted with the manager password", "ما فيه وردية مفتوحة" in v["third"], v["third"][:300])
+    check("2 the stocktake shows «scanned X of Y» live", str(v["n"] - 2) in v["count"] and str(v["n"]) in v["count"], v["count"][:200])
+    check("3 after the stocktake the close comes back with it done and the missing count", "عدّ الدرج" in v["second"] and "ناقص 2" in v["second"], v["second"][:300])
+    check("4 the cash drawer is counted with the manager password", "مطابق" in v["third"] and "إقفال اليوم وإرسال التقرير" in v["third"], v["third"][:300])
     check("5 the final report lists sales, stocktake, drawer and backup", all(x in v["done"] for x in ("انقفل اليوم", "الجرد", "الدرج", "النسخة الاحتياطية: تمت")), v["done"])
     s = held[0]
     box = s.setting("notice_outbox", []) or []
