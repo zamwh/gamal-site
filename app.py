@@ -354,6 +354,11 @@ class Api:
             return True
         return self._run(f)
 
+    def readers_wait(self, sec=6):
+        """The stocktake screen waits here for the next label and which reader read it (readers.py)."""
+        import readers
+        return self._net(lambda: readers.ONE.wait(min(float(sec or 0), 10)))
+
     # ---- the real mode: the server sends a code to the owner's Telegram, and lets one computer in (live_lock.py)
     def _to_live(self):
         """The server said yes: this computer opens its real book."""

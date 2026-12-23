@@ -694,6 +694,14 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 #fcFlash.y{background:radial-gradient(ellipse at 50% 46%,rgba(240,160,60,.93),rgba(196,104,14,.95) 42%,rgba(96,46,4,.97))}
 #fcFlash .pv{display:none;position:absolute;top:9%;left:50%;transform:translateX(-50%);padding:12px 30px;border-radius:99px;border:3px solid #fff;color:#fff;font:700 26px Plex;white-space:nowrap;max-width:90vw;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.35)}
 #fcFlash .pv.on{display:block}#fcFlash .pv.g{background:#0e8e56}#fcFlash .pv.r{background:#bc1820}#fcFlash .pv.y{background:#c4680e}
+/* two readers: each employee has his half of the screen */
+.fcH{position:fixed;top:0;bottom:0;width:calc(50% - 4px);z-index:900;pointer-events:none;display:grid;place-items:center;opacity:0;transition:opacity .6s ease-out;will-change:opacity;text-align:center;color:#fff;text-shadow:0 2px 16px rgba(0,0,0,.35)}
+.fcH.on{opacity:1;transition:none}#fcH0{left:0}#fcH1{right:0}
+.fcH.g{background:radial-gradient(ellipse at 50% 46%,rgba(58,205,135,.95),rgba(14,142,86,.97) 42%,rgba(3,70,44,.98))}
+.fcH.r{background:radial-gradient(ellipse at 50% 46%,rgba(244,84,76,.95),rgba(188,24,32,.97) 42%,rgba(88,5,16,.98))}
+.fcH.y{background:radial-gradient(ellipse at 50% 46%,rgba(240,160,60,.95),rgba(196,104,14,.97) 42%,rgba(96,46,4,.98))}
+.fcH .bd{max-width:90%}.fcH b{display:block;font:700 60px/1.2 Plex}.fcH .bd div{font:500 25px/1.6 Plex}.fcH .bd .ct{font:700 38px Plex;color:#fff3cf;margin-top:12px}
+.fcH hr{width:140px;height:2px;border:0;margin:16px auto;background:linear-gradient(90deg,transparent,#ffe7a8,transparent)}
 #fcFlash .gl{position:absolute;left:50%;top:46%;width:120vmax;height:120vmax;margin:-60vmax 0 0 -60vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.55),rgba(255,255,255,.14) 28%,transparent 56%);opacity:0;will-change:transform,opacity}
 #fcFlash .sh{position:absolute;top:-20%;bottom:-20%;left:0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.34) 50%,transparent);opacity:0;will-change:transform,opacity}
 #fcFlash .bd{position:relative;text-align:center;color:#fff;max-width:86vw;text-shadow:0 2px 18px rgba(0,0,0,.35)}
@@ -857,7 +865,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
     <section class="view" id="v-count">
       <div class="vh"><h2>الجرد</h2><span class="sp"></span><select id="stBr" class="brx" style="width:200px"></select><button class="btn gold" onclick="startCount()">بدء جرد جديد</button></div>
       <div id="countBox"></div>
-      <div id="fcFlash"><div class="pv"></div><div class="gl"></div><div class="sh"></div><div class="bd"></div></div>
+      <div id="fcH0" class="fcH"><div class="bd"></div></div><div id="fcH1" class="fcH"><div class="bd"></div></div><div id="fcFlash"><div class="pv"></div><div class="gl"></div><div class="sh"></div><div class="bd"></div></div>
       <div id="fcStop"><div class="w"><div class="h"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>توقّف — تأكد من هذي القطعة</div><div class="b" id="fcStopB"></div></div></div>
       <div class="glass card" style="margin-top:16px"><h3>الجرد السابق</h3><div class="tw"><table id="countT"></table></div></div>
     </section>
@@ -2037,7 +2045,7 @@ const fcNow=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getF
 const fcCode=raw=>{const c=String(raw||'').trim().toUpperCase();const m=c.match(/\/[PC]\/([A-Z0-9]+)\s*$/);return m?m[1]:c};
 const fcTime=ts=>{if(!ts)return '';const [d,t]=ts.split(' ');const [h,mi]=(t||'').split(':');const H=+h;return (H%12||12)+':'+mi+(H<12?' ص':' م')+' · '+d};
 async function fcOpen(id){let b;try{b=await api('stocktake_board',id)}catch(e){return}
-  FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],hold:[],ok:{},busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
+  FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],hold:[],ok:{},fls:[],busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
   (b.pieces||[]).forEach(p=>{p._cat=fcCat(p);FC.p[p.code]=p});FC.S=fcStats();fcDraw()}
 function fcStats(){let n=0,found=0,g=0,fg=0;const cats={};
   for(const c in FC.p){const p=FC.p[c],k=p._cat;cats[k]=cats[k]||{n:0,f:0};cats[k].n++;n++;g+=+p.weight||0;if(FC.sc[c]!==undefined){cats[k].f++;found++;fg+=+p.weight||0}}
@@ -2051,7 +2059,7 @@ function fcDraw(){if(!FC)return;$('countBox').innerHTML=`<div class="glass card 
     <div class="glass card"><h3 style="margin-top:0" id="fcMh">الناقص</h3><div class="fc-miss" id="fcMiss"></div></div></div>`;fcSndShow();fcUpdate(true)}
 /* a scan costs one light paint (the number, the bars): the long list of the missing waits for a pause in the scanning, so the
    reader's continuous mode never has to wait for the screen (Dec 2026) */
-let _fcR=0,_fcL=0,_fcLt=0;function fcUpdate(now){if(now){_fcPaint();_fcList();return}
+let _fcR=0,_fcL=0,_fcLt=0;function fcUpdate(now){if(FC&&FC.show&&FC.show.fl){FC.fls.push([FC.show.fl,_fcSd]);FC.show.fl=null}if(now){_fcPaint();_fcList();return}
   if(!_fcR)_fcR=requestAnimationFrame(()=>{_fcR=0;_fcPaint()});
   clearTimeout(_fcL);_fcL=setTimeout(_fcList,performance.now()-_fcLt>4000?250:700)}
 const fcOrder=()=>CATS.slice(1).map(c=>c[1]).concat(['أخرى']).filter(k=>FC.S.cats[k]);
@@ -2062,7 +2070,8 @@ function _fcPaint(){if(!FC||!$('fcN'))return;const S=FC.S,pct=S.n?Math.floor(100
   const box=$('fcCats');if(box._id!==FC.id||!box.firstChild){box._id=FC.id;FC.cat={};box.innerHTML=fcOrder().map(k=>`<div class="fc-cat" data-k="${k}"><span class="t">${k}</span><div class="fc-sb"><i></i></div><span class="n"></span></div>`).join('');
     box.querySelectorAll('.fc-cat').forEach(e=>FC.cat[e.dataset.k]={i:e.querySelector('i'),n:e.querySelector('.n'),f:-1})}
   for(const k in FC.cat){const e=FC.cat[k],c=S.cats[k];if(!c||e.f===c.f)continue;e.f=c.f;const d=c.f===c.n;e.i.style.width=Math.round(100*c.f/c.n)+'%';e.i.className=d?'done':'';e.n.textContent=c.f+' من '+c.n+(d?' ✓':'')}
-  const L=FC.show;if(L){FC.show=null;if(L.p)fcLast(L.p);else if(L.re)fcLast(...L.re);else if(L.bad)fcLastBad();if(L.fl)fcFlash(...L.fl)}}
+  const L=FC.show;if(L){FC.show=null;if(L.p)fcLast(L.p);else if(L.re)fcLast(...L.re);else if(L.bad)fcLastBad();}
+  FC.fls.splice(0).forEach(([a,sd])=>sd===null?fcFlash(...a):fcHalf(sd,...a))}
 function _fcList(){clearTimeout(_fcL);if(!FC||!$('fcMiss'))return;_fcLt=performance.now();const miss={},num={};
   for(const c in FC.p)if(FC.sc[c]===undefined){const k=FC.p[c]._cat;num[k]=(num[k]||0)+1;if(num[k]<=12)(miss[k]=miss[k]||[]).push(FC.p[c])}
   $('fcMiss').innerHTML=fcOrder().filter(k=>miss[k]).map(k=>`<div class="fc-mg">${k} · ${num[k]}</div>`+miss[k].map(p=>{const ph=photoOf(p);
@@ -2087,14 +2096,18 @@ function fcNotes(A,t,kind){const out=A.createBiquadFilter();out.type='lowpass';o
   else for(let i=0;i<4;i++){bell(880,i*.42,.34,.42);bell(659.3,i*.42+.17,.4,.42)}}
 let _fcTn=0,_fcMute=false;function fcTone(kind){if(kind!=='al'&&(_fcMute||!fcSnd()))return;const n=performance.now();if(kind==='re'){if(n-_fcTn<900)return;_fcTn=n}
   try{const A=window._ac||(window._ac=new (window.AudioContext||window.webkitAudioContext)());if(A.state==='suspended')A.resume();fcNotes(A,A.currentTime+.005,kind)}catch(e){}}
+function fcWords(kind,p,ts){return kind==='g'?`<b>${esc(p?titleOf(p):'')}</b><hr><div>${p?p.code+' · '+p.weight+' جم':''}</div><div class="ct">${FC?FC.S.found+' من '+FC.S.n:''}</div>`
+    :kind==='y'?'<b>ما انقرأ كامل</b><hr><div>امسحه مرة ثانية</div>'
+    :`<b>انمسحت</b><hr><div>${esc(p&&(p.type||p.title)?titleOf(p)+' · ':'')}${p?p.code:''}${ts?'<br>من قبل الساعة '+fcTime(ts):''}</div>`}
+function fcHalf(sd,kind,p,ts){const f=$('fcH'+sd),b=f.querySelector('.bd');clearTimeout(f._t);$('fcFlash').classList.remove('on');b.innerHTML=fcWords(kind,p,ts);f.className='fcH '+kind+' on';
+  if(b.animate)b.animate([{transform:'scale(.9)',opacity:.3},{transform:'scale(1)',opacity:1}],{duration:260,easing:'cubic-bezier(.16,.8,.3,1)'});
+  f._t=setTimeout(()=>f.classList.remove('on'),kind==='g'?700:1100)}
 let _fcF=0,_fcA=[],_fcP=null;function fcFlash(kind,p,ts){const f=$('fcFlash');if(!f)return;clearTimeout(_fcF);
   // two readers: the answer just shown to the other employee stays as a strip above, so nobody loses his
   const now=performance.now(),was=_fcP&&now-_fcP.t<900&&_fcP.c!==(p&&p.code)?_fcP:null,pv=f.querySelector('.pv');
   pv.className='pv '+(was?was.k+' on':'');pv.textContent=was?was.x:'';
   _fcP={t:now,k:kind,c:p&&p.code,x:kind==='y'?'ما انقرأ كامل':(p.type||p.title?titleOf(p)+' · ':'')+p.code+(kind==='r'?' · انمسحت من قبل':'')};
-  f.querySelector('.bd').innerHTML=kind==='g'?`<b>${esc(p?titleOf(p):'')}</b><hr><div>${p?p.code+' · '+p.weight+' جم':''}</div><div class="ct">${FC?FC.S.found+' من '+FC.S.n:''}</div>`
-    :kind==='y'?'<b>ما انقرأ كامل</b><hr><div>امسحه مرة ثانية</div>'
-    :`<b>انمسحت</b><hr><div>${esc(p&&(p.type||p.title)?titleOf(p)+' · ':'')}${p?p.code:''}${ts?'<br>من قبل الساعة '+fcTime(ts):''}</div>`;
+  f.querySelector('.bd').innerHTML=fcWords(kind,p,ts);
   f.className=kind+' on';_fcA.forEach(a=>a.cancel());_fcA=[];
   if(f.animate){const g=f.querySelector('.gl'),h=f.querySelector('.sh'),o={easing:'cubic-bezier(.16,.8,.3,1)'};
     _fcA=[g.animate([{transform:'scale(.25)',opacity:.95},{transform:'scale(1)',opacity:0}],{duration:700,...o}),
@@ -2112,13 +2125,13 @@ function fcScan(raw){if(!FC)return;raw=String(raw).toUpperCase();
     if(FC.last!==code){FC.hold.push(raw);fcHeld()}FC.last=code;return}
   // every read gets an answer on the screen: a label counted before is red each time, however fast it is read again. Only the blink
   // right after its own green is left green (the reader sends the label twice in one press), or the green would never be seen
-  if(t-FC.ok[code]<600)return;
+  if(FC.ok[code]&&t-FC.ok[code][0]<600&&FC.ok[code][1]===_fcSd)return;
   FC.last=code;
   // a link with letters missing or a code of the wrong length is a bad read, not a strange label: read it again, no alarm
   if(!FC.p[code]&&FC.sc[code]===undefined&&/[:\/]|HTTP/.test(raw)&&!/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/.test(raw)){FC.show={bad:1,fl:['y']};fcUpdate();return}
   if(FC.sc[code]!==undefined){fcTone('re');FC.show={re:[FC.p[code]||{code},FC.sc[code]],fl:['r',FC.p[code]||{code},FC.sc[code]]};fcUpdate();return}
   const ts=fcNow();FC.sc[code]=ts;FC.q.push({code,ts});clearTimeout(_fcSv);_fcSv=setTimeout(fcSave,FC.q.length>=25?0:350);
-  const p=FC.p[code];if(p){const S=FC.S,w=+p.weight||0;S.found++;S.fg+=w;FC.ok[code]=t;S.cats[p._cat].f++;fcTone('ok');FC.show={p,fl:['g',p]};fcUpdate();return}
+  const p=FC.p[code];if(p){const S=FC.S,w=+p.weight||0;S.found++;S.fg+=w;FC.ok[code]=[t,_fcSd,_fcKey];S.cats[p._cat].f++;fcTone('ok');FC.show={p,fl:['g',p]};fcUpdate();return}
   fcStopShow(code)}
 async function fcStopShow(code){FC.stop=true;fcTone('al');const box=$('fcStopB');$('fcStop').classList.add('on');
   box.innerHTML=`<div class="r"><div class="fc-ph">!</div><div><b style="font-size:24px">جاري التحقق…</b><br>${esc(code)}</div></div>`;
@@ -2148,13 +2161,35 @@ const FC_K={Slash:'/',Period:'.',Minus:'-',Semicolon:':',Equal:'=',Comma:',',Spa
 let _fcB='',_fcT=0;document.addEventListener('keydown',e=>{if(!FC||!$('v-count').classList.contains('on')||e.ctrlKey||e.altKey||e.metaKey)return;
   const t=performance.now();if(t-_fcT>2500)_fcB='';_fcT=t;fcRead();
   if($('mbg').style.display==='flex'&&!$('fcStop').classList.contains('on'))return;
-  if(e.key==='Enter'){e.preventDefault();clearTimeout(_fcE);if(_fcB)fcTake(true);return}
+  if(e.key==='Enter'){e.preventDefault();clearTimeout(_fcE);if(_fcB)fcEnd(true);return}
   let ch='';if(/^Key[A-Z]$/.test(e.code))ch=e.code.slice(3);else if(/^(Digit|Numpad)[0-9]$/.test(e.code))ch=e.code.slice(-1);
   else if(e.code==='Semicolon'&&e.shiftKey)ch=':';else if(FC_K[e.code])ch=FC_K[e.code];else if(e.key&&e.key.length===1&&e.key.charCodeAt(0)<128)ch=e.key;
   if(ch){e.preventDefault();_fcB+=ch;clearTimeout(_fcE);if(/[:\/]/.test(_fcB))_fcE=setTimeout(fcNoEnter,FC_LINK.test(_fcB)?300:1500)}},true);
 /* a label whose Enter never came (or came cut short) is not left without an answer until the next one */
 const FC_LINK=/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/i;let _fcE=0;
-function fcNoEnter(){if(_fcB&&FC&&$('v-count').classList.contains('on'))fcTake(false)}
+function fcNoEnter(){if(_fcB&&FC&&$('v-count').classList.contains('on'))fcEnd(false)}
+/* which reader? Windows tells the program (readers.py), the program tells the screen: fcDev(reader, label). The first reader to read
+   takes the left half, the second the right one, for the whole stocktake; with one reader the whole screen lights as always. The keys
+   still arrive here too: each label waits a moment for its reader's name, and without it (Windows silent, a hand-typed code) it is
+   counted from the keys, so nothing depends on it. */
+let _fcSd=null,_rdOn=false,_rdBusy=false,_rdMiss=0,_rdCred=[],_rdWait=[],_fcKey=false,_rdSide={id:null,m:[]};
+function fcSide(dev){const n=performance.now(),R=_rdSide;if(!FC)return null;if(R.id!==FC.id){R.id=FC.id;R.m=[]}
+  let i=R.m.findIndex(x=>x.dev===dev);if(i<0){if(R.m.length<2)i=R.m.length;else i=R.m[0].t<R.m[1].t?0:1;R.m[i]={dev}}R.m[i].t=n;return R.m.length>1?i:null}
+function fcDev(dev,txt){if(!FC||!$('v-count').classList.contains('on'))return;const n=performance.now(),raw=txt.toUpperCase();_rdMiss=0;_fcT=n;fcRead();
+  const sd=fcSide(dev),k=FC.ok[fcCode(raw)];if(k&&k[2]&&n-k[0]<2500){k[2]=false;k[1]=sd;return}     // it came late: already counted from the keys
+  const w=_rdWait.shift();if(w)clearTimeout(w.h);else _rdCred.push(n);
+  _fcSd=sd;try{fcScan(raw)}finally{_fcSd=null}}
+const fcKeys=enter=>{_fcKey=true;try{fcTake(enter)}finally{_fcKey=false}};
+function fcEnd(enter){if(!_rdOn||!/[:\/]/.test(_fcB))return fcKeys(enter);
+  const v=_fcB,n=performance.now();_fcB='';_rdCred=_rdCred.filter(t=>n-t<900);if(_rdCred.length){_rdCred.shift();return}
+  const w={v};w.h=setTimeout(()=>{_rdWait=_rdWait.filter(x=>x!==w);if(++_rdMiss>=3)_rdOn=false;if(!FC)return;
+    const keep=_fcB;_fcB=v;fcKeys(false);_fcB=keep},450);_rdWait.push(w)}
+async function rdLoop(){if(_rdBusy)return;_rdBusy=true;let first=0;try{while(FC&&$('v-count').classList.contains('on')){let r;
+    try{r=await window.pywebview.api.readers_wait(first++?6:0)}catch(e){break}
+    if(!r||!r.ok||!r.data||!r.data.ok){_rdOn=false;_rdNo=true;break}
+    if(!r.data.labels.length)await new Promise(f=>setTimeout(f,30));
+    if(_rdMiss<3)_rdOn=true;for(const [d,t] of r.data.labels){if(_rdMiss>=3)_rdOn=true;fcDev(d,t)}}}finally{_rdBusy=false}}
+let _rdNo=false;setInterval(()=>{if(!_rdNo&&FC&&$('v-count').classList.contains('on'))rdLoop()},500);
 /* two employees, two readers: Windows gives both as one keyboard, so labels read at the same moment arrive with their letters mixed.
    Every label is the same link and then the piece's code, so the letters can be put back: all the ways to share them between two
    readers are followed, and only when ONE answer is possible are the pieces counted. Otherwise nothing is guessed: orange, read again. */
