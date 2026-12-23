@@ -659,6 +659,7 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
 .fc-bar i.done{background:linear-gradient(270deg,#6fd39a,#2e9e5b)}
 .fc-bar em{position:absolute;inset:0;display:grid;place-items:center;font:700 17px Plex;font-style:normal;color:#3b2705}
 .fc-last{border-radius:18px;padding:14px 16px;background:rgba(46,158,91,.12);border:1px solid rgba(46,158,91,.4);min-height:100px}
+.fc-last.re{background:rgba(200,40,40,.12);border-color:rgba(200,40,40,.45)}.fc-last.re small{color:var(--bad)}
 .fc-last small{color:var(--ok);font-weight:700;font-size:14px}
 .fc-last .r{display:flex;gap:12px;align-items:center;margin-top:8px}
 .fc-ph{flex:none;width:62px;height:62px;border-radius:14px;background:#2a1d0c center/cover;display:grid;place-items:center;color:#d9b872;font-weight:700}
@@ -690,6 +691,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 #fcFlash.on{opacity:1;transition:none}
 #fcFlash.g{background:radial-gradient(ellipse at 50% 46%,rgba(58,205,135,.93),rgba(14,142,86,.95) 42%,rgba(3,70,44,.97))}
 #fcFlash.r{background:radial-gradient(ellipse at 50% 46%,rgba(244,84,76,.93),rgba(188,24,32,.95) 42%,rgba(88,5,16,.97))}
+#fcFlash.y{background:radial-gradient(ellipse at 50% 46%,rgba(240,160,60,.93),rgba(196,104,14,.95) 42%,rgba(96,46,4,.97))}
 #fcFlash .gl{position:absolute;left:50%;top:46%;width:120vmax;height:120vmax;margin:-60vmax 0 0 -60vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.55),rgba(255,255,255,.14) 28%,transparent 56%);opacity:0;will-change:transform,opacity}
 #fcFlash .sh{position:absolute;top:-20%;bottom:-20%;left:0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.34) 50%,transparent);opacity:0;will-change:transform,opacity}
 #fcFlash .bd{position:relative;text-align:center;color:#fff;max-width:86vw;text-shadow:0 2px 18px rgba(0,0,0,.35)}
@@ -2058,7 +2060,7 @@ function _fcPaint(){if(!FC||!$('fcN'))return;const S=FC.S,pct=S.n?Math.floor(100
   const box=$('fcCats');if(box._id!==FC.id||!box.firstChild){box._id=FC.id;FC.cat={};box.innerHTML=fcOrder().map(k=>`<div class="fc-cat" data-k="${k}"><span class="t">${k}</span><div class="fc-sb"><i></i></div><span class="n"></span></div>`).join('');
     box.querySelectorAll('.fc-cat').forEach(e=>FC.cat[e.dataset.k]={i:e.querySelector('i'),n:e.querySelector('.n'),f:-1})}
   for(const k in FC.cat){const e=FC.cat[k],c=S.cats[k];if(!c||e.f===c.f)continue;e.f=c.f;const d=c.f===c.n;e.i.style.width=Math.round(100*c.f/c.n)+'%';e.i.className=d?'done':'';e.n.textContent=c.f+' من '+c.n+(d?' ✓':'')}
-  const L=FC.show;if(L){FC.show=null;if(L.p)fcLast(L.p);else if(L.bad)fcLastBad();if(L.fl)fcFlash(...L.fl)}}
+  const L=FC.show;if(L){FC.show=null;if(L.p)fcLast(L.p);else if(L.re)fcLast(...L.re);else if(L.bad)fcLastBad();if(L.fl)fcFlash(...L.fl)}}
 function _fcList(){clearTimeout(_fcL);if(!FC||!$('fcMiss'))return;_fcLt=performance.now();const miss={},num={};
   for(const c in FC.p)if(FC.sc[c]===undefined){const k=FC.p[c]._cat;num[k]=(num[k]||0)+1;if(num[k]<=12)(miss[k]=miss[k]||[]).push(FC.p[c])}
   $('fcMiss').innerHTML=fcOrder().filter(k=>miss[k]).map(k=>`<div class="fc-mg">${k} · ${num[k]}</div>`+miss[k].map(p=>{const ph=photoOf(p);
@@ -2085,29 +2087,32 @@ let _fcTn=0,_fcMute=false;function fcTone(kind){if(kind!=='al'&&(_fcMute||!fcSnd
   try{const A=window._ac||(window._ac=new (window.AudioContext||window.webkitAudioContext)());if(A.state==='suspended')A.resume();fcNotes(A,A.currentTime+.005,kind)}catch(e){}}
 let _fcF=0,_fcA=[];function fcFlash(kind,p,ts){const f=$('fcFlash');if(!f)return;clearTimeout(_fcF);
   f.querySelector('.bd').innerHTML=kind==='g'?`<b>${esc(p?titleOf(p):'')}</b><hr><div>${p?p.code+' · '+p.weight+' جم':''}</div><div class="ct">${FC?FC.S.found+' من '+FC.S.n:''}</div>`
-    :`<b>انمسحت</b><hr><div>${esc(p?titleOf(p)+' · ':'')}${p?p.code:''}${ts?'<br>من قبل الساعة '+fcTime(ts):''}</div>`;
+    :kind==='y'?'<b>ما انقرأ كامل</b><hr><div>امسحه مرة ثانية</div>'
+    :`<b>انمسحت</b><hr><div>${esc(p&&(p.type||p.title)?titleOf(p)+' · ':'')}${p?p.code:''}${ts?'<br>من قبل الساعة '+fcTime(ts):''}</div>`;
   f.className=kind+' on';_fcA.forEach(a=>a.cancel());_fcA=[];
   if(f.animate){const g=f.querySelector('.gl'),h=f.querySelector('.sh'),o={easing:'cubic-bezier(.16,.8,.3,1)'};
     _fcA=[g.animate([{transform:'scale(.25)',opacity:.95},{transform:'scale(1)',opacity:0}],{duration:700,...o}),
       h.animate([{transform:'translateX(-140%) skewX(-14deg)',opacity:1},{transform:'translateX(330%) skewX(-14deg)',opacity:.15}],{duration:750,...o}),
       f.querySelector('.bd').animate([{transform:'scale(.94)'},{transform:'scale(1)'}],{duration:260,...o})]}
   _fcF=setTimeout(()=>f.classList.remove('on'),kind==='g'?300:850)}
-function fcLast(p){const ph=photoOf(p);$('fcLast').innerHTML=`<small>آخر مسحة صحيحة</small><div class="r"><div class="fc-ph" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc((p.type||'')[0]||'')}</div><div><b>${esc(titleOf(p))}</b><p>${p.code} · ${p.weight} جم</p></div></div>`}
-function fcLastBad(){$('fcLast').innerHTML='<small style="color:var(--warn)">ما انقرأ الملصق كامل</small><div class="r"><div><b>امسحه مرة ثانية</b><p>ما انحسب شي</p></div></div>'}
+function fcLast(p,ts){const ph=photoOf(p);$('fcLast').classList.toggle('re',!!ts);$('fcLast').innerHTML=`<small>${ts?'انمسحت من قبل الساعة '+fcTime(ts).split(' · ')[0]:'آخر مسحة صحيحة'}</small><div class="r"><div class="fc-ph" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc((p.type||'')[0]||'')}</div><div><b>${esc(p.type||p.title?titleOf(p):'')}</b><p>${p.code}${p.weight?' · '+p.weight+' جم':''}</p></div></div>`}
+function fcLastBad(){$('fcLast').classList.remove('re');$('fcLast').innerHTML='<small style="color:var(--warn)">ما انقرأ الملصق كامل</small><div class="r"><div><b>امسحه مرة ثانية</b><p>ما انحسب شي</p></div></div>'}
 let _fcSv=0;
 function fcScan(raw){if(!FC)return;raw=String(raw).toUpperCase();
   const parts=raw.split(/(?=HTTPS?:)/);if(parts.length>1&&parts[0]){parts.forEach(fcScan);return}       // two labels run together (a lost Enter)
   const code=fcCode(raw);if(!code)return;
   const t=performance.now();
   if(FC.stop){                                                      // confirm the stopped piece first; what is read meanwhile waits, nothing is lost
-    if(FC.last!==code||t-FC.lastT>=1500){FC.hold.push(raw);fcHeld()}FC.last=code;FC.lastT=t;return}
-  const same=FC.last===code&&t-FC.lastT<1500;FC.last=code;FC.lastT=t;
-  if(same)return;                                                   // the same label, still under the reader: not a repeat
+    if(FC.last!==code){FC.hold.push(raw);fcHeld()}FC.last=code;return}
+  // every read gets an answer on the screen: a label counted before is red each time, however fast it is read again. Only the blink
+  // right after its own green is left green (the reader sends the label twice in one press), or the green would never be seen
+  if(FC.last===code&&FC.okC===code&&t-FC.okT<600)return;
+  FC.last=code;
   // a link with letters missing or a code of the wrong length is a bad read, not a strange label: read it again, no alarm
-  if(!FC.p[code]&&FC.sc[code]===undefined&&/[:\/]|HTTP/.test(raw)&&!/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/.test(raw)){FC.show={bad:1};fcUpdate();return}
-  if(FC.sc[code]!==undefined){fcTone('re');FC.show={fl:['r',FC.p[code],FC.sc[code]]};fcUpdate();return}
+  if(!FC.p[code]&&FC.sc[code]===undefined&&/[:\/]|HTTP/.test(raw)&&!/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/.test(raw)){FC.show={bad:1,fl:['y']};fcUpdate();return}
+  if(FC.sc[code]!==undefined){fcTone('re');FC.show={re:[FC.p[code]||{code},FC.sc[code]],fl:['r',FC.p[code]||{code},FC.sc[code]]};fcUpdate();return}
   const ts=fcNow();FC.sc[code]=ts;FC.q.push({code,ts});clearTimeout(_fcSv);_fcSv=setTimeout(fcSave,FC.q.length>=25?0:350);
-  const p=FC.p[code];if(p){const S=FC.S,w=+p.weight||0;S.found++;S.fg+=w;S.cats[p._cat].f++;fcTone('ok');FC.show={p,fl:['g',p]};fcUpdate();return}
+  const p=FC.p[code];if(p){const S=FC.S,w=+p.weight||0;S.found++;S.fg+=w;FC.okC=code;FC.okT=t;S.cats[p._cat].f++;fcTone('ok');FC.show={p,fl:['g',p]};fcUpdate();return}
   fcStopShow(code)}
 async function fcStopShow(code){FC.stop=true;fcTone('al');const box=$('fcStopB');$('fcStop').classList.add('on');
   box.innerHTML=`<div class="r"><div class="fc-ph">!</div><div><b style="font-size:24px">جاري التحقق…</b><br>${esc(code)}</div></div>`;
@@ -2137,10 +2142,13 @@ const FC_K={Slash:'/',Period:'.',Minus:'-',Semicolon:':',Equal:'=',Comma:',',Spa
 let _fcB='',_fcT=0;document.addEventListener('keydown',e=>{if(!FC||!$('v-count').classList.contains('on')||e.ctrlKey||e.altKey||e.metaKey)return;
   const t=performance.now();if(t-_fcT>2500)_fcB='';_fcT=t;fcRead();
   if($('mbg').style.display==='flex'&&!$('fcStop').classList.contains('on'))return;
-  if(e.key==='Enter'){e.preventDefault();const v=_fcB;_fcB='';if(v)fcScan(v);return}
+  if(e.key==='Enter'){e.preventDefault();clearTimeout(_fcE);const v=_fcB;_fcB='';if(v)fcScan(v);return}
   let ch='';if(/^Key[A-Z]$/.test(e.code))ch=e.code.slice(3);else if(/^(Digit|Numpad)[0-9]$/.test(e.code))ch=e.code.slice(-1);
   else if(e.code==='Semicolon'&&e.shiftKey)ch=':';else if(FC_K[e.code])ch=FC_K[e.code];else if(e.key&&e.key.length===1&&e.key.charCodeAt(0)<128)ch=e.key;
-  if(ch){e.preventDefault();_fcB+=ch}},true);
+  if(ch){e.preventDefault();_fcB+=ch;clearTimeout(_fcE);if(/[:\/]/.test(_fcB))_fcE=setTimeout(fcNoEnter,FC_LINK.test(_fcB)?300:1500)}},true);
+/* a label whose Enter never came (or came cut short) is not left without an answer until the next one */
+const FC_LINK=/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/i;let _fcE=0;
+function fcNoEnter(){const v=_fcB;_fcB='';if(v&&FC&&$('v-count').classList.contains('on'))fcScan(v)}
 /* «نهاية اليوم»: one page, three steps in order — the stocktake, the drawer, the close. Only the step whose turn it is has a button */
 function closeDay(){window._closingDay=1;go('day')}
 const dayName=k=>{const d=new Date(k+'T12:00:00');return DAY_AR[d.getDay()]+' '+d.getDate()+' '+MON_AR[d.getMonth()]};

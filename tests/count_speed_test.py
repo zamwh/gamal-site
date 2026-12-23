@@ -43,9 +43,15 @@ async def m():
         fl = lambda: pg.evaluate("$('fcFlash').className")
         await scan(L(codes[300])); check("5 a new label: green, one soft chime", 0 < await T() <= 6 and "g" in (await fl()).split() and "on" in await fl(), await fl())
         check("5b the light never blurs the screen (that was the heaviest part)", await pg.evaluate("getComputedStyle($('fcFlash')).backdropFilter") == "none")
-        for _ in range(5): await scan(L(codes[300]))
+        await scan(L(codes[300]))
         check("5b the flash never blurs the screen (that was the heaviest part)", await pg.evaluate("getComputedStyle($('fcFlash')).backdropFilter") == "none")
-        check("6 the same label still under the reader: no red, no sound", await T() == 0 and "r" not in (await fl()).split(), await fl())
+        check("6 the label sent twice in one press: its green stays", await T() == 0 and "r" not in (await fl()).split(), await fl())
+        await pg.wait_for_timeout(500); seen = []
+        for _ in range(6):                                          # the same label again and again, faster than the light fades
+            await pg.evaluate("$('fcFlash').className='x'"); await scan(L(codes[300])); seen.append(await fl())
+        check("6b read again right away, over and over: red every single time, never silent", all("r" in x.split() and "on" in x for x in seen), seen)
+        check("6c and it stays written beside the count", "انمسحت من قبل" in await pg.inner_text("#fcLast") and codes[300] in await pg.inner_text("#fcLast"), await pg.inner_text("#fcLast"))
+        await pg.wait_for_timeout(950); await T()
         await scan(L(codes[7])); check("7 a label counted earlier: red «انمسحت» with its time, one low note pair", 0 < await T() <= 6 and "r" in (await fl()).split() and "من قبل" in await pg.inner_text("#fcFlash"), await fl())
         for c in codes[8:14]: await scan(L(c))
         check("7b a run of repeats does not nag: at most one more sound", await T() <= 6)
@@ -54,6 +60,10 @@ async def m():
             await scan(bad)
         check("9 a read with letters missing is not an alarm: nothing stops, nothing is counted, no notice", not await pg.evaluate("FC.stop") and await pg.inner_text("#fcN") == "301"
               and s.one("SELECT COUNT(*) n FROM notifications WHERE kind='count_alert'")["n"] == 0 and "سحه" in await pg.inner_text("#fcLast"), await pg.inner_text("#fcLast"))
+        check("9b but it shows: an orange flash", "y" in (await fl()).split(), await fl())
+        n0 = int(await pg.inner_text("#fcN")); await pg.keyboard.type(L(codes[330]).upper(), delay=2); await pg.wait_for_timeout(600)
+        check("9c a label whose Enter was lost is counted by itself", await pg.inner_text("#fcN") == str(n0 + 1) and "g" in (await fl()).split(), await pg.inner_text("#fcN"))
+        await pg.evaluate("c=>{const p=FC.p[c];delete FC.sc[c];FC.S=fcStats();FC.last=null;fcUpdate(true)}", codes[330])
         await scan(L(codes[301]) + L(codes[302])); check("10 two labels run together (a lost Enter): both counted", await pg.inner_text("#fcN") == "303", await pg.inner_text("#fcN"))
         await pg.click("#fcSnd"); await T(); await scan(L(codes[303])); await pg.wait_for_timeout(1000); await scan(L(codes[20]))
         check("11 the switch: new labels and repeats go silent, and it is kept", await T() == 0 and await pg.evaluate("localStorage.getItem('gm_fcsnd')") == "0")
