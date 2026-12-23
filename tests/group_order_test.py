@@ -7,7 +7,7 @@ res = []
 def check(n, ok, i=''): res.append(bool(ok)); print(('PASS ' if ok else 'FAIL ') + n, '' if ok else str(i)[:300])
 srv = core.Store('demo', tempfile.mkdtemp())
 owner = srv.one("SELECT id FROM users WHERE role='owner'")["id"]
-r = srv.request_group(['D000001', 'D000003'], 'سالم', '777123456', True, 'deposit', 'سالم', 'x.jpg')
+r = srv.request_group(['D000001', 'D000003'], 'سالم', '777123456', True, 'deposit', 'سالم', 'x.jpg', meta={'hold': 1, 'hold_until': 9e12, 'night': 1})
 check('1 one order number for two pieces', r['number'].startswith('DR') and r['codes'] == ['D000001', 'D000003'], r)
 check('2 both pieces are held (shown «محجوزة»)', {'D000001', 'D000003'} <= core.held_codes(srv))
 try:
@@ -25,7 +25,7 @@ check('6 the cashier is told (bell)', pos.one("SELECT COUNT(*) n FROM notificati
 seller = pos.one("SELECT id FROM users WHERE role='seller'")["id"]
 try:
     pos.create_sale(seller, [{'code': 'D000001'}], 'x', '1'); ok = False
-except core.GoldError as e: ok = 'بانتظار تأكيد التحويل' in str(e)
+except core.GoldError as e: ok = 'محجوزة للصباح' in str(e)
 check('7 not sold at the POS while the transfer is unchecked', ok)
 srv.confirm_reservation(owner, r['number'] + '-1')
 rows = srv.q("SELECT status FROM reservations WHERE grp=?", (r['number'],))

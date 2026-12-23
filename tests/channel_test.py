@@ -159,11 +159,12 @@ check("16 the website address changed: old posts get the new website button, a f
       and "new-address" in (row["markup"] or ""), fixed[:1])
 calls.clear()
 bot.handle("T", msg(777, "/admin"))
-for i in range(6):
+telegram_bot.link_code(s)
+for i in range(11):
     bot.handle("T", msg(777, "/admin 000000"))
 t777 = [x["text"] for x in sent_to(777)]
-check("17 /admin without a code explains; wrong codes stop after five tries",
-      "اكتب /admin ومعه الرمز" in t777[0] and t777.count("الرمز غير صحيح.") == 5 and "محاولات كثيرة" in t777[-1], t777)
+check("17 /admin without a code explains; ten wrong tries kill the code",
+      "اكتب /admin ومعه الرمز" in t777[0] and t777.count("الرمز غير صحيح.") == 10 and "الرمز انتهى" in t777[-1], t777)
 check("17b site addresses a request made up never reach the channel",
       tg_channel.site_host_ok(s, "abc-def.trycloudflare.com") and not tg_channel.site_host_ok(s, "evil.example.com"))
 

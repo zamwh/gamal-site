@@ -57,7 +57,8 @@ try:
     out = sync_client.run_once(s, timeout=20, lock=app.lock)
     st, pc = call(f'/api/piece/{code}')
     check('9 the site shows the piece sold right after the sync', pc.get('status') == 'sold', (st, pc.get('status'), out))
-    req = urllib.request.Request(B + f'/C/{code}'); html = urllib.request.urlopen(req, timeout=10).read().decode()
+    cert = data.get('cert') or (data.get('invoice') or {}).get('cert')      # signed on the shop's computer, checked on the server
+    req = urllib.request.Request(B + cert.split('almshrqigold.com')[1]); html = urllib.request.urlopen(req, timeout=10).read().decode()
     check('10 the certificate page opens and names no buyer', code in html and 'عميل اليوم' not in html and '777123456' not in html)
     # ---- 3. stocktake piece by piece, then close the day
     t = api.stocktake_start(); tid = (t.get('data') or {}).get('id')

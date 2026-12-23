@@ -55,7 +55,7 @@ check("7 a missing user and a wrong password look the same", msg1 == msg2)
 import web, io, ipaddress
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web.py"), encoding="utf-8").read()
 check("8 limits use the address Cloudflare saw, believed only from this machine", "ipaddress.ip_address(cf)" in src and 'peer in ("127.0.0.1", "::1"' in src)
-check("9 the shop's own domain never takes a port", 'if hn in core.SITE_DOMAINS' in src and '"https://" + hn' in src)
+check("9 the shop's own domain never takes a port", 'hn = h.split(":")[0]' in src and 'site_host_ok(app.store, hn)' in src and '"https://" + hn' in src)
 check("10 pairing requests have their own hourly limit", '"pair": (6, 3600)' in src and 'server.limited(ip, "pair")' in src)
 check("11 the admin cookie is Secure on the shop's domain", 'in core.SITE_DOMAINS) else ""' in src)
 done()

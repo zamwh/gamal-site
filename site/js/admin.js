@@ -15,11 +15,32 @@
   function iso(d) { return d.toISOString().slice(0, 10) }
   function range() { var b = new Date(), a = new Date(); a.setDate(b.getDate() - (RANGE - 1)); return 'a=' + iso(a) + '&b=' + iso(b) }
 
-  function loginView() {
+  /* the 6-digit number before the user name, like a phone's lock (pin_gate.py): a wrong one never locks the owner's account */
+  function loginView() { fetch('/api/admin/gate', { credentials: 'same-origin' }).then(function (r) { return r.json() }).then(function (g) { g.pin ? pinView() : passView() }).catch(passView) }
+  var pinKey = null;
+  function pinView(msg) {
+    var v = '', busy = false;
+    $('#app').innerHTML = '<div class="login"><div class="card2 pinc"><img src="/img/logo_night.png" class="lg-night" alt=""><h2 class="h">الرقم السري</h2><div class="pdots" dir="ltr">' + '<i></i>'.repeat(6) + '</div><div class="err" id="pe">' + esc(msg || '') + '</div>' +
+      '<div class="ppad" dir="ltr">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, 'مسح'].map(function (k) { return k === '' ? '<span></span>' : '<button type="button" data-k="' + k + '"' + (k === 'مسح' ? ' class="cl"' : '') + '>' + k + '</button>' }).join('') + '</div></div></div>';
+    function dots() { $$('.pdots i').forEach(function (e, i) { e.classList.toggle('on', i < v.length) }) }
+    function press(k) {
+      if (busy) return; $('#pe').textContent = '';
+      if (k === 'مسح') v = v.slice(0, -1); else if (v.length < 6) v += k;
+      dots(); if (v.length < 6) return; busy = true;
+      fetch('/api/admin/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: v }), credentials: 'same-origin' })
+        .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw d }) }).then(function () { passView() })
+        .catch(function (x) { busy = false; v = ''; dots(); $('.pdots').classList.add('bad'); setTimeout(function () { var p = $('.pdots'); if (p) p.classList.remove('bad') }, 400); $('#pe').textContent = (x && x.error) || 'تعذر الاتصال' });
+    }
+    $$('.ppad button').forEach(function (b) { b.onclick = function () { press(b.dataset.k) } });
+    if (pinKey) document.removeEventListener('keydown', pinKey);
+    pinKey = function (e) { if (!$('.ppad')) return; if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('مسح') };
+    document.addEventListener('keydown', pinKey);
+  }
+  function passView() {
     $('#app').innerHTML = '<div class="login"><form class="card2" id="lf"><img src="/img/logo_night.png" class="lg-night" alt=""><h2 class="h" style="text-align:center;margin:0 0 18px">لوحة الإدارة</h2>' +
       '<label class="fld"><span>اسم المستخدم</span><input class="inp" id="lu" autocomplete="username"></label><label class="fld"><span>كلمة السر</span><input class="inp" id="lp" type="password" autocomplete="current-password"></label>' +
       '<button class="btn g full">دخول</button><div class="err" id="le"></div></form></div>';
-    $('#lf').onsubmit = function (e) { e.preventDefault(); api('/api/admin/login', { username: $('#lu').value, password: $('#lp').value }).then(boot).catch(function (x) { $('#le').textContent = (x && x.error) || 'تعذر الدخول' }) };
+    $('#lf').onsubmit = function (e) { e.preventDefault(); api('/api/admin/login', { username: $('#lu').value, password: $('#lp').value }).then(boot).catch(function (x) { if (x && x.pin) return pinView('انتهى الوقت. اكتب الرقم مرة ثانية'); $('#le').textContent = (x && x.error) || 'تعذر الدخول' }) };
   }
   var TABS = [['stock', 'المخزون والبيع'], ['overview', 'نظرة عامة'], ['journey', 'رحلة العميل'], ['products', 'تفاعل القطع'], ['ai', 'أداء المساعد والتكلفة'], ['requests', 'الطلبات والتحويلات'], ['chats', 'محادثات المساعد'], ['demand', 'طلبات غير متوفرة'], ['agent', 'الوكيل'], ['settings', 'الإعدادات']];
   function shell() {
@@ -328,11 +349,13 @@
         '<label class="fld"><span>الخبر</span><select class="inp" id="pc_kind"><option value="normal">نزول عادي</option><option value="strong">نزول قوي</option></select></label>' +
         '<button class="btn g full" id="pcGo">اتصل الحين</button><div id="pcR" style="margin-top:12px;font-size:14px;line-height:1.9"></div></div></div>' +
         '<div class="g2"><div class="box"><h3>روابط التواصل</h3>' + f('l_tiktok', 'تيك توك', L.tiktok, 'text') + f('l_instagram', 'إنستغرام', L.instagram, 'text') + f('l_facebook', 'فيسبوك', L.facebook, 'text') + f('l_telegram', 'قناة تليجرام (رابط t.me، وإذا تركته فاضي يؤخذ من القناة المربوطة)', L.telegram, 'text') + f('l_whatsapp', 'رقم واتساب (مع رمز الدولة)', L.whatsapp, 'text') + f('l_wa_channel', 'رابط قناة الواتساب (يظهر في صفحة «تواصل معنا» اللي يفتحها QR الفاتورة)', L.wa_channel, 'text') + f('l_gmaps', 'رابط التقييم على جوجل ماب (زر «قيّمنا» في صفحة «تواصل معنا»)', L.gmaps, 'text') + '<button class="btn g full" id="svL">حفظ الروابط</button></div>' +
-        '<div class="box"><h3>حسابات التحويل</h3><div class="sub">تظهر للعميل فقط بعد موافقته على الشروط</div><div id="accs">' + (d.payments || []).map(acc).join('') + '</div><button class="btn s" id="addAcc">+ حساب</button> <button class="btn g s" id="svPay">حفظ الحسابات</button></div></div>' +
+        '<div class="box"><h3>حسابات التحويل</h3><div class="sub">تظهر للعميل فقط بعد موافقته على الشروط</div><div id="accs">' + (d.payments || []).map(acc).join('') + '</div><button class="btn s" id="addAcc">+ حساب</button> <button class="btn g s" id="svPay">حفظ الحسابات</button>' +
+        '<div class="sub" style="margin-top:18px">دوام المحل: خارج الدوام الطلب السليم يحجز القطعة لين الصباح، ووقت الدوام ما تنحجز إلا بعد تأكيد المبلغ.</div><div class="g2">' +
+        '<label class="fld"><span>يفتح</span><input class="inp" type="time" id="ohO" value="' + esc((d.open_hours || {}).open) + '"></label><label class="fld"><span>يقفل</span><input class="inp" type="time" id="ohC" value="' + esc((d.open_hours || {}).close) + '"></label></div><button class="btn g s" id="svOh">حفظ الدوام</button></div></div>' +
         '<div class="g2"><div class="box"><h3>سياسات المحل للمستشار الذكي</h3><div class="sub">يقرأها المستشار ويجاوب منها الزبون. اتركها فاضية إذا ما عندكم سياسة، وسيقول للزبون إن فريق المبيعات يوضحها.</div>' +
         ta('returns', 'الإرجاع والاستبدال', (d.policy || {}).returns) + ta('warranty', 'الضمان', (d.policy || {}).warranty) + ta('branches_near', 'معالم قرب المحل (مثلاً: قريب من ...)', (d.policy || {}).branches_near) + ta('hours', 'أوقات الدوام', (d.policy || {}).hours) + ta('custom_orders', 'التفصيل حسب الطلب (تسوونه أو لا)', (d.policy || {}).custom_orders) + ta('pounds', 'بيع الجنيهات والسبائك (من المحل فقط؟ متوفرة؟)', (d.policy || {}).pounds) + ta('other', 'معلومات أخرى يعرفها المستشار', (d.policy || {}).other) +
         '<button class="btn g full" id="svPol">حفظ السياسات</button></div>' +
-        '<div class="box"><h3>بوت التليجرام</h3><div class="sub">البوت للإدارة فقط: تنبيهات البيع والحجوزات، وصور القطع، والوكيل الداخلي. اربط حسابك بإرسال: /admin ' + esc((d.telegram || {}).link_code || '') + ' للبوت. والزبائن يتابعون القناة، وما يكلمون البوت.</div>' +
+        '<div class="box"><h3>بوت التليجرام</h3><div class="sub">البوت للإدارة فقط: تنبيهات البيع والحجوزات، وصور القطع، والوكيل الداخلي. اربط حسابك بإرسال: /admin ' + esc((d.telegram || {}).link_code || '') + ' للبوت (الرمز يشتغل 10 دقائق ولمرة وحدة، وصاحب المحل يوافق على الشخص من التليجرام). والزبائن يتابعون القناة، وما يكلمون البوت.</div>' +
         f('tg_token', 'رمز البوت من BotFather', (d.telegram || {}).token, 'text') +
         '<label class="chk"><input type="checkbox" id="tgOn"' + ((d.telegram || {}).enabled !== false ? ' checked' : '') + '><span>تشغيل البوت</span></label>' +
         '<div class="sub">الحالة: ' + esc((d.telegram || {}).status || '') + ((d.telegram || {}).username ? ' · @' + esc(d.telegram.username) : '') + ' · حسابات مربوطة: ' + ((d.telegram || {}).staff || 0) + '</div>' +
@@ -390,6 +413,7 @@
       $('#svTg').onclick = function () { var t = { token: $('#f_tg_token').value, enabled: $('#tgOn').checked }; if ($('#chAuto')) t.channel_auto = $('#chAuto').checked; api('/api/admin/settings', { telegram: t }).then(function () { toast('تم الحفظ، البوت يشتغل خلال ثواني'); setTimeout(function () { settings(mp) }, 4000) }) };
       if ($('#chOff')) $('#chOff').onclick = function () { if (!confirm('فك ربط قناة المحل؟ يوقف النشر فيها.')) return; api('/api/admin/settings', { telegram: { channel_unlink: true } }).then(function () { toast('تم فك الربط'); settings(mp) }) };
       $('#svPol').onclick = function () { api('/api/admin/settings', { policy: { returns: $('#t_returns').value, warranty: $('#t_warranty').value, branches_near: $('#t_branches_near').value, hours: $('#t_hours').value, custom_orders: $('#t_custom_orders').value, pounds: $('#t_pounds').value, other: $('#t_other').value } }).then(function () { toast('تم الحفظ') }) };
+      $('#svOh').onclick = function () { api('/api/admin/settings', { open_hours: { open: $('#ohO').value, close: $('#ohC').value } }).then(function () { toast('انحفظ الدوام') }).catch(function (e) { toast((e && e.error) || 'ما انحفظ') }) };
       $('#svPay').onclick = function () { var list = $$('#accs .acc2').map(function (r) { return { name: $('[data-n]', r).value, holder: $('[data-h2]', r).value, account: $('[data-a]', r).value } }).filter(function (a) { return a.name && a.account }); api('/api/admin/settings', { payments: list }).then(function () { toast('تم الحفظ') }) };
     }).catch(err(mp));
     function chBox(ch, bot) {

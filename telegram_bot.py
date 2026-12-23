@@ -2,19 +2,30 @@
 agent, and the shop's channel. Customers never talk to it: they follow the channel, whose posts lead to the sales team
 on WhatsApp and to the website. Anyone else writing to the bot gets a short note pointing there (no AI).
 Long-polling with the standard library only. Settings live in the shop database (setting "telegram")."""
-import json, mimetypes, os, random, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request, uuid
+import hmac, json, mimetypes, os, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
 API = "https://api.telegram.org/bot{}/{}"
 
 
 def cfg(store):
     c = store.setting("telegram", {}) or {}
-    if not c.get("link_code"):
-        c["link_code"] = f"{random.randint(100000, 999999)}"
-        store.set_setting("telegram", c)
-        store.db.commit()
     c.setdefault("staff", {})
     return c
+
+
+LINK_TTL, LINK_TRIES, LINK_HOUR = 600, 10, 30        # an official's code: 10 minutes, dies after 10 wrong tries; 30 wrong tries an hour in all
+
+
+def link_code(store):
+    """The code shown in the admin panel for linking an official: a fresh one each 10 minutes. (code, seconds left)"""
+    c = cfg(store)
+    left = int(float(c.get("link_until") or 0) - time.time())
+    if not c.get("link_code") or left < 60 or left > LINK_TTL:
+        c["link_code"], c["link_until"], c["link_bad"] = f"{secrets.randbelow(900000) + 100000}", time.time() + LINK_TTL, 0
+        store.set_setting("telegram", c)
+        store.db.commit()
+        left = LINK_TTL
+    return c["link_code"], left
 
 
 class Bot(threading.Thread):
@@ -37,7 +48,7 @@ class Bot(threading.Thread):
         self.link_wait = {}     # staff chat id -> {"kind": "video"|"arrival"} while the piece code of a hero video / new-arrival photo is typed
         self._ch_last = 0       # last channel check
         self._pub = {}          # chat -> last time the "staff only" note went out
-        self._admin_fail = {}   # user -> wrong /admin codes in the last hour
+        self.pin_wait = {}      # owner chat id -> time, while the owner types the panel's 6-digit number
 
     # ---------- telegram calls
     def call(self, token, method, data=None, timeout=35):
@@ -285,6 +296,9 @@ class Bot(threading.Thread):
         if text.startswith(("c:", "t:")):
             self._control(token, chat, uid, text, mid)
             return True
+        if text.startswith("w:"):
+            self._orders(token, chat, uid, text, mid)
+            return True
         if text.startswith("v:"):
             self._invoices(token, chat, text, mid)
             return True
@@ -420,6 +434,15 @@ class Bot(threading.Thread):
                     return self._edit(token, chat, mid, "تغيير كلمة السر للمالك فقط.", control._back())
                 self.pw_wait[chat] = time.time()
                 return self._edit(token, chat, mid, "🔑 اكتب كلمة السر الجديدة للوحة التحكم (8 خانات أو أكثر). ما تحتاج القديمة، وأحذف رسالتك بعد ما أحفظها.",
+                                  control._back([[{"text": "🔢 الرقم السري قبل كلمة السر", "callback_data": "c:pin"}], [{"text": "إلغاء", "callback_data": "c:g:sys"}]]))
+            if text == "c:pin":                              # the 6-digit number on the panel's first screen (pin_gate.py)
+                import pin_gate
+                if not self._is_owner(chat):
+                    return self._edit(token, chat, mid, "الرقم السري للمالك فقط.", control._back())
+                self.pw_wait.pop(chat, None)
+                self.pin_wait[chat] = time.time()
+                return self._edit(token, chat, mid, "🔢 الرقم السري للوحة الإدارة %s.\n\nاكتب هنا 6 أرقام. تطلبها اللوحة قبل اسم المستخدم وكلمة السر، وأحذف رسالتك بعد ما أحفظه.\n"
+                                  "نسيته؟ ترجع هنا وتحط غيره." % ("مفعّل ✅" if pin_gate.is_set(app.store) else "غير مفعّل للحين"),
                                   control._back([[{"text": "إلغاء", "callback_data": "c:g:sys"}]]))
             if text.startswith(("t:ap:", "t:no:")) and (self.tech_wait.get(chat) or {}).get("mode") == "after":
                 self.tech_wait.pop(chat, None)      # applied or dropped: what the owner types next is not for the technician
@@ -699,6 +722,8 @@ class Bot(threading.Thread):
             if text == "c:cstop":
                 control._bulk["stop"] = True
                 return self._edit(token, chat, mid, "⏹️ بيوقف بعد المكالمة الحالية.", control._back())
+            if text == "c:bk" and not self._is_owner(chat):          # the copy holds the keys and the customers
+                return self._edit(token, chat, mid, "النسخة الاحتياطية للمالك فقط.", control._back())
             if text == "c:bk":
                 path = control.backup(app)
                 try:
@@ -734,6 +759,15 @@ class Bot(threading.Thread):
                     n = len(app.store.q("SELECT 1 FROM pieces WHERE status='available' AND show_online=1"))
                 return self._edit(token, chat, mid, "✅ رجعت القطع التجريبية (%d قطعة معروضة في الموقع). الموقع يتحدّث خلال دقيقة.\n"
                                   "برنامج الكاشير على اللابتوب يرجّعها عنده مع أول مزامنة (يلزم يكون شغّال ومتصل)." % n, control._back())
+            if text == "c:bl" or text.startswith("c:blu:"):           # who can't order from the website (orders.py)
+                import orders
+                with app.lock:
+                    n = orders.unblock(app.store, text[6:]) if text.startswith("c:blu:") else None
+                    rows = orders.blocked_list(app.store)
+                t = ("✅ انلغى حظر %s.\n\n" % n if n else "") + ("🚫 المحظورين من الطلب في الموقع (%d):\n" % len(rows) + "\n".join(
+                    "• %s %s، طلب %s (%s)" % (w["name"], w["phone"], w["order"], w["ts"]) for w in rows[:30]) if rows else
+                    "🚫 ما فيه أحد محظور. الحظر من زر «حظر» في رسالة الطلب.")
+                return self._edit(token, chat, mid, t, control._back([[{"text": "إلغاء حظر %s" % w["name"], "callback_data": "c:blu:" + w["order"]}] for w in rows[:30]]))
             if text == "c:lc" or text in ("c:lca", "c:lcy", "c:lcz") or text.startswith(("c:lcr:", "c:lcx:")):     # the one live computer (live_lock.py)
                 import live_lock
                 if not self._is_owner(chat):
@@ -1213,6 +1247,31 @@ class Bot(threading.Thread):
         except Exception as e:
             return self.send(token, chat, f"صار خطأ: {e}")
 
+    # ---------- website orders with a receipt (orders.py): the money arrived, ignore, or block the sender
+    def _orders(self, token, chat, uid, text, mid=None):
+        import orders
+        from core import GoldError
+        app = self.app
+        _, what, n = (text.split(":", 2) + ["", ""])[:3]
+        with app.lock:
+            who = (cfg(app.store).get("staff") or {}).get(str(uid)) or str(uid)
+            rows = [r for r in orders._rows(app.store, n) if r["status"] == "pending"]
+            v = orders._view(app.store, rows) if rows else None
+        if not v:
+            return self._edit(token, chat, mid, "الطلب %s انرد عليه من قبل." % n, {"inline_keyboard": []})
+        if what in ("ok", "bl"):                      # money or a block: one more tap
+            q = ("وصل المبلغ %s ر.ي فعلاً في الحساب؟ تأكد من الحساب نفسه، مو من الصورة." % f"{v['amount']:,.0f}" if what == "ok" else
+                 "تحظر %s؟ ينلغي الطلب، ورقم جواله وجهازه ما يقدرون يطلبون من الموقع مرة ثانية." % v["name"])
+            return self._edit(token, chat, mid, orders.card_text(v) + "\n\n❓ " + q, {"inline_keyboard": [
+                [{"text": "نعم، وصل المبلغ" if what == "ok" else "نعم، احظره", "callback_data": "w:%sy:%s" % (what, n)}], [{"text": "رجوع", "callback_data": "w:v:" + n}]]})
+        if what == "v":
+            return self._edit(token, chat, mid, orders.card_text(v), {"inline_keyboard": orders.buttons(n)})
+        try:
+            msg = orders.act(app, n, {"oky": "ok", "bly": "bl", "ig": "ig"}.get(what, ""), who)
+        except GoldError as e:
+            return self._edit(token, chat, mid, str(e), {"inline_keyboard": []})
+        self._edit(token, chat, mid, ("✅ " if what == "oky" else "⛔ " if what == "bly" else "") + msg + "\nبواسطة: " + who, {"inline_keyboard": []})
+
     # ---------- officials: invite by a one-time link, see who is linked, remove someone
     WELCOME = ("تم ربطك. يوصلك هنا كل بيع وكل حجز وتنبيهات الشراء، وكل قطعة جديدة تطلب صورها.\n"
                "الأقسام في الأزرار تحت، وكل قسم يفتح خياراته هنا. وأي سؤال ثاني اكتبه والوكيل يجاوبك.\n"
@@ -1225,6 +1284,29 @@ class Bot(threading.Thread):
         with app.lock:
             c = cfg(app.store)
             staff = dict(c.get("staff") or {})
+        owner = bool(staff) and str(uid) == next(iter(staff))
+        if text.startswith(("o:ok:", "o:no:")):                     # a new official waits for the owner's word
+            if not owner:
+                return self._edit(token, chat, mid, "هذا للمالك فقط.", kb)
+            sid = text.split(":", 2)[2]
+            with app.lock:
+                c = cfg(app.store)
+                w = (c.get("pending") or {}).pop(sid, None)
+                if w and time.time() - w.get("ts", 0) > 86400:
+                    w = None
+                if w and text.startswith("o:ok:"):
+                    c["staff"][sid] = w["name"]
+                app.store.set_setting("telegram", c)
+                app.store.db.commit()
+            if not w:
+                return self._edit(token, chat, mid, "الطلب انتهى أو انرد عليه.", kb)
+            if text.startswith("o:ok:"):
+                self.send(token, sid, self.WELCOME, markup=staff_menu.keyboard())
+                return self._edit(token, chat, mid, f"✅ {w['name'] or sid} انضاف للمسؤولين.", kb)
+            self.send(token, sid, "صاحب المحل ما وافق على طلبك.")
+            return self._edit(token, chat, mid, f"❌ رفضت {w['name'] or sid}، وما يوصله شي.", kb)
+        if text.startswith(("o:rm:", "o:rmy:")) and not owner:
+            return self._edit(token, chat, mid, "إزالة المسؤولين للمالك فقط.", kb)
         if text == "o:add":
             code = secrets.token_hex(6)
             with app.lock:
@@ -1238,11 +1320,11 @@ class Bot(threading.Thread):
                 return self._edit(token, chat, mid, "البوت للحين ما اتصل، جرّب بعد دقيقة.", kb)
             return self._edit(token, chat, mid, "➕ رابط دعوة لمسؤول جديد:\n"
                               f"https://t.me/{self.username}?start=inv_{code}\n\n"
-                              "أرسله للشخص اللي تبغاه. يفتحه ويضغط «ابدأ» وينضاف على طول. "
+                              "أرسله للشخص اللي تبغاه. يفتحه ويضغط «ابدأ»، ويوصل المالك طلب، وينضاف بعد موافقته. "
                               "الرابط يشتغل مرة وحدة خلال 24 ساعة.", kb)
         if text == "o:list":
             lines = [f"• {name or 'بدون اسم'}" + (" (أنت)" if sid == uid else "") for sid, name in staff.items()]
-            rows = [[{"text": f"❌ إزالة {name or sid}", "callback_data": f"o:rm:{sid}"}] for sid, name in staff.items() if sid != uid]
+            rows = [[{"text": f"❌ إزالة {name or sid}", "callback_data": f"o:rm:{sid}"}] for sid, name in staff.items() if sid != uid and owner]
             return self._edit(token, chat, mid, f"📋 المسؤولين الحاليين ({len(staff)}):\n" + "\n".join(lines),
                               {"inline_keyboard": rows + kb["inline_keyboard"]})
         if text.startswith("o:rm:"):
@@ -1265,33 +1347,88 @@ class Bot(threading.Thread):
             return self._edit(token, chat, mid, f"تمت إزالة {name or sid}.", kb)
         return None
 
-    def _join(self, token, chat, uid, msg, code):
-        """Someone opened an official's invite link."""
+    def _link_try(self, token, chat, uid, msg, code):
+        """/admin CODE. The code lives 10 minutes; wrong tries are counted for everybody together and kept in the database."""
         import staff_menu
         app = self.app
-        name = (msg.get("from") or {}).get("first_name", "")
+        if not code:
+            return self.send(token, chat, "اكتب /admin ومعه الرمز اللي في لوحة الإدارة (الإعدادات، مربع بوت التليجرام)، مثل: /admin 123456")
+        now, tell = time.time(), False
         with app.lock:
             c = cfg(app.store)
             if uid in c["staff"]:
-                inviter = None
                 ok = "already"
             else:
-                inv = c.get("invites") or {}
-                v = inv.get(code)
-                if not v or time.time() - v.get("ts", 0) > 86400:
-                    ok, inviter = "expired", None
+                fails = [t for t in (c.get("link_fails") or []) if now - t < 3600]
+                live = c.get("link_code") and now < float(c.get("link_until") or 0)
+                if len(fails) >= LINK_HOUR:
+                    ok = "many"
+                elif not live:
+                    ok = "old"                       # no code is open now: there is nothing to guess, so nothing is counted
+                elif hmac.compare_digest(str(c["link_code"]).encode(), code.encode()):
+                    c["link_code"], c["link_until"] = "", 0                                      # one use
+                    ok = "in"
                 else:
-                    c["staff"][uid] = name
-                    inv.pop(code, None)
-                    c["invites"] = inv
-                    app.store.set_setting("telegram", c)
-                    app.store.db.commit()
-                    ok, inviter = "joined", v.get("by")
+                    c["link_fails"] = fails + [now]
+                    c["link_bad"] = int(c.get("link_bad") or 0) + 1
+                    ok = "bad"
+                    if c["link_bad"] >= LINK_TRIES:
+                        c["link_code"], c["link_until"], tell = "", 0, True
+                app.store.set_setting("telegram", c)
+                app.store.db.commit()
+        if tell:
+            import guard
+            guard.owner_card("🛡️ أحد يخمّن رمز ربط المسؤولين. لغيت الرمز، وما دخل أحد.", None, app)
+        if ok == "in":
+            return self._ask_in(token, chat, uid, msg)
+        self.send(token, chat, {"already": "أنت مضاف من قبل.", "many": "محاولات كثيرة. جرّب بعد ساعة.", "bad": "الرمز غير صحيح.",
+                                "old": "الرمز انتهى. افتح لوحة الإدارة وخذ رمز جديد، ويشتغل 10 دقائق."}[ok],
+                  markup=staff_menu.keyboard() if ok == "already" else None)
+
+    def _ask_in(self, token, chat, uid, msg):
+        """Right code or link. The very first one is the owner; everybody after him waits for the owner's button."""
+        import staff_menu
+        app = self.app
+        fr = msg.get("from") or {}
+        name = re.sub(r"[\x00-\x1f\u202a-\u202e\u2066-\u2069]", " ", str(fr.get("first_name") or "")).strip()[:40]
+        with app.lock:
+            c = cfg(app.store)
+            first = not c["staff"]
+            if first:
+                c["staff"][uid] = name
+            else:
+                p = {k: v for k, v in (c.get("pending") or {}).items() if time.time() - v.get("ts", 0) < 86400}
+                p[uid] = {"name": name, "user": str(fr.get("username") or "")[:40], "ts": time.time()}
+                c["pending"] = dict(list(p.items())[-10:])
+            app.store.set_setting("telegram", c)
+            app.store.db.commit()
+            owner = next(iter(c["staff"]))
+        if first:
+            return self.send(token, chat, self.WELCOME, markup=staff_menu.keyboard())
+        self.send(token, chat, "وصل طلبك لصاحب المحل. أول ما يوافق يوصلك هنا.")
+        self.send(token, owner, "👤 %s%s يبغى يدخل مع المسؤولين.\nإذا وافقت يوصله كل بيع وحجز، ويقدر يستخدم أزرار البوت.\nما تعرفه؟ اضغط رفض." % (
+            name or "شخص بدون اسم", (" (@%s)" % fr["username"]) if fr.get("username") else ""),
+            markup={"inline_keyboard": [[{"text": "✅ موافق", "callback_data": "o:ok:" + uid}, {"text": "❌ رفض", "callback_data": "o:no:" + uid}]]})
+
+    def _join(self, token, chat, uid, msg, code):
+        """Someone opened an official's invite link: it works once, and he waits for the owner's approval."""
+        import staff_menu
+        app = self.app
+        with app.lock:
+            c = cfg(app.store)
+            inv = c.get("invites") or {}
+            v = inv.get(code)
+            ok = "already" if uid in c["staff"] else "in" if v and time.time() - v.get("ts", 0) <= 86400 else "expired"
+            if ok == "in":
+                inv.pop(code, None)
+                c["invites"] = inv
+                app.store.set_setting("telegram", c)
+                app.store.db.commit()
+        if ok == "in":
+            return self._ask_in(token, chat, uid, msg)
         if ok == "expired":
             return self.send(token, chat, "الرابط انتهى أو انستخدم. اطلب رابط جديد من أحد المسؤولين.")
-        self.send(token, chat, self.WELCOME if ok == "joined" else "أنت مضاف من قبل.", markup=staff_menu.keyboard())
-        if inviter and inviter != uid:
-            self.send(token, inviter, f"✅ {name or 'مسؤول جديد'} انضاف للمسؤولين.")
+        self.send(token, chat, "أنت مضاف من قبل.", markup=staff_menu.keyboard())
 
     # ---------- the shop's channel: new pieces posted by themselves, sold ones marked sold
     @staticmethod
@@ -1779,6 +1916,23 @@ class Bot(threading.Thread):
             w = self.inv_wait.pop(chat, None)
             if not (text.startswith("/") or re.match(r"^[a-z]{1,3}:", text) or staff_menu.section_name(text)) and time.time() - (w or 0) < 900:
                 return self._invoice_search(token, chat, text)
+        if staff and chat in self.pin_wait:
+            w = self.pin_wait.pop(chat)
+            if not (text.startswith("/") or re.match(r"^[a-z]{1,3}:", text)) and time.time() - w < 900 and self._is_owner(chat):
+                import pin_gate
+                from core import GoldError
+                try:
+                    if msg.get("message_id"):
+                        self.call(token, "deleteMessage", {"chat_id": chat, "message_id": msg["message_id"]})
+                except Exception:
+                    pass
+                try:
+                    with app.lock:
+                        pin_gate.set_pin(app.store, text)
+                except GoldError as e:
+                    self.pin_wait[chat] = time.time()
+                    return self.send(token, chat, "%s. اكتبه مرة ثانية:" % e)
+                return self.send(token, chat, "✅ انحفظ الرقم السري. من الحين لوحة الإدارة تطلبه أول.")
         if staff and chat in self.pw_wait:
             self.pw_wait.pop(chat, None)
             if not (text.startswith("/") or re.match(r"^[a-z]{1,3}:", text)):
@@ -1847,24 +2001,7 @@ class Bot(threading.Thread):
                 return self.send(token, chat, why)
             return self.send(token, chat, "نزلت في القناة." if self._post_piece(token, code) else "ما قدرت أنشرها الحين، وبحاول مرة ثانية.")
         if text.startswith("/admin"):
-            code = text.split()[-1] if len(text.split()) > 1 else ""
-            fails = [t for t in self._admin_fail.get(uid, []) if time.time() - t < 3600]
-            if len(fails) >= 5:
-                return self.send(token, chat, "محاولات كثيرة. جرّب بعد ساعة.")
-            if not code:
-                return self.send(token, chat, "اكتب /admin ومعه الرمز اللي في لوحة الإدارة (الإعدادات، مربع بوت التليجرام)، مثل: /admin 123456")
-            if code == c["link_code"]:
-                with app.lock:
-                    c["staff"][uid] = msg.get("from", {}).get("first_name", "")
-                    c["link_code"] = f"{random.randint(100000, 999999)}"      # one use
-                    app.store.set_setting("telegram", c)
-                    app.store.db.commit()
-                import staff_menu
-                self.send(token, chat, self.WELCOME, markup=staff_menu.keyboard())
-            else:
-                self._admin_fail[uid] = fails + [time.time()]
-                self.send(token, chat, "الرمز غير صحيح.")
-            return
+            return self._link_try(token, chat, uid, msg, text.split()[-1] if len(text.split()) > 1 else "")
         if not staff:                                 # the bot is the shop's tool; customers follow the channel
             if (msg.get("chat") or {}).get("type") == "private":
                 self._public_reply(token, chat)

@@ -66,6 +66,6 @@ app.store.piece_cb = None
 out = guard.repair(app, 'bot'); check('17 and replaced', 'أعدت تشغيل بوت' in out and isinstance(app.bot, telegram_bot.Bot), out)
 app.public_url = 'https://a.trycloudflare.com'; guard.tick(app, T0 + 1500, note); n = len(msgs)
 app.public_url = 'https://b.trycloudflare.com'; bot.last_ok = T0 + 1800; guard.tick(app, T0 + 1800, note)
-check('18 a changed link is sent', 'https://b.trycloudflare.com' in msgs[-1] and len(msgs) == n + 1, msgs[-1:])
+check('18 the address is final: no «changed link» message any more', not any('trycloudflare' in m for m in msgs), msgs[-1:])
 srv.shutdown()
 sys.exit(0 if all(res) else 1)

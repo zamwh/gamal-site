@@ -316,16 +316,11 @@ def tick(app, t=None, notify=None):
         pass
     except Exception as e:
         report("update status", e)
-    url = (getattr(app, "public_url", "") or "").rstrip("/")
-    with app.lock:
-        seen = app.store.setting("guard_url", "")
-    if url and url != seen:
-        with app.lock:
-            app.store.set_setting("guard_url", url)
-        import core as _core
-        import urllib.parse as _up
-        if seen and (_up.urlparse(url).hostname or "") not in _core.SITE_DOMAINS:     # the shop's own domain is the fixed address, never «changed»
-            msgs.append("🔗 رابط الموقع تغيّر. الرابط الجديد:\n" + url)
+    try:
+        import orders
+        orders.tick(app)                       # night holds nobody reviewed
+    except Exception as e:
+        report("orders tick", e)
     try:
         import tech
         tech.watch_tick(app, res, notify)

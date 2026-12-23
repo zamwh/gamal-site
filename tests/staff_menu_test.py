@@ -104,10 +104,12 @@ import re as _re
 m = _re.search(r"https://t\.me/AlmshrqiGoldBot\?start=inv_(\w+)", link)
 check("16 adding an official gives a one-time invite link", m and "مرة وحدة" in link, link)
 bot.handle("T", msg(333, f"/start inv_{m.group(1) if m else 'x'}"))
+check("16b he waits for the owner's word", "333" not in telegram_bot.cfg(s)["staff"] and any("o:ok:333" in str(x.get("reply_markup")) for x in sent(111)))
+bot.handle("T", cbq(111, "o:ok:333"))
 st_ = telegram_bot.cfg(s)["staff"]
 check("17 opening the link links the new official, with the section buttons", "333" in st_ and sent(333)
       and sent(333)[-1].get("reply_markup", {}).get("keyboard"), (st_, sent(333)[-1:]))
-check("17b the one who invited hears about it", any("انضاف" in x["text"] for x in sent(111)), sent(111)[-1:])
+check("17b the one who invited hears about it", any("انضاف" in x["text"] for x in edits()), edits()[-1:])
 bot.handle("T", msg(444, f"/start inv_{m.group(1) if m else 'x'}"))
 check("18 the same link a second time does nothing", "444" not in telegram_bot.cfg(s)["staff"] and "انتهى" in sent(444)[-1]["text"], sent(444))
 bot.handle("T", cbq(111, "o:list"))

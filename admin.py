@@ -152,7 +152,7 @@ def get(app, u, path, q):
             rows = s.list_reservations()
             return [{k: r[k] for k in ("number", "kind", "status", "customer_name", "customer_phone", "payer_name",
                                        "quoted_price", "amount", "deposit", "created_at", "expires_at", "code", "type",
-                                       "weight", "branch_name", "receipt", "pickup") if k in r.keys()} for r in rows]
+                                       "weight", "branch_name", "receipt", "pickup", "verdict", "night", "hold") if k in r.keys()} for r in rows]
     if path == "/api/admin/chats":
         if u["role"] not in ("owner", "manager"):
             raise GoldError("غير مصرح")
@@ -186,10 +186,10 @@ def get(app, u, path, q):
         with app.lock:
             ai = app.agent.cfg()
             ai["api_key"] = ("••••" + ai["api_key"][-4:]) if ai.get("api_key") else ""
-            return {"ai": ai, "links": s.setting("links", {}), "payments": s.setting("payments", []),
+            return {"ai": ai, "links": s.setting("links", {}), "payments": s.setting("payments", []), "open_hours": dict({"open": "09:00", "close": "22:00"}, **(s.setting("open_hours", {}) or {})),
                     "prices": s.current_prices(), "reservation": s.setting("reservation"),
                     "telegram": (lambda c: {"has_token": bool(c.get("token")), "token": ("••••" + c["token"][-4:]) if c.get("token") else "",
-                                 "enabled": c.get("enabled", True), "link_code": c.get("link_code"), "staff": len(c.get("staff") or {}),
+                                 "enabled": c.get("enabled", True), "link_code": __import__("telegram_bot").link_code(s)[0], "staff": len(c.get("staff") or {}),
                                  "status": getattr(getattr(app, "bot", None), "status", "stopped"),
                                  "username": getattr(getattr(app, "bot", None), "username", ""),
                                  "channel": __import__("tg_channel").status(s)})(__import__("telegram_bot").cfg(s)),
@@ -279,6 +279,11 @@ def post(app, u, path, d):
             if "links" in d:
                 s.set_setting("links", {k: str(d["links"].get(k, ""))[:200] for k in
                                         ("tiktok", "facebook", "instagram", "whatsapp", "telegram", "wa_channel", "gmaps")})
+            if "open_hours" in d:                 # by night a website order holds its pieces until the morning (orders.py)
+                h = {k: str((d["open_hours"] or {}).get(k, "")) for k in ("open", "close")}
+                if any(not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v) for v in h.values()) or h["open"] == h["close"]:
+                    raise GoldError("اكتب وقت الفتح والإقفال صح، مثل 09:00 و 22:00")
+                s.set_setting("open_hours", h)
             if "payments" in d:
                 s.set_setting("payments", [{k: str(a.get(k, ""))[:80] for k in ("name", "holder", "account")}
                                            for a in d["payments"]][:8])

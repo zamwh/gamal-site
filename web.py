@@ -98,17 +98,24 @@ class Server:
     def _secret(self):
         return self.app.store.setting("secret").encode()
 
-    def terms_token(self, code, kind):
-        ts = str(int(time.time()))
-        sig = hmac.new(self._secret(), f"{code}|{kind}|{ts}".encode(), hashlib.sha256).hexdigest()[:32]
-        return f"{ts}.{sig}"
+    def terms_token(self, code, kind, amount=0):
+        """Carries the amount the customer was shown: if the gold price moves while he transfers, his receipt is still right."""
+        ts, am = str(int(time.time())), str(int(round(amount)))
+        sig = hmac.new(self._secret(), f"{code}|{kind}|{ts}|{am}".encode(), hashlib.sha256).hexdigest()[:32]
+        return f"{ts}.{am}.{sig}"
+
+    def token_amount(self, tok):
+        try:
+            return float(tok.split(".")[1])
+        except (IndexError, ValueError):
+            return 0
 
     def check_token(self, tok, code, kind):
         try:
-            ts, sig = tok.split(".")
+            ts, am, sig = tok.split(".")
             if time.time() - int(ts) > 6 * 3600:
                 return False
-            good = hmac.new(self._secret(), f"{code}|{kind}|{ts}".encode(), hashlib.sha256).hexdigest()[:32]
+            good = hmac.new(self._secret(), f"{code}|{kind}|{ts}|{am}".encode(), hashlib.sha256).hexdigest()[:32]
             return hmac.compare_digest(good, sig)
         except Exception:
             return False
@@ -267,6 +274,20 @@ class Server:
         files = [first] + [roles[k] for k in core.PHOTO_ROLES if roles[k] and roles[k] != first] if first else []
         return [self.app.agent._murl(f) for f in dict.fromkeys(files)]
 
+    def certificate_page(self, codes_text, sig):
+        """The certificate opens only with the signature printed in the invoice's QR: piece numbers follow each other, so without it
+        anyone could walk through them and see what was sold and when. (ok, page)"""
+        import invoice_link, live_lock
+        with self.app.lock:
+            s = self.app.store
+            keys = live_lock.link_keys(s) + [str(s.setting("secret", "") or "")]
+        if sig and invoice_link.cert_check(keys, codes_text, sig):
+            return True, self.certificate(codes_text)
+        return False, """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>جمال المشرقي للذهب والمجوهرات</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;
+font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0c0b09;color:#f3ead7}img{height:84px}h1{font-size:20px;color:#d8b35a}p{color:#d9cfb8}a{color:#d8b35a}</style></head>
+<body><div><img src="/img/logo_night.png" alt="جمال المشرقي"><h1>الرابط غير صحيح</h1><p>امسح الرمز المطبوع على فاتورتك.</p><a href="/">تصفح قطعنا</a></div></body></html>"""
+
     def certificate(self, codes_text):
         """A plain page proving the pieces came from the shop: photo, kind, weight, karat and the day it was sold.
         Nothing about the buyer."""
@@ -406,30 +427,28 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 path, u_q = uu.path, uu.query
                 app = server.app
                 h = self.headers.get("Host", "")
-                # the shop's own domain is the fixed address; a temporary tunnel address never replaces it
-                if h and not h.startswith(("127.", "localhost", "0.0.0.0")) and "." in h and "trycloudflare" not in h:
-                    hn = h.split(":")[0].lower()
-                    if hn in core.SITE_DOMAINS:         # the shop's own domain has no port: a scanner's «almshrqigold.com:2082» must never become the address
-                        app.public_url = "https://" + hn
-                    else:
-                        app.public_url = ("https://" if self.headers.get("X-Forwarded-Proto") == "https"
-                                          or hn in list(app.store.setting("site_domains", []) or []) else "http://") + h
-                    if app.public_url != getattr(app, "_pu_saved", None):     # the channel's buttons use the last real address
-                        app._pu_saved = app.public_url
-                        try:
-                            import tg_channel
-                            with app.lock:
-                                if tg_channel.site_host_ok(app.store, h) and app.store.setting("public_url") != app.public_url:
+                # the shop's own address (or one the owner added in Telegram) is the only one ever believed; any other Host header changes nothing
+                hn = h.split(":")[0].strip().lower()
+                if hn and "https://" + hn != app.public_url and "trycloudflare" not in hn:
+                    try:
+                        import tg_channel
+                        with app.lock:
+                            if tg_channel.site_host_ok(app.store, hn):
+                                app.public_url = "https://" + hn
+                                if app.store.setting("public_url") != app.public_url:
                                     app.store.set_setting("public_url", app.public_url)
-                        except Exception as e:
-                            print("public_url:", e, flush=True)
+                                    app.store.db.commit()
+                    except Exception as e:
+                        print("public_url:", e, flush=True)
                 if path.startswith("/api/") and server.limited(self._ip(), "api"):
                     return self._send(429, {"error": "too many requests"})
                 try:
                     if path == "/robots.txt":
                         return self._send(200, b"User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n", "text/plain; charset=utf-8", "no-cache")
-                    if re.fullmatch(r"/[Cc]/[A-Za-z0-9.]{1,250}", path):     # the certificate behind the invoice's QR
-                        return self._send(200, server.certificate(path[3:]).encode(), "text/html; charset=utf-8", "no-cache")
+                    mc = re.fullmatch(r"/[Cc]/([A-Za-z0-9.]{1,250})(?:/([A-Fa-f0-9]{1,40}))?", path)     # the certificate behind the invoice's QR
+                    if mc:
+                        ok, html = server.certificate_page(mc.group(1), mc.group(2))
+                        return self._send(200 if ok else 404, html.encode(), "text/html; charset=utf-8", "no-store")
                     if re.fullmatch(r"/P/[A-Za-z0-9]{1,20}", path):          # label QR (capitals make a smaller code)
                         return self._send(302, b"", "text/plain; charset=utf-8", "no-cache", {"Location": "/p/" + path[3:].upper()})
                     if path == "/" or re.fullmatch(r"/p/[A-Za-z0-9]{1,20}", path):
@@ -611,6 +630,9 @@ document.getElementById('wa').onclick=openWA;
                     if path in ("/admin", "/admin/"):
                         with open(os.path.join(SITE_DIR, "admin.html"), "rb") as f:
                             return self._send(200, f.read(), "text/html; charset=utf-8", "no-store")
+                    if path == "/api/admin/gate":           # which screen the panel opens on: the number, or the user name
+                        import pin_gate
+                        return self._send(200, {"pin": pin_gate.is_set(app.store) and not pin_gate.passed(self.headers.get("Cookie"))}, cache="no-store")
                     if path.startswith("/api/admin/"):
                         u = admin.user_for(app, self.headers.get("Cookie"))
                         if not u:
@@ -661,7 +683,7 @@ document.getElementById('wa').onclick=openWA;
                                                + (" AND branch_id=?" if bid else ""), (bid,) if bid else ())
                             v = app.store.one("SELECT COALESCE(MAX(updated_at),'') AS v, COUNT(*) AS n FROM pieces")
                             held = core.held_codes(app.store)
-                            hv = app.store.one("SELECT COUNT(*) n, COALESCE(MAX(created_at),'') t FROM reservations WHERE status IN ('pending','active')")
+                            hv = app.store.one("SELECT COUNT(*) n, COALESCE(MAX(created_at),'') t FROM reservations WHERE status='active' OR (status='pending' AND hold=1)")
                             sold = [x["code"] for x in server.soldout(app.store, bid)]
                         return self._send(200, {"v": f"{v['v']}|{v['n']}|{hv['n']}|{hv['t']}", "sold": sold,
                                                 "available": [r["code"] for r in rows if r["status"] == "available" and r["code"] not in held],
@@ -724,8 +746,17 @@ document.getElementById('wa').onclick=openWA;
                     return self._send(400, {"error": "bad json"})
                 app = server.app
                 try:
+                    h_ = self.headers.get("Host", "")
+                    https = "; Secure" if (self.headers.get("X-Forwarded-Proto") == "https" or h_.split(":")[0].lower() in core.SITE_DOMAINS) else ""
+                    if path == "/api/admin/pin":           # the 6-digit number before the password (pin_gate.py)
+                        import pin_gate
+                        tok = pin_gate.enter(app, ip, str(data.get("pin", ""))[:20])
+                        self._cookie = f"gm_pin={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age={pin_gate.PASS_TTL}{https}"
+                        return self._send(200, {"ok": True})
                     if path == "/api/admin/login":
-                        h_ = self.headers.get("Host", "")
+                        import pin_gate
+                        if pin_gate.is_set(app.store) and not pin_gate.passed(self.headers.get("Cookie")):
+                            return self._send(403, {"error": "اكتب الرقم السري أول", "pin": True})      # no password is looked at, nothing is counted
                         if server.limited(ip, "login"):
                             return self._send(429, {"error": "محاولات كثيرة، انتظر 5 دقائق"})
                         def _lock_note(user, who):
@@ -734,8 +765,7 @@ document.getElementById('wa').onclick=openWA;
                                 bot.notify(f"🛡️ حاولوا يخمّنوا كلمة سر «{user}» عدة مرات من {who}. القفل 15 دقيقة. إذا ما كنت أنت، لا تسوي شي: الحماية اشتغلت.")
                         app.store.on_lockout = _lock_note
                         tok, u = admin.login(app, str(data.get("username", "")), str(data.get("password", "")), ip)
-                        secure = "; Secure" if (self.headers.get("X-Forwarded-Proto") == "https" or h_.split(":")[0].lower() in core.SITE_DOMAINS) else ""
-                        self._cookie = f"gm_admin={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age={admin.TTL}{secure}"
+                        self._cookie = f"gm_admin={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age={admin.TTL}{https}"
                         return self._send(200, {"name": u["name"], "role": u["role"]})
                     if path == "/api/admin/logout":
                         admin.logout(self.headers.get("Cookie"))
@@ -827,6 +857,28 @@ document.getElementById('wa').onclick=openWA;
                                 with app.lock:
                                     return self._send(200, live_lock.state(app.store, data), cache="no-store")
                             return self._send(200, (live_lock.ask if path.endswith("ask") else live_lock.enter)(app, data, ip), cache="no-store")
+                        except GoldError as e:
+                            return self._send(400, {"error": str(e)})
+                    if path in ("/api/pos/orders", "/api/pos/order_receipt", "/api/pos/order_act"):      # website orders, reviewed in the shop program
+                        import orders, pos_sync
+                        try:
+                            with app.lock:
+                                pos_sync._branch_for(app.store, data.get("key"))
+                        except GoldError as e:
+                            return self._send(403, {"error": str(e)})
+                        try:
+                            if path.endswith("orders"):
+                                orders.tick(app)
+                                with app.lock:
+                                    return self._send(200, {"orders": orders.waiting(app.store, bool(data.get("night")))}, cache="no-store")
+                            if path.endswith("receipt"):
+                                with app.lock:
+                                    img = orders.receipt(app.store, str(data.get("number", ""))[:30])
+                                return self._send(200, {"img": ("data:image/%s;base64," % ("png" if img[:4] == b"\x89PNG" else "jpeg") + base64.b64encode(img).decode()) if img else ""}, cache="no-store")
+                            who, what = str(data.get("who", ""))[:60], str(data.get("act", ""))
+                            if what in ("close", "remind"):
+                                return self._send(200, {"left": orders.close_night(app, who, what == "close")})
+                            return self._send(200, {"msg": orders.act(app, str(data.get("number", ""))[:30], what, who)})
                         except GoldError as e:
                             return self._send(400, {"error": str(e)})
                     if path in ("/api/pos/pw_code", "/api/pos/pw_check"):     # «نسيت كلمة السر» in a branch
@@ -948,7 +1000,10 @@ document.getElementById('wa').onclick=openWA;
                         code, kind = ",".join(codes), str(data.get("kind", ""))
                         if not codes or kind not in ("deposit", "full") or not data.get("accepted"):
                             return self._send(400, {"error": "لازم توافق على الشروط"})
+                        import orders
                         with app.lock:
+                            if orders.blocked(app.store, orders.dev_ids(data, self.headers.get("Cookie")), ip):      # told before he pays anything
+                                raise GoldError(orders.NOT_HERE)
                             held = core.held_codes(app.store)
                             pct = float(app.store.setting("reservation")["deposit_pct"])
                             price = amount = 0
@@ -960,8 +1015,13 @@ document.getElementById('wa').onclick=openWA;
                                 price += pr
                                 amount += pr if kind == "full" else round(pr * pct / 100)
                             accounts = app.store.setting("payments", []) or []
-                        return self._send(200, {"token": server.terms_token(code, kind), "accounts": accounts,
-                                                "amount": amount, "price": price})
+                            busy = bool(app.store.one("SELECT 1 FROM reservations r JOIN pieces p ON p.id=r.piece_id WHERE r.status='pending' AND p.code IN (%s)" % ",".join("?" * len(codes)), codes))
+                        return self._send(200, {"token": server.terms_token(code, kind, amount), "accounts": accounts,
+                                                "amount": amount, "price": price, "busy": busy})
+                    if path == "/api/order_state":         # the customer's own orders, known by his browser's number
+                        import orders
+                        with app.lock:
+                            return self._send(200, {"orders": orders.mine(app.store, orders.dev_ids(data, self.headers.get("Cookie")))}, cache="no-store")
                     if path == "/api/request":
                         if server.limited(ip, "request"):
                             return self._send(429, {"error": "طلبات كثيرة، حاول بعد قليل"})
@@ -977,14 +1037,8 @@ document.getElementById('wa').onclick=openWA;
                         if len(blob) > 3_300_000 or not (blob[:3] == b"\xff\xd8\xff" or blob[:8] == b"\x89PNG\r\n\x1a\n"
                                                           or blob[8:12] == b"WEBP"):
                             return self._send(400, {"error": "الصورة غير صالحة أو كبيرة"})
-                        with app.lock:
-                            d = media_dir(app.store, "receipts")      # never served over HTTP
-                            name = f"{int(time.time())}_{secrets.token_hex(6)}.{'png' if blob[:4] == b'\x89PNG' else 'jpg'}"
-                            with open(os.path.join(d, name), "wb") as f:
-                                f.write(blob)
-                            r = app.store.request_group(codes, str(data.get("name", "")), str(data.get("phone", "")),
-                                                              True, kind, str(data.get("payer", "")), name, "web",
-                                                              str(data.get("session", "")), str(data.get("pickup", "")))
+                        import orders
+                        r = orders.submit(app, codes, kind, data, blob, ip, self.headers.get("Cookie"), server.token_amount(str(data.get("token", ""))))
                         return self._send(200, r)
                     return self._send(404, {"error": "not found"})
                 except GoldError as e:

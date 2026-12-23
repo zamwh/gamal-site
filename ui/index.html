@@ -702,6 +702,11 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 .fcH.y{background:radial-gradient(ellipse at 50% 46%,rgba(240,160,60,.95),rgba(196,104,14,.97) 42%,rgba(96,46,4,.98))}
 .fcH .bd{max-width:90%}.fcH b{display:block;font:700 60px/1.2 Plex}.fcH .bd div{font:500 25px/1.6 Plex}.fcH .bd .ct{font:700 38px Plex;color:#fff3cf;margin-top:12px}
 .fcH hr{width:140px;height:2px;border:0;margin:16px auto;background:linear-gradient(90deg,transparent,#ffe7a8,transparent)}
+.wo{display:grid;grid-template-columns:1fr 150px;gap:16px;padding:14px 16px;border:1px solid rgba(168,122,34,.35);border-radius:16px;margin-top:12px}.wo.gone{opacity:.55}
+.wo-t{border-radius:99px;padding:3px 13px;font-size:14px;font-weight:700;color:#fff}.wo-t.ok{background:#1f8a4c}.wo-t.sus{background:#a85a00}.wo-t.hold{background:#7a5a14}
+.wo-l{font-size:15px;line-height:1.7}.wo-l.w{color:var(--bad);font-weight:600}#modal.wide{width:min(860px,92vw);max-width:none;background:#fffaf0;color:#3b2705}.dark #modal.wide{background:#17130c;color:#f3ead7}.wo-s{max-height:min(56vh,560px);overflow:auto;padding-inline-end:6px}
+.wo-r{border:1px solid rgba(168,122,34,.35);border-radius:12px;background:transparent;color:inherit;min-height:150px;max-height:210px;overflow:hidden;position:relative;cursor:zoom-in;padding:0;font:inherit;font-size:13px}.wo-r img{width:100%;display:block}.wo-r img:not([src]){display:none}
+.wo-big{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.86);display:grid;place-items:center;cursor:zoom-out}.wo-big img{max-width:92vw;max-height:92vh;border-radius:10px}
 #fcFlash .gl{position:absolute;left:50%;top:46%;width:120vmax;height:120vmax;margin:-60vmax 0 0 -60vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.55),rgba(255,255,255,.14) 28%,transparent 56%);opacity:0;will-change:transform,opacity}
 #fcFlash .sh{position:absolute;top:-20%;bottom:-20%;left:0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.34) 50%,transparent);opacity:0;will-change:transform,opacity}
 #fcFlash .bd{position:relative;text-align:center;color:#fff;max-width:86vw;text-shadow:0 2px 18px rgba(0,0,0,.35)}
@@ -892,6 +897,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
     <!-- reservations -->
     <section class="view" id="v-res">
       <div class="vh"><h2>الحجوزات</h2></div>
+      <div id="woBox"></div>
       <div class="glass card"><div class="tw"><table id="resT"></table></div></div>
     </section>
     <!-- the end of the day: one page, three steps in order -->
@@ -1101,7 +1107,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 </div>
 
 
-<div class="modal-bg" id="mbg" onclick="if(event.target===this)closeModal()"><div class="modal glass" id="modal"></div></div>
+<div class="modal-bg" id="mbg" onclick="if(event.target===this&&!_must)closeModal()"><div class="modal glass" id="modal"></div></div>
 <div id="toast" class="glass"></div>
 <div id="print"></div>
 
@@ -1139,7 +1145,7 @@ async function updNow(){const b=$('updBtn'),s=$('updSt');if(!b||b.dataset.busy)r
   if(d.res!=='ready'&&d.res!=='installer_ready'){delete b.dataset.busy;b.style.opacity=''}}
 /* what saves money, a record or paper is done once: the same call again while the first is on its way, or right after it (a nervous
    double press), is dropped without a word. The same thing on purpose, a moment later, goes through. */
-const ONCE=new Set('create_sale create_purchase debt_pay card_issue card_topup card_adjust save_customer save_supplier supplier_tx add_piece create_set create_user shift_open shift_close close_day stocktake_start stocktake_close confirm_reservation close_reservation void_invoice restock_done set_prices set_piece_status transfer_piece print_label print_invoice sheet_print sheet_save backup_now live_ask live_enter'.split(' ')),_FLY={};
+const ONCE=new Set('create_sale create_purchase debt_pay card_issue card_topup card_adjust save_customer save_supplier supplier_tx add_piece create_set create_user shift_open shift_close close_day stocktake_start stocktake_close confirm_reservation close_reservation void_invoice restock_done set_prices set_piece_status transfer_piece print_label print_invoice sheet_print sheet_save backup_now web_order_act live_ask live_enter'.split(' ')),_FLY={};
 async function api(m,...a){const k=ONCE.has(m)?m+JSON.stringify(a):'';if(k&&_FLY[k]>Date.now())throw 'twice';if(k)_FLY[k]=Infinity;
   let r;try{r=await window.pywebview.api[m](...a)}catch(e){delete _FLY[k];throw e}
   if(k){if(r.ok)_FLY[k]=Date.now()+1200;else delete _FLY[k]}
@@ -1591,8 +1597,35 @@ async function savePrices(){const n=id=>$(id).value?+$(id).value:null;
   await api('set_prices',{k21_sell:n('p21s'),k21_buy:n('p21b'),pound_sell:n('pps'),pound_buy:n('ppb'),usd_rate:n('pusd'),sar_rate:n('psar')});
   INFO=await api('info');ticker();['pps','ppb'].forEach(i=>$(i).value='');loadPrices();toast('تم اعتماد أسعار اليوم')}
 
+/* website orders with a transfer receipt: the server's AI read it, the owner or the accountant decides (orders.py) */
+const woMay=()=>USER&&['owner','accountant'].includes(USER.role);
+function woCard(o,b){return `<div class="wo" id="wo-${o.number}"><div class="wo-m"><div class="row"><b style="font-size:19px">${esc(o.pieces.map(p=>p.title).join('، '))}</b><span class="wo-t ${o.verdict==='ok'?'ok':'sus'}">${o.verdict==='ok'?'الإيصال سليم في الفحص':'مشتبه'}</span>${o.held?'<span class="wo-t hold">محجوزة</span>':''}</div>
+  <div class="mut">${esc(o.pieces.map(p=>p.code).join(' · '))}</div>
+  <div style="font-size:16px;margin:6px 0">طلب ${esc(o.number)} · ${esc(o.name)} · <span dir="ltr">${esc(o.phone)}</span> · ${o.kind==='full'?'المبلغ كامل':'عربون'} <b>${fmt(o.amount)} ر.ي</b></div>
+  ${o.lines.map(l=>`<div class="wo-l${l[1]?' w':''}">${esc(l[0])}</div>`).join('')}
+  ${woMay()?`<div class="row" style="margin-top:12px" data-n="${esc(o.number)}"><button class="btn gold" onclick="woAsk(this,'ok')">تأكيد، وصل المبلغ</button><button class="btn" onclick="woDo(this,'ig')">تجاهل</button><button class="btn red" onclick="woAsk(this,'bl')">حظر</button></div>`:''}</div>
+  <button class="wo-r" title="تكبير الإيصال" onclick="woBig(this)"><img alt="" data-n="${esc(o.number)}"><span>جاري تحميل الإيصال…</span></button></div>`}
+async function woPics(box){for(const i of box.querySelectorAll('.wo-r img')){try{const u=await api('web_receipt',i.dataset.n);if(u){i.src=u;i.nextElementSibling.textContent=''}else i.nextElementSibling.textContent='ما فيه صورة'}catch(e){i.nextElementSibling.textContent='ما تحملت الصورة'}}}
+function woBig(b){const s=b.querySelector('img').src;if(!s)return;const d=document.createElement('div');d.className='wo-big';d.innerHTML='<img alt="">';d.firstChild.src=s;d.onclick=()=>d.remove();document.body.appendChild(d)}
+function woAsk(b,act){const r=b.closest('[data-n]');r.dataset.h=r.innerHTML;r.innerHTML=`<b style="flex:1 1 100%">${act==='ok'?'شفت المبلغ في الحساب نفسه، مو في الصورة؟':'ينلغي الطلب، وما يقدر يطلب من الموقع مرة ثانية. متأكد؟'}</b><button class="btn ${act==='ok'?'gold':'red'}" onclick="woDo(this,'${act}')">${act==='ok'?'نعم، وصل المبلغ':'نعم، احظره'}</button><button class="btn" onclick="const r=this.closest('[data-n]');r.innerHTML=r.dataset.h">رجوع</button>`}
+async function woDo(b,act){const r=b.closest('[data-n]'),n=r.dataset.n;r.querySelectorAll('button').forEach(x=>x.disabled=true);
+  try{const x=await api('web_order_act',n,act);toast(x.msg);const c=$('wo-'+n);if(c){c.classList.add('gone');c.querySelector('.row[data-n]').innerHTML='<b>'+esc(x.msg)+'</b>'}if(_must)woLeft();else loadRes()}catch(e){r.querySelectorAll('button').forEach(x=>x.disabled=false)}}
+async function woList(){const box=$('woBox');let L=[];try{const r=await window.pywebview.api.web_orders(false);L=r.ok?r.data:null}catch(e){L=null}
+  if(!L||!L.length){box.innerHTML='';return}
+  box.innerHTML=`<div class="glass card"><h3>طلبات الموقع بانتظار المراجعة (${L.length})</h3><p class="mut">القطع باقية للبيع لين تأكد إن المبلغ وصل، إلا اللي مكتوب عليها «محجوزة».</p>${L.map(woCard).join('')}</div>`;woPics(box)}
+/* the shift opened: last night's orders come first. Without internet they come by themselves when it is back. */
+let _nightT=0;
+async function nightReview(){clearTimeout(_nightT);let r=null;try{r=await window.pywebview.api.web_orders(true)}catch(e){}
+  if(!r||!r.ok){if(r&&String(r.error||'').includes('مو مربوط'))return;_nightT=setTimeout(nightReview,60000);return}
+  if(!r.data.length)return;if($('mbg').style.display==='flex'){_nightT=setTimeout(nightReview,3000);return}
+  modal(`<div><h2>راجع حجوزات الليل (${r.data.length})</h2><p class="mut" style="font-size:16px">${woMay()?'تأكد في حسابكم إن المبلغ وصل قبل ما تضغط «تأكيد». اللي ما تراجعه ينفك حجزه.':'يراجعها المالك أو المحاسب. أول ما تقفل الشاشة يوصل المالك تذكير.'}</p>
+    <div class="wo-s">${r.data.map(woCard).join('')}</div><div class="row" style="margin-top:14px" id="woEnd"><span class="sp"></span><button class="btn" onclick="nightClose()">إغلاق</button></div></div>`);$('modal').classList.add('wide');_must=true;woPics($('modal'))}
+const woOpen=()=>$('modal').querySelectorAll('.wo:not(.gone)').length;
+function woLeft(){if(!woOpen())$('woEnd').innerHTML='<span class="sp"></span><button class="btn gold" onclick="closeModal()">تمام، خلصت</button>'}
+async function nightClose(sure){const n=woOpen();if(n&&woMay()&&!sure){$('woEnd').innerHTML=`<b style="flex:1 1 100%">باقي ${n} ما راجعتها: ينفك حجزها وترجع القطع للبيع. متأكد؟</b><button class="btn gold" onclick="nightClose(true)">نعم، أغلق</button><button class="btn" onclick="$('woEnd').innerHTML='<span class=&quot;sp&quot;></span><button class=&quot;btn&quot; onclick=&quot;nightClose()&quot;>إغلاق</button>'">أكمل المراجعة</button>`;return}
+  closeModal();if(n)try{await window.pywebview.api.web_order_act('','close')}catch(e){}}
 /* reservations */
-async function loadRes(){const rows=await api('reservations');const can=['owner','accountant'].includes(USER.role);
+async function loadRes(){woList();const rows=await api('reservations');const can=['owner','accountant'].includes(USER.role);
   $('resT').innerHTML='<tr><th>رقم الحجز</th><th>القطعة</th><th>الزبون</th><th>السعر وقت الطلب</th><th>العربون</th><th>الحالة</th><th>ينتهي</th><th></th></tr>'+rows.map(r=>`<tr><td>${r.number}</td><td>${esc(r.type)} <span class="mut">${r.code}</span>${BC('<div class="mut" style="font-size:12px">'+esc(r.branch_name)+'</div>')}</td><td>${esc(r.customer_name)}<div class="mut">${esc(r.customer_phone)}</div></td><td>${fmt(r.quoted_price)}</td><td class="gold-t">${fmt(r.deposit)}</td><td><span class="pill ${r.status}">${ST[r.status]}</span></td><td class="mut">${esc(r.expires_at||'')}</td><td>${r.status==='pending'&&can?`<button class="btn sm gold" onclick="if(confirm('تأكدت إن العربون وصل فعلاً؟'))api('confirm_reservation','${r.number}').then(loadRes)">تأكيد وصول العربون</button> `:''}${r.status==='active'?`<button class="btn sm" onclick="api('close_reservation','${r.number}','extended','').then(loadRes)">تمديد</button> `:''}${['pending','active'].includes(r.status)?`<button class="btn sm red" onclick="const n=prompt('سبب الإلغاء');if(n!==null)api('close_reservation','${r.number}','cancelled',n).then(loadRes)">إلغاء</button>`:''}</td></tr>`).join('')}
 
 /* invoices */
@@ -1848,7 +1881,8 @@ async function backup(){const p=await api('backup_now');toast('تم الحفظ: 
 async function resetDemoItems(){if(!confirm('إرجاع القطع التجريبية كما كانت (هنا وفي الموقع)؟ فواتير وحجوزات التجربة تُمسح. المستخدمون والأسعار والربط يبقون.'))return;await api('reset_demo_items');toast('رجعت الأغراض التجريبية، والموقع يتحدّث خلال دقيقة');loadPieces&&loadPieces();loadSettings()}
 async function resetDemo(){if(!confirm('مسح كل بيانات التجربة وإرجاعها لحالتها الأولى؟ البيانات الحقيقية لن تتأثر.'))return;await api('reset_demo');location.reload()}
 function modal(h){$('modal').innerHTML=h;$('mbg').style.display='flex'}
-function closeModal(){$('mbg').style.display='none'}
+let _must=false;      // a screen that is answered, not brushed aside by a touch beside it
+function closeModal(){$('mbg').style.display='none';_must=false;$('modal').classList.remove('wide')}
 /* ===== AuraTech-style shell ===== */
 Object.assign(IC,{
  count:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/>',
@@ -2607,7 +2641,8 @@ async function tillCheck(){let why='';try{const r=await window.pywebview.api.til
     el.classList.add('on')});
   return why}
 /* Dec 2026: a new day opens only after the day before it is closed; in an emergency the manager's password opens it */
-async function shiftOpen(cash){const r=await window.pywebview.api.shift_open(cash);if(r.ok)return true;
+async function shiftOpen(cash){const ok=await shiftOpen0(cash);if(ok)setTimeout(nightReview,400);return ok}
+async function shiftOpen0(cash){const r=await window.pywebview.api.shift_open(cash);if(r.ok)return true;
   if(!String(r.error||'').includes('ما انقفل')){toast(r.error,true);return false}
   return await new Promise(res=>{modal(`<h2>اليوم اللي قبل ما انقفل</h2><p>${esc(r.error)}</p><p class="mut">الأفضل تقفل اليوم من «الجرد» ثم «إقفال اليوم». للطوارئ فقط: كلمة سر المدير، ويوصل تنبيه لصاحب المحل.</p>
     <input id="shPw" type="password" placeholder="كلمة سر المدير" style="margin-top:6px"><div class="row" style="margin-top:12px"><button class="btn gold" id="shPwOk">فتح الوردية</button><button class="btn" id="shPwNo">إلغاء</button></div>`);

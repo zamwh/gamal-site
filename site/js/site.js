@@ -890,6 +890,29 @@
 
   /* ---------- checkout: terms first, accounts after, receipt, review ---------- */
   var CK = null;
+  /* this browser's own number, sent with every order (kept in two places): a sender of fake receipts can't simply order again */
+  var DEV = (function () {
+    var v = '', c = (document.cookie.match(/gm_dev=([0-9a-f]{32})/) || [])[1] || '';
+    try { v = localStorage.getItem('gm_dev') || '' } catch (e) { }
+    if (!/^[0-9a-f]{32}$/.test(v)) v = c;
+    if (!v) { var a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.random() * 256 }); v = [].map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2) }).join('') }
+    try { localStorage.setItem('gm_dev', v) } catch (e) { }
+    if (!c) document.cookie = 'gm_dev=' + v + ';path=/;max-age=63072000;samesite=lax' + (location.protocol === 'https:' ? ';secure' : '');
+    return v;
+  })();
+  /* what became of his order: a strip under the header, until he closes it */
+  function orderStrip() {
+    var has = '', shut = []; try { has = localStorage.getItem('gm_ord') || ''; shut = JSON.parse(localStorage.getItem('gm_ordx') || '[]') } catch (e) { }
+    if (!has || !ONLINE) return;
+    fetch('/api/order_state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: DEV }) }).then(function (r) { return r.json() }).then(function (d) {
+      var o = (d.orders || []).filter(function (x) { return x.state !== 'wait' && shut.indexOf(x.number + x.state) < 0 })[0], el = $('#ordStrip'); if (el) el.remove(); if (!o) return;
+      el = document.createElement('div'); el.id = 'ordStrip'; el.className = 'ordstrip ' + o.state;
+      el.innerHTML = '<span>' + (o.state === 'ok' ? 'تأكد طلبك ' + esc(o.number) + '، والقطعة محجوزة لك. حياك الله في المحل.' : 'طلبك ' + esc(o.number) + ': القطعة راحت لعميل قبلك، ومبلغها يرجع لك. فريق المبيعات يتواصل معك.') + '</span><button type="button" aria-label="إغلاق">' + X + '</button>';
+      el.lastChild.onclick = function () { shut.push(o.number + o.state); try { localStorage.setItem('gm_ordx', JSON.stringify(shut.slice(-20))) } catch (e) { } el.remove() };
+      document.body.insertBefore(el, document.body.firstChild);
+    }).catch(function () { });
+  }
+  setTimeout(orderStrip, 1500);
   function closeModal() {
     if (CK && CK.started && !CK.done) T('checkout_abandon', CK.p.code, 'step' + CK.step);
     CK = null; $('#modal').classList.remove('open');
@@ -921,7 +944,7 @@
         '<label class="chkl"><input type="checkbox" id="agree"><span>قرأت الشروط وأوافق عليها، وأعرف أن الطلب لا يكون رسمياً إلا بعد مراجعة المحاسب للتحويل.</span></label><button class="btn g full" id="toAcc" disabled>موافق — اعرض حسابات التحويل</button><div class="err" id="ckErr"></div>';
     } else if (CK.step === 3) {
       var acc = CK.accounts || [];
-      body = '<div class="pbox" style="margin-bottom:14px"><div class="big"><b class="num">' + esc(money(CK.amount, 'YER')) + '</b><span>' + (CK.kind === 'full' ? 'المبلغ الكامل' : 'مبلغ العربون') + '</span></div>' + (CUR !== 'YER' ? '<div class="alt">≈ ' + esc(money(CK.amount)) + '</div>' : '') + '</div>' +
+      body = (CK.busy ? '<div class="ckbusy">فيه طلب ثاني على هذي القطعة قيد المراجعة. أول من يتأكد تحويله ياخذها، ولو راحت لغيرك يرجع لك مبلغك كامل.</div>' : '') + '<div class="pbox" style="margin-bottom:14px"><div class="big"><b class="num">' + esc(money(CK.amount, 'YER')) + '</b><span>' + (CK.kind === 'full' ? 'المبلغ الكامل' : 'مبلغ العربون') + '</span></div>' + (CUR !== 'YER' ? '<div class="alt">≈ ' + esc(money(CK.amount)) + '</div>' : '') + '</div>' +
         (acc.length ? acc.map(function (a) { return '<div class="acc"><div><b>' + esc(a.name) + '</b><span>' + esc(a.holder) + '</span></div><span class="num">' + esc(a.account) + '</span><button class="btn s" data-copy="' + esc(a.account) + '">نسخ</button></div>' }).join('')
           : '<div class="terms">' + (SITE.demo || !ONLINE ? 'هذه نسخة عرض؛ حسابات التحويل تُضاف من لوحة الإدارة.' : 'نرسل لك حساب التحويل على واتساب.') + '</div>') +
         '<div class="note">حوّل المبلغ ثم اضغط التالي لإرفاق صورة الإيصال.</div><button class="btn g full" id="toForm" style="margin-top:12px">حوّلت — التالي</button>';
@@ -931,7 +954,7 @@
         '<label class="fld"><span>اسم المحوِّل كما في الإيصال</span><input class="inp" id="fPayer" maxlength="80"></label><label class="drop" id="drop"><input type="file" id="fRec" accept="image/*" hidden><span id="dropTx">اضغط لإرفاق صورة إيصال التحويل</span><img id="recPrev" class="hidden" alt=""></label>' +
         '<button class="btn g full" id="submit" style="margin-top:14px">أرسل الطلب للمراجعة</button><div class="err" id="ckErr"></div>';
     } else {
-      body = '<div class="done"><div class="ok"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3 class="h" style="font-size:24px;margin:0 0 6px">وصل طلبك</h3><p style="color:var(--mut);margin:0 0 10px">رقم الطلب <b class="num">' + esc(CK.number || '') + '</b> — قيد المراجعة</p><p class="note">المحاسب يراجع التحويل ويتواصل معك. الطلب يصير رسمياً بعد التأكيد، والاستلام من ' + ((SITE.branches || []).length === 1 ? 'المحل' : 'الفرع') + ' بفاتورة رسمية.</p><button class="btn full" data-cx>تم</button></div>';
+      body = '<div class="done"><div class="ok"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3 class="h" style="font-size:24px;margin:0 0 6px">وصل طلبك</h3><p style="color:var(--mut);margin:0 0 10px">رقم الطلب <b class="num">' + esc(CK.number || '') + '</b> — قيد المراجعة</p><p class="note">' + (CK.held ? 'المحل مقفل الحين، وقطعتك محجوزة لك لين نراجع التحويل أول الدوام.' : CK.night ? 'المحل مقفل الحين. نراجع التحويل أول الدوام ونتواصل معك، والقطعة ما تنحجز إلا بعد التأكيد.' : 'المحاسب يراجع التحويل الحين ويتواصل معك. القطعة ما تنحجز إلا بعد ما يتأكد وصول المبلغ.') + ' الطلب يصير رسمياً بعد التأكيد، والاستلام من ' + ((SITE.branches || []).length === 1 ? 'المحل' : 'الفرع') + ' بفاتورة رسمية.</p><button class="btn full" data-cx>تم</button></div>';
     }
     m.innerHTML = hd + '<div class="bd">' + steps + body + '</div>';
     $$('[data-cx]', m).forEach(function (b) { b.onclick = closeModal });
@@ -942,23 +965,23 @@
       T('terms_accept', p.code, CK.kind);
       if (!ONLINE) { CK.amount = amt; CK.accounts = [{"name": "بنك الكريمي", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "0000 0000 0000"}, {"name": "النجم للحوالات", "holder": "جمال المشرقي للذهب والمجوهرات", "account": "000000000"}, {"name": "محفظة جيب", "holder": "جمال المشرقي", "account": "770 000 000"}, {"name": "محفظة ون كاش", "holder": "جمال المشرقي", "account": "770 000 000"}]; CK.step = 3; return ckDraw() }
       ta.disabled = true;
-      fetch('/api/terms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: p.code, codes: p.codes || [p.code], kind: CK.kind, accepted: true }) })
+      fetch('/api/terms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: p.code, codes: p.codes || [p.code], kind: CK.kind, accepted: true, dev: DEV }) })
         .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw d; return d }) })
-        .then(function (d) { CK.token = d.token; CK.accounts = d.accounts; CK.amount = d.amount; CK.step = 3; ckDraw() })
+        .then(function (d) { CK.token = d.token; CK.accounts = d.accounts; CK.amount = d.amount; CK.busy = d.busy; CK.step = 3; ckDraw() })
         .catch(function (e) { ta.disabled = false; $('#ckErr').textContent = (e && e.error) || 'تعذر الاتصال' });
     };
     $$('[data-copy]', m).forEach(function (b) { b.onclick = function () { try { navigator.clipboard.writeText(b.dataset.copy); toast('تم النسخ') } catch (e) { } } });
     var tf = $('#toForm', m); if (tf) tf.onclick = function () { CK.step = 4; ckDraw() };
     var fr = $('#fRec', m); if (fr) fr.onchange = function () { var f = fr.files[0]; if (!f) return; shrink(f, function (url) { CK.receipt = url; $('#recPrev').src = url; $('#recPrev').classList.remove('hidden'); $('#dropTx').textContent = 'تم إرفاق الإيصال' }) };
     var sb = $('#submit', m); if (sb) sb.onclick = function () {
-      var d = { code: p.code, codes: p.codes || [p.code], kind: CK.kind, token: CK.token, name: $('#fName').value.trim(), phone: $('#fPhone').value.trim(), payer: $('#fPayer').value.trim(), pickup: ($('#fPick') || {}).value || '', receipt: CK.receipt, session: window.T.session };
+      var d = { code: p.code, codes: p.codes || [p.code], kind: CK.kind, token: CK.token, name: $('#fName').value.trim(), phone: $('#fPhone').value.trim(), payer: $('#fPayer').value.trim(), pickup: ($('#fPick') || {}).value || '', receipt: CK.receipt, session: window.T.session, dev: DEV };
       if (!d.name || d.phone.length < 7) return $('#ckErr').textContent = 'اكتب الاسم ورقم الجوال';
       if (!d.payer || !d.receipt) return $('#ckErr').textContent = 'اكتب اسم المحوِّل وأرفق صورة الإيصال';
       if (!ONLINE) { CK.number = 'DEMO'; CK.done = true; CK.step = 5; return ckDraw() }
-      sb.disabled = true; sb.textContent = 'جاري الإرسال…';
+      sb.disabled = true; sb.textContent = 'نراجع الإيصال، لحظات…';
       fetch('/api/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
         .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw x; return x }) })
-        .then(function (x) { T('request_submit', p.code, CK.kind, CK.via === 'ai'); CK.number = x.number; CK.done = true; CK.step = 5; (p.items || [p]).forEach(function (q) { if (BY[q.code]) BY[q.code].status = 'reserved' }); ckDraw(); try { renderAll() } catch (e) { } })
+        .then(function (x) { T('request_submit', p.code, CK.kind, CK.via === 'ai'); CK.number = x.number; CK.held = x.held; CK.night = x.night; CK.done = true; CK.step = 5; try { localStorage.setItem('gm_ord', '1') } catch (e) { } if (x.held) (p.items || [p]).forEach(function (q) { if (BY[q.code]) BY[q.code].status = 'reserved' }); ckDraw(); try { renderAll() } catch (e) { } })
         .catch(function (e) { sb.disabled = false; sb.textContent = 'أرسل الطلب للمراجعة'; $('#ckErr').textContent = (e && e.error) || 'تعذر الإرسال' });
     };
   }

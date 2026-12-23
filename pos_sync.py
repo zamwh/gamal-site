@@ -177,14 +177,9 @@ def _settle_sale(store, uid, branch_id, ref, codes, s):
                 _tell_owner(store, f"القطعة {code} انباعت في المحل، وكانت مسجلة مبيوعة قبلها ({prev['number']})",
                             "سُجّلت مرة واحدة فقط. راجع الفاتورة الثانية إذا كانت بالغلط.")
             continue                                    # the same sale again (renumbered or retried): nothing more to do
-        res = store.one("SELECT * FROM reservations WHERE piece_id=? AND status IN ('pending','active') ORDER BY created_at DESC", (p["id"],))
-        if res and res["status"] == "pending":         # a website order still waiting for its transfer check: the shop sold it first
-            store.db.execute("UPDATE reservations SET status='cancelled', closed_at=?, close_note=? WHERE id=?",
-                             (core.now(), "انباعت في المحل قبل تأكيد التحويل", res["id"]))
-            store.db.execute("UPDATE pieces SET status='available', updated_at=? WHERE id=?", (core.now(), p["id"]))
-            _tell_owner(store, f"انباعت {p['title'] or p['type']} ({code}) في المحل، وكان عليها طلب من الموقع {res['grp'] or res['number']}",
-                        f"تواصل مع {res['customer_name']} {res['customer_phone']} وأرجع له مبلغ التحويل إذا وصل.")
-        elif res and float(s.get("deposit") or 0) + 1 < float(res["deposit"] or 0):
+        store._drop_rivals(p["id"], "sold")            # website orders still waiting for the money: the shop sold it first
+        res = store.one("SELECT * FROM reservations WHERE piece_id=? AND status='active' ORDER BY created_at DESC", (p["id"],))
+        if res and float(s.get("deposit") or 0) + 1 < float(res["deposit"] or 0):
             _tell_owner(store, f"انباعت {code} في المحل وعليها عربون مدفوع من الموقع {res['grp'] or res['number']}",
                         f"الفاتورة في المحل ما خصمت العربون ({float(res['deposit'] or 0):,.0f}). راجع الزبون {res['customer_name']} {res['customer_phone']}.")
         elif p["status"] not in ("available", "reserved"):     # hidden / in transfer / repair here: it was in the shop's hand
@@ -362,8 +357,15 @@ def sync(store, data):
         store.db.commit()
         notices_ok = True
     cur = store.current_prices() or {}
-    return {"ok": True, "notices_ok": notices_ok, "demo_reset": int(store.setting("demo_reset_n", 0) or 0), "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
+    return {"ok": True, "notices_ok": notices_ok, "demo_reset": int(store.setting("demo_reset_n", 0) or 0), "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "web_orders": _web_orders(store), "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
             "prices": {k: cur.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy", "created_at")}}
+
+
+def _web_orders(store):
+    """Website orders waiting for the shop's word, in short: the program tells the cashier about a new one."""
+    import orders
+    return [{"number": v["number"], "name": v["name"], "amount": v["amount"], "verdict": v["verdict"], "night": v["night"],
+             "pieces": "، ".join(str(p["title"]) for p in v["pieces"])[:120]} for v in orders.waiting(store)][:30]
 
 
 def pw_code(store, data):

@@ -86,7 +86,7 @@ check('8  the order is accepted: one number for both pieces', rq.get('number') a
 time.sleep(.6)
 new_texts = tg_texts()[t0:]
 check('9  the owner is told on Telegram, once, with the customer and the pieces', len(new_texts) >= 1 and any('سالم' in t or codes[0] in t for t in new_texts), new_texts)
-check('10 both pieces show «محجوزة» on the website at once', all(pc2.get('status') == 'reserved' for c, pc2 in {p['code']: p for p in call('/api/site')['pieces']}.items() if c in codes[:2]),
+check('10 a receipt nobody checked holds nothing: both pieces stay on sale', all(pc2.get('status') == 'available' for c, pc2 in {p['code']: p for p in call('/api/site')['pieces']}.items() if c in codes[:2]),
       [(p['code'], p.get('status')) for p in call('/api/site')['pieces']])
 r2 = call('/api/terms', {'codes': [codes[1], codes[2]], 'kind': 'full', 'accepted': True})
 rq2 = call('/api/request', {'codes': [codes[1], codes[2]], 'kind': 'full', 'token': r2.get('token'), 'name': 'ثاني', 'phone': '777000222', 'payer': 'ثاني', 'receipt': tiny}) if r2.get('token') else r2

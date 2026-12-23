@@ -465,6 +465,17 @@ def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
             print("demo reset from server:", e, flush=True)
     if isinstance(res.get("holds"), dict):
         _apply_holds(s, res["holds"], res.get("stock", []))
+    if isinstance(res.get("web_orders"), list):
+        old = {o.get("number") for o in (s.setting("web_orders", []) or [])}
+        s.set_setting("web_orders", res["web_orders"][:30])
+        for o in res["web_orders"][:30]:
+            if o.get("number") not in old:
+                try:
+                    import ops
+                    ops.notify(s, "reservation", "طلب جديد من الموقع: %s" % o.get("pieces"),
+                               "الطلب %s · %s · %s ر.ي · راجعه من «الحجوزات»" % (o.get("number"), o.get("name"), f"{float(o.get('amount') or 0):,.0f}"), o.get("number"))
+                except Exception:
+                    pass
     if isinstance(res.get("features_off"), list):          # the switches set from Telegram reach this computer
         s.set_setting("features_off", [str(x)[:20] for x in res["features_off"]][:50])
     # pieces the website has but this computer doesn't: they come down, so the system and the site hold the same stock
@@ -630,7 +641,11 @@ class Worker(threading.Thread):
     """Every 30 seconds: send and receive. Never blocks a sale; a failed round simply waits for the next."""
     def __init__(self, app, every=30):
         super().__init__(daemon=True)
-        self.app, self.every = app, every
+        self.app, self.every, self._ev = app, every, threading.Event()
+
+    def poke(self):
+        """Something changed on the server just now: the next round starts at once."""
+        self._ev.set()
 
     def run(self):
         while True:
@@ -648,7 +663,8 @@ class Worker(threading.Thread):
                     guard.report("pos sync loop", e)
                 except Exception:
                     pass
-            time.sleep(self.every)
+            self._ev.wait(self.every)
+            self._ev.clear()
 
 
 def after_demo_reset(s):

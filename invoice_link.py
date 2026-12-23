@@ -21,6 +21,21 @@ def check(keys, number, s):
     return any(k and hmac.compare_digest(sig(k, number), str(s or "")) for k in keys)
 
 
+def cert_sig(key, codes):
+    """The signature of a certificate link (/c/<codes>/<signature>), made and checked like the invoice's."""
+    return hmac.new(str(key).encode(), ("cert:" + str(codes).strip().upper()).encode(), hashlib.sha256).hexdigest()[:12]
+
+
+def cert_check(keys, codes, s):
+    return any(k and hmac.compare_digest(cert_sig(k, codes), str(s or "").lower()) for k in keys)
+
+
+def cert_key(store):
+    """The key this program signs with: the shop computer's own link key, or one of the server's."""
+    import live_lock
+    return str((store.setting("sync", {}) or {}).get("key") or next(iter(live_lock.link_keys(store)), "") or "")
+
+
 def find(store, number):
     """On the server: the invoice behind a number — the shop program's number (its sale came through the sync, «A-DS000012»)
     or the server's own. Returns the invoice with the number the customer has on paper, or None."""

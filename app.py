@@ -1672,6 +1672,30 @@ class Api:
             return self._s.void_invoice(uid, number, reason)
         return self._run(f)
 
+    # ---- website orders waiting for the shop's word (orders.py on the server)
+    def web_orders(self, night=False):
+        return self._net(lambda: self._server_post("/api/pos/orders", {"night": bool(night)}).get("orders") or [])
+
+    def web_receipt(self, number):
+        return self._net(lambda: self._server_post("/api/pos/order_receipt", {"number": str(number)}).get("img") or "")
+
+    def web_order_act(self, number, act):
+        """ok (the money arrived) · ig · bl · close (the morning screen was closed)"""
+        def f():
+            import sync_client
+            with self._app.lock:
+                uid = self._need_login()
+                u = self._s.user(uid)
+                may = u["role"] in ("owner", "accountant")
+                if act not in ("ok", "ig", "bl", "close") or (not may and act != "close"):
+                    raise GoldError("مراجعة الطلبات للمالك أو المحاسب")
+            r = self._server_post("/api/pos/order_act", {"number": str(number or ""), "act": act if may else "remind", "who": u["name"]})
+            sy = getattr(self._app, "_sync", None)
+            if act != "close" and sy is not None and hasattr(sy, "poke"):
+                sy.poke()                       # the pieces' state comes down now, not in half a minute
+            return r
+        return self._net(f)
+
     # ---- reservations
     def reservations(self):
         return self._run(lambda: (self._need_login(), self._s.list_reservations())[1])
