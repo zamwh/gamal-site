@@ -692,6 +692,8 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 #fcFlash.g{background:radial-gradient(ellipse at 50% 46%,rgba(58,205,135,.93),rgba(14,142,86,.95) 42%,rgba(3,70,44,.97))}
 #fcFlash.r{background:radial-gradient(ellipse at 50% 46%,rgba(244,84,76,.93),rgba(188,24,32,.95) 42%,rgba(88,5,16,.97))}
 #fcFlash.y{background:radial-gradient(ellipse at 50% 46%,rgba(240,160,60,.93),rgba(196,104,14,.95) 42%,rgba(96,46,4,.97))}
+#fcFlash .pv{display:none;position:absolute;top:9%;left:50%;transform:translateX(-50%);padding:12px 30px;border-radius:99px;border:3px solid #fff;color:#fff;font:700 26px Plex;white-space:nowrap;max-width:90vw;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#fcFlash .pv.on{display:block}#fcFlash .pv.g{background:#0e8e56}#fcFlash .pv.r{background:#bc1820}#fcFlash .pv.y{background:#c4680e}
 #fcFlash .gl{position:absolute;left:50%;top:46%;width:120vmax;height:120vmax;margin:-60vmax 0 0 -60vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.55),rgba(255,255,255,.14) 28%,transparent 56%);opacity:0;will-change:transform,opacity}
 #fcFlash .sh{position:absolute;top:-20%;bottom:-20%;left:0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.34) 50%,transparent);opacity:0;will-change:transform,opacity}
 #fcFlash .bd{position:relative;text-align:center;color:#fff;max-width:86vw;text-shadow:0 2px 18px rgba(0,0,0,.35)}
@@ -855,7 +857,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
     <section class="view" id="v-count">
       <div class="vh"><h2>الجرد</h2><span class="sp"></span><select id="stBr" class="brx" style="width:200px"></select><button class="btn gold" onclick="startCount()">بدء جرد جديد</button></div>
       <div id="countBox"></div>
-      <div id="fcFlash"><div class="gl"></div><div class="sh"></div><div class="bd"></div></div>
+      <div id="fcFlash"><div class="pv"></div><div class="gl"></div><div class="sh"></div><div class="bd"></div></div>
       <div id="fcStop"><div class="w"><div class="h"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>توقّف — تأكد من هذي القطعة</div><div class="b" id="fcStopB"></div></div></div>
       <div class="glass card" style="margin-top:16px"><h3>الجرد السابق</h3><div class="tw"><table id="countT"></table></div></div>
     </section>
@@ -2035,7 +2037,7 @@ const fcNow=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getF
 const fcCode=raw=>{const c=String(raw||'').trim().toUpperCase();const m=c.match(/\/[PC]\/([A-Z0-9]+)\s*$/);return m?m[1]:c};
 const fcTime=ts=>{if(!ts)return '';const [d,t]=ts.split(' ');const [h,mi]=(t||'').split(':');const H=+h;return (H%12||12)+':'+mi+(H<12?' ص':' م')+' · '+d};
 async function fcOpen(id){let b;try{b=await api('stocktake_board',id)}catch(e){return}
-  FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],hold:[],busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
+  FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],hold:[],ok:{},busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
   (b.pieces||[]).forEach(p=>{p._cat=fcCat(p);FC.p[p.code]=p});FC.S=fcStats();fcDraw()}
 function fcStats(){let n=0,found=0,g=0,fg=0;const cats={};
   for(const c in FC.p){const p=FC.p[c],k=p._cat;cats[k]=cats[k]||{n:0,f:0};cats[k].n++;n++;g+=+p.weight||0;if(FC.sc[c]!==undefined){cats[k].f++;found++;fg+=+p.weight||0}}
@@ -2085,7 +2087,11 @@ function fcNotes(A,t,kind){const out=A.createBiquadFilter();out.type='lowpass';o
   else for(let i=0;i<4;i++){bell(880,i*.42,.34,.42);bell(659.3,i*.42+.17,.4,.42)}}
 let _fcTn=0,_fcMute=false;function fcTone(kind){if(kind!=='al'&&(_fcMute||!fcSnd()))return;const n=performance.now();if(kind==='re'){if(n-_fcTn<900)return;_fcTn=n}
   try{const A=window._ac||(window._ac=new (window.AudioContext||window.webkitAudioContext)());if(A.state==='suspended')A.resume();fcNotes(A,A.currentTime+.005,kind)}catch(e){}}
-let _fcF=0,_fcA=[];function fcFlash(kind,p,ts){const f=$('fcFlash');if(!f)return;clearTimeout(_fcF);
+let _fcF=0,_fcA=[],_fcP=null;function fcFlash(kind,p,ts){const f=$('fcFlash');if(!f)return;clearTimeout(_fcF);
+  // two readers: the answer just shown to the other employee stays as a strip above, so nobody loses his
+  const now=performance.now(),was=_fcP&&now-_fcP.t<900&&_fcP.c!==(p&&p.code)?_fcP:null,pv=f.querySelector('.pv');
+  pv.className='pv '+(was?was.k+' on':'');pv.textContent=was?was.x:'';
+  _fcP={t:now,k:kind,c:p&&p.code,x:kind==='y'?'ما انقرأ كامل':(p.type||p.title?titleOf(p)+' · ':'')+p.code+(kind==='r'?' · انمسحت من قبل':'')};
   f.querySelector('.bd').innerHTML=kind==='g'?`<b>${esc(p?titleOf(p):'')}</b><hr><div>${p?p.code+' · '+p.weight+' جم':''}</div><div class="ct">${FC?FC.S.found+' من '+FC.S.n:''}</div>`
     :kind==='y'?'<b>ما انقرأ كامل</b><hr><div>امسحه مرة ثانية</div>'
     :`<b>انمسحت</b><hr><div>${esc(p&&(p.type||p.title)?titleOf(p)+' · ':'')}${p?p.code:''}${ts?'<br>من قبل الساعة '+fcTime(ts):''}</div>`;
@@ -2106,13 +2112,13 @@ function fcScan(raw){if(!FC)return;raw=String(raw).toUpperCase();
     if(FC.last!==code){FC.hold.push(raw);fcHeld()}FC.last=code;return}
   // every read gets an answer on the screen: a label counted before is red each time, however fast it is read again. Only the blink
   // right after its own green is left green (the reader sends the label twice in one press), or the green would never be seen
-  if(FC.last===code&&FC.okC===code&&t-FC.okT<600)return;
+  if(t-FC.ok[code]<600)return;
   FC.last=code;
   // a link with letters missing or a code of the wrong length is a bad read, not a strange label: read it again, no alarm
   if(!FC.p[code]&&FC.sc[code]===undefined&&/[:\/]|HTTP/.test(raw)&&!/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/.test(raw)){FC.show={bad:1,fl:['y']};fcUpdate();return}
   if(FC.sc[code]!==undefined){fcTone('re');FC.show={re:[FC.p[code]||{code},FC.sc[code]],fl:['r',FC.p[code]||{code},FC.sc[code]]};fcUpdate();return}
   const ts=fcNow();FC.sc[code]=ts;FC.q.push({code,ts});clearTimeout(_fcSv);_fcSv=setTimeout(fcSave,FC.q.length>=25?0:350);
-  const p=FC.p[code];if(p){const S=FC.S,w=+p.weight||0;S.found++;S.fg+=w;FC.okC=code;FC.okT=t;S.cats[p._cat].f++;fcTone('ok');FC.show={p,fl:['g',p]};fcUpdate();return}
+  const p=FC.p[code];if(p){const S=FC.S,w=+p.weight||0;S.found++;S.fg+=w;FC.ok[code]=t;S.cats[p._cat].f++;fcTone('ok');FC.show={p,fl:['g',p]};fcUpdate();return}
   fcStopShow(code)}
 async function fcStopShow(code){FC.stop=true;fcTone('al');const box=$('fcStopB');$('fcStop').classList.add('on');
   box.innerHTML=`<div class="r"><div class="fc-ph">!</div><div><b style="font-size:24px">جاري التحقق…</b><br>${esc(code)}</div></div>`;
@@ -2142,13 +2148,36 @@ const FC_K={Slash:'/',Period:'.',Minus:'-',Semicolon:':',Equal:'=',Comma:',',Spa
 let _fcB='',_fcT=0;document.addEventListener('keydown',e=>{if(!FC||!$('v-count').classList.contains('on')||e.ctrlKey||e.altKey||e.metaKey)return;
   const t=performance.now();if(t-_fcT>2500)_fcB='';_fcT=t;fcRead();
   if($('mbg').style.display==='flex'&&!$('fcStop').classList.contains('on'))return;
-  if(e.key==='Enter'){e.preventDefault();clearTimeout(_fcE);const v=_fcB;_fcB='';if(v)fcScan(v);return}
+  if(e.key==='Enter'){e.preventDefault();clearTimeout(_fcE);if(_fcB)fcTake(true);return}
   let ch='';if(/^Key[A-Z]$/.test(e.code))ch=e.code.slice(3);else if(/^(Digit|Numpad)[0-9]$/.test(e.code))ch=e.code.slice(-1);
   else if(e.code==='Semicolon'&&e.shiftKey)ch=':';else if(FC_K[e.code])ch=FC_K[e.code];else if(e.key&&e.key.length===1&&e.key.charCodeAt(0)<128)ch=e.key;
   if(ch){e.preventDefault();_fcB+=ch;clearTimeout(_fcE);if(/[:\/]/.test(_fcB))_fcE=setTimeout(fcNoEnter,FC_LINK.test(_fcB)?300:1500)}},true);
 /* a label whose Enter never came (or came cut short) is not left without an answer until the next one */
 const FC_LINK=/^HTTPS?:\/\/[A-Z0-9.-]+\/[PC]\/[A-Z]{1,4}\d{6}$/i;let _fcE=0;
-function fcNoEnter(){const v=_fcB;_fcB='';if(v&&FC&&$('v-count').classList.contains('on'))fcScan(v)}
+function fcNoEnter(){if(_fcB&&FC&&$('v-count').classList.contains('on'))fcTake(false)}
+/* two employees, two readers: Windows gives both as one keyboard, so labels read at the same moment arrive with their letters mixed.
+   Every label is the same link and then the piece's code, so the letters can be put back: all the ways to share them between two
+   readers are followed, and only when ONE answer is possible are the pieces counted. Otherwise nothing is guessed: orange, read again. */
+const FC_PRE='HTTPS://ALMSHRQIGOLD.COM/P/';
+function fcNext(p,c){const n=FC_PRE.length;if(p.length<n)return FC_PRE[p.length]===c;const k=p.slice(n),l=k.replace(/\d+$/,''),d=k.length-l.length;
+  return /[A-Z]/.test(c)?!d&&l.length<4:/\d/.test(c)&&l.length>0&&d<6}
+const fcFull=p=>/^[A-Z]{1,4}\d{6}$/.test(p.slice(FC_PRE.length));
+function fcUnmix(txt){let S=new Map([['|',[[],[]]]]);              // a way: [labels still arriving, codes complete]
+  for(const c of txt.toUpperCase()){const N=new Map(),put=(o,d)=>{o.sort();N.set(o.join(',')+'|'+d.join(','),[o,d])};
+    for(const [o,d] of S.values()){
+      if(c==='\n'){o.forEach((p,i)=>{if(fcFull(p))put(o.filter((_,j)=>j!==i),d.concat(p.slice(FC_PRE.length)).sort())});continue}
+      o.forEach((p,i)=>{if((!i||o[i-1]!==p)&&fcNext(p,c))put(o.map((x,j)=>j===i?x+c:x),d)});
+      if(c==='H'&&o.length<2)put(o.concat('H'),d)}
+    if(!N.size||N.size>4000)return null;S=N}
+  const R=new Set();let open=false;for(const [o,d] of S.values()){if(o.every(fcFull))R.add(d.concat(o.map(p=>p.slice(FC_PRE.length))).sort().join(','));else open=true}
+  return {open:open&&!R.size,codes:R.size===1&&!open?[...R][0].split(','):null}}
+function fcTake(enter){const v=_fcB,one=v.replace(/\n/g,'');
+  if(!v.includes('\n')&&(FC_LINK.test(v)||!/[:\/]/.test(v)||v.split(/(?=HTTPS?:)/i).every(x=>FC_LINK.test(x)))){_fcB='';fcScan(v);return}
+  const m=fcUnmix(v+(enter?'\n':''));
+  if(m&&m.open&&enter){_fcB=v+'\n';_fcE=setTimeout(fcNoEnter,1500);return}      // the other reader's label is still arriving
+  _fcB='';if(m&&m.codes){m.codes.forEach((c,i)=>setTimeout(()=>{if(FC)fcScan(FC_PRE+c)},i*60));return}
+  if(m||/\n/.test(v)||one.length>40){FC.show={bad:1,fl:['y']};fcUpdate();return}
+  fcScan(v)}
 /* «نهاية اليوم»: one page, three steps in order — the stocktake, the drawer, the close. Only the step whose turn it is has a button */
 function closeDay(){window._closingDay=1;go('day')}
 const dayName=k=>{const d=new Date(k+'T12:00:00');return DAY_AR[d.getDay()]+' '+d.getDate()+' '+MON_AR[d.getMonth()]};
