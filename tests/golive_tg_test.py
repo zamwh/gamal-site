@@ -27,7 +27,7 @@ check("4 someone who isn't the owner: refused, nothing changes", "للمالك �
 t, codes = k.press("c:lvy")
 check("5 «نعم، متأكد»: the backup is sent first, the server is marked live and restarts", uploads and uploads[0][0] == "sendDocument"
       and os.path.exists(uploads[0][2]["document"]) and golive.read_mode(k.dir) == "live" and restarts == [1], (uploads, restarts))
-check("6 the owner is told the next three steps", "🔑" in t and "الإعداد الأول" in t and "اربطه" in t, t)
+check("6 the owner is told the next three steps", "🔑" in t and "الإعداد الأول" in t and "رمز" in t, t)
 live = core.Store("live", k.dir)
 check("7 the real book has the Telegram link and staff (the bot keeps working after the restart)",
       (live.setting("telegram") or {}).get("token") == "T" and "111" in ((live.setting("telegram") or {}).get("staff") or {}))

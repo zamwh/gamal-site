@@ -167,7 +167,8 @@ def customer_url(store, server_number, number):
     except Exception:
         key = ""
     if not key:
-        keys = [k for k in (store.setting("pos_keys", {}) or {}).values() if k]
+        import live_lock
+        keys = live_lock.link_keys(store)
         key = keys[0] if keys else str(store.setting("secret", "") or "")
     import core
     return url(core.SITE_DEFAULT, key, number)

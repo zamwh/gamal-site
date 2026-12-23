@@ -100,6 +100,8 @@ def get(app, u, path, q):
         s.require(u["id"], "owner")
         import pos_sync
         with app.lock:
+            if s.mode == "live":                 # the real mode is entered with the owner's code, never with a pasted key (live_lock.py)
+                return []
             bid = core.online_branch(s)          # the shop on show: its program is the one to link
             return [dict(k, letter=chr(65 + i), shown=(k["branch_id"] == bid) if bid else True)
                     for i, k in enumerate(pos_sync.keys(s, u["id"]))]

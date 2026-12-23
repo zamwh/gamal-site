@@ -30,7 +30,7 @@ app = App(); app.lock = threading.RLock(); app.store = demo
 msg, bk = golive.go_live(app)
 check("2 a backup of the trial is made first", bk and os.path.exists(bk))
 check("3 the server is marked to start on the real book", golive.read_mode(d) == "live")
-check("4 the owner is told the next steps (new admin password, the shop computer, «اربطه»)", "🔑" in msg and "الإعداد الأول" in msg and "اربطه" in msg, msg)
+check("4 the owner is told the next steps (new admin password, the shop computer, the code)", "🔑" in msg and "الإعداد الأول" in msg and "رمز" in msg, msg)
 
 live = core.Store("live", d)
 st = lambda k: live.setting(k)
@@ -71,7 +71,8 @@ st_, new_ = pos_sync.pair_request(live2, {"pid": "a1b2c3d4e5f6", "secret": "s", 
 check("17b a computer on the trial asking to link to the real website: refused, the owner isn't even asked", st_ == "trial" and not new_
       and "a1b2c3d4e5f6" not in (live2.setting("pos_pairs") or {}))
 st_, new_ = pos_sync.pair_request(live2, {"pid": "0a1b2c3d4e5f", "secret": "s", "name": "SHOP", "mode": "live"})
-check("17c the shop's real computer asks: the owner gets «اربطه»", st_ == "pending" and new_)
+check("17c the card never links to the real book, whatever the computer says (it needs the owner's code)", st_ == "trial" and not new_
+      and pos_sync.pair_decide(live2, "0a1b2c3d4e5f", True) is None)
 src = lambda f: open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), f), encoding="utf-8").read()
 check("18 the server reads the choice at every start (restarts and updates keep it)", "a.mode = golive.read_mode(a.data, a.mode)" in src("server.py"))
 import control

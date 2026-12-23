@@ -34,6 +34,12 @@ def keys(store, owner_id):
 
 
 def _branch_for(store, key):
+    if store.mode == "live":              # the real book: only the computers let in with the owner's code (live_lock.py)
+        import live_lock
+        bid = live_lock.branch_of(store, key)
+        if bid is None:
+            raise GoldError("هذا الجهاز مو مربوط بالوضع الحقيقي")
+        return bid
     for bid, k in (store.setting("pos_keys", {}) or {}).items():
         if key and hmac.compare_digest(str(k), str(key)):
             return bid
@@ -429,10 +435,10 @@ def _pair_get(store, data):
 def pair_request(store, data):
     """A freshly installed program asks to be linked. Returns (status, is_new): the owner is told only once per request."""
     pid, pr = _pair_get(store, data)
+    if store.mode == "live" or str(data.get("mode") or "") == "live":
+        return "trial", False          # the card links trial computers to the trial only; the real mode needs the owner's code (live_lock.py)
     if pr:
         return pr["status"], False
-    if store.mode == "live" and str(data.get("mode") or "") == "demo":
-        return "trial", False          # a computer on the trial never links to the real website (nothing sent to the owner)
     ps = _pairs(store)
     if sum(1 for v in ps.values() if v.get("status") == "pending") >= 10:
         raise core.GoldError("طلبات ربط كثيرة، حاول بعد شوي")
@@ -446,6 +452,8 @@ def pair_request(store, data):
 def pair_status(store, data):
     """What the install should do now: wait, stop asking, or take its link (address and key)."""
     pid, pr = _pair_get(store, data)
+    if store.mode == "live":
+        return {"status": "trial"}
     if not pr:
         return {"status": "unknown"}
     if pr["status"] != "approved":
@@ -457,7 +465,7 @@ def pair_status(store, data):
 def pair_decide(store, pid, ok, branch=None):
     ps = _pairs(store)
     pr = ps.get(pid)
-    if not pr:
+    if not pr or store.mode == "live":
         return None
     pr["status"] = "approved" if ok else "rejected"
     pr["branch"] = str(branch or store.branches()[0]["id"])

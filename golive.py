@@ -25,7 +25,7 @@ SKIP = {"secret", "pos_keys", "pos_pairs", "pos_prefixes_used", "pos_last_sync",
         "demo_clean_v1", "wa_invoice_pending", "wa_invoice_queue", "wa_alarms", "wa_hold", "wa_last_hook", "wa_cap_noted",
         "wa_warn80", "wa_trouble", "guard_state", "guard_pulse", "guard_probe", "guard_last", "guard_upd_seen", "price_ask_day",
         "price_post_last", "ai_cap_alert", "dues_summary_day", "pw_codes", "admin_pw_arg", "tech_cost", "code_prefix",
-        "invoice_dir", "devices", "single_branch"}
+        "invoice_dir", "devices", "single_branch", "live_codes", "live_fail", "live_asks", "live_notes"}
 
 
 def read_mode(data, default="demo"):
@@ -99,8 +99,9 @@ def build_live(demo):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def go_live(app):
-    """From Telegram, owner only, after two confirmations. Backs up the trial, makes live.db if needed, and marks the
+def go_live(app, ready=None):
+    """From Telegram, owner only, after two confirmations; or from the shop's computer with the owner's code (live_lock.py).
+    Backs up the trial, makes live.db if needed, runs `ready` (the live computer is written in the real book), and marks the
     server to start on it (the caller restarts). Returns (text for the owner, backup path)."""
     with app.lock:
         s = app.store
@@ -108,6 +109,8 @@ def go_live(app):
             return "النظام أصلاً على البيانات الحقيقية.", None
         bk = s.backup()
         made = build_live(s)
+        if ready:
+            ready()
         write_mode(s.base_dir, "live")
     if made:
         txt = ("✅ تجهّز الوضع الحقيقي: انتقلت الإعدادات والمفاتيح (%d) وصور الواجهة والأقسام (%d)%s، بدون أي قطعة أو مبيعة تجريبية.\n\n"
@@ -116,8 +119,8 @@ def go_live(app):
         txt = "✅ رجع النظام للبيانات الحقيقية اللي كانت محفوظة.\n\n"
     return txt + ("النظام يعيد تشغيل نفسه الحين ويرجع خلال دقيقة على الحقيقي.\n"
                   "بعدها:\n1) اضغط «⚙️ التحكم» ← «🔑 كلمة سر لوحة التحكم» وحط كلمة سر جديدة (القديمة ما تشتغل في الحقيقي).\n"
-                  "2) في جهاز المحل: «الانتقال للوضع الحقيقي» ثم «الإعداد الأول».\n"
-                  "3) لما يوصلك «برنامج جديد يطلب الربط» اضغط «اربطه».\n\n"
+                  "2) في جهاز المحل: اضغط «الانتقال للوضع الحقيقي»، ويوصلك هنا رمز. اكتبه في الجهاز.\n"
+                  "3) في الجهاز: «الإعداد الأول». وينربط بالموقع لحاله.\n\n"
                   "بيانات التجربة محفوظة كما هي، وتقدر ترجع لها من نفس الزر."), bk
 
 

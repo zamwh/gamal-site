@@ -36,7 +36,7 @@ CTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp":
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; "
        "base-uri 'self'; form-action 'self'; object-src 'none'")
-LIMITS = {"pair": (6, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "static": (600, 60)}
+LIMITS = {"pair": (6, 3600), "live": (20, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "static": (600, 60)}
 
 
 def lan_ip():
@@ -538,7 +538,8 @@ document.getElementById('wa').onclick=openWA;
                         if server.limited(self._ip(), "api"):
                             return self._send(429, {"error": "too many requests"})
                         with app.lock:
-                            keys = list((app.store.setting("pos_keys", {}) or {}).values()) + [str(app.store.setting("secret", "") or "")]
+                            import live_lock
+                            keys = live_lock.link_keys(app.store) + [str(app.store.setting("secret", "") or "")]
                             ok = invoice_link.check(keys, mi.group(1), mi.group(2))
                             inv = invoice_link.find(app.store, mi.group(1)) if ok else None
                         if not ok:
@@ -817,6 +818,17 @@ document.getElementById('wa').onclick=openWA;
                         if card:
                             threading.Thread(target=lambda: _guard.owner_card(card[0], card[1], app), daemon=True).start()
                         return self._send(200, {"status": st})
+                    if path in ("/api/pos/live_ask", "/api/pos/live_enter", "/api/pos/live_state"):     # the real mode: the owner's code, one computer
+                        if server.limited(ip, "api") or (path != "/api/pos/live_state" and server.limited(ip, "live")):
+                            return self._send(429, {"error": "محاولات كثيرة، جرّب بعد شوي"})
+                        import live_lock
+                        try:
+                            if path.endswith("state"):
+                                with app.lock:
+                                    return self._send(200, live_lock.state(app.store, data), cache="no-store")
+                            return self._send(200, (live_lock.ask if path.endswith("ask") else live_lock.enter)(app, data, ip), cache="no-store")
+                        except GoldError as e:
+                            return self._send(400, {"error": str(e)})
                     if path in ("/api/pos/pw_code", "/api/pos/pw_check"):     # «نسيت كلمة السر» in a branch
                         if server.limited(ip, "api"):
                             return self._send(429, {"error": "too many requests"})

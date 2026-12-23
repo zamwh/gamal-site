@@ -147,7 +147,7 @@ def on_sale(s, inv):
         th = float(c["threshold_g"] or 0)
         # one counter only: when the shop program is linked, it counts and its alert reaches Telegram through the sync;
         # the server (which receives the same sales) stays quiet so the owner never gets it twice
-        if getattr(s, "notify_cb", None) and (s.setting("pos_keys", {}) or {}) and s.setting("pos_last_sync"):
+        if getattr(s, "notify_cb", None) and (s.setting("pos_keys", {}) or s.setting("live_pcs", {})) and s.setting("pos_last_sync"):
             th = 0
         if th and g >= th and int(g // th) > int(c.get("alerted") or 0):
             c["alerted"] = int(g // th)

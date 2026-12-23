@@ -340,6 +340,7 @@
         '<button class="btn g full" id="svTg">حفظ</button></div></div>' +
         '<div class="g2"><div class="box"><h3>ربط برنامج المحل</h3><div class="sub">في برنامج المحل: الإعدادات، ثم «الربط بالموقع». الصق رمز الربط واضغط «ربط». بعدها أي قطعة تنضاف في البرنامج تنزل في الموقع، والبوت يطلب صورها.</div><div id="posKeys" class="sub">جاري التحميل…</div></div></div>';
       api('/api/admin/pos_keys').then(function (ks) {
+        if (!ks.length) { $('#posKeys').innerHTML = '<div class="sub">النظام على الوضع الحقيقي: جهاز المحل يدخل بالرمز اللي يوصل المالك في تليجرام، بدون رمز ربط.</div>'; return }
         var one = ks.filter(function (k) { return k.shown }).length === 1;
         $('#posKeys').innerHTML = ks.filter(function (k) { return k.shown }).map(function (k) {
           var code = 'GM:' + btoa(unescape(encodeURIComponent(JSON.stringify({ u: location.origin, k: k.key, p: k.letter }))));

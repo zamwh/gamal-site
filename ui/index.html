@@ -1028,15 +1028,16 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
           </div>
           <div class="sp-p" data-p="link">
             <h2>الربط بالموقع</h2><p class="mut sub">البرنامج يبيع حتى بدون نت. أول ما يرجع النت يرسل المبيعات والقطع والصور والسعر، ويستلم مخزون الموقع.</p>
-            <label>رمز الربط (من لوحة الإدارة: الإعدادات، ثم ربط برنامج المحل)</label>
+            <div id="syMan"><label>رمز الربط (من لوحة الإدارة: الإعدادات، ثم ربط برنامج المحل)</label>
             <div style="display:flex;gap:8px;margin-bottom:14px"><input id="syCode" placeholder="الصق رمز الربط هنا" style="direction:ltr;flex:1"><button class="btn gold" onclick="linkByCode()">ربط</button></div>
             <p class="mut" style="font-size:12.5px;margin:-6px 0 12px">المبيعات اللي سويتها قبل الربط تجربة على هذا الجهاز، وما تنرسل للموقع. القطع المعروضة هنا تنرسل.</p>
             <div class="grid g2" style="gap:10px">
               <input id="syUrl" placeholder="رابط الموقع مثل https://..." style="direction:ltr">
               <input id="syKey" placeholder="مفتاح الربط" style="direction:ltr">
               <input id="syPre" class="brx" placeholder="حرف الفرع: A أو B أو C" maxlength="3" style="direction:ltr">
-              <div style="display:flex;gap:8px"><button class="btn gold" onclick="saveSync()">حفظ الربط</button><button class="btn" onclick="syncNow()">مزامنة الآن</button></div>
-            </div>
+              <div style="display:flex;gap:8px"><button class="btn gold" onclick="saveSync()">حفظ الربط</button></div>
+            </div></div>
+            <button class="btn" onclick="syncNow()" style="margin-top:10px">مزامنة الآن</button>
             <div id="syState" class="mut" style="font-size:13px;margin-top:10px"></div>
           </div>
           <div class="sp-p" data-p="sale">
@@ -1126,7 +1127,7 @@ async function updNow(){const b=$('updBtn'),s=$('updSt');if(!b||b.dataset.busy)r
   if(d.res!=='ready'&&d.res!=='installer_ready'){delete b.dataset.busy;b.style.opacity=''}}
 /* what saves money, a record or paper is done once: the same call again while the first is on its way, or right after it (a nervous
    double press), is dropped without a word. The same thing on purpose, a moment later, goes through. */
-const ONCE=new Set('create_sale create_purchase debt_pay card_issue card_topup card_adjust save_customer save_supplier supplier_tx add_piece create_set create_user shift_open shift_close close_day stocktake_start stocktake_close confirm_reservation close_reservation void_invoice restock_done set_prices set_piece_status transfer_piece print_label print_invoice sheet_print sheet_save backup_now'.split(' ')),_FLY={};
+const ONCE=new Set('create_sale create_purchase debt_pay card_issue card_topup card_adjust save_customer save_supplier supplier_tx add_piece create_set create_user shift_open shift_close close_day stocktake_start stocktake_close confirm_reservation close_reservation void_invoice restock_done set_prices set_piece_status transfer_piece print_label print_invoice sheet_print sheet_save backup_now live_ask live_enter'.split(' ')),_FLY={};
 async function api(m,...a){const k=ONCE.has(m)?m+JSON.stringify(a):'';if(k&&_FLY[k]>Date.now())throw 'twice';if(k)_FLY[k]=Infinity;
   let r;try{r=await window.pywebview.api[m](...a)}catch(e){delete _FLY[k];throw e}
   if(k){if(r.ok)_FLY[k]=Date.now()+1200;else delete _FLY[k]}
@@ -1200,7 +1201,19 @@ function welcome(){const login=$('login'),bar=$('wbar');
     setTimeout(()=>{lg.style.visibility='';sp.style.display='none';$('lp')&&$('uPick').querySelector('.on')&&$('lp').focus()},1150)};
   requestAnimationFrame(frame)}
 async function doSetup(){const br=[{name:'جمال المشرقي للذهب والمجوهرات',address:$('sb').value.trim()}];await api('setup_live',$('so').value,$('su').value,$('sp').value,br);toast('تم الإعداد، سجّل الدخول');boot()}
-async function toggleMode(inApp){const to=INFO.mode==='demo'?'live':'demo';if(!confirm(to==='live'?'الانتقال للوضع الحقيقي؟ بيانات التجربة تبقى منفصلة.':'الانتقال لوضع التجربة؟'))return;await api('switch_mode',to);location.reload()}
+async function toggleMode(inApp){if(INFO.mode==='demo')return liveAsk();if(!confirm('الانتقال لوضع التجربة؟'))return;await api('switch_mode','demo');location.reload()}
+/* the real mode: a 6-digit code goes to the owner's Telegram and is typed here; one computer only, the others stay on the trial */
+const liveBox=h=>modal(`<div style="max-width:560px;margin:0 auto">${h}</div>`);
+async function liveAsk(){liveBox('<h2>الانتقال للوضع الحقيقي</h2><p style="font-size:18px;margin:14px 0">لحظة، نكلم الموقع…</p>');
+  let r;try{r=await api('live_ask')}catch(e){if(!$('lvC'))closeModal();return}
+  if(r.status==='on')return location.reload();if(r.status==='locked')return liveLocked(r.msg);
+  liveBox(`<h2>الانتقال للوضع الحقيقي</h2><p class="mut">انرسل رمز من 6 أرقام لتليجرام المالك. اطلبه منه واكتبه هنا.</p>
+  <input id="lvC" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="الرمز" onkeydown="if(event.key==='Enter')liveEnter()" style="width:100%;font:700 44px Plex;text-align:center;letter-spacing:16px;direction:ltr;margin:14px 0 6px;padding:14px">
+  <p class="mut" style="text-align:center">الرمز صالح 10 دقائق، ويشتغل مرة وحدة</p>
+  <div class="row" style="margin-top:16px"><button class="btn gold" id="lvGo" onclick="liveEnter()">تأكيد وانتقال</button><button class="btn" onclick="liveAsk()">أرسل رمز جديد</button><span class="sp"></span><button class="btn" onclick="closeModal()">إلغاء</button></div>`);$('lvC').focus()}
+async function liveEnter(){const c=digitsOf($('lvC').value),b=$('lvGo');if(c.length!==6){$('lvC').focus();return toast('الرمز 6 أرقام',true)}if(b.disabled)return;b.disabled=true;b.textContent='جاري الانتقال…';
+  try{const r=await api('live_enter',c);if(r.status==='on')return location.reload();liveLocked(r.msg)}catch(e){if($('lvC')){b.disabled=false;b.textContent='تأكيد وانتقال';$('lvC').value='';$('lvC').focus()}}}
+function liveLocked(m){liveBox(`<h2>هذا الجهاز للتجربة</h2><p style="font-size:20px;line-height:1.9;margin:12px 0">${esc(m)}</p><p class="mut">تقدر تجرّب كل شي هنا، والتحديثات توصلك مثل العادة.</p><div class="row" style="margin-top:16px"><button class="btn gold" onclick="closeModal()">تمام</button></div>`)}
 async function doLogout(){await api('logout');location.reload()}
 
 function applyTheme(){const d=localStorage.getItem('theme')==='dark';document.documentElement.classList.toggle('dark',d);const lg='../assets/'+(d?'logo_cut_dark':'logo_cut')+'.png';['logoL','fillLogo'].forEach(i=>{if($(i))$(i).src=lg});const sh=$('shine');if(sh){sh.style.webkitMask=sh.style.mask='url('+lg+') center/100% 100% no-repeat'}}
@@ -1231,7 +1244,7 @@ async function enter(){winDo('maxon');$('login').style.display='none';$('appv').
 function ticker(){const p=INFO.prices;if(!p){$('ticker').innerHTML='<div class="chip bad-t" onclick="go(\'prices\')" style="cursor:pointer">أدخل سعر الذهب لليوم</div>';return}
   $('ticker').innerHTML=`<div class="chip"><span class="k">عيار 21</span>بيع <b class="s">${fmt(p.k21_sell)}</b> · شراء <b>${fmt(p.k21_buy)}</b></div><div class="chip"><span class="k">الجنيه</span><b class="s">${fmt(p.pound_sell)}</b></div>`}
 async function syncChip(){try{const r=await window.pywebview.api.sync_status();if(!r.ok)return;const st=r.data;const q=st.queued_sales+st.queued_pieces;
-  $('syncChip').innerHTML=!st.linked?(st.pair==='pending'?'<span class="dot w"></span>ينتظر موافقتك في تليجرام':st.pair==='rejected'?'<span class="dot off"></span>رُفض الربط':st.pair==='trial'?'<span class="dot off"></span>جهاز تجربة: ما ينربط بالموقع الحقيقي':'<span class="dot off"></span>غير مربوط بالموقع'):q?`<span class="dot w"></span>بانتظار الإرسال: ${q}`:st.last_error&&!st.last_ok?'<span class="dot w"></span>بدون نت · البيع شغال':'<span class="dot"></span>متصل بالموقع'}catch(e){}}
+  $('syncChip').innerHTML=!st.linked?(st.pair==='pending'?'<span class="dot w"></span>ينتظر موافقتك في تليجرام':st.pair==='rejected'?'<span class="dot off"></span>رُفض الربط':st.pair==='trial'?'<span class="dot off"></span>جهاز تجربة: ما ينربط بالموقع الحقيقي':'<span class="dot off"></span>غير مربوط بالموقع'):st.refused?`<span class="dot off"></span>${INFO.mode==='demo'?'جهاز تجربة: الموقع صار على الحقيقي':'الموقع الحقيقي ما يستقبل من هذا الجهاز الحين'}`:q?`<span class="dot w"></span>بانتظار الإرسال: ${q}`:st.last_error&&!st.last_ok?'<span class="dot w"></span>بدون نت · البيع شغال':'<span class="dot"></span>متصل بالموقع'}catch(e){}}
 function go(v){document.querySelectorAll('.view').forEach(e=>e.classList.remove('on'));$('v-'+v).classList.add('on');document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   $('mainv').classList.toggle('fit',v==='sale');
   ({sale:loadSale,dash:loadDash,pieces:loadPieces,prices:loadPrices,res:loadRes,inv:loadInvoices,ai:loadAI,log:loadLog,set:loadSettings,buy:()=>{idDraw();if(!$('buyLines').children.length)addBuyLine()}}[v]||(()=>{}))()}
@@ -1789,7 +1802,7 @@ function aiCloseDayCard(el){el.innerHTML=`<h4>${aic('clock')} إقفال الي�
   <div class="row" style="margin-top:10px"><button class="ai-btn gold" onclick="closeDay()">${aic('open')}افتح صفحة نهاية اليوم</button></div>`;closeDay()}
 /* log & settings */
 async function loadLog(){const rows=await api('audit');$('logT').innerHTML='<tr><th>الوقت</th><th>الموظف</th><th>العملية</th><th>التفاصيل</th></tr>'+rows.map(a=>`<tr><td class="mut">${esc(a.ts)}</td><td>${esc(a.user_name||'—')}</td><td>${esc(a.action)}</td><td class="mut" style="font-size:12px">${esc(a.details||'')}</td></tr>`).join('')}
-async function loadSync(){const st=await api('sync_status');$('syUrl').value=st.url||'';$('syPre').value=st.prefix||'';
+async function loadSync(){const st=await api('sync_status');$('syMan').style.display=INFO.mode==='live'?'none':'';$('syUrl').value=st.url||'';$('syPre').value=st.prefix||'';
   $('syState').innerHTML=(st.linked?'مربوط':'غير مربوط')+' · بانتظار الإرسال: '+st.queued_sales+' بيع، '+st.queued_pieces+' قطعة'+(st.last_ok?' · آخر مزامنة '+st.last_ok:'')+(st.server_n!=null?' · على الموقع '+st.server_n+' قطعة، نزل منها '+(st.pulled||0):'')+(st.last_error?'<br><span style="color:#e0a050">آخر محاولة بدون نت: '+st.last_error+'</span>':'')}
 async function saveSync(){await api('sync_configure',{url:$('syUrl').value.trim(),key:$('syKey').value.trim(),prefix:$('syPre').value.trim()});toast&&toast('تم الحفظ');loadSync()}
 async function syncNow(){$('syState').textContent='جاري المزامنة…';await api('sync_now');loadSync()}

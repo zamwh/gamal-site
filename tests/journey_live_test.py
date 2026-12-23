@@ -49,8 +49,10 @@ pbr = pos.q('SELECT id FROM branches')[0]['id']
 r = call('/api/admin/login', {'username': 'owner', 'password': 'Owner-1234'}, True)
 check('0b the owner enters the website admin with the password he set', r.get('HTTP') is None and not r.get('error'), r)
 keys = call('/api/admin/pos_keys', auth=True)
-check('0c the admin shows a branch key for the laptop', isinstance(keys, list) and keys and keys[0].get('key'), keys)
-sync_client.configure(pos, B, keys[0]['key'], 'A')
+check('0c on the real book the admin gives no key to paste', keys == [], keys)
+import live_lock                                      # the owner's code was typed on the laptop (live_lock_test.py): its own key and letter
+live_lock._record(S, 'a' * 12, 'h', 'LAPTOP', ''); rec = live_lock.computers(S)['a' * 12]
+sync_client.configure(pos, B, rec['key'], rec['prefix'])
 st = sync_client.run_once(pos) or sync_client.status(pos)
 check('0d the laptop links and the first round is clean', sync_client.status(pos)['linked'] and not sync_client.status(pos)['last_error'], sync_client.status(pos))
 

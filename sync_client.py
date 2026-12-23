@@ -7,6 +7,7 @@ import json
 import os
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -24,7 +25,7 @@ def _save(s, c):
 
 def configure(s, url, key, prefix):
     c = _cfg(s)
-    if key.strip() and key.strip() != c.get("key"):
+    if key.strip() and key.strip() != c.get("key") and s.mode != "live":     # in the real mode every sale is real, also before the link
         # first link (or a new branch key): sales made before it were trials on this computer; they never reach
         # the website, so a test sale can't sell a real piece. Pieces still go (see _pending_pieces).
         trial = s.q("SELECT id, number FROM invoices WHERE kind='sale'")
@@ -46,7 +47,7 @@ def mark_price_changed(s):
 def status(s):
     c = _cfg(s)
     return {"linked": bool(c.get("url") and c.get("key")), "url": c.get("url", ""), "pair": (s.setting("pair", {}) or {}).get("status"), "prefix": c.get("prefix", ""),
-            "last_ok": c.get("last_ok"), "last_error": c.get("last_error"), "queued_sales": len(_pending_sales(s, c)),
+            "last_ok": c.get("last_ok"), "last_error": c.get("last_error"), "refused": bool(c.get("refused")), "queued_sales": len(_pending_sales(s, c)),
             "queued_pieces": len(_pending_pieces(s, c)), "pulled": c.get("pulled_n", 0), "server_n": c.get("server_n"), "conflicts": []}
 
 
@@ -330,8 +331,10 @@ def _round(s, c, snap, timeout, L):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             res = json.loads(r.read())
     except Exception as e:                                      # offline: keep everything queued, try again later
+        no = isinstance(e, urllib.error.HTTPError) and e.code in (400, 403)     # the server answered and refused this computer's key
         with L:
             c = _cfg(s)
+            c["refused"] = no
             c["last_error"] = f"{time.strftime('%H:%M')} — {str(e)[:120]}"; _save(s, c)
         return {"offline": True, "error": str(e)}
     with L:
@@ -491,7 +494,7 @@ def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
         s.set_setting("piece_interest", {"at": time.strftime("%Y-%m-%d %H:%M"),
                                          "by_code": {str(k)[:20]: [int(v[0]), int(v[1])] for k, v in res["interest"].items()
                                                      if isinstance(v, (list, tuple)) and len(v) == 2}})
-    c["last_ok"] = time.strftime("%Y-%m-%d %H:%M"); c["last_error"] = None
+    c["last_ok"] = time.strftime("%Y-%m-%d %H:%M"); c["last_error"] = None; c["refused"] = False
     _save(s, c)
     return {"ok": True, "applied": len(res.get("applied", [])), "conflicts": res.get("conflicts", []), "pieces": res.get("pieces", [])}
 
@@ -503,6 +506,8 @@ def pair_round(s, lock=None, post=None):
     and on the next round the program takes its key. No address or key to type."""
     import contextlib, socket, core
     L = lock or contextlib.nullcontext()
+    if getattr(s, "mode", "") == "live":
+        return live_round(s, L, post)
     with L:
         c = _cfg(s)
         if c.get("key"):
@@ -530,6 +535,95 @@ def pair_round(s, lock=None, post=None):
             configure(s, url, r["key"], (_cfg(s).get("prefix") or r.get("prefix") or ""))
             return "linked"
     return p["status"]
+
+
+# ---------------------------------------------------------------- the real mode: the owner's code (live_lock.py on the server)
+def computer_id(base_dir):
+    """This computer's own id and secret, one for the trial and the real mode, kept beside the books."""
+    p = os.path.join(base_dir, "computer.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if d.get("pid") and d.get("secret"):
+            return {"pid": d["pid"], "secret": d["secret"]}
+    except (OSError, ValueError, AttributeError):
+        pass
+    d = {"pid": secrets.token_hex(6), "secret": secrets.token_urlsafe(24)}
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(p + ".tmp", p)
+    return d
+
+
+def live_call(s, what, code=None, post=None):
+    """live_ask / live_enter / live_state. The server's «no» is a GoldError; no internet is an OSError."""
+    import socket
+    url = (_cfg(s).get("url") or core.SITE_DEFAULT).rstrip("/") + "/api/pos/" + what
+    body = dict(computer_id(s.base_dir), name=socket.gethostname()[:60])
+    if code is not None:
+        body["code"] = str(code)
+    if post:
+        return post(url, body)
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read()).get("error")
+        except Exception:
+            msg = None
+        if msg and e.code < 500 and e.code != 404:
+            raise core.GoldError(msg)
+        raise OSError("server %s" % e.code)
+
+
+def live_before(base_dir):
+    """True when this computer is already linked in its real book: it may go back to it without the internet."""
+    import sqlite3
+    p = os.path.join(base_dir, "live.db")
+    if not os.path.exists(p):
+        return False
+    db = sqlite3.connect(p, timeout=5)
+    try:
+        r = db.execute("SELECT value FROM settings WHERE key='sync'").fetchone()
+        return bool(r and (json.loads(r[0]) or {}).get("key"))
+    except (sqlite3.Error, ValueError):
+        return False
+    finally:
+        db.close()
+
+
+def forget_live_key(base_dir):
+    """Before the real book opens after a new code: its old key is dropped (the sales sent and waiting stay as they are)."""
+    import sqlite3
+    p = os.path.join(base_dir, "live.db")
+    if not live_before(base_dir):
+        return
+    db = sqlite3.connect(p, timeout=5)
+    try:
+        c = json.loads(db.execute("SELECT value FROM settings WHERE key='sync'").fetchone()[0])
+        c["key"] = ""
+        db.execute("UPDATE settings SET value=? WHERE key='sync'", (json.dumps(c),))
+        db.commit()
+    finally:
+        db.close()
+
+
+def live_round(s, L, post=None):
+    """The real mode links by itself: the server knows this computer since the code was typed, and gives it its key."""
+    with L:
+        c = _cfg(s)
+        if c.get("key"):
+            return "linked"
+        if not s.q("SELECT id FROM users LIMIT 1"):
+            return "setup"                       # «الإعداد الأول» first
+    r = live_call(s, "live_state", post=post)
+    if r.get("status") != "on" or not r.get("key"):
+        return r.get("status")
+    with L:
+        configure(s, (c.get("url") or core.SITE_DEFAULT), r["key"], c.get("prefix") or r.get("prefix") or "")
+    return "linked"
 
 
 class Worker(threading.Thread):

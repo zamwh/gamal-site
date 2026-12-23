@@ -354,10 +354,55 @@ class Api:
             return True
         return self._run(f)
 
+    # ---- the real mode: the server sends a code to the owner's Telegram, and lets one computer in (live_lock.py)
+    def _to_live(self):
+        """The server said yes: this computer opens its real book."""
+        import sync_client
+        with self._app.lock:
+            url = sync_client._cfg(self._s).get("url")
+            write_mode("live")
+            self._app.load("live")
+            self._uid = None
+            c = sync_client._cfg(self._s)
+            if url and not c.get("url"):
+                c["url"] = url
+                sync_client._save(self._s, c)
+        return {"status": "on"}
+
+    def _live(self, what, code=None):
+        import sync_client
+        def f():
+            with self._app.lock:
+                if self._uid:
+                    self._s.require(self._uid, "owner")
+                if self._s.mode == "live":
+                    return {"status": "on"}
+                s = self._s
+            try:
+                r = sync_client.live_call(s, what, code)
+            except OSError:
+                if what == "live_ask" and sync_client.live_before(s.base_dir):       # the shop's own computer, no internet now
+                    return self._to_live()
+                raise GoldError("ما قدرت أوصل للموقع. تأكد من النت وجرّب مرة ثانية")
+            if r.get("status") != "on":
+                return r
+            if what == "live_enter":             # a new key is waiting for it: an old one (a computer let in again) is dropped
+                sync_client.forget_live_key(s.base_dir)
+            return self._to_live()
+        return self._net(f)
+
+    def live_ask(self):
+        return self._live("live_ask")
+
+    def live_enter(self, code):
+        return self._live("live_enter", str(code or "")[:12])
+
     def switch_mode(self, mode):
         def f():
             if self._uid:
                 self._s.require(self._uid, "owner")
+            if mode != "demo":
+                raise GoldError("الوضع الحقيقي يحتاج الرمز اللي يوصل المالك في تليجرام")
             write_mode(mode)
             self._app.load(mode)
             self._uid = None
@@ -406,6 +451,8 @@ class Api:
         import sync_client
         def f():
             self._s.require(self._need_login(), "owner")
+            if self._s.mode == "live":
+                raise GoldError("في الوضع الحقيقي الجهاز ينربط لحاله بعد الرمز")
             return sync_client.configure(self._s, d.get("url", ""), d.get("key", ""), d.get("prefix", ""))
         return self._run(f)
 

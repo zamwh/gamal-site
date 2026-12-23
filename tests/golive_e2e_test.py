@@ -1,5 +1,5 @@
 """The whole day of going live, for real, over the network (Dec 2026): a trial server with a trial laptop linked → the owner
-taps «🟢 الوضع الحقيقي» → the real server starts (its own process) → the shop's real computer links with «اربطه» → sells its
+taps «🟢 الوضع الحقيقي» → the real server starts (its own process) → the shop's real computer gets in with the owner's code → sells its
 own piece, another shop's gold and both on one invoice → everything reaches the website → the customer's invoice link
 and «تحميل» give the right PDF → the drawer leaves the other shop's money out → the trial laptop can't reach the real site."""
 import base64, json, os, socket, subprocess, sys, tempfile, threading, time, urllib.request
@@ -45,7 +45,7 @@ try:
     check("2 the real server starts on its own: the website is the real shop, no trial piece on it", site["demo"] is False and not site.get("pieces"),
           (site.get("demo"), len(site.get("pieces") or []), n_trial_online))
 
-    # ---- the shop's real computer: first setup, then it links itself; the owner taps «اربطه»
+    # ---- the shop's real computer: first setup, then it links itself, once the owner's code was typed on it (live_lock.py)
     shop = core.Store("live", tempfile.mkdtemp())
     shop.db.execute("INSERT INTO branches VALUES (?,?,?,?,?)", (core.new_id(), "جمال المشرقي للذهب والمجوهرات", "بجوار البوابة الرئيسية لمركز جرعان، إب", "", ""))
     shop.db.commit(); shop.create_user("owner", "صاحب المحل", "owner", "Strong#2026"); shop._one_branch(); shop.db.commit()
@@ -53,12 +53,12 @@ try:
     shop.set_setting("invoice_dir", tempfile.mkdtemp())
     c = sync_client._cfg(shop); c["url"] = URL; sync_client._save(shop, c)
     r = sync_client.pair_round(shop)
-    check("3 the shop's computer asks by itself and waits for «اربطه»", r == "pending", r)
-    sv = core.Store("live", D)
-    pid = shop.setting("pair")["pid"]
-    pos_sync.pair_decide(sv, pid, True); sv.close()
+    check("3 without the owner's code the shop's computer is not linked", r == "no", r)
+    import hashlib, live_lock
+    sv = core.Store("live", D); me = sync_client.computer_id(shop.base_dir)
+    live_lock._record(sv, me["pid"], hashlib.sha256(me["secret"].encode()).hexdigest(), "SHOP", ""); sv.close()      # the right code typed (live_lock_test.py)
     r = sync_client.pair_round(shop)
-    check("4 after «اربطه» it is linked to the real server", r == "linked" and sync_client.status(shop)["linked"], r)
+    check("4 after the code it is linked to the real server by itself", r == "linked" and sync_client.status(shop)["linked"], r)
 
     # ---- the trial laptop: its trial key is unknown to the real server, and it can't link again
     lap = core.Store("demo", tempfile.mkdtemp())
@@ -103,7 +103,7 @@ try:
     check("10 the shop's and the server's reports agree: only the shop's own sales", round(fs["amount"]) == own and round(fv["amount"]) == own
           and fs["invoices"] == 2 and fv["invoices"] == 2, (fs["amount"], fv["amount"], own))
     check("11 the other shop's gold never shows on the website", not any(p["category"] == "outside" for p in [dict(x) for x in sv.q("SELECT category FROM pieces WHERE show_online=1")]))
-    keys = list((sv.setting("pos_keys") or {}).values())
+    keys = live_lock.link_keys(sv)
     sv.close()
 
     # ---- the customer's link on WhatsApp, the page, and «تحميل الفاتورة PDF»

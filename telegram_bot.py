@@ -734,6 +734,12 @@ class Bot(threading.Thread):
                     n = len(app.store.q("SELECT 1 FROM pieces WHERE status='available' AND show_online=1"))
                 return self._edit(token, chat, mid, "✅ رجعت القطع التجريبية (%d قطعة معروضة في الموقع). الموقع يتحدّث خلال دقيقة.\n"
                                   "برنامج الكاشير على اللابتوب يرجّعها عنده مع أول مزامنة (يلزم يكون شغّال ومتصل)." % n, control._back())
+            if text == "c:lc" or text in ("c:lca", "c:lcy", "c:lcz") or text.startswith(("c:lcr:", "c:lcx:")):     # the one live computer (live_lock.py)
+                import live_lock
+                if not self._is_owner(chat):
+                    return self._edit(token, chat, mid, "هذا للمالك فقط.", control._back())
+                t, rows = live_lock.view(app) if text == "c:lc" else live_lock.press(app, text)
+                return self._edit(token, chat, mid, t, control._back(rows + ([] if text == "c:lc" else [[{"text": "↩️ الجهاز الحقيقي", "callback_data": "c:lc"}]])))
             if text in ("c:lv", "c:lv1", "c:lvy", "c:lvd"):     # the trial ↔ the real data (golive.py): owner only, confirmed twice
                 import golive
                 if not self._is_owner(chat):
