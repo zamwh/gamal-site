@@ -99,6 +99,62 @@ def build_live(demo):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+IDLE = {"settings", "branches", "users", "prices", "audit", "notifications", "sqlite_sequence"}     # rows here are not the shop's work
+
+
+def _look(path):
+    """An existing real book: "" when the shop never worked in it, "known" when it has its live computer, else what is in it."""
+    db = sqlite3.connect(path, timeout=10)
+    try:
+        r = db.execute("SELECT value FROM settings WHERE key='live_pcs'").fetchone()
+        if r and json.loads(r[0]):
+            return "known"
+        n = {t: db.execute('SELECT COUNT(*) FROM "%s"' % t).fetchone()[0]
+             for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall() if t not in IDLE}
+    finally:
+        db.close()
+    if not any(n.values()):
+        return ""
+    return "القطع %d، الفواتير %d" % (n.get("pieces", 0), n.get("invoices", 0))
+
+
+def refresh_live(demo):
+    """Someone switched to the real book once to look and came back: that book is empty but keeps the settings of that day. It is put
+    aside in backups/ (never deleted) and made again from today's settings. A book with work in it is never touched.
+    Returns (what was carried or None, a warning for the owner or "")."""
+    dst = os.path.join(demo.base_dir, "live.db")
+    if not os.path.exists(dst):
+        return build_live(demo), ""
+    has = _look(dst)
+    if has == "known":
+        return None, ""
+    if has:
+        return None, ("⚠️ الدفتر الحقيقي فيه بيانات من قبل (%s)، فما لمسته وفتحته بإعداداته القديمة. "
+                      "تأكد من حسابات التحويل والرقم السري والمسؤولين والسعر." % has)
+    os.makedirs(os.path.join(demo.base_dir, "backups"), exist_ok=True)
+    aside = os.path.join(demo.base_dir, "backups", "live-old-%s-%s.db" % (core.now()[:19].replace(":", "").replace(" ", "-"), secrets.token_hex(2)))
+    os.replace(dst, aside)
+    try:
+        made = build_live(demo)
+    except Exception:
+        if not os.path.exists(dst):
+            os.replace(aside, dst)
+        raise
+    db = sqlite3.connect(aside, timeout=10)      # a panel password already set for the real mode goes on working
+    try:
+        old = db.execute("SELECT id, salt, pw_hash FROM users").fetchall()
+    finally:
+        db.close()
+    db = sqlite3.connect(dst, timeout=10)
+    try:
+        for i, salt, h in old:
+            db.execute("UPDATE users SET salt=?, pw_hash=? WHERE id=?", (salt, h, i))
+        db.commit()
+    finally:
+        db.close()
+    return made, ""
+
+
 def go_live(app, ready=None):
     """From Telegram, owner only, after two confirmations; or from the shop's computer with the owner's code (live_lock.py).
     Backs up the trial, makes live.db if needed, runs `ready` (the live computer is written in the real book), and marks the
@@ -108,7 +164,7 @@ def go_live(app, ready=None):
         if s.mode == "live":
             return "النظام أصلاً على البيانات الحقيقية.", None
         bk = s.backup()
-        made = build_live(s)
+        made, warn = refresh_live(s)
         if ready:
             ready()
         write_mode(s.base_dir, "live")
@@ -116,7 +172,8 @@ def go_live(app, ready=None):
         txt = ("✅ تجهّز الوضع الحقيقي: انتقلت الإعدادات والمفاتيح (%d) وصور الواجهة والأقسام (%d)%s، بدون أي قطعة أو مبيعة تجريبية.\n\n"
                % (made["settings"], made["pictures"], " وسعر اليوم" if made["price"] else ""))
     else:
-        txt = "✅ رجع النظام للبيانات الحقيقية اللي كانت محفوظة.\n\n"
+        txt = "✅ رجع النظام للبيانات الحقيقية اللي كانت محفوظة.\n\n" + (warn + "\n\n" if warn else "")
+    app.golive_warn = warn
     return txt + ("النظام يعيد تشغيل نفسه الحين ويرجع خلال دقيقة على الحقيقي.\n"
                   "بعدها:\n1) اضغط «⚙️ التحكم» ← «🔑 كلمة سر لوحة التحكم» وحط كلمة سر جديدة (القديمة ما تشتغل في الحقيقي).\n"
                   "2) في جهاز المحل: اضغط «الانتقال للوضع الحقيقي»، ويوصلك هنا رمز. اكتبه في الجهاز.\n"

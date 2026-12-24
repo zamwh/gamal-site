@@ -55,6 +55,26 @@ check("13 today's price came along", live.current_prices() and live.current_pric
 check("14 the trial book is untouched", demo.one("SELECT COUNT(*) n FROM pieces")["n"] == n_demo and demo.setting("pos_keys") == {"b1": "gm_trialkey"})
 
 # the real book now holds real work: going back to the trial and live again never rebuilds it
+import glob
+def aside(): return glob.glob(os.path.join(d, "backups", "live-old-*.db"))
+o_ = live.one("SELECT id FROM users WHERE role='owner'")["id"]; live.db.execute("UPDATE users SET salt='s1', pw_hash='h1' WHERE id=?", (o_,)); live.set_setting("payments", [{"account": "OLD"}]); live.set_setting("only_old", 1); live.db.commit(); live.close()
+golive.write_mode(d, "demo"); app.store = demo; pay0 = demo.setting("payments"); demo.set_setting("payments", [{"account": "NEW"}]); demo.set_setting("admin_pin", {"h": "x", "s": "y"}); demo.db.commit()
+m0, _ = golive.go_live(app); live = core.Store("live", d)
+check("14b someone had looked at the real mode and come back: the empty old book takes today's settings", live.setting("payments") == [{"account": "NEW"}] and live.setting("admin_pin") == {"h": "x", "s": "y"} and "تجهّز" in m0, m0)
+check("14c the old book is put aside, not deleted", len(aside()) == 1 and core.sqlite3.connect(aside()[0]).execute("SELECT COUNT(*) FROM settings WHERE key='only_old'").fetchone()[0] == 1, aside())
+check("14d a panel password set for the real mode still works", dict(live.one("SELECT salt, pw_hash FROM users WHERE id=?", (o_,))) == {"salt": "s1", "pw_hash": "h1"})
+live.set_setting("live_pcs", {"a" * 12: {"on": True, "key": "k", "name": "SHOP", "ts": "t", "h": "h"}}); live.db.commit(); golive.write_mode(d, "demo"); app.store = demo; m0, _ = golive.go_live(app)
+check("14e the shop's computer is already in it: the same book, no warning", len(aside()) == 1 and core.Store("live", d).setting("live_pcs") and "⚠️" not in m0, m0)
+live.set_setting("live_pcs", {}); live.db.commit(); golive.write_mode(d, "demo"); real = golive.build_live
+def boom(s_): raise RuntimeError("disk")
+golive.build_live = boom
+try: golive.go_live(app); r_ = False
+except RuntimeError: r_ = True
+golive.build_live = real
+check("14f it fails halfway: the old book is back in its place, still on the trial", r_ and os.path.exists(os.path.join(d, "live.db")) and golive.read_mode(d) == "demo" and len(aside()) == 1)
+demo.set_setting("payments", pay0); demo.db.commit(); live = core.Store("live", d)
+import random
+live.add_piece(o_, "خاتم", 21, 3, "gram", 3000, live.branches()[0]["id"], "new", None, "", True, "خاتم", [])
 live.set_setting("marker", "real work"); live.db.commit()
 app.store = live
 m2 = golive.go_demo(app)
@@ -63,6 +83,7 @@ app.store = demo
 msg2, _ = golive.go_live(app)
 live2 = core.Store("live", d)
 check("16 live again: the same real book, nothing rebuilt", live2.setting("marker") == "real work" and "اللي كانت محفوظة" in msg2, msg2)
+check("16b it holds work, so its settings are left and the owner is warned", "⚠️" in msg2 and "القطع 1" in msg2 and len(aside()) == 1, msg2)
 app.store = live2
 check("17 already live: nothing happens", golive.go_live(app)[0].startswith("النظام أصلاً"))
 
