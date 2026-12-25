@@ -200,7 +200,7 @@ def check_spend(s, raw, amount):
     return c
 
 
-def spend(s, uid, raw, amount, invoice=None):
+def spend(s, uid, raw, amount, invoice=None, commit=True):
     c = check_spend(s, raw, amount)
     amt = round(float(amount), 2)
     bal = round(c["balance"] - amt, 2)
@@ -209,7 +209,8 @@ def spend(s, uid, raw, amount, invoice=None):
         raise GoldError("رصيد البطاقة لا يكفي")
     _tx(s, c["id"], "spend", -amt, bal, invoice, uid, "دفع فاتورة " + (invoice or ""))
     s.log(uid, "card_spend", "card", c["id"], {"number": c["number"], "amount": amt, "invoice": invoice})
-    s.db.commit()
+    if commit:
+        s.db.commit()
     return bal
 
 

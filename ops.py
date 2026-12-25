@@ -204,7 +204,7 @@ def on_reservation(s, r):
 
 
 # ---------------- customers
-def upsert_customer(s, name, phone):
+def upsert_customer(s, name, phone, commit=True):
     ph = _norm_phone(phone)
     if len(ph) < 7:
         return None
@@ -215,7 +215,8 @@ def upsert_customer(s, name, phone):
         return c["id"]
     cid = new_id()
     s.db.execute("INSERT INTO customers (id,name,phone,created_at) VALUES (?,?,?,?)", (cid, (name or "").strip()[:80], ph, now()))
-    s.db.commit()
+    if commit:
+        s.db.commit()
     return cid
 
 
@@ -274,13 +275,14 @@ def suppliers(s):
 
 
 # what each movement does to the two balances: (money we owe him, gold we owe him)
-SUP_KINDS = {"buy": "استلام ذهب", "buyg": "استلام ذهب (يُسدد ذهب)", "pay": "دفعة نقدية", "payg": "سداد ذهب", "return": "مرتجع"}
+SUP_KINDS = {"buy": "استلام ذهب", "buyg": "استلام ذهب (يُسدد ذهب)", "pay": "دفعة نقدية", "payg": "سداد ذهب", "return": "مرتجع",
+             "returng": "مرتجع (ينقص من الذهب)"}
 
 
 def _sup_move(r):
     k = r["kind"]
-    return (r["amount"] if k in ("buy", "buyg") else -r["amount"] if k in ("pay", "return") else 0.0,
-            r["grams"] if k == "buyg" else -r["grams"] if k == "payg" else 0.0)
+    return (r["amount"] if k in ("buy", "buyg") else -r["amount"] if k in ("pay", "return", "returng") else 0.0,
+            r["grams"] if k == "buyg" else -r["grams"] if k in ("payg", "returng") else 0.0)
 
 
 def _sup_sum(rows):
@@ -291,7 +293,7 @@ def _sup_sum(rows):
         b["due_g"] += g
         if r["kind"] in ("buy", "buyg"):
             b["grams"] += r["grams"]
-        elif r["kind"] == "return":
+        elif r["kind"] in ("return", "returng"):
             b["grams"] -= r["grams"]
         elif r["kind"] == "pay":
             b["paid"] += r["amount"]
@@ -323,7 +325,9 @@ def save_supplier(s, uid, d):
 
 def supplier_tx(s, uid, d):
     """kind: buy (gold received: grams + money owed), buyg (gold received that is paid back in gold; the amount is the wages),
-    pay (money paid to him), payg (gold paid to him), return (gold sent back)."""
+    pay (money paid to him), payg (gold paid to him),
+    return (gold sent back: its value comes off the money), returng (gold sent back: its grams come off the gold we owe him;
+    the amount is the wages he takes off, if any)."""
     s.require(uid, "owner", "manager", "accountant")
     kind = d.get("kind")
     if kind not in SUP_KINDS:
@@ -391,7 +395,7 @@ def supplier_doc(s, sid=None, a="", b=""):
     pre, rows = _sup_sum([r for r in allr if r["ts"][:10] < a]), [r for r in allr if a <= r["ts"][:10] <= b]
     here = _sup_sum(rows)
     end = (rows[-1]["bal_due"], rows[-1]["bal_grams"]) if rows else (pre["due"], pre["due_g"])
-    g = any(r["kind"] in ("buyg", "payg") for r in allr)
+    g = any(r["kind"] in ("buyg", "payg", "returng") for r in allr)
     out = []
     plus = minus = 0.0
     for r in rows:

@@ -65,15 +65,17 @@ def credit_limit(s):
     return float(s.setting("credit_limit", 0) or 0)           # 0 = no limit
 
 
-def add_sale_debt(s, uid, inv, paid_now, due_days=None):
-    """After a sale made on credit: what the customer did not pay now becomes his debt. Returns the voucher."""
+def add_sale_debt(s, uid, inv, paid_now, due_days=None, card=0, commit=True):
+    """A sale made on credit: what the customer did not pay now (in money or from a gift card) becomes his debt. Returns the voucher.
+    commit=False: part of the sale being saved, kept or undone with it."""
     phone = ops._norm_phone(inv.get("customer_phone"))
     if len(phone) < 7:
         raise GoldError("البيع الآجل يحتاج جوال العميل")
     paid = float(paid_now or 0)
-    if paid < 0 or paid > inv["total"]:
+    left = round(inv["total"] - float(card or 0), 2)            # the gift card pays first
+    if not 0 <= paid <= max(0.0, left):
         raise GoldError("المبلغ المدفوع غير صحيح")
-    rest = round(inv["total"] - paid, 2)
+    rest = round(left - paid, 2)
     if rest <= 0:
         return None
     lim = credit_limit(s)
@@ -81,13 +83,14 @@ def add_sale_debt(s, uid, inv, paid_now, due_days=None):
         raise GoldError(f"سقف الدين للعميل {lim:,.0f} ر.ي، وبهذه الفاتورة يتجاوزه")
     name = (inv.get("customer_name") or "").strip()
     due = _due_date(due_days)
-    ops.upsert_customer(s, name, phone)
+    ops.upsert_customer(s, name, phone, commit)
     s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,invoice,note,user_id,due) VALUES (?,?,?,?,?,?,?,?,?)",
-                 (phone, name, now(), "sale", rest, inv["number"], f"فاتورة {inv['number']} (المدفوع {paid:,.0f})", uid, due))
+                 (phone, name, now(), "sale", rest, inv["number"], f"فاتورة {inv['number']} (المدفوع {paid + float(card or 0):,.0f})", uid, due))
     num = _voucher(s, uid, "debt", phone, name, rest, inv["number"], f"المتبقي على الفاتورة {inv['number']}")
     s.db.execute("UPDATE debts SET voucher=? WHERE id=(SELECT MAX(id) FROM debts)", (num,))
     s.log(uid, "debt_add", "invoice", inv["number"], {"phone": phone, "amount": rest})
-    s.db.commit()
+    if commit:
+        s.db.commit()
     return num
 
 

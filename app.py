@@ -1089,25 +1089,27 @@ class Api:
                 if len(ops._norm_phone(d.get("customer_phone"))) < 7:
                     raise GoldError("البيع الآجل يحتاج جوال العميل")
                 pm = pm or "credit"
+            done = {}
+
+            def settle(v):                            # inside the sale: refused here, nothing at all is saved
+                total = float(v["total"])
+                card = min(gamt, max(0.0, total)) if gift else 0
+                if credit:                            # checked before the drawer line below fits the paid amount into the bill
+                    done["debt_voucher"] = ledger.add_sale_debt(s, uid, v, d.get("paid_now") or 0, d.get("due_days"), card=card, commit=False)
+                self._cash_part(s, v, d, credit, card)
+                if card > 0:
+                    done.update(card_paid=card, card_balance=cards.spend(s, uid, gift, card, v["number"], commit=False),
+                                card_number=cards.find(s, gift)["number"])
             inv = s.create_sale(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), adj, reason, 0, pm,
                                 trade_in=d.get("trade_in") if isinstance(d.get("trade_in"), list) else None,
                                 pay_currency=d.get("currency") if d.get("currency") in ("SAR", "USD") else None,
                                 pay_foreign=d.get("foreign_amount") if d.get("currency") in ("SAR", "USD") else None,
                                 exchange=d.get("exchange") if isinstance(d.get("exchange"), list) else None,
-                                exchange_ok=bool(d.get("exchange")) and s.check_manager_password(d.get("exchange_password") or ""))
-            self._cash_part(s, inv, d, credit, gamt if gift else 0)
+                                exchange_ok=bool(d.get("exchange")) and s.check_manager_password(d.get("exchange_password") or ""),
+                                settle=settle)
             if credit:
-                try:
-                    vno = ledger.add_sale_debt(s, uid, inv, d.get("paid_now") or 0, d.get("due_days"))
-                except GoldError:
-                    s.void_invoice(uid, inv["number"], "تعذر تسجيل الدين")
-                    raise
-                inv = dict(inv, debt_voucher=vno, debt_balance=ledger.owed(s, d.get("customer_phone")))
-            if gift and gamt > 0:
-                pay = min(gamt, float(inv["total"]))
-                bal = cards.spend(s, uid, gift, pay, inv["number"])
-                inv = dict(inv, card_paid=pay, card_balance=bal, card_number=cards.find(s, gift)["number"])
-            return inv
+                done["debt_balance"] = ledger.owed(s, d.get("customer_phone"))
+            return dict(inv, **done)
         r = self._run(f)
         if r.get("ok") and r["data"].get("number"):           # the electronic invoice goes into the shop's invoice folder
             threading.Thread(target=self._archive_invoice, args=(r["data"]["number"],), daemon=True).start()
@@ -1119,7 +1121,7 @@ class Api:
         total, pm = float(inv["total"]), d.get("pay_method")
         cash = None
         if credit:
-            cash = 0 if d.get("paid_by") == "transfer" else min(max(0.0, float(d.get("paid_now") or 0)), max(0.0, total))
+            cash = 0 if d.get("paid_by") == "transfer" else min(max(0.0, float(d.get("paid_now") or 0)), max(0.0, total - card))
         elif card > 0:                                    # a card, then the rest: in cash unless the seller chose a transfer
             rest = max(0.0, total - card)
             cash = 0 if pm == "transfer" else min(rest, max(0.0, float(d.get("cash_part") or 0))) if pm == "mixed" else rest
@@ -1135,7 +1137,6 @@ class Api:
                 cash = min(0.0, total - now_)
         if cash is not None:
             s.db.execute("UPDATE invoices SET cash_in=? WHERE id=?", (round(cash, 2), inv["id"]))
-            s.db.commit()
 
     # ---- the shop's own folder of electronic invoices (every one, kept on this computer; the server keeps 60 days)
     def _invoice_dir(self):

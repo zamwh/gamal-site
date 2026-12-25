@@ -961,7 +961,7 @@ class Store:
 
     def _create_sale(self, uid, items, customer_name="", customer_phone="", adjust_amount=0,
                     adjust_reason="", deposit=0, pay_method=None, synced=False, trade_in=None, pay_currency=None,
-                    exchange=None, exchange_ok=False, pay_foreign=None):
+                    exchange=None, exchange_ok=False, pay_foreign=None, settle=None):
         """synced: a sale already made in the shop program, sent by its sync. It happened: its own prices, making and deposit are
         recorded as they were (the shop already applied the rules and the manager's approvals)."""
         """items: [{"code": str, "gram_price": optional, "making": optional lower making}]
@@ -1176,6 +1176,8 @@ class Store:
             self.log(uid, "invoice_adjust", "invoice", inv_id,
                      {"amount": adjust_amount, "reason": adjust_reason})
         self.log(uid, "sale", "invoice", inv_id, {"number": number, "total": total})
+        if settle:       # how it is paid (drawer, gift card, debt): saved together with the sale, or a refusal here undoes all of it
+            settle({"id": inv_id, "number": number, "total": total, "user_id": uid, "customer_name": customer_name, "customer_phone": customer_phone})
         self.db.commit()
         for c in codes:                          # a website order still waiting for this piece: the counter came first
             sold = self.one("SELECT id FROM pieces WHERE code=?", (c,))
@@ -1259,9 +1261,19 @@ class Store:
                     raise GoldError("تغيير سعر ذهب العميل لصاحب المحل أو المدير")
                 if gp > self.gram_price(k, "sell"):
                     raise GoldError("سعر ذهب العميل ما يزيد عن سعر البيع اليوم")
+                self._check_buy_price(gp, base)
             out.append({"karat": k, "weight": w, "base_gram_price": base, "gram_price": round(gp, 2), "line_total": round(w * gp),
                         "note": str(t.get("note") or "")[:80]})
         return out
+
+    BUY_RANGE = 5000        # rials a gram, above or below today's buying price (the owner's rule, Dec 2026; setting "buy_price_range")
+
+    def _check_buy_price(self, gp, base):
+        """Used gold is bought near today's buying price, whoever is at the till: an extra zero or a minus never goes through."""
+        rng = float(self.setting("buy_price_range", self.BUY_RANGE) or self.BUY_RANGE)
+        if not (gp > 0 and abs(gp - base) <= rng + .5):
+            raise GoldError(f"سعر الجرام لازم يكون بين {max(1, base - rng):,.0f} و {base + rng:,.0f} (سعر الشراء اليوم {base:,.0f}). "
+                            "إذا السعر تغيّر، حدّث سعر اليوم أول")
 
     def create_purchase(self, uid, items, customer_name, customer_phone="", customer_id_note=""):
         """Buy used gold. items: [{"type","karat","weight","gram_price", "as_scrap": bool}]"""
@@ -1276,10 +1288,11 @@ class Store:
         subtotal, rows = 0, []
         for it in items:
             k, w = int(it["karat"]), float(it["weight"])
-            if k not in KARATS or w <= 0:
+            if k not in KARATS or not 0 < w <= 5000:
                 raise GoldError("بيانات القطعة غير صحيحة")
             base = self.gram_price(k, "buy")
             gp = float(it.get("gram_price") or base)
+            self._check_buy_price(gp, base)
             line = round(w * gp)
             subtotal += line
             rows.append((it, k, w, base, gp, line))
