@@ -29,6 +29,7 @@ SITE = os.path.join(SITE_DIR, "index.html")
 MAX_BODY = 20_000
 MAX_UPLOAD = 4_500_000          # receipt image as base64 JSON
 MAX_SYNC = 12_000_000           # a branch sending new pieces with their three photos
+MAX_PIECE = 400_000             # a piece of the shop computer's own copy (shop_backup.py)
 MAX_VOICE = 1_500_000           # one recorded sentence (up to ~25 s) as base64 JSON
 STATIC = re.compile(r"/(img|fonts|js|css)/([A-Za-z0-9_.-]+\.(png|jpg|jpeg|webp|woff2|js|css|svg))")
 CTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "woff2": "font/woff2",
@@ -703,6 +704,7 @@ document.getElementById('wa').onclick=openWA;
                 path = urllib.parse.urlparse(self.path).path
                 ip = self._ip()
                 limit = (MAX_SYNC if path == "/api/pos/sync" else
+                         MAX_PIECE if path == "/api/pos/backup" else
                          MAX_UPLOAD if path in ("/api/request", "/api/admin/photo") else
                          MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name", "/api/pos/ai") else MAX_BODY)
                 try:
@@ -833,6 +835,14 @@ document.getElementById('wa').onclick=openWA;
                             return self._send(403, {"error": str(e)})
                         except (ValueError, OSError) as e:
                             return self._send(404, {"error": str(e)})
+                    if path == "/api/pos/backup":        # the shop computer's own book, on its way to the owner's Telegram
+                        if server.limited(ip, "upd"):
+                            return self._send(429, {"error": "too many requests"})
+                        import shop_backup
+                        try:
+                            return self._send(200, shop_backup.receive(app, data), cache="no-store")
+                        except GoldError as e:
+                            return self._send(400, {"error": str(e)})
                     if path in ("/api/pos/pair", "/api/pos/pair_status"):     # a new install asks to be linked; the owner taps in Telegram
                         if server.limited(ip, "api") or (path == "/api/pos/pair" and server.limited(ip, "pair")):
                             return self._send(429, {"error": "too many requests"})

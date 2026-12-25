@@ -51,6 +51,10 @@ class App:
                 import sync_client
                 self._sync = sync_client.Worker(self)
                 self._sync.start()
+            if not getattr(self, "_bak", None):       # this computer's own book to the owner's Telegram
+                import shop_backup
+                self._bak = shop_backup.Sender(self)
+                self._bak.start()
             if not getattr(self, "_upd", None):       # the program updates itself from the server (only when started by the launcher)
                 try:
                     import pos_update
@@ -685,7 +689,33 @@ class Api:
         r = self._run(f)
         if not r.get("ok"):
             return r
-        return self._opsu("close_shift", counted, note)
+        r = self._opsu("close_shift", counted, note)
+        if r.get("ok"):
+            self._ask_backup()
+        return r
+
+    def _ask_backup(self):
+        """This computer's copy to the owner's Telegram, in the background. Never in the way of what was just done."""
+        try:
+            import shop_backup
+            with self._app.lock:
+                shop_backup.ask(self._s)
+            b = getattr(self._app, "_bak", None)
+            if b:
+                b.poke()
+        except Exception as e:
+            self._print_log("backup ask: %r" % e)
+
+    def backup_send(self):
+        r = self._run(self._need_login)
+        if r.get("ok"):
+            self._ask_backup()
+            return {"ok": True, "data": True}
+        return r
+
+    def backup_status(self):
+        import shop_backup
+        return self._run(lambda: shop_backup.status(self._s))
 
     def shifts(self):
         return self._ops("shifts")

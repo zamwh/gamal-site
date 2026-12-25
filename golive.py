@@ -23,7 +23,7 @@ SKIP = {"secret", "pos_keys", "pos_pairs", "pos_prefixes_used", "pos_last_sync",
         "pair", "sync", "invoice_seq", "piece_seq", "res_seq", "web_holds", "restock", "piece_interest", "notice_outbox",
         "notice_sha", "notice_seen", "closed_day", "owner_report_due", "owner_report_day", "last_backup_date", "demo_reset_n",
         "demo_clean_v1", "wa_invoice_pending", "wa_invoice_queue", "wa_alarms", "wa_hold", "wa_last_hook", "wa_cap_noted",
-        "wa_warn80", "wa_trouble", "guard_state", "guard_pulse", "guard_probe", "guard_last", "guard_upd_seen", "price_ask_day",
+        "wa_warn80", "wa_trouble", "guard_state", "shop_backup", "shop_backup_seen", "guard_pulse", "guard_probe", "guard_last", "guard_upd_seen", "price_ask_day",
         "price_post_last", "ai_cap_alert", "dues_summary_day", "pw_codes", "admin_pw_arg", "tech_cost", "code_prefix",
         "invoice_dir", "devices", "single_branch", "live_codes", "live_fail", "live_asks", "live_notes"}
 
