@@ -616,11 +616,11 @@ document.getElementById('wa').onclick=openWA;
                         site_on = True
                         try:
                             with app.lock:
-                                lk = dict(app.store.setting("links", {}) or {})
+                                lk = server._links(app.store)
                                 site_on = core.features(app.store).get("contact_site", True)
                         except Exception:
                             lk = {}
-                        lk = {k: str(v) for k, v in lk.items() if k in ("whatsapp", "wa_channel", "facebook", "tiktok", "instagram", "gmaps")}
+                        lk = {k: str(v) for k, v in lk.items() if k in ("whatsapp", "wa_channel", "telegram", "facebook", "tiktok", "instagram", "gmaps")}
                         if site_on:                        # the owner shows or hides the website button (Telegram «🧩 الميزات»)
                             lk["site"] = "https://" + core.SITE_DOMAINS[0]
                         html = html.replace(b"__LINKS__", json.dumps(lk).replace("</", "<\\/").encode())
