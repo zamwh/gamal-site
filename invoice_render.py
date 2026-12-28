@@ -168,7 +168,7 @@ class _Page:
         S = self.img.width / 1240.0
         self.d.rectangle([18 * S, 264 * S, 107 * S, 298 * S], fill=(255, 255, 255))        # the design's own «المحترم», far on the left
         x1 = 1096.0
-        if who:                                          # «استلمنا من:» in the place of «مباع للأخ:»
+        if who:                                          # «مباع للأخ/ت:», «استلمنا من:»… in the place of the design's own «مباع للأخ:»
             self.d.rectangle([1108 * S, 262 * S, 1220 * S, 298 * S], fill=(255, 255, 255))
             x1 = min(x1, 1217 - self.word(who, 1217, 289, .95) - 16)
         name, px, room = str(name or "").strip(), 21.0, x1 - 546
@@ -250,7 +250,7 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
             pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")        # level with «التاريخ:» and «الساعة:» on the design
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
             ph = str(inv.get("customer_phone") or "").strip()
-            pg.party(inv.get("customer_name"), "" if e else ph)         # his phone on the paper, not on the link
+            pg.party(inv.get("customer_name"), "" if e else ph, "", "mubaa")         # his phone on the paper, not on the link
             nx = pg.text(str(inv.get("number") or "") + (" (%d/%d)" % (ci + 1, len(chunks)) if len(chunks) > 1 else ""), 40, 146, 96, 110, 10.5, "right")
             pg.barcode(str(inv.get("scan") or inv.get("number") or ""), (nx[0] + nx[1]) / 2 if nx else 120, 110.2, 123.2, centre=True)    # under the number
             for r, it in enumerate(chunk):
