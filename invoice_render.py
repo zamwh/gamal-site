@@ -163,7 +163,7 @@ class _Page:
         self.word(key, 620 + self.word(key, 0, 0, k, True) / 2, 232, k, fill=(26, 26, 26))
 
     def party(self, name, phone="", id_no="", who=None):
-        """The line of the name (Dec 2026): the name has the whole line; «المحترم» always in the same place, whatever its length;
+        """The line of the name (Dec 2026): the name has the whole line; «المحترم/ة» always in the same place, whatever its length;
         «الجوال:» and his number (and «الهوية:») at the end of the page, under the number and its barcode."""
         S = self.img.width / 1240.0
         self.d.rectangle([18 * S, 264 * S, 107 * S, 298 * S], fill=(255, 255, 255))        # the design's own «المحترم», far on the left
