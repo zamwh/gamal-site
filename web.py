@@ -430,7 +430,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 h = self.headers.get("Host", "")
                 # the shop's own address (or one the owner added in Telegram) is the only one ever believed; any other Host header changes nothing
                 hn = h.split(":")[0].strip().lower()
-                if hn and "https://" + hn != app.public_url and "trycloudflare" not in hn:
+                if hn and "https://" + hn != getattr(app, "public_url", "") and "trycloudflare" not in hn:
                     try:
                         import tg_channel
                         with app.lock:

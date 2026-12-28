@@ -34,6 +34,7 @@ class App:
     def __init__(self):
         self.lock = threading.RLock()
         self.server = None
+        self.public_url = ""         # web.py asks for it on every page; only the website's server has one
         self.base_logo = os.path.join(BASE, "site", "img", "logo_night.png")
         self.load(read_mode())
 
