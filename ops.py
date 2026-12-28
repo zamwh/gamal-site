@@ -53,7 +53,7 @@ def _norm_phone(p):
 
 
 # ---------------- notifications
-OUTBOX_KINDS = ("stocktake", "closeday", "shift", "restock", "count_alert")
+OUTBOX_KINDS = ("stocktake", "closeday", "shift", "restock", "count_alert", "till")
 
 
 def notify(s, kind, title, body="", ref=None):

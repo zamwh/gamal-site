@@ -651,7 +651,10 @@ class Worker(threading.Thread):
         while True:
             try:
                 import pos_update
-                if pos_update.launcher_version():                 # an installed program links itself (with the owner's tap)
+                import till_link
+                with self.app.lock:
+                    new = till_link.undecided(self.app.store)     # maybe a second laptop: it must not ask the owner to link it to the site
+                if pos_update.launcher_version() and not new:     # an installed program links itself (with the owner's tap)
                     pair_round(self.app.store, lock=self.app.lock)
             except Exception:
                 pass

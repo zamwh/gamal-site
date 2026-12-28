@@ -310,6 +310,7 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
 .tchip{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:13px;background:var(--glass2);border:1px solid var(--brd);font-size:13.5px;white-space:nowrap}
 .tchip.mut{color:var(--mut)}
 body.one .brx{display:none!important}
+body.till2 .mainonly{display:none!important}
 #ticker .chip{padding:7px 12px;font-size:13.5px;border-radius:13px;flex:none}
 #ticker{min-width:0;flex:0 1 auto!important;flex-wrap:wrap;height:36px;overflow:hidden;align-content:flex-start}
 .top{min-width:0}
@@ -756,6 +757,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
         <button type="button" class="go" onclick="doLogin()" aria-label="دخول"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
       </div>
       <p style="margin-top:10px"><a href="#" onclick="event.preventDefault();forgotPw()" style="color:var(--gold,#c9a227);font-size:14px">نسيت كلمة السر؟</a><span class="mut" style="margin:0 8px">·</span><a href="#" id="updBtn" onclick="event.preventDefault();updNow()" style="color:var(--gold,#c9a227);font-size:14px">⟳ إحضار التحديثات الآن</a></p>
+      <p id="tlJoinP" style="margin-top:8px;display:none"><a href="#" onclick="event.preventDefault();tlJoin()" style="color:var(--gold,#c9a227);font-size:14px">هذا لابتوب ثاني؟ اربطه بالرئيسي</a></p>
       <p class="mut" id="updSt" style="font-size:13px;margin-top:4px"></p>
       <p class="mut" id="demoHint" style="font-size:13px;margin-top:14px"></p>
     </div>
@@ -983,6 +985,8 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
             <p class="mut" id="invOther" style="font-size:13px;margin-top:12px">الطابعة المستخدمة هي طابعة الفواتير في «الأجهزة والملصقات»، أو الافتراضية في ويندوز.</p>
           </div>
           <div class="sp-p" data-p="devices">
+            <div class="mainonly" style="margin-bottom:22px"><h2>اللابتوب الثاني</h2><p class="mut sub">لابتوب ثاني يبيع من نفس نقطة البيع: نفس المخزون والدرج والوردية وأرقام الفواتير. الطباعة تطلع من الطابعات الموصولة بهذا اللابتوب.</p>
+              <div id="tlBox"></div><button class="btn gold" onclick="tlPair()">اربط لابتوب ثاني</button></div>
             <h2>الأجهزة: الطابعات والقارئات</h2><p class="mut sub">وصّل الجهاز بالكمبيوتر والبرنامج يتعرّف عليه، يثبّت تعريفه لو يحتاج، ويضبط الطابعة والورق لحاله.</p>
             <div class="row" style="flex-wrap:wrap;margin-bottom:8px"><button class="btn gold" onclick="devScan()">افحص الأجهزة الآن</button><button class="btn" id="devInst" onclick="devInstall()" style="display:none">ثبّت التعريفات الناقصة</button><label class="row" style="margin:0;color:var(--txt)"><input type="checkbox" id="devAuto" style="width:auto" onchange="api('devices_auto',this.checked)"> تثبيت وضبط تلقائي عند توصيل أي جهاز</label></div>
             <table id="devT" style="margin-bottom:8px"></table><div id="devNote" class="mut" style="font-size:13px;margin-bottom:14px"></div>
@@ -1108,6 +1112,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 
 
 <div class="modal-bg" id="mbg" onclick="if(event.target===this&&!_must)closeModal()"><div class="modal glass" id="modal"></div></div>
+<div id="tlOff" class="modal-bg" style="z-index:200"><div class="modal glass" style="text-align:center;max-width:560px" id="tlOffB"></div></div>
 <div id="toast" class="glass"></div>
 <div id="print"></div>
 
@@ -1115,19 +1120,23 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
 /* Dec 2026: the screen's settings live in the program's database too (the window forgets them when it closes):
    every change is written there, and on start they come back from there */
 const PREF_KEYS=['gm_fcsnd','gm_inv','gm_label','gm_paper','gm_autoprint','gm_a5','theme'];
+/* a second laptop (till_link.py): what belongs to this laptop itself (its window, readers, microphone) is called here, all the rest runs on the
+   main one. On the main laptop nothing changes */
+const T2=window.TILL2||null,PYA=new Proxy({},{get:(_,m)=>(...a)=>T2&&!T2.local.includes(m)?window.pywebview.api.tl_call(m,a):window.pywebview.api[m](...a)});
 const _lsSet=Storage.prototype.setItem;let PREF_Q={};
-function prefFlush(){try{if(window.pywebview&&window.pywebview.api&&window.pywebview.api.ui_pref_set){const q=PREF_Q;PREF_Q={};for(const x in q)window.pywebview.api.ui_pref_set(x,q[x])}}catch(e){}}
+function prefFlush(){try{if(window.pywebview&&window.pywebview.api&&window.pywebview.api.ui_pref_set){const q=PREF_Q;PREF_Q={};for(const x in q)PYA.ui_pref_set(x,q[x])}}catch(e){}}
 function prefPush(k,v){PREF_Q[k]=v;prefFlush()}
 Storage.prototype.setItem=function(k,v){_lsSet.call(this,k,v);if(this===window.localStorage&&PREF_KEYS.includes(k))prefPush(k,String(v))};
-async function prefsLoad(){try{const r=await window.pywebview.api.ui_prefs();const d=(r&&r.ok&&r.data)||{};
+async function prefsLoad(){try{const r=await PYA.ui_prefs();const d=(r&&r.ok&&r.data)||{};
     for(const k of PREF_KEYS){if(typeof d[k]==='string'){if(localStorage.getItem(k)!==d[k])_lsSet.call(localStorage,k,d[k])}else{const v=localStorage.getItem(k);if(v!==null)prefPush(k,v)}}
     prefFlush();
   }catch(e){}
   try{PRINT_SIZE=localStorage.getItem('gm_paper')||'a5';AUTO_PRINT=localStorage.getItem('gm_autoprint')!=='0';applyTheme()}catch(e){}}
 /* «حفظ»: everything written again and read back from the database, so «انحفظت» is only said when it really is */
-async function prefsSave(){try{for(const k of PREF_KEYS){const v=localStorage.getItem(k);if(v===null)continue;const r=await window.pywebview.api.ui_pref_set(k,v);if(!r||!r.ok)throw 0}
+async function prefsSave(){try{for(const k of PREF_KEYS){const v=localStorage.getItem(k);if(v===null)continue;const r=await PYA.ui_pref_set(k,v);if(!r||!r.ok)throw 0}
     toast('انحفظت الإعدادات، وتبقى حتى لو انقفل البرنامج');return true}catch(e){toast('ما انحفظت الإعدادات، جرّب مرة ثانية',true);return false}}
 
+let TLV='',TLast='';      /* the shop's state word while two laptops work together ('' = one laptop) */
 let INFO=null, USER=null, BR=[], CART=[], ONE=true;
 const BC=h=>ONE?'':h;   /* a branch column, shown only when the shop runs several branches */
 function oneMode(){ONE=BR.length<=1;document.body.classList.toggle('one',ONE)}
@@ -1140,15 +1149,17 @@ const UPD_MSG={up_to_date:'البرنامج على آخر نسخة ✓',ready:'�
   bad_release:'النسخة الجديدة ما اشتغلت على هذا الجهاز من قبل، فبقي على النسخة الحالية.',error:'تعذّر الاتصال بالسيرفر. تأكد من الإنترنت وجرّب بعد شوي.'};
 async function updNow(){const b=$('updBtn'),s=$('updSt');if(!b||b.dataset.busy)return;b.dataset.busy=1;b.style.opacity=.5;
   s.textContent='جاري البحث عن تحديث… إذا فيه تحديث ينزل الآن، انتظر شوي.';let d={res:'error'};
-  try{const r=await window.pywebview.api.update_now();if(r&&r.ok)d=r.data}catch(e){}
+  try{const r=await PYA.update_now();if(r&&r.ok)d=r.data}catch(e){}
   s.textContent=(UPD_MSG[d.res]||UPD_MSG.error)+(d.r&&d.res!=='ready'&&d.res!=='installer_ready'?' (النسخة '+d.r+')':'');
   if(d.res!=='ready'&&d.res!=='installer_ready'){delete b.dataset.busy;b.style.opacity=''}}
 /* what saves money, a record or paper is done once: the same call again while the first is on its way, or right after it (a nervous
    double press), is dropped without a word. The same thing on purpose, a moment later, goes through. */
 const ONCE=new Set('create_sale create_purchase debt_pay card_issue card_topup card_adjust save_customer save_supplier supplier_tx add_piece create_set create_user shift_open shift_close close_day stocktake_start stocktake_close confirm_reservation close_reservation void_invoice restock_done set_prices set_piece_status transfer_piece print_label print_invoice sheet_print sheet_save backup_now web_order_act live_ask live_enter'.split(' ')),_FLY={};
 async function api(m,...a){const k=ONCE.has(m)?m+JSON.stringify(a):'';if(k&&_FLY[k]>Date.now())throw 'twice';if(k)_FLY[k]=Infinity;
-  let r;try{r=await window.pywebview.api[m](...a)}catch(e){delete _FLY[k];throw e}
+  if(m==='create_sale'&&TLV&&INFO.prices)a[0]={...a[0],seen:INFO.prices.k21_sell};
+  let r;try{r=await PYA[m](...a)}catch(e){delete _FLY[k];throw e}
   if(k){if(r.ok)_FLY[k]=Date.now()+1200;else delete _FLY[k]}
+  if(T2&&k)TLast=r.ok?'آخر عملية قبل الانقطاع انحفظت'+(r.data&&r.data.number?' ('+r.data.number+')':'')+'.':r.gone?r.error+'.':'';
   if(!r.ok){toast(r.error,true);throw r.error}return r.data}
 function toast(t,bad){const e=$('toast');e.textContent=t;e.style.display='block';e.style.borderColor=bad?'var(--bad)':'var(--gold)';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3800)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -1167,7 +1178,7 @@ const ROLE_ICON={
  accountant:'<svg viewBox="0 0 32 32"><path d="M7 4.5h15a3 3 0 0 1 3 3v20H10a3 3 0 0 1-3-3z"/><path d="M7 24.5a3 3 0 0 1 3-3h15"/><path d="M12 10h8M12 14h8M12 18h5"/></svg>',
  seller:'<svg viewBox="0 0 32 32"><path d="M16 3.5l3.4 2.4 4.1-.2 1.3 3.9 3.3 2.5-1.3 3.9 1.3 3.9-3.3 2.5-1.3 3.9-4.1-.2L16 28.5l-3.4-2.4-4.1.2-1.3-3.9-3.3-2.5 1.3-3.9-1.3-3.9 3.3-2.5 1.3-3.9 4.1.2z"/><path d="M11.5 16.2l3 3 6-6.4"/></svg>'};
 const AVC={owner:['#f9e3a6','#d9a743'],manager:['#f4e2c4','#c9a26a'],accountant:['#e8eef0','#a9bcc4'],seller:['#f3e7d4','#d4b892']};
-async function loadUserPick(){let L=[];try{const r=await window.pywebview.api.login_users();L=(r&&r.data)||[]}catch(e){}
+async function loadUserPick(){let L=[];try{const r=await PYA.login_users();L=(r&&r.data)||[]}catch(e){}
   const box=$('uPick');
   box.innerHTML=L.map(u=>`<button type="button" class="ua" role="option" data-u="${esc(u.username)}" data-n="${esc(u.name)}"><span class="ic">${ROLE_ICON[u.role]||ROLE_ICON.seller}</span><span class="nm">${esc(u.name)}</span><span class="rl">${ROLE_AR[u.role]||esc(u.role)}</span></button>`).join('');
   const sel=(n,focus=true)=>{$('lu').value=n;box.classList.add('has');[...box.children].forEach(b=>{const on=b.dataset.u===n;b.classList.toggle('on',on);b.classList.toggle('gold',on);b.setAttribute('aria-selected',on)});
@@ -1191,7 +1202,7 @@ async function doLogin(){if(!$('lp').value){const c=$('lgCap');if(c){c.classList
   if(!navigator.webdriver){$('login').classList.add('out');await new Promise(r=>setTimeout(r,450))}
   enter();$('login').classList.remove('out')}
 /* the window's own bar: minimize, maximize/restore, close */
-async function winDo(a){try{await window.pywebview.api.win(a)}catch(e){}}
+async function winDo(a){try{await PYA.win(a)}catch(e){}}
 /* the welcome: a neon star draws the logo (60 fps), it fills with gold and shines, then flies into its place on the login card.
    Once per program start; tests (webdriver) go straight to the login. */
 function welcome(){const login=$('login'),bar=$('wbar');
@@ -1219,7 +1230,7 @@ function welcome(){const login=$('login'),bar=$('wbar');
     setTimeout(()=>{lg.style.visibility='';sp.style.display='none';$('lp')&&$('uPick').querySelector('.on')&&$('lp').focus()},1150)};
   requestAnimationFrame(frame)}
 async function doSetup(){const br=[{name:'جمال المشرقي للذهب والمجوهرات',address:$('sb').value.trim()}];await api('setup_live',$('so').value,$('su').value,$('sp').value,br);toast('تم الإعداد، سجّل الدخول');boot()}
-async function toggleMode(inApp){if(INFO.mode==='demo')return liveAsk();if(!confirm('الانتقال لوضع التجربة؟'))return;await api('switch_mode','demo');location.reload()}
+async function toggleMode(inApp){if(INFO.mode==='demo'){if(!TLMay)return liveAsk();return modal(`<h2 style="text-align:center">الانتقال للوضع الحقيقي</h2><p class="mut" style="text-align:center">أي لابتوب هذا؟</p>${tlWhich('liveAsk()','يوصل المالك رمز في تليجرام')}<div class="row" style="margin-top:14px"><button class="btn" onclick="closeModal()">إلغاء</button></div>`)}if(!confirm('الانتقال لوضع التجربة؟'))return;await api('switch_mode','demo');location.reload()}
 /* the real mode: a 6-digit code goes to the owner's Telegram and is typed here; one computer only, the others stay on the trial */
 const liveBox=h=>modal(`<div style="max-width:560px;margin:0 auto">${h}</div>`);
 async function liveAsk(){liveBox('<h2>الانتقال للوضع الحقيقي</h2><p style="font-size:18px;margin:14px 0">لحظة، نكلم الموقع…</p>');
@@ -1231,7 +1242,7 @@ async function liveAsk(){liveBox('<h2>الانتقال للوضع الحقيقي
   <div class="row" style="margin-top:16px"><button class="btn gold" id="lvGo" onclick="liveEnter()">تأكيد وانتقال</button><button class="btn" onclick="liveAsk()">أرسل رمز جديد</button><span class="sp"></span><button class="btn" onclick="closeModal()">إلغاء</button></div>`);$('lvC').focus()}
 async function liveEnter(){const c=digitsOf($('lvC').value),b=$('lvGo');if(c.length!==6){$('lvC').focus();return toast('الرمز 6 أرقام',true)}if(b.disabled)return;b.disabled=true;b.textContent='جاري الانتقال…';
   try{const r=await api('live_enter',c);if(r.status==='on')return location.reload();liveLocked(r.msg)}catch(e){if($('lvC')){b.disabled=false;b.textContent='تأكيد وانتقال';$('lvC').value='';$('lvC').focus()}}}
-function liveLocked(m){liveBox(`<h2>هذا الجهاز للتجربة</h2><p style="font-size:20px;line-height:1.9;margin:12px 0">${esc(m)}</p><p class="mut">تقدر تجرّب كل شي هنا، والتحديثات توصلك مثل العادة.</p><div class="row" style="margin-top:16px"><button class="btn gold" onclick="closeModal()">تمام</button></div>`)}
+function liveLocked(m){liveBox(`<h2>هذا الجهاز للتجربة</h2><p style="font-size:20px;line-height:1.9;margin:12px 0">${esc(m)}</p><p class="mut">تقدر تجرّب كل شي هنا، والتحديثات توصلك مثل العادة.</p><div class="row" style="margin-top:16px">${TLMay?'<button class="btn gold" onclick="tlJoin()">اربطه كلابتوب ثاني يبيع معه</button>':''}<button class="btn ${TLMay?'':'gold'}" onclick="closeModal()">تمام</button></div>`)}
 async function doLogout(){await api('logout');location.reload()}
 
 function applyTheme(){const d=localStorage.getItem('theme')==='dark';document.documentElement.classList.toggle('dark',d);const lg='../assets/'+(d?'logo_cut_dark':'logo_cut')+'.png';['logoL','fillLogo'].forEach(i=>{if($(i))$(i).src=lg});const sh=$('shine');if(sh){sh.style.webkitMask=sh.style.mask='url('+lg+') center/100% 100% no-repeat'}}
@@ -1261,7 +1272,7 @@ async function enter(){winDo('maxon');$('login').style.display='none';$('appv').
   ticker();syncChip();setInterval(syncChip,20000);go('sale')}
 function ticker(){const p=INFO.prices;if(!p){$('ticker').innerHTML='<div class="chip bad-t" onclick="go(\'prices\')" style="cursor:pointer">أدخل سعر الذهب لليوم</div>';return}
   $('ticker').innerHTML=`<div class="chip"><span class="k">عيار 21</span>بيع <b class="s">${fmt(p.k21_sell)}</b> · شراء <b>${fmt(p.k21_buy)}</b></div><div class="chip"><span class="k">الجنيه</span><b class="s">${fmt(p.pound_sell)}</b></div>`}
-async function syncChip(){try{const r=await window.pywebview.api.sync_status();if(!r.ok)return;const st=r.data;const q=st.queued_sales+st.queued_pieces;
+async function syncChip(){try{const r=await PYA.sync_status();if(!r.ok)return;const st=r.data;const q=st.queued_sales+st.queued_pieces;
   $('syncChip').innerHTML=!st.linked?(st.pair==='pending'?'<span class="dot w"></span>ينتظر موافقتك في تليجرام':st.pair==='rejected'?'<span class="dot off"></span>رُفض الربط':st.pair==='trial'?'<span class="dot off"></span>جهاز تجربة: ما ينربط بالموقع الحقيقي':'<span class="dot off"></span>غير مربوط بالموقع'):st.refused?`<span class="dot off"></span>${INFO.mode==='demo'?'جهاز تجربة: الموقع صار على الحقيقي':'الموقع الحقيقي ما يستقبل من هذا الجهاز الحين'}`:q?`<span class="dot w"></span>بانتظار الإرسال: ${q}`:st.last_error&&!st.last_ok?'<span class="dot w"></span>بدون نت · البيع شغال':'<span class="dot"></span>متصل بالموقع';
   const b=await backupSt();if(b&&b.late){$('syncChip').innerHTML='<span class="dot off"></span>النسخة الاحتياطية متأخرة';$('syncChip').title='افتح الإعدادات ثم النسخ الاحتياطي'}else $('syncChip').title=''}catch(e){}}
 function go(v){document.querySelectorAll('.view').forEach(e=>e.classList.remove('on'));$('v-'+v).classList.add('on');document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
@@ -1611,12 +1622,12 @@ function woBig(b){const s=b.querySelector('img').src;if(!s)return;const d=docume
 function woAsk(b,act){const r=b.closest('[data-n]');r.dataset.h=r.innerHTML;r.innerHTML=`<b style="flex:1 1 100%">${act==='ok'?'شفت المبلغ في الحساب نفسه، مو في الصورة؟':'ينلغي الطلب، وما يقدر يطلب من الموقع مرة ثانية. متأكد؟'}</b><button class="btn ${act==='ok'?'gold':'red'}" onclick="woDo(this,'${act}')">${act==='ok'?'نعم، وصل المبلغ':'نعم، احظره'}</button><button class="btn" onclick="const r=this.closest('[data-n]');r.innerHTML=r.dataset.h">رجوع</button>`}
 async function woDo(b,act){const r=b.closest('[data-n]'),n=r.dataset.n;r.querySelectorAll('button').forEach(x=>x.disabled=true);
   try{const x=await api('web_order_act',n,act);toast(x.msg);const c=$('wo-'+n);if(c){c.classList.add('gone');c.querySelector('.row[data-n]').innerHTML='<b>'+esc(x.msg)+'</b>'}if(_must)woLeft();else loadRes()}catch(e){r.querySelectorAll('button').forEach(x=>x.disabled=false)}}
-async function woList(){const box=$('woBox');let L=[];try{const r=await window.pywebview.api.web_orders(false);L=r.ok?r.data:null}catch(e){L=null}
+async function woList(){const box=$('woBox');let L=[];try{const r=await PYA.web_orders(false);L=r.ok?r.data:null}catch(e){L=null}
   if(!L||!L.length){box.innerHTML='';return}
   box.innerHTML=`<div class="glass card"><h3>طلبات الموقع بانتظار المراجعة (${L.length})</h3><p class="mut">القطع باقية للبيع لين تأكد إن المبلغ وصل، إلا اللي مكتوب عليها «محجوزة».</p>${L.map(woCard).join('')}</div>`;woPics(box)}
 /* the shift opened: last night's orders come first. Without internet they come by themselves when it is back. */
 let _nightT=0;
-async function nightReview(){clearTimeout(_nightT);let r=null;try{r=await window.pywebview.api.web_orders(true)}catch(e){}
+async function nightReview(){clearTimeout(_nightT);let r=null;try{r=await PYA.web_orders(true)}catch(e){}
   if(!r||!r.ok){if(r&&String(r.error||'').includes('مو مربوط'))return;_nightT=setTimeout(nightReview,60000);return}
   if(!r.data.length)return;if($('mbg').style.display==='flex'){_nightT=setTimeout(nightReview,3000);return}
   modal(`<div><h2>راجع حجوزات الليل (${r.data.length})</h2><p class="mut" style="font-size:16px">${woMay()?'تأكد في حسابكم إن المبلغ وصل قبل ما تضغط «تأكيد». اللي ما تراجعه ينفك حجزه.':'يراجعها المالك أو المحاسب. أول ما تقفل الشاشة يوصل المالك تذكير.'}</p>
@@ -1624,7 +1635,7 @@ async function nightReview(){clearTimeout(_nightT);let r=null;try{r=await window
 const woOpen=()=>$('modal').querySelectorAll('.wo:not(.gone)').length;
 function woLeft(){if(!woOpen())$('woEnd').innerHTML='<span class="sp"></span><button class="btn gold" onclick="closeModal()">تمام، خلصت</button>'}
 async function nightClose(sure){const n=woOpen();if(n&&woMay()&&!sure){$('woEnd').innerHTML=`<b style="flex:1 1 100%">باقي ${n} ما راجعتها: ينفك حجزها وترجع القطع للبيع. متأكد؟</b><button class="btn gold" onclick="nightClose(true)">نعم، أغلق</button><button class="btn" onclick="$('woEnd').innerHTML='<span class=&quot;sp&quot;></span><button class=&quot;btn&quot; onclick=&quot;nightClose()&quot;>إغلاق</button>'">أكمل المراجعة</button>`;return}
-  closeModal();if(n)try{await window.pywebview.api.web_order_act('','close')}catch(e){}}
+  closeModal();if(n)try{await PYA.web_order_act('','close')}catch(e){}}
 /* reservations */
 async function loadRes(){woList();const rows=await api('reservations');const can=['owner','accountant'].includes(USER.role);
   $('resT').innerHTML='<tr><th>رقم الحجز</th><th>القطعة</th><th>الزبون</th><th>السعر وقت الطلب</th><th>العربون</th><th>الحالة</th><th>ينتهي</th><th></th></tr>'+rows.map(r=>`<tr><td>${r.number}</td><td>${esc(r.type)} <span class="mut">${r.code}</span>${BC('<div class="mut" style="font-size:12px">'+esc(r.branch_name)+'</div>')}</td><td>${esc(r.customer_name)}<div class="mut">${esc(r.customer_phone)}</div></td><td>${fmt(r.quoted_price)}</td><td class="gold-t">${fmt(r.deposit)}</td><td><span class="pill ${r.status}">${ST[r.status]}</span></td><td class="mut">${esc(r.expires_at||'')}</td><td>${r.status==='pending'&&can?`<button class="btn sm gold" onclick="if(confirm('تأكدت إن العربون وصل فعلاً؟'))api('confirm_reservation','${r.number}').then(loadRes)">تأكيد وصول العربون</button> `:''}${r.status==='active'?`<button class="btn sm" onclick="api('close_reservation','${r.number}','extended','').then(loadRes)">تمديد</button> `:''}${['pending','active'].includes(r.status)?`<button class="btn sm red" onclick="const n=prompt('سبب الإلغاء');if(n!==null)api('close_reservation','${r.number}','cancelled',n).then(loadRes)">إلغاء</button>`:''}</td></tr>`).join('')}
@@ -1652,7 +1663,7 @@ function invHTML(inv){const sale=inv.kind==='sale',s=inv.shop||{};const disc=(in
   ${sale?'<div class="ipol">البيع نهائي، ولا يوجد إرجاع أو استبدال بعد الشراء. الضمان: العيار والوزن المذكوران في هذه الفاتورة.</div>':''}
   <div class="isig"><div>توقيع ${sale?'العميل':'البائع'}<span></span></div><div>توقيع الموظف<span></span></div></div>
   ${inv.status==='void'?'<div class="ivoid">ملغاة</div>':''}</div>`}
-async function doPrint(){try{const ok=await window.pywebview.api.print_silent(PRINT_SIZE);if(ok&&ok.ok&&ok.data)return true}catch(e){}window.print();return false}
+async function doPrint(){try{const ok=await PYA.print_silent(PRINT_SIZE);if(ok&&ok.ok&&ok.data)return true}catch(e){}window.print();return false}
 function waLink(inv){let ph=String(inv.customer_phone||'').replace(/[^0-9]/g,'');if(!ph)return '';if(ph.startsWith('00'))ph=ph.slice(2);else if(ph.startsWith('0'))ph='967'+ph.slice(1);else if(ph.length===9)ph='967'+ph;
   const s=inv.shop||{},L=[`${s.name||'جمال المشرقي للذهب والمجوهرات'}`,...((inv.storefront||{}).address?[inv.storefront.address]:[]),`${inv.kind==='sale'?'فاتورة بيع':'سند شراء'} رقم ${inv.number}`,`التاريخ: ${inv.created_at}`,''];
   inv.items.forEach(i=>L.push(`• ${i.description}${i.code?' ('+i.code+')':''} — عيار ${i.karat} — ${(+i.weight).toFixed(2)} جم — ${fmt(i.line_total)} ريال`));
@@ -1665,7 +1676,7 @@ const inkTxt=v=>(v=Math.round(+v||0))?(v<0?'أفتح '+(-v)+'٪':'أغمق '+v+'
 function invGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_inv')||'{}')}catch(e){}return Object.assign({},INV_DEF,o)}
 function invOptsShow(){const a5=PRINT_SIZE==='a5';if($('invOpts'))$('invOpts').style.display=a5?'':'none';if($('invOther'))$('invOther').style.display=a5?'none':''}
 function invOptsLoad(){if(!$('ivCp'))return;const o=invGet(),l=lbGet();$('ivPr').value=l.doc||'';$('ivCp').value=o.copies;$('ivCl').value=String(o.color);invAdjShow(o);invOptsShow();
-  try{window.pywebview.api.list_printers().then(r=>{if(r&&r.ok)$('prnList2').innerHTML=(r.data||[]).filter(x=>!x.virtual).map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('')})}catch(e){}}
+  try{PYA.list_printers().then(r=>{if(r&&r.ok)$('prnList2').innerHTML=(r.data||[]).filter(x=>!x.virtual).map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('')})}catch(e){}}
 function invAdjShow(o){$('ivSc').textContent=Math.round(o.scale)+'%';$('ivDxV').textContent=(o.dx>0?'يمين ':o.dx<0?'يسار ':'')+Math.abs(o.dx)+' مم';$('ivDyV').textContent=(o.dy>0?'تحت ':o.dy<0?'فوق ':'')+Math.abs(o.dy)+' مم';
   document.querySelectorAll('#ivMg span').forEach(x=>x.classList.toggle('on',+x.dataset.v===+o.margin));if($('ivInk'))$('ivInk').textContent=inkTxt(o.ink);invPrev()}
 function invPut(o){try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}invAdjShow(o)}
@@ -1673,7 +1684,7 @@ function invStep(k,d){const o=invGet();const lim={scale:[80,105],dx:[-10,10],dy:
 function invReset(){const o=invGet();Object.assign(o,{dx:0,dy:0,margin:3,scale:100,ink:0});invPut(o);toast('رجعت الإعدادات الافتراضية')}
 document.addEventListener('click',e=>{const m=e.target.closest('#ivMg span');if(!m)return;const o=invGet();o.margin=+m.dataset.v;invPut(o)});
 let _ivT=0;function invPrev(){clearTimeout(_ivT);_ivT=setTimeout(async()=>{if(!$('ivPrev')||!(window.pywebview&&window.pywebview.api))return;
-  try{const r=await window.pywebview.api.invoice_print_preview(invGet());if(r&&r.ok)$('ivPrev').src=r.data}catch(e){}},250)}
+  try{const r=await PYA.invoice_print_preview(invGet());if(r&&r.ok)$('ivPrev').src=r.data}catch(e){}},250)}
 function invOptsSave(){const o=invGet();o.copies=$('ivCp').value;o.color=$('ivCl').value;
   try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}const l=lbGet();l.doc=$('ivPr').value.trim();try{localStorage.setItem('gm_label',JSON.stringify(l))}catch(e){}toast('انحفظ')}
 function invStepDay(n){const v=$('iday').value||LDAY();const d=new Date(v+'T12:00:00');if($('iday').value)d.setDate(d.getDate()+n);
@@ -1681,7 +1692,7 @@ function invStepDay(n){const v=$('iday').value||LDAY();const d=new Date(v+'T12:0
 async function directInvoice(no){if(!(window.pywebview&&window.pywebview.api))return false;
   if(document.body.classList.contains('printing')){printFail('busy');return false}
   const o=invGet(),l=lbGet();document.body.classList.add('printing');let r;
-  try{const x=await window.pywebview.api.print_invoice(no,{pr:l.doc||'',copies:o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});r=x&&x.ok?x.data:'error'}
+  try{const x=await PYA.print_invoice(no,{pr:l.doc||'',copies:o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});r=x&&x.ok?x.data:'error'}
   catch(e){r='error'}finally{document.body.classList.remove('printing')}
   if(r===true)return true;if(r==='not_windows'){toast('الطباعة المباشرة تعمل على ويندوز فقط',true);return false}printFail(r);return false}
 async function invTestPrint(){const rows=await api('list_invoices','sale','','');if(!rows.length)return toast('ما فيه فواتير بيع للتجربة',true);
@@ -1694,7 +1705,7 @@ async function printInvoice(inv,auto){const sale=inv.kind==='sale';window._lastI
     <label class="row" style="color:var(--txt);margin:0"><input type="checkbox" ${AUTO_PRINT?'checked':''} style="width:auto" onchange="AUTO_PRINT=this.checked;try{localStorage.setItem('gm_autoprint',this.checked?'1':'0')}catch(e){}"> طباعة تلقائية بعد كل بيع</label>
   <button class="btn" onclick="closeModal()">إغلاق</button></div>
   ${PRINT_SIZE==='a5'?`<div class="invprev" style="background:#fff;padding:8px;border-radius:10px"><img id="invPv" alt="" style="display:block;width:100%;height:auto"></div>`:`<div class="invprev"><div>${$('print').innerHTML}</div></div>`}`);
-  if(PRINT_SIZE==='a5'){try{window.pywebview.api.invoice_png(inv.number).then(r=>{const im=$('invPv');if(im&&r&&r.ok)im.src=r.data})}catch(e){}}
+  if(PRINT_SIZE==='a5'){try{PYA.invoice_png(inv.number).then(r=>{const im=$('invPv');if(im&&r&&r.ok)im.src=r.data})}catch(e){}}
   if(auto&&AUTO_PRINT){$('prst').textContent='جاري الطباعة...';const ok=await doPrint();$('prst').textContent=ok?'انرسلت للطابعة تلقائياً':''}}
 async function printLabelOld(code){const l=await api('label',code);
   $('print').innerHTML=`<div class="label"><img class="qr" src="${l.qr}"><div style="flex:1"><b>${l.code}</b> · ع${l.karat}<br>${l.weight} جم · ${esc(l.type)}<br><img class="bc" src="${l.barcode}"></div></div>`;
@@ -1738,7 +1749,7 @@ function aiCtx(){const o=invGet();return {margin_mm:o.margin,size_percent:o.scal
 function aiAsk(t){$('aiIn').value=t;aiSend()}
 async function aiSend(){const t=$('aiIn').value.trim();if(!t||AI_BUSY)return;$('aiIn').value='';AI_BUSY=true;aiBubble('u',t);
   aiState('<span class="ai-dots"><i></i><i></i><i></i></span> لحظة…');
-  let r;try{r=await window.pywebview.api.assistant_ask(t,aiCtx())}catch(e){r={ok:false,error:'ما قدرت أوصل للمساعد'}}
+  let r;try{r=await PYA.assistant_ask(t,aiCtx())}catch(e){r={ok:false,error:'ما قدرت أوصل للمساعد'}}
   AI_BUSY=false;aiState('');
   if(!r||!r.ok){aiBubble('a',(r&&r.error)||'صار خطأ، جرّب مرة ثانية');return}
   const m=aiBubble('a',r.data.text||'');const box=document.createElement('div');box.className='ai-cards';m.after(box);
@@ -1799,7 +1810,7 @@ function aiCard(box,c){const el=document.createElement('div');el.className='ai-c
   else return;
   box.appendChild(el)}
 async function aiPrint(no,btn,copies){btn&&(btn.disabled=true);const o=invGet();let ok=false;
-  try{const x=await window.pywebview.api.print_invoice(no,{pr:lbGet().doc||'',copies:copies||o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});
+  try{const x=await PYA.print_invoice(no,{pr:lbGet().doc||'',copies:copies||o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});
     ok=x&&x.ok&&x.data===true;if(!ok)printFail(x&&x.ok?x.data:'error');else toast('انرسلت الفاتورة '+no+' للطابعة')}catch(e){}btn&&(btn.disabled=false);return ok}
 async function aiLabel(code,n,btn){btn&&(btn.disabled=true);const ok=await directLabel(code,n||1,lbGet());btn&&(btn.disabled=false);return ok}
 function aiOpen(v){const m={settings_invoice:'invoice',settings_devices:'devices',settings_users:'users',settings_backup:'backup',settings_shop:'shop',settings_look:'look',settings_link:'link',settings_alerts:'alerts'}[v];
@@ -1878,7 +1889,7 @@ async function delUser(id){if(!confirm('حذف هذا المستخدم نهائ�
 async function saveSettings(){try{await api('showcase_settings',{new_days:+$('nwD').value||0})}catch(e){}await api('save_settings',{shop:{phone:$('shPhone').value,address:$('shAddr').value},reservation:{hours:$('rH').value,deposit_pct:$('rD').value,free_cancel_hours:$('rF').value,noshow_deduct_pct:$('rN').value,noshow_min:$('rM').value,refund_days:$('rR').value},pound_weight:$('pw').value,min_scrap_margin:$('mm').value});toast('تم الحفظ')}
 async function saveAI(){await api('save_settings',{ai:{enabled:$('aiOn').checked,api_key:$('aiKey').value,model:$('aiModel').value.trim(),monthly_cap_usd:+$('aiCap').value}});toast('تم حفظ إعدادات المساعد');loadSettings()}
 async function addUser(){await api('create_user',{name:$('nuN').value,username:$('nuU').value,password:$('nuP').value,role:$('nuR').value,branch_id:$('nuB').value});['nuN','nuU','nuP'].forEach(i=>$(i).value='');toast('تمت الإضافة');loadSettings()}
-async function backupSt(){try{const r=await window.pywebview.api.backup_status();if(!r.ok)return null;const b=r.data,e=$('bkSt');
+async function backupSt(){try{const r=await PYA.backup_status();if(!r.ok)return null;const b=r.data,e=$('bkSt');
   if(e)e.innerHTML=(b.ok?'آخر نسخة وصلت تليجرام: <b>'+new Date(b.ok*1000).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'})+'</b>':'ما وصلت تليجرام نسخة للحين')+(b.err?`<br><span class="bad-t">${esc(b.err)}</span>`:b.wait?'<br><span class="mut">جاري الإرسال…</span>':'');return b}catch(e){return null}}
 async function backupSend(){await api('backup_send');toast('جاري إرسال النسخة لتليجرام المالك');for(const t of [1500,6000,15000,40000])setTimeout(backupSt,t)}
 async function backup(){const p=await api('backup_now');toast('تم الحفظ: '+p)}
@@ -1908,7 +1919,7 @@ enter=async function(){$('login').style.display='none';$('appv').style.display='
   const demo=INFO.mode==='demo';$('modeTop').innerHTML=demo?'<span class="badge demo">وضع التجربة</span>':'';
   BR=await api('branches');oneMode();
   $('whoName').textContent=USER.name;$('avatar').innerHTML=ROLE_ICON[USER.role]||ROLE_ICON.seller;$('whoRole').textContent=RL[USER.role]||'';
-  try{const r=await window.pywebview.api.features();FEAT=(r&&r.data)||{}}catch(e){FEAT={}}
+  try{const r=await PYA.features();FEAT=(r&&r.data)||{}}catch(e){FEAT={}}
   $('nav').innerHTML=navHTML();
   $('navAI').style.display=USER.role==='owner'&&FEAT.ai!==false?'':'none';applyFeat();
   if(window._aiUser!==USER.id){window._aiUser=USER.id;$('appv').classList.remove('ai-on');$('navAI').classList.remove('on');$('aiFeed').innerHTML='';api('assistant_reset').catch(()=>{})}
@@ -1932,7 +1943,7 @@ function applyFeat(){const off=k=>FEAT[k]===false;
   if($('wChip'))$('wChip').style.display=off('weight')?'none':'';if($('shiftChip'))$('shiftChip').style.display=off('shifts')?'none':'';
   let st=$('featCss');if(!st){st=document.createElement('style');st.id='featCss';document.head.appendChild(st)}
   st.textContent=(off('debts')?'#creditBtn{display:none!important}':'')+(off('labels')?'button[onclick^="printLabel"]{display:none!important}':'')+(off('cards')?'#cardChip{display:none!important}':'')}
-setInterval(async()=>{if(typeof USER==='undefined'||!USER)return;try{const r=await window.pywebview.api.features();const f=(r&&r.data)||{};if(JSON.stringify(f)!==JSON.stringify(FEAT)){FEAT=f;$('nav').innerHTML=navHTML();$('navAI').style.display=USER.role==='owner'&&FEAT.ai!==false?'':'none';if(FEAT.ai===false)aiDock(false);applyFeat()}}catch(e){}},60000);
+setInterval(async()=>{if(typeof USER==='undefined'||!USER)return;try{const r=await PYA.features();const f=(r&&r.data)||{};if(JSON.stringify(f)!==JSON.stringify(FEAT)){FEAT=f;$('nav').innerHTML=navHTML();$('navAI').style.display=USER.role==='owner'&&FEAT.ai!==false?'':'none';if(FEAT.ai===false)aiDock(false);applyFeat()}}catch(e){}},60000);
 function userMenu(){modal(`<h2>${esc(USER.name)}</h2><p class="mut">${RL[USER.role]||''}</p><div class="row" style="flex-wrap:wrap">${FEAT.shifts!==false?'<button class="btn" onclick="closeModal();go(\'shifts\')">ورديتي</button>':''}${['owner','manager'].includes(USER.role)&&FEAT.count!==false?'<button class="btn" onclick="closeModal();go(\'count\')">الجرد</button>':''}${['owner','manager'].includes(USER.role)?'<button class="btn gold" onclick="closeModal();closeDay()">نهاية اليوم</button>':''}<button class="btn" onclick="closeModal();openSettings('users')">حسابي</button><button class="btn red" onclick="doLogout()">تسجيل خروج</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 /* shift chip + KPIs */
 let SHIFT=null;
@@ -2082,7 +2093,7 @@ const fcCat=p=>{const t=(p.type||'')+' '+(p.title||'');const c=CATS.slice(1).fin
 const fcNow=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds())};
 const fcCode=raw=>{const c=String(raw||'').trim().toUpperCase();const m=c.match(/\/[PC]\/([A-Z0-9]+)\s*$/);return m?m[1]:c};
 const fcTime=ts=>{if(!ts)return '';const [d,t]=ts.split(' ');const [h,mi]=(t||'').split(':');const H=+h;return (H%12||12)+':'+mi+(H<12?' ص':' م')+' · '+d};
-async function fcOpen(id){let b;try{b=await api('stocktake_board',id)}catch(e){return}
+async function fcOpen(id,take){const at=await countAt(take);if(at)return countElse(at,id);let b;try{b=await api('stocktake_board',id)}catch(e){return}
   FC={id,p:{},sc:b.scanned||{},al:b.alerts||[],q:[],hold:[],ok:{},fls:[],busy:false,stop:false,last:null,t0:Date.parse(String(b.started_at).replace(' ','T'))};
   (b.pieces||[]).forEach(p=>{p._cat=fcCat(p);FC.p[p.code]=p});FC.S=fcStats();fcDraw()}
 function fcStats(){let n=0,found=0,g=0,fg=0;const cats={};
@@ -2184,7 +2195,7 @@ function fcStopOk(){$('fcStop').classList.remove('on');if(!FC)return;FC.stop=fal
   while(L.length&&!FC.stop)fcScan(L.shift());
   _fcMute=false;if(FC.stop)FC.hold=L;else if(FC.S.found>n)fcTone('ok');fcUpdate()}
 async function fcSave(){if(!FC||FC.busy||!FC.q.length)return;FC.busy=true;const batch=FC.q.slice(0,200);
-  try{await window.pywebview.api.stocktake_add(FC.id,batch).then(r=>{if(!r||!r.ok)throw new Error((r&&r.error)||'save');FC.q.splice(0,batch.length)})}
+  try{await PYA.stocktake_add(FC.id,batch).then(r=>{if(!r||!r.ok)throw new Error((r&&r.error)||'save');FC.q.splice(0,batch.length)})}
   catch(e){setTimeout(fcSave,2000)}finally{if(FC)FC.busy=false}
   if(FC&&FC.q.length)setTimeout(fcSave,200)}
 async function fcSaveAll(){for(let i=0;i<40&&FC&&(FC.q.length||FC.busy);i++){if(!FC.busy)await fcSave();await new Promise(r=>setTimeout(r,150))}return !FC||!FC.q.length}
@@ -2223,7 +2234,7 @@ function fcEnd(enter){if(!_rdOn||!/[:\/]/.test(_fcB))return fcKeys(enter);
   const w={v};w.h=setTimeout(()=>{_rdWait=_rdWait.filter(x=>x!==w);if(++_rdMiss>=3)_rdOn=false;if(!FC)return;
     const keep=_fcB;_fcB=v;fcKeys(false);_fcB=keep},450);_rdWait.push(w)}
 async function rdLoop(){if(_rdBusy)return;_rdBusy=true;let first=0;try{while(FC&&$('v-count').classList.contains('on')){let r;
-    try{r=await window.pywebview.api.readers_wait(first++?6:0)}catch(e){break}
+    try{r=await PYA.readers_wait(first++?6:0)}catch(e){break}
     if(!r||!r.ok||!r.data||!r.data.ok){_rdOn=false;_rdNo=true;break}
     if(!r.data.labels.length)await new Promise(f=>setTimeout(f,30));
     if(_rdMiss<3)_rdOn=true;for(const [d,t] of r.data.labels){if(_rdMiss>=3)_rdOn=true;fcDev(d,t)}}}finally{_rdBusy=false}}
@@ -2394,7 +2405,7 @@ function setCard(c){CARD=c;renderCardChip();renderCart();if(c)toast(c.kind==='vi
 function renderCardChip(){let b=$('cardChip');if(!b){b=document.createElement('button');b.id='cardChip';b.className='cchip';b.onclick=()=>setCard(null);$('wChip').after(b)}
   b.style.display=CARD?'':'none';if(CARD)b.innerHTML=`<span>${CARD.kind==='vip'?'VIP '+CARD.discount_pct+'%':'هدية '+fmt(CARD.balance)}</span> ✕`;b.classList.toggle('on',!!CARD)}
 const _atc=addToCart;addToCart=async function(){const v=$('scan').value.trim();if(!v)return;
-  if(!PIECES.some(p=>p.code===v.toUpperCase())){try{const r=await window.pywebview.api.card_lookup(v);
+  if(!PIECES.some(p=>p.code===v.toUpperCase())){try{const r=await PYA.card_lookup(v);
     if(r.ok){$('scan').value='';if(r.data.status!=='active')return toast('البطاقة موقوفة',true);return setCard(r.data)}}catch(e){}}
   return _atc()};
 const _rc2=renderCart;renderCart=function(k){_rc2(k);const d=cardDisc();if(d&&CART.length){const t=+($('ctotal').textContent.replace(/[^0-9]/g,'')||0)-d;
@@ -2411,7 +2422,7 @@ const TH=()=>(document.documentElement.classList.toggle('p58',PRINT_SIZE==='th58
 function pageCss(hmm){let st=$('pgcss');if(!st){st=document.createElement('style');st.id='pgcss';document.head.appendChild(st)}
   st.textContent=TH()?`@media print{@page{size:${THW()}mm ${Math.max(60,Math.ceil(hmm||100))}mm;margin:1.5mm}}`:`@media print{@page{size:${PRINT_SIZE==='a5'?'A5':'A4'};margin:8mm}}`}
 function printHeightMm(){const e=$('print');return TH()?Math.ceil(e.scrollHeight*25.4/96)+8:0}
-doPrint=async function(){const h=printHeightMm();pageCss(h);try{const ok=await window.pywebview.api.print_silent(PRINT_SIZE,h);if(ok&&ok.ok&&ok.data)return true}catch(e){}window.print();return false};
+doPrint=async function(){const h=printHeightMm();pageCss(h);try{const ok=await PYA.print_silent(PRINT_SIZE,h);if(ok&&ok.ok&&ok.data)return true}catch(e){}window.print();return false};
 const shopOf=o=>o.shop||{};
 function thHead(o,title,no){const s=shopOf(o);return `<div class="thc"><img class="thlogo" src="${(s.logo?MB()+s.logo:'/assets/logo_light.png')}" alt=""><b class="thn">${esc(s.name||'جمال المشرقي للذهب والمجوهرات')}</b>${(o.storefront||{}).address?`<div>${esc(o.storefront.address)}</div>`:''}${s.phone?`<div>${esc(s.phone)}</div>`:''}</div><div class="thsep"></div><div class="thc"><b>${title}</b><div class="thno">${esc(no)}</div></div>`}
 function thInv(inv){const sale=inv.kind==='sale';const disc=(inv.items||[]).reduce((a,i)=>a+(i.making_discount||0),0);
@@ -2489,8 +2500,8 @@ document.addEventListener('keydown',e=>{if(!$('v-count').classList.contains('on'
   if(e.key&&e.key.length===1){const c=$('cscan');if(c)c.focus()}},true);
 async function readerTest(){const raw=$('rdT').value.trim();if(!raw)return;$('rdT').value='';const clean=scanClean(raw);const box=$('rdR');box.style.display='';
   let what='رقم غير معروف في النظام';
-  try{const r=await window.pywebview.api.card_lookup(raw);if(r.ok)what='بطاقة '+(r.data.kind==='vip'?'VIP':'هدية')+' '+r.data.number+(r.data.holder_name?' · '+r.data.holder_name:'')}catch(e){}
-  if(what.startsWith('رقم')){try{const r=await window.pywebview.api.piece(clean);if(r.ok)what='قطعة '+r.data.code+' · '+(r.data.title||r.data.type)}catch(e){}}
+  try{const r=await PYA.card_lookup(raw);if(r.ok)what='بطاقة '+(r.data.kind==='vip'?'VIP':'هدية')+' '+r.data.number+(r.data.holder_name?' · '+r.data.holder_name:'')}catch(e){}
+  if(what.startsWith('رقم')){try{const r=await PYA.piece(clean);if(r.ok)what='قطعة '+r.data.code+' · '+(r.data.title||r.data.type)}catch(e){}}
   box.innerHTML=`<div class="k">✓</div><div><b style="direction:ltr;display:inline-block">${esc(raw)}</b><small>${esc(what)}</small></div>`;$('rdT').focus()}
 function lbGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_label')||'{}')}catch(e){}
   if(!o.m75&&(!o.sz||o.sz==='62x14')){o.sz='tail75';o.m75=1;try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}}    // the shop's real label is the 75×13 tail
@@ -2510,12 +2521,12 @@ function lbMoveReset(){lbSetMm('dx',0);lbSetMm('dy',0)}
 function lbEnSet(v){lbPut('en',v?1:0);lbAdjShow()}
 function lbUqSet(v){lbPut('uq',v?1:0);lbAdjShow();lbLsPreview()}
 function lbLsSet(v){lbPut('ls',v);lbAdjShow();lbLsPreview()}
-async function lbLsPreview(){const o=lbGet(),im=$('lbLsPv');if(!['classic','hero','badge','rules'].includes(o.ls)){o.ls='classic';lbPut('ls','classic')}if(!im||!window.pywebview)return;try{const r=await window.pywebview.api.label_style_png(o.ls||'classic',{en:o.en||0,uq:o.uq||0});if(r&&r.ok)im.src=r.data}catch(e){}}
+async function lbLsPreview(){const o=lbGet(),im=$('lbLsPv');if(!['classic','hero','badge','rules'].includes(o.ls)){o.ls='classic';lbPut('ls','classic')}if(!im||!window.pywebview)return;try{const r=await PYA.label_style_png(o.ls||'classic',{en:o.en||0,uq:o.uq||0});if(r&&r.ok)im.src=r.data}catch(e){}}
 function lbDims(o){o=o||lbGet();if(o.sz==='tail75')return[75,13];if(o.sz==='custom')return[Math.max(15,+o.w||50),Math.max(10,+o.h||30)];const a=o.sz.split('x');return[+a[0],+a[1]]}
 function lbSave(){const o={szSet:1,m75:1,kind:($('lbKind')||{}).value||'auto',dpi:+(($('lbDpi')||{}).value||0),dx:Math.max(-10,Math.min(10,+$('lbDx').value||0)),dy:Math.max(-5,Math.min(5,+$('lbDy').value||0)),r:$('lbR').checked?1:0,sz:$('lbSz').value,w:+$('lbW').value||50,h:+$('lbH').value||30,q:$('lbQ').checked?1:0,b:$('lbB').checked?1:0,p:0,pr:$('lbPr').value.trim(),doc:$('lbDoc').value.trim(),ink:Math.max(-50,Math.min(50,+(($('lbInk')||{}).value||0))),en:lbGet().en?1:0,st:+lbGet().st||1,st1:1,uq:lbGet().uq?1:0,ls:lbGet().ls||'classic'};
   try{localStorage.setItem('gm_label',JSON.stringify(o))}catch(e){}$('lbCu').style.display=o.sz==='custom'?'':'none';lbTailRows(o)}
 function lbTailRows(o){const t=o.sz==='tail75';if($('lbAdj'))$('lbAdj').style.display=t?'':'none';if($('lbRw'))$('lbRw').style.display=t?'':'none';if($('lbZw'))$('lbZw').style.display=t?'':'none'}
-async function loadPrinters(){try{const r=await window.pywebview.api.list_printers();if(!r||!r.ok)return;const L=r.data||[],real=L.filter(x=>!x.virtual);
+async function loadPrinters(){try{const r=await PYA.list_printers();if(!r||!r.ok)return;const L=r.data||[],real=L.filter(x=>!x.virtual);
   $('prnList').innerHTML=real.map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('');
   const d=L.find(x=>x.default);let t=real.length?'طابعات مكتشفة: '+real.map(x=>x.name).join('، '):'ما لقيت طابعة حقيقية (فقط طابعات PDF).';
   if(d&&d.virtual)t+=' — تنبيه: الطابعة الافتراضية عندك «'+d.name+'» وهي ليست طابعة ورق. اختر الطابعة الحقيقية أعلاه، أو غيّر الافتراضية من ويندوز.';
@@ -2542,7 +2553,7 @@ function drawLabelModal(code){const {l,price,twins,all}=window._lbl;const [w,h]=
   <div class="pv" style="background:#fff;padding:12px;border-radius:10px;overflow:auto">${lbGet().sz==='tail75'?`<img id="lbPv" alt="" style="display:block;width:120mm;max-width:100%;height:auto;margin:auto;outline:1px dashed #c9c9c9;image-rendering:auto">`:`<div style="zoom:1.6;width:max-content;margin:auto">${labelHTML(l,price)}</div>`}</div><p class="mut" style="font-size:13px">المقاس ${w}×${h} مم. تغيير المقاس والطابعة من الإعدادات ← الأجهزة والملصقات.</p>
   <div class="row">${twins?`<b>${twins.length} ملصقات، كل حبة برقمها (${esc(twins[0])} إلى ${esc(twins[twins.length-1])})</b>`:`<label style="margin:0">عدد النسخ</label><input id="lbN" type="number" min="1" max="50" value="${LBN}" style="width:80px" onchange="LBN=Math.max(1,Math.min(50,+this.value||1));drawLabelModal('${code}')">`}<button class="btn gold" onclick="doPrint()">${twins?'طباعة '+twins.length+' ملصقات':'طباعة'}</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
   if(lbGet().sz==='tail75')lbPreview(code)}
-async function lbPreview(code){const o=lbGet();try{const r=await window.pywebview.api.label_png(code,{dx:o.dx||0,dy:o.dy||0,r:o.r||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0});const im=$('lbPv');if(im&&r&&r.ok)im.src=r.data}catch(e){}}
+async function lbPreview(code){const o=lbGet();try{const r=await PYA.label_png(code,{dx:o.dx||0,dy:o.dy||0,r:o.r||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0});const im=$('lbPv');if(im&&r&&r.ok)im.src=r.data}catch(e){}}
 /* in the label window: scan the code on screen with the shop's reader and see what it read */
 function lbTryScan(enter){const e=$('lbTry'),r=$('lbTryR');if(!e||!r)return;const raw=e.value.trim();if(!raw)return;
   clearTimeout(e._t);e._t=setTimeout(()=>{const c=scanClean(raw),p=(typeof PIECES!=='undefined'?PIECES:[]).find(x=>x.code===c);
@@ -2567,7 +2578,7 @@ async function directLabel(code,n,o,quiet){if(!(window.pywebview&&window.pywebvi
   if(document.body.classList.contains('printing')){printFail('busy');return false}
   if(!quiet&&directLabel.k===code&&Date.now()-directLabel.t<1200)return true;      // a double press is one label
   document.body.classList.add('printing');let r;
-  try{const x=await window.pywebview.api.print_label(code,n,{pr:o.pr||'',dx:o.dx||0,dy:o.dy||0,r:o.r||0,kind:o.kind||'auto',dpi:o.dpi||0,ink:o.ink||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0});r=x&&x.ok?x.data:'error'}
+  try{const x=await PYA.print_label(code,n,{pr:o.pr||'',dx:o.dx||0,dy:o.dy||0,r:o.r||0,kind:o.kind||'auto',dpi:o.dpi||0,ink:o.ink||0,en:o.en||0,ls:o.ls||'classic',uq:o.uq||0});r=x&&x.ok?x.data:'error'}
   catch(e){r='error'}finally{document.body.classList.remove('printing')}
   if(r===true){directLabel.k=code;directLabel.t=Date.now();if(!quiet)toast(n>1?'انطبعت '+n+' ملصقات':'انطبع الملصق');return true}
   if(r==='not_windows'){toast('الطباعة المباشرة للملصقات تعمل على ويندوز فقط',true);return false}
@@ -2575,7 +2586,7 @@ async function directLabel(code,n,o,quiet){if(!(window.pywebview&&window.pywebvi
 async function directPrint(a,b,c,d){if(!(window.pywebview&&window.pywebview.api)){window.print();return false}
   if(document.body.classList.contains('printing')){printFail('busy');return false}
   document.body.classList.add('printing');let r;
-  try{const x=await window.pywebview.api.print_silent(a,b,c,d);r=x&&x.ok?x.data:'error'}catch(e){r='error'}finally{document.body.classList.remove('printing')}
+  try{const x=await PYA.print_silent(a,b,c,d);r=x&&x.ok?x.data:'error'}catch(e){r='error'}finally{document.body.classList.remove('printing')}
   if(r===true)return true;if(r===false){window.print();return false}printFail(r);return false}
 /* ===== devices: found, driver installed and printing set up by themselves ===== */
 const DEVST=d=>d.ok?'<span class="pill available">جاهز</span>':d.needs_driver?'<span class="pill inactive">يحتاج تعريف</span>':'<span class="pill">جاهز (بدون تعريف)</span>';
@@ -2595,12 +2606,12 @@ async function devScan(){$('devNote').textContent='جاري الفحص…';let d
 async function devInstall(){$('devNote').textContent='جاري تثبيت التعريف… وافق على رسالة ويندوز لو طلعت.';$('devInst').disabled=true;
   try{const r=await api('devices_install');devApply(r.plan);
     $('devNote').textContent=(r.done.length?'تثبّت: '+r.done.join('، ')+'. ':'')+(r.missing.length?'ما لقيت تعريف لـ: '+r.missing.join('، ')+' — أرسل اسمه لنا ونضيفه للمكتبة.':'')}finally{$('devInst').disabled=false;devScan()}}
-setInterval(async()=>{if(!USER)return;let ev=[];try{const r=await window.pywebview.api.devices_events();ev=(r&&r.data)||[]}catch(e){}
+setInterval(async()=>{if(!USER)return;let ev=[];try{const r=await PYA.devices_events();ev=(r&&r.data)||[]}catch(e){}
   for(const e of ev){if(e.t==='new')toast('انوصل '+e.dev.kind_ar+': '+e.dev.name+(e.dev.needs_driver?' — جاري تثبيت تعريفه…':' — جاهز'));
     if(e.t==='installed'){devApply(e.plan);if(e.res.missing&&e.res.missing.length)toast('ما لقيت تعريف لـ '+e.res.missing.join('، '),true)}
     if($('v-set')&&$('v-set').classList.contains('on')&&SPANE==='devices')devScan()}},4000);
 const _co=checkout;checkout=async function(){const had=CART.length;await _co();if(had&&!CART.length){setCust('','');shiftChip();bellCount()}};
-window.addEventListener('pywebviewready',boot);
+window.addEventListener('pywebviewready',()=>{boot();tlBoot()});
 try{welcome()}catch(e){$('wbar').classList.remove('hide');$('login').classList.remove('pre')}
 
 /* عدسة Liquid Glass: تتحرك إلى العنصر المختار في القوائم والتبويبات والخيارات */
@@ -2635,8 +2646,75 @@ document.addEventListener('keydown',e=>{
     if(t==='TEXTAREA'||t==='BUTTON'||t==='SELECT'||t==='A')return;
     const b=$('modal').querySelector('.btn.gold:not([disabled])');if(b){e.preventDefault();b.click()}}});
 
+/* ===== two laptops at one till (Dec 2026). The main one: link and unlink. Both: what the other sells, prices or closes shows here within
+   seconds, by itself. The second one: says when the line to the main one is cut, and goes on alone when it is back. ===== */
+const tlBig='width:100%;font:700 44px Plex;text-align:center;letter-spacing:16px;direction:ltr;margin:14px 0 6px;padding:14px';
+let _tlT=0;
+async function tlList(){const b=$('tlBox');if(!b||T2)return;let d;try{const r=await PYA.till_status();if(!r||!r.ok)return;d=r.data}catch(e){return}
+  const h=d.devices.map(x=>`<div class="glass card" style="padding:12px 16px;margin-bottom:10px"><div class="row"><b>${esc(x.name)}</b><span class="${x.live?'ok-t':'mut'}">${x.live?'متصل الآن'+(x.who?' · '+esc(x.who):''):'غير متصل'}</span><span class="sp"></span><span class="mut" style="font-size:13px">انربط ${esc(x.at)}</span><button class="btn sm" data-n="${esc(x.name)}" onclick="tlRemove('${x.id}',this.dataset.n)">فصل</button></div></div>`).join('')
+    +(d.ok?'':'<p class="bad-t">الربط ما اشتغل على هذا اللابتوب. اقفل البرنامج وافتحه من جديد.</p>');if(b._h!==h){b._h=h;b.innerHTML=h}}
+async function tlRemove(id,n){modal(`<h2>فصل «${esc(n)}»</h2><p>ما يقدر يبيع من نقطة البيع بعدها. البيانات والفواتير تبقى هنا كما هي.</p><div class="row" style="margin-top:14px"><button class="btn gold" id="tlRm">نعم، افصله</button><button class="btn" onclick="closeModal()">إلغاء</button></div>`);
+  $('tlRm').onclick=async()=>{try{await api('till_remove',id);closeModal();toast('انفصل اللابتوب');tlList()}catch(e){}}}
+async function tlPair(){let s;modal('<h2>ربط لابتوب ثاني</h2><p style="font-size:18px">لحظة… إذا سألك ويندوز عن الإذن اضغط «نعم».</p>');
+  let fw=true;try{const r=await PYA.till_firewall();fw=!!(r&&r.ok&&r.data)}catch(e){}
+  try{s=await api('till_pair')}catch(e){return closeModal()}
+  modal(`<h2>ربط لابتوب ثاني</h2><ol style="font-size:17px;line-height:2;margin:6px 0;padding-inline-start:22px"><li>خل اللابتوب الثاني على نفس واي فاي المحل.</li><li>افتح البرنامج عليه واختر «لابتوب ثاني» (أو من شاشة الدخول: «هذا لابتوب ثاني؟»).</li><li>اكتب فيه هذا الرمز:</li></ol>
+    <div id="tlCode" style="${tlBig}">${s.code}</div><p class="mut" id="tlSt" style="text-align:center">ينتظر اللابتوب الثاني…</p>${fw?'':'<p class="bad-t">ويندوز ما أعطى الإذن، ممكن ما يوصل اللابتوب الثاني. اضغط «رمز جديد» ثم «نعم».</p>'}
+    <div class="row" style="margin-top:14px"><button class="btn" onclick="tlPair()">رمز جديد</button><span class="sp"></span><button class="btn" onclick="tlPairEnd()">إلغاء</button></div>`);
+  clearInterval(_tlT);_tlT=setInterval(async()=>{if(!$('tlCode')||$('mbg').style.display==='none'){clearInterval(_tlT);if(!$('tlDone'))PYA.till_pair_stop();return}
+    let r;try{r=await PYA.till_pair_state()}catch(e){return}if(!r||!r.ok||!$('tlCode'))return;const d=r.data;
+    if(d.st==='code'){$('tlSt').textContent='ينتظر اللابتوب الثاني… باقي '+Math.floor(d.left/60)+':'+String(d.left%60).padStart(2,'0');return}
+    clearInterval(_tlT);if(d.st==='done'){tlPulse();tlList();return modal(`<div id="tlDone"><h2>انربط اللابتوب الثاني</h2><p style="font-size:18px;line-height:1.9">«${esc(d.name)}» يفتح لحاله على شاشة الدخول. كل موظف يدخل بحسابه.</p><div class="row" style="margin-top:14px"><button class="btn gold" onclick="closeModal()">تمام</button></div></div>`)}
+    $('tlSt').innerHTML='<b class="bad-t">'+(d.st==='locked'?'محاولات كثيرة غلط، الرمز توقف.':'انتهى وقت الرمز.')+' اضغط «رمز جديد».</b>'},1000)}
+function tlPairEnd(){clearInterval(_tlT);PYA.till_pair_stop();closeModal()}
+/* the login screen of a new laptop */
+function tlJoin(){modal(`<h2>ربط هذا اللابتوب بالرئيسي</h2><p style="font-size:17px;line-height:1.9">في اللابتوب الرئيسي: «الإعدادات» ← «الأجهزة والملصقات» ← «اربط لابتوب ثاني». يطلع رمز من 6 أرقام، اكتبه هنا.</p>
+  <input id="tjC" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="الرمز" oninput="$('tjS').textContent=''" onkeydown="if(event.key==='Enter')tlJoinGo()" style="${tlBig}"><p class="mut" id="tjS" style="text-align:center;min-height:1.6em"></p>
+  <div class="row" style="margin-top:10px"><button class="btn gold" id="tjB" onclick="tlJoinGo()">ربط</button><button class="btn" onclick="closeModal();if(window._tlF)tlFirst()">رجوع</button></div>`);$('tjC').focus()}
+async function tlJoinGo(){const c=digitsOf($('tjC').value),b=$('tjB'),s=$('tjS');if(c.length!==6){$('tjC').focus();return toast('الرمز 6 أرقام',true)}if(b.disabled)return;b.disabled=true;s.className='mut';s.textContent='نبحث عن اللابتوب الرئيسي…';
+  let r;try{r=await PYA.till_join(c)}catch(e){r={ok:false,error:'ما قدرت أربط، جرّب مرة ثانية'}}
+  if(!$('tjC'))return;if(r.ok){modal(`<h2>تم الربط</h2><p style="font-size:18px;line-height:1.9">انربط بـ«${esc(r.data.main)}». البرنامج يعيد التشغيل الآن…</p>`);return}
+  b.disabled=false;s.className='bad-t';s.textContent=r.error;$('tjC').select()}
+/* the count is on one laptop at a time */
+async function countAt(take){try{const r=await PYA.count_hold(!!take);return r&&r.ok?r.data:''}catch(e){return ''}}
+function countElse(at,id){FC=null;$('countBox').innerHTML=`<div class="glass card" id="cntElse"><h3 style="margin-top:0">الجرد مفتوح على ${esc(at)}</h3><p class="mut">كمّله هناك. إذا تبغى تكمّله من هنا، تأكد أن كل اللي انمسح هناك وصل، ثم اضغط:</p><button class="btn gold" onclick="fcOpen('${id}',true)">كمّل الجرد من هنا</button></div>`}
+/* the other laptop did something: what is on this screen is brought up to date without touching what is being typed */
+async function tlChanged(){if(!USER||!INFO)return;const v=(document.querySelector('.view.on')||{}).id||'',busy=()=>$('mbg').style.display==='flex'||/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||'');
+  let i;try{const r=await PYA.info();if(!r.ok)return;i=r.data}catch(e){return}
+  const was=(INFO.prices||{}).k21_sell,now=(i.prices||{}).k21_sell;INFO=i;ticker();
+  if(was&&now&&was!==now&&CART.length){for(const c of CART){if(c.outside)continue;if(c.weighed){c.gp=now;continue}try{const r=await PYA.piece(c.code);if(r.ok&&r.data.pricing)c.gp=r.data.pricing.gram_price}catch(e){}}renderCart();toast('تغيّر سعر الذهب، والفاتورة تحدّثت بالسعر الجديد')}
+  shiftChip();tillCheck();
+  if(v==='v-sale'){let a,b;const br=USER.role==='seller'&&USER.branch_id?USER.branch_id:'';try{[a,b]=await Promise.all([PYA.list_pieces('available',br,''),PYA.list_pieces('reserved',br,'')])}catch(e){return}if(!a.ok||!b.ok)return;
+    PIECES=a.data.concat(b.data);renderGrid();if(Object.keys(_FLY).some(k=>k.startsWith('create_sale')&&_FLY[k]>Date.now()))return;
+    const gone=CART.filter(c=>!c.weighed&&!c.outside&&!PIECES.some(p=>p.code===c.code));if(!gone.length)return;
+    const sold=[];for(const c of gone){try{const r=await PYA.piece(c.code);if(r.ok&&r.data.status==='sold')sold.push(c.code)}catch(e){}}
+    if(!sold.length||!sold.some(c=>CART.find(x=>x.code===c)))return;CART=CART.filter(c=>!sold.includes(c.code));if($('mbg').style.display==='flex'&&!_must)closeModal();renderCart();renderGrid();
+    modal(`<h2>انباعت من اللابتوب الثاني</h2><p style="font-size:18px;line-height:1.9">القطعة <b>${sold.map(esc).join('، ')}</b> انباعت قبل شوي من الجهاز الآخر، وانشالت من هذي الفاتورة.</p><div class="row" style="margin-top:12px"><button class="btn gold" onclick="closeModal()">تمام</button></div>`.replace('اللابتوب الثاني',T2?'اللابتوب الرئيسي':'اللابتوب الثاني'));return}
+  if(v==='v-count'){if(!FC){if(!busy())loadCount()}else{const at=await countAt();if(at&&FC){await fcSaveAll();if(FC)countElse(at,FC.id)}}return}
+  if(busy())return;const L={'v-pieces':loadPieces,'v-inv':loadInvoices,'v-cust':()=>loadCustomers(),'v-res':loadRes,'v-shifts':()=>loadShifts(),'v-day':()=>loadDay()}[v];if(L)try{await L()}catch(e){}}
+let _tlB=false;function tlSee(v){if(!v){TLV='';return}if(!TLV){TLV=v;return}if(v===TLV||_tlB)return;TLV=v;_tlB=true;tlChanged().finally(()=>_tlB=false)}
+async function tlPulse(){if(T2)return;let v='';try{const r=await PYA.till_pulse();v=(r&&r.data)||''}catch(e){}tlSee(v);clearTimeout(tlPulse.t);tlPulse.t=setTimeout(tlPulse,v?2000:20000)}
+let _tlE=null,_tlD=0;
+function tlCover(h){const o=$('tlOff');if(!h){o.style.display='none';o._h='';return}if(o._h!==h){o._h=h;$('tlOffB').innerHTML=h}o.style.display='flex'}
+async function tlState(){let d=null;try{const r=await window.pywebview.api.tl_state();d=r&&r.data}catch(e){}
+  if(d){if(_tlE===null&&d.e)_tlE=d.e;
+    if(d.st==='removed')tlCover('<h2>انفصل هذا اللابتوب</h2><p style="font-size:18px;line-height:1.9">صاحب المحل فصله من اللابتوب الرئيسي، أو البرنامج هناك مو شغّال.</p><div class="row" style="justify-content:center;margin-top:12px"><button class="btn gold" onclick="location.href=\'/\'">تمام</button></div>');
+    else if(d.st!=='up'){if(++_tlD>1)tlCover('<h2>انقطع الاتصال باللابتوب الرئيسي</h2><p style="font-size:18px;line-height:1.9">نحاول نرجع الاتصال، انتظر شوي. لا تقفل البرنامج.</p><p class="mut">تأكد أن اللابتوب الرئيسي شغّال ومفتوح، والجهازين على نفس الواي فاي.</p>')}
+    else if(_tlE!==null&&d.e!==_tlE){if(!USER)location.reload();else if(!Object.values(_FLY).includes(Infinity)){tlCover(`<h2>ادخل من جديد</h2><p style="font-size:18px;line-height:1.9">البرنامج في اللابتوب الرئيسي انفتح من جديد.</p>${TLast?`<p style="font-size:18px"><b>${esc(TLast)}</b></p>`:''}<div class="row" style="justify-content:center;margin-top:12px"><button class="btn gold" onclick="location.reload()">دخول</button></div>`)}}
+    else{_tlD=0;tlCover('');tlSee(d.v)}}
+  setTimeout(tlState,1000)}
+function tlBoot(){if(T2){document.body.classList.add('till2');tlState()}else{tlPulse();PYA.till_can_join().then(r=>{const d=(r&&r.data)||{};TLMay=!!d.may;if(d.may)$('tlJoinP').style.display='';if(d.first&&(!navigator.webdriver||window.TL_FIRST))setTimeout(tlFirst,navigator.webdriver?0:4200)}).catch(()=>{})}}
+/* which laptop is this? asked on a computer just installed, and again before the real mode: one press, or one code */
+let TLMay=false;
+const tlWhich=(a,b)=>`<div class="grid g2" style="margin-top:16px"><button class="btn gold" id="tlMain" style="padding:26px 14px;white-space:normal;display:block;text-align:center" onclick="${a}"><b style="font-size:22px;display:block">اللابتوب الرئيسي</b><span style="font-size:15px;display:block;margin-top:6px">${b}</span></button>
+  <button class="btn" id="tlSecond" style="padding:26px 14px;white-space:normal;display:block;text-align:center" onclick="tlJoin()"><b style="font-size:22px;display:block">لابتوب ثاني</b><span style="font-size:15px;display:block;margin-top:6px">يبيع من نفس نقطة البيع، ويحتاج رمز من الرئيسي</span></button></div>`;
+function tlFirst(){if(USER)return;window._tlF=true;modal(`<h2 style="text-align:center">أي لابتوب هذا؟</h2>${tlWhich('tlFirstMain()','عليه بيانات المحل والطابعات')}`);_must=true}
+async function tlFirstMain(){window._tlF=false;try{await PYA.till_first()}catch(e){}closeModal();$('lp').focus()}
+const _spT=showPane;showPane=function(p){_spT(p);if(p==='devices')tlList()};
+setInterval(()=>{if(!T2&&USER&&$('tlBox')&&$('tlBox').offsetParent!==null)tlList()},5000);
+
 /* Dec 2026: the cashier opens only with the branch's shift open, and closes from the stocktake until the shift is closed */
-async function tillCheck(){let why='';try{const r=await window.pywebview.api.till_lock();why=(r&&r.ok)?(r.data||''):''}catch(e){}
+async function tillCheck(){let why='';try{const r=await PYA.till_lock();why=(r&&r.ok)?(r.data||''):''}catch(e){}
   ['sale','buy'].forEach(v=>{const el=$('tlock-'+v);if(!el)return;
     if(!why){el.classList.remove('on');el.innerHTML='';return}
     const open=why.startsWith('افتح');
@@ -2647,13 +2725,13 @@ async function tillCheck(){let why='';try{const r=await window.pywebview.api.til
   return why}
 /* Dec 2026: a new day opens only after the day before it is closed; in an emergency the manager's password opens it */
 async function shiftOpen(cash){const ok=await shiftOpen0(cash);if(ok)setTimeout(nightReview,400);return ok}
-async function shiftOpen0(cash){const r=await window.pywebview.api.shift_open(cash);if(r.ok)return true;
+async function shiftOpen0(cash){const r=await PYA.shift_open(cash);if(r.ok)return true;
   if(!String(r.error||'').includes('ما انقفل')){toast(r.error,true);return false}
   return await new Promise(res=>{modal(`<h2>اليوم اللي قبل ما انقفل</h2><p>${esc(r.error)}</p><p class="mut">الأفضل تقفل اليوم من «الجرد» ثم «إقفال اليوم». للطوارئ فقط: كلمة سر المدير، ويوصل تنبيه لصاحب المحل.</p>
     <input id="shPw" type="password" placeholder="كلمة سر المدير" style="margin-top:6px"><div class="row" style="margin-top:12px"><button class="btn gold" id="shPwOk">فتح الوردية</button><button class="btn" id="shPwNo">إلغاء</button></div>`);
     setTimeout(()=>{const i=$('shPw');if(i)i.focus()},50);
     $('shPwNo').onclick=()=>{closeModal();res(false)};
-    $('shPwOk').onclick=async()=>{const x=await window.pywebview.api.shift_open(cash,$('shPw').value);if(x.ok){closeModal();res(true)}else toast(x.error,true)}})}
+    $('shPwOk').onclick=async()=>{const x=await PYA.shift_open(cash,$('shPw').value);if(x.ok){closeModal();res(true)}else toast(x.error,true)}})}
 async function tillOpen(v){const c=$('tlC-'+v);try{if(!(await shiftOpen(+(c&&c.value)||0)))return;toast('انفتحت الوردية');shiftChip();await tillCheck();if(v==='sale')$('scan').focus()}catch(e){}}
 const _goT=go;go=function(v){_goT(v);if(v==='sale'||v==='buy')tillCheck()};
 setInterval(()=>{if(typeof USER!=='undefined'&&USER&&($('v-sale').classList.contains('on')||$('v-buy').classList.contains('on')))tillCheck()},30000);
@@ -2671,7 +2749,7 @@ async function micName(btn,id,o){o=o||{};
   try{await api('voice_start',live,kind)}catch(e){return}
   btn.classList.add('rec');btn.innerHTML=STOP_ICON;if(o.onState)o.onState('rec');const inp=$(id);const before=inp.value;if(live){inp.value='';inp.placeholder='تكلّم الآن…'}
   MIC={btn,o:Object.assign({kind},o),t:setTimeout(()=>{if(MIC&&MIC.btn===btn)micName(btn,id)},kind==='name'?12000:30000),
-    p:setInterval(async()=>{try{const r=await window.pywebview.api.voice_poll();const d=r&&r.ok&&r.data;if(!d||!MIC||MIC.btn!==btn)return;
+    p:setInterval(async()=>{try{const r=await PYA.voice_poll();const d=r&&r.ok&&r.data;if(!d||!MIC||MIC.btn!==btn)return;
       if(live&&d.text&&inp.value!==d.text){inp.value=d.text;inp.dispatchEvent(new Event('input',{bubbles:true}))}
       if(d.stopped)micName(btn,id)}catch(e){}},150)};          // he stopped talking: it finishes by itself
   if(before&&!inp.value)inp.dataset.before=before}

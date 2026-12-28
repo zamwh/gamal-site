@@ -69,6 +69,13 @@ class App:
                     self._dev.start()
                 except Exception:
                     self._dev = None
+            if not getattr(self, "_hub", None):       # a second laptop at the same till (till_link.py): silent until the owner links one
+                try:
+                    import till_link
+                    self._hub = till_link.Hub(self)
+                except Exception as e:
+                    self._hub = None
+                    print("till:", e, flush=True)
             try:
                 from core import refresh_demo_photos
                 refresh_demo_photos(self.store)
@@ -203,6 +210,8 @@ class Api:
     def __init__(self, app):
         self._app = app
         self._uid = None
+        self._till = "main"          # which laptop this is (till_link.py)
+        self._ai_at = app            # where the assistant's talk is kept
 
     def _run(self, fn, *a, **k):
         self._app.last_activity = __import__("time").time()     # an update never restarts the program while someone is using it
@@ -651,7 +660,7 @@ class Api:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
         if sys.platform != "win32":
             return {"ok": True, "data": "not_windows"}
-        if not Api._print_gate.acquire(blocking=False):
+        if not self._gate():
             return {"ok": True, "data": "busy"}
         res, opts = "error", opts or {}
         try:
@@ -736,7 +745,94 @@ class Api:
     def stocktake_check(self, tid, code):
         return self._ops("stocktake_check", tid, code)
 
+    def count_hold(self, take=False):
+        """The count is done on one laptop. "" = here (free, or taken over with take); otherwise the name of the laptop it is open on."""
+        def f():
+            self._need_login()
+            h, by = getattr(self._app, "_hub", None), getattr(self._app, "_count_by", None)
+            if not (h and h.on()):
+                return ""
+            if by and by != self._till and not take and self._s.one("SELECT 1 FROM stocktakes WHERE status='open'") and (by == "main" or h.live(by)):
+                return "اللابتوب الرئيسي" if by == "main" else "اللابتوب الثاني"
+            self._app._count_by = self._till
+            return ""
+        return self._run(f)
+
+    # ---- a second laptop at the same till (till_link.py): the owner links it here, on the main one
+    def _hubo(self, fn):
+        def f():
+            self._s.require(self._need_login(), "owner")
+            h = getattr(self._app, "_hub", None)
+            if not h:
+                raise GoldError("الربط ما اشتغل على هذا الجهاز. اقفل البرنامج وافتحه")
+            return fn(h)
+        return self._run(f)
+
+    def till_status(self):
+        return self._hubo(lambda h: h.status())
+
+    def till_pair(self):
+        return self._hubo(lambda h: h.pair_start())
+
+    def till_pair_state(self):
+        return self._hubo(lambda h: h.pair_state())
+
+    def till_pair_stop(self):
+        return self._hubo(lambda h: h.pair_stop())
+
+    def till_remove(self, did):
+        def f(h):
+            self._s.log(self._uid, "till_removed", "till", str(did), {})
+            self._s.db.commit()
+            return h.remove(str(did))
+        return self._hubo(f)
+
+    def till_firewall(self):
+        """Windows' own permission window; asked once. No lock: it waits for a person."""
+        import till_link
+        r = self._hubo(lambda h: True)
+        return self._net(till_link.firewall_open) if r.get("ok") else r
+
+    def till_pulse(self):
+        """"" while there is no second laptop."""
+        h = getattr(self._app, "_hub", None)
+        return {"ok": True, "data": h.pulse() if h and h.on() else ""}
+
+    def till_can_join(self):
+        """The «this is a second laptop» choice: only on a trial computer that is not a main one itself. first: a computer just installed,
+        nothing done on it yet: the program asks which laptop this is before anything else."""
+        def f():
+            s, h = self._s, getattr(self._app, "_hub", None)
+            may = s.mode == "demo" and not (h and h.on())
+            return {"may": bool(may), "first": bool(may and __import__("till_link").undecided(s))}
+        return self._run(f)
+
+    def till_first(self):
+        """«هذا اللابتوب الرئيسي»: not asked again."""
+        def f():
+            self._s.set_setting("till_first", 1)
+            self._s.db.commit()
+            sy = getattr(self._app, "_sync", None)
+            if hasattr(sy, "poke"):
+                sy.poke()                        # now it may ask the shop's site to be linked
+            return True
+        return self._run(f)
+
+    def till_join(self, code):
+        import till_link
+
+        def f():
+            if not (self.till_can_join().get("data") or {}).get("may"):
+                raise GoldError("هذا هو جهاز المحل الرئيسي، ما ينربط كجهاز ثاني")
+            r = till_link.join(code)
+            threading.Timer(2.5, till_link.restart).start()
+            return r
+        return self._net(f)
+
     def stocktake_close(self, tid):
+        at = self.count_hold()
+        if at.get("ok") and at["data"]:
+            return {"ok": False, "error": "الجرد مفتوح على %s. أنهِه من هناك" % at["data"]}
         return self._opsu("stocktake_close", tid)
 
     def stocktake_get(self, tid):
@@ -885,7 +981,7 @@ class Api:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
         if sys.platform != "win32":
             return {"ok": True, "data": "not_windows"}
-        if not Api._print_gate.acquire(blocking=False):
+        if not self._gate():
             return {"ok": True, "data": "busy"}
         import time as _t
         t0, how, res = _t.time(), "", "error"
@@ -924,6 +1020,11 @@ class Api:
 
     _print_gate = threading.Lock()       # one print at a time: WebView2 refuses a second job while one is running
 
+    def _gate(self):
+        """One laptop: a second press while printing is «busy». Two laptops: the other one's paper waits its turn, it is never lost."""
+        h = getattr(self._app, "_hub", None)
+        return Api._print_gate.acquire(timeout=60) if h and h.on() else Api._print_gate.acquire(blocking=False)
+
     def print_silent(self, paper="a4", height_mm=0, width_mm=0, printer=""):
         """Print straight to the printer, no dialog (Windows WebView2), and WAIT for the printer's real answer.
         Never holds the shop lock (the sale, the screen and the photos keep working while the printer works).
@@ -933,7 +1034,7 @@ class Api:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
         if sys.platform != "win32":
             return {"ok": True, "data": False}
-        if not Api._print_gate.acquire(blocking=False):
+        if not self._gate():
             return {"ok": True, "data": "busy"}
         import time as _t
         t0 = _t.time()
@@ -1011,10 +1112,10 @@ class Api:
         return "error"
 
     def open_url(self, url):
-        """Open a WhatsApp chat in the computer's browser/app (only wa.me links)."""
+        """Open a WhatsApp chat in the computer's browser/app (WhatsApp's own links only)."""
         def f():
             self._need_login()
-            if not str(url).startswith("https://wa.me/"):
+            if not str(url).startswith(("https://wa.me/", "https://api.whatsapp.com/")):
                 raise GoldError("رابط غير مسموح")
             import webbrowser
             webbrowser.open(url)
@@ -1099,6 +1200,9 @@ class Api:
             ops.till_gate(s, uid)                     # only with the branch's shift open, never during/after a stocktake
             if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
                 raise GoldError("اكتب اسم العميل — ما تطلع فاتورة بدون اسم")
+            pr = s.current_prices() or {}
+            if d.get("seen") and pr.get("k21_sell") and abs(float(d["seen"]) - float(pr["k21_sell"])) > .01:     # two laptops: the other one just changed it
+                raise GoldError("تغيّر سعر الذهب قبل لحظات. راجع المبلغ الجديد ثم اضغط دفع")
             adj, reason = float(d.get("adjust_amount") or 0), d.get("adjust_reason", "")
             vip, gift = (d.get("vip_card") or "").strip(), (d.get("gift_card") or "").strip()
             gamt = float(d.get("gift_amount") or 0)
@@ -1408,11 +1512,11 @@ class Api:
             c = sync_client._cfg(self._s)
         if not (c.get("url") and c.get("key")):
             raise GoldError("المساعد يحتاج البرنامج مربوط بالموقع (الإعدادات ← الربط بالموقع)")
-        a = getattr(self._app, "assistant", None)
+        a = getattr(self._ai_at, "assistant", None)
         if a is None or getattr(a, "_link", None) != (c["url"], c["key"]):
             a = shop_ai.ShopAssistant(self._s, self._app.lock, shop_ai.server_model(c["url"], c["key"]))
             a._link = (c["url"], c["key"])
-            self._app.assistant = a
+            self._ai_at.assistant = a
         return a
 
     def assistant_ask(self, message, context=None):
@@ -1452,7 +1556,7 @@ class Api:
             return {"ok": False, "error": str(e)}
 
     def assistant_reset(self):
-        a = getattr(self._app, "assistant", None)
+        a = getattr(self._ai_at, "assistant", None)
         if a:
             a.reset()
         return {"ok": True}
@@ -1523,7 +1627,7 @@ class Api:
             if not u.get("ok"):
                 return u
             r["data"]["url"] = u["data"]
-        a = getattr(self._app, "assistant", None)
+        a = getattr(self._ai_at, "assistant", None)
         if r.get("ok") and a and r["data"].get("text"):
             a.note(r["data"]["text"])
         return r
@@ -1587,7 +1691,7 @@ class Api:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
         if sys.platform != "win32":
             return {"ok": True, "data": "not_windows"}
-        if not Api._print_gate.acquire(blocking=False):
+        if not self._gate():
             return {"ok": True, "data": "busy"}
         import time as _t
         t0, res, o = _t.time(), "error", opts or {}
@@ -1884,6 +1988,9 @@ class Api:
 
 
 def main():
+    import till_link
+    if till_link.linked():               # a second laptop: the main one's screens, no book here
+        return till_link.second_main()
     import webview
     from web import Server
     app = App()
