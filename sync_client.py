@@ -14,8 +14,14 @@ import urllib.request
 import core
 
 
+TILLS = []                 # till_link.py: the second laptops of this one, with their own keys for the site (never kept in the book)
+
+
 def _cfg(s):
     return dict(s.setting("sync", {}) or {})
+
+
+SECOND = "Z[A-Z]*"          # the codes of pieces entered on a second laptop while it worked alone (till_off.py)
 
 
 def _save(s, c):
@@ -108,7 +114,7 @@ def _pending_pieces(s, c):
     that the server's stock doesn't list (entered before the branch was linked, under another letter)."""
     pre = c.get("prefix") or ""
     sent = set(c.get("sent_pieces", []))
-    out = [p for p in s.q("SELECT * FROM pieces WHERE code LIKE ? ORDER BY created_at", (pre + "%",)) if p["code"] not in sent] if pre else []
+    out = [p for p in s.q("SELECT * FROM pieces WHERE code LIKE ? OR code GLOB ? ORDER BY created_at", (pre + "%", SECOND)) if p["code"] not in sent] if pre else []
     known = set(c.get("server_codes") or [])
     if known:                                   # learned on the first round after linking
         have = {p["code"] for p in out}
@@ -152,7 +158,16 @@ def _media_sig(p):
 def _media(s, p):
     from core import piece_roles
     # only photos set here travel; a photo added on the server (e.g. from the phone) is never erased by a branch
-    return {k: _file_url(s, v) for k, v in piece_roles(p).items() if v}
+    m = {k: _file_url(s, v) for k, v in piece_roles(p).items() if v}
+    return {k: v for k, v in m.items() if v}                 # a file that is not on this laptop is not «no photo»
+
+
+def _whole(s, p):
+    """The second laptop alone sends a piece only when it holds its photos; otherwise the main one sends it later, complete."""
+    from core import piece_roles
+    if not getattr(s, "alone", False):
+        return True
+    return all(os.path.isfile(os.path.join(s.base_dir, "media", s.mode, str(v))) for v in piece_roles(p).values() if v)
 
 
 def _pending_media(s, c):
@@ -161,7 +176,7 @@ def _pending_media(s, c):
     if not pre:
         return []
     sent, sigs = set(c.get("sent_pieces", [])), c.get("sent_media", {})
-    return [p for p in s.q("SELECT * FROM pieces WHERE code LIKE ? ORDER BY updated_at DESC", (pre + "%",))
+    return [p for p in s.q("SELECT * FROM pieces WHERE code LIKE ? OR code GLOB ? ORDER BY updated_at DESC", (pre + "%", SECOND))
             if p["code"] in sent and sigs.get(p["code"]) != _media_sig(p)]
 
 
@@ -285,12 +300,12 @@ def _snapshot(s, c):
             except Exception as e:
                 print("invoice picture:", e, flush=True)
     pieces, nph = [], 0
-    for p in sorted(pend, key=lambda p: p["code"] not in need):       # photos are heavy: about four per round
+    for p in sorted((p for p in pend if _whole(s, p)), key=lambda p: p["code"] not in need):       # photos are heavy: about four per round
         k = max(1, sum(1 for v in __import__("core").piece_roles(p).values() if v))
         if pieces and nph + k > 4:
             break
         pieces.append(dict(p)); nph += k
-    upd = [dict(p) for p in _pending_media(s, c)[:2]] if len(pieces) < 2 else []
+    upd = [dict(p) for p in _pending_media(s, c) if _whole(s, p)][:2] if len(pieces) < 2 else []
     try:
         dues = __import__("ledger").open_dues(s)                     # the debts with a last day to pay: the server sends the reminders
     except Exception:
@@ -320,6 +335,10 @@ def _round(s, c, snap, timeout, L):
     body["dues"] = snap.get("dues") or []
     if snap.get("notices"):
         body["notices"] = snap["notices"]
+    tills = [t for f in TILLS for t in f(s)]
+    if tills or c.get("tills_n"):
+        body["till"] = tills
+        snap["tills"] = len(tills)
     if snap.get("voids"):
         body["voids"] = [{k: v for k, v in x.items() if k != "_id"} for x in snap["voids"]]
     if c.get("reset_server"):
@@ -339,6 +358,10 @@ def _round(s, c, snap, timeout, L):
         return {"offline": True, "error": str(e)}
     with L:
         out = _apply(s, c, body, res, sales, pieces, upd, pr, snap.get("voids") or [])
+        if "tills" in snap:
+            c = _cfg(s)
+            c["tills_n"] = snap["tills"]
+            _save(s, c)
         if snap.get("notices") and res.get("notices_ok"):          # delivered: take them out of the outbox
             sent = {n.get("id") for n in snap["notices"]}
             s.set_setting("notice_outbox", [n for n in (s.setting("notice_outbox", []) or []) if n.get("id") not in sent])

@@ -65,6 +65,9 @@ def variants(raw):
 
 def _next_number(s, kind):
     pre = "VIP" if kind == "vip" else "GFT"
+    import core
+    if core.past().get("card"):                 # issued on the second laptop while alone
+        return "%s-%s" % (pre, core.past()["card"])
     n = (s.one("SELECT COUNT(*) c FROM cards WHERE kind=?", (kind,)) or {"c": 0})["c"] + 1
     while s.one("SELECT 1 FROM cards WHERE number=?", (f"{pre}-{n:04d}",)):
         n += 1

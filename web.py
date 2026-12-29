@@ -29,6 +29,7 @@ SITE = os.path.join(SITE_DIR, "index.html")
 MAX_BODY = 20_000
 MAX_UPLOAD = 4_500_000          # receipt image as base64 JSON
 MAX_SYNC = 12_000_000           # a branch sending new pieces with their three photos
+MAX_RELAY = 12_000_000          # one message between the shop's two laptops (till_relay.py)
 MAX_PIECE = 400_000             # a piece of the shop computer's own copy (shop_backup.py)
 MAX_VOICE = 1_500_000           # one recorded sentence (up to ~25 s) as base64 JSON
 STATIC = re.compile(r"/(img|fonts|js|css)/([A-Za-z0-9_.-]+\.(png|jpg|jpeg|webp|woff2|js|css|svg))")
@@ -37,7 +38,7 @@ CTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp":
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; "
        "base-uri 'self'; form-action 'self'; object-src 'none'")
-LIMITS = {"pair": (6, 3600), "live": (20, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "static": (600, 60)}
+LIMITS = {"pair": (6, 3600), "live": (20, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "relay": (1200, 60), "static": (600, 60)}
 
 
 def lan_ip():
@@ -704,7 +705,7 @@ document.getElementById('wa').onclick=openWA;
                 path = urllib.parse.urlparse(self.path).path
                 ip = self._ip()
                 limit = (MAX_SYNC if path == "/api/pos/sync" else
-                         MAX_PIECE if path == "/api/pos/backup" else
+                         MAX_PIECE if path == "/api/pos/backup" else MAX_RELAY if path == "/api/pos/relay" else
                          MAX_UPLOAD if path in ("/api/request", "/api/admin/photo") else
                          MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name", "/api/pos/ai") else MAX_BODY)
                 try:
@@ -945,6 +946,14 @@ document.getElementById('wa').onclick=openWA;
                         if why:
                             return self._send(502, {"error": why})
                         return self._send(200, {"text": text})
+                    if path == "/api/pos/relay":      # the shop's two laptops, when their Wi-Fi doesn't join them
+                        if server.limited(ip, "relay"):
+                            return self._send(429, {"error": "too many requests"})
+                        import till_relay
+                        try:
+                            return self._send(200, till_relay.handle(app, data), cache="no-store")
+                        except GoldError as e:
+                            return self._send(403, {"error": str(e)})
                     if path == "/api/pos/sync":       # branch POS: queued offline sales in, live stock and price out
                         if server.limited(ip, "api"):
                             return self._send(429, {"error": "too many requests"})

@@ -2713,10 +2713,11 @@ async function tlChanged(){if(!USER||!INFO)return;const v=(document.querySelecto
 let _tlB=false;function tlSee(v){if(!v){TLV='';return}if(!TLV){TLV=v;return}if(v===TLV||_tlB)return;TLV=v;_tlB=true;tlChanged().finally(()=>_tlB=false)}
 async function tlPulse(){if(T2)return;let v='';try{const r=await PYA.till_pulse();v=(r&&r.data)||''}catch(e){}tlSee(v);clearTimeout(tlPulse.t);tlPulse.t=setTimeout(tlPulse,v?2000:20000)}
 /* Dec 2026: the main laptop is away: this one goes on selling, and says so quietly */
-let _tlN=null;function tlAlone(d){const e=$('tlAlone'),off=d.st==='off',old=off&&d.at&&d.at!==LDAY();
-  const t=!off?'':'<b>تشتغل بدون اللابتوب الرئيسي</b>'+(d.n?' · '+(d.n===1?'فاتورة تنرسل':d.n===2?'فاتورتين تنرسل':d.n+(d.n<11?' فواتير تنرسل':' فاتورة تنرسل'))+' لما يرجع':'')+(old?' · راجع سعر الذهب':'');
-  document.body.classList.toggle('alone',off);if(e._t!==t){e._t=t;e.innerHTML=t;e.style.display=t?'':'none'}
-  if(_tlN!==null&&!off&&d.st==='up'){if(d.sent>_tlN)toast('رجع الاتصال، والفواتير وصلت للابتوب الرئيسي');_tlN=null}else if(off&&_tlN===null)_tlN=d.sent}
+let _tlN=null,_tlW="up";function tlAlone(d){const e=$('tlAlone'),off=d.st==='off',old=off&&d.at&&d.at!==LDAY();
+  const t=d.far?'متصل بالرئيسي عن طريق الإنترنت':!off?'':'<b>تشتغل بدون اللابتوب الرئيسي</b>'+(d.n?' · '+(d.n===1?'فاتورة تنرسل':d.n===2?'فاتورتين تنرسل':d.n+(d.n<11?' فواتير تنرسل':' فاتورة تنرسل'))+' لما يرجع':'')+(old?' · راجع سعر الذهب':'');
+  document.body.classList.toggle('alone',!!t);if(e._t!==t){e._t=t;e.innerHTML=t;e.style.display=t?'':'none'}
+  if(_tlN!==null&&!off&&d.st==='up'){if(d.sent>_tlN)toast('رجع الاتصال، والفواتير وصلت للابتوب الرئيسي');_tlN=null}else if(off&&_tlN===null)_tlN=d.sent;
+  const w=off?'off':d.st;if(w!==_tlW&&(w==='off'||_tlW==='off')&&typeof FC!=='undefined'&&FC)FC.q=Object.entries(FC.sc).map(([code,ts])=>({code,ts}));_tlW=w}
 let _tlE=null,_tlD=0;
 function tlCover(h){const o=$('tlOff');if(!h){o.style.display='none';o._h='';return}if(o._h!==h){o._h=h;$('tlOffB').innerHTML=h}o.style.display='flex'}
 async function tlState(){let d=null;try{const r=await window.pywebview.api.tl_state();d=r&&r.data}catch(e){}

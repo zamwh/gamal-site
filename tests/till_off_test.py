@@ -65,7 +65,7 @@ def open_second(home, to, back=None):
     keep, core.BASE_DIR = core.BASE_DIR, home
     p = to.port if isinstance(to, Wire) else to; PORT[:] = [p]
     l = T.Link((p,), free(), .25); l.at = ("127.0.0.1", p); l.home = home; l.off = F.Off(home); l.start()
-    a = T.SecondApi(T.SecondApp(), l); core.BASE_DIR = back or keep
+    l.off.every = 2; a = T.SecondApi(T.SecondApp(), l); core.BASE_DIR = back or keep
     return l, a
 
 
@@ -108,9 +108,8 @@ r4 = B.tl_call("create_sale", [{"items": [{"weighed": {"type": "خاتم", "weig
 check("10 by weight, and his old gold taken off", r4["ok"], r4)
 r5 = B.tl_call("create_purchase", [{"items": [{"type": "كسر", "karat": 21, "weight": 1.5}], "customer_name": "بائع"}])
 check("11 buying gold", r5["ok"] and r5["data"]["number"] == "DZAP000001", r5)
-no = [B.tl_call(*x) for x in (("stocktake_start", [None]), ("shift_close", [0, "", "123456"]), ("void_invoice", [a1["number"], "x"]), ("debt_pay", ["777000111", 1]), ("add_piece", [{}]), ("suppliers", []),
-      ("create_sale", [sale(C[4], exchange=[{"code": C[0]}])]), ("create_sale", [sale(C[4], gift_card="1", gift_amount=5)]), ("create_purchase", [{"items": [{"karat": 21, "weight": 1, "as_scrap": False}], "customer_name": "بائع"}]))]
-check("12 what must wait says so in plain words", all(not x["ok"] and "الرئيسي" in x["error"] for x in no), no)
+no = [B.tl_call(*x) for x in (("till_pair", []), ("switch_mode", ["live"]), ("reset_demo", []), ("live_ask", []))]
+check("12 only the linking and the choice of book stay with the main one", all(not x["ok"] and "الرئيسي" in x["error"] for x in no), no)
 check("13 the screens still read: pieces, invoices, customers, reports", all(B.tl_call(*x)["ok"] for x in (("list_pieces", ["available", "", ""]), ("invoice", [a1["number"]]), ("customers", [""]), ("till_lock", []), ("shift_current", []), ("info", []), ("features", []))))
 pr = B.tl_call("print_invoice", [a1["number"], {"pr": "EPSON of the main"}]); check("14 printing is on this laptop", pr["ok"], pr)
 check("15 the main one goes on as always", api.create_sale(sale(C[5]))["ok"])
@@ -131,7 +130,7 @@ check("20 the pieces left the shelves", all(s.piece(c)["status"] == "sold" for c
 check("21 the voucher number is the printed one, and the debt is right", s.one("SELECT 1 FROM vouchers WHERE number=?", (r3["data"]["debt_voucher"],)) and s.one("SELECT amount FROM debts WHERE phone='777000111'")["amount"] == r3["data"]["total"] - 10000)
 notes = [n["title"] + n["body"] for n in s.q("SELECT title, body FROM notifications WHERE kind='till'")]
 check("22 sold on both: the owner is told with both invoices", any(C[6] in n and x["data"]["number"] in n and y["data"]["number"] in n for n in notes) and any(C[8] in n for n in notes), notes)
-check("23 one summary for the owner", sum("وصل بيع اللابتوب الثاني" in n for n in notes) == 1)
+check("23 one summary for the owner", sum("وصل شغل اللابتوب الثاني" in n for n in notes) == 1)
 cash = sum(q["total"] for q in alone if q["number"] in (a1["number"], r["data"]["number"], y["data"]["number"], z["data"]["number"], w["data"]["number"], v["data"]["number"])) + 10000 - (r5["data"].get("cash_out") or r5["data"]["total"])
 check("24 the drawer is right to the riyal", abs(ops.current_shift(s, o)["expected_now"] - exp - cash) < 1, (ops.current_shift(s, o)["expected_now"] - exp, cash))
 check("25 signed in there without typing again", B.tl_call("shift_current", [])["ok"] and app._hub.sessions[app._hub.devices[0]["id"]].api._uid == o)
@@ -170,7 +169,7 @@ until(lambda: time.time() - off.got < 2, 20); time.sleep(1.5); W.how = "cut"; r 
 sh = ops.current_shift(s, o); api.shift_close(sh["expected_now"], "", "123456"); time.sleep(1.1); r2 = B.tl_call("create_sale", [sale(C[65], "بعد الإقفال")])
 W.how = ""; until(lambda: st(B)["st"] == "up" and not st(B)["n"])
 notes = [n["body"] for n in s.q("SELECT body FROM notifications WHERE kind='till' ORDER BY rowid DESC LIMIT 1")]
-check("34 the shift was closed there meanwhile: the sales are kept and the owner is told", s.one("SELECT COUNT(*) n FROM invoices WHERE customer_name='بعد الإقفال'")["n"] == 2 and "الوردية" in notes[0], notes)
+check("34 the shift was closed there meanwhile: the sales are kept and the owner is told", s.one("SELECT COUNT(*) n FROM invoices WHERE customer_name='بعد الإقفال'")["n"] == 2 and "الدرج" in notes[0], notes)
 check("35 no shift: neither sells", not B.tl_call("create_sale", [sale(C[66])])["ok"])
 until(lambda: time.time() - off.got < 1, 20); time.sleep(1.5); W.how = "cut"; time.sleep(3)
 r = B.tl_call("shift_open", [5000, "123456"]); r2 = B.tl_call("create_sale", [sale(C[66], "وردية")]); check("36 the shift opened alone, then a sale", r["ok"] and r2["ok"], (r, r2))
@@ -182,7 +181,7 @@ check("38 the day's price typed alone reaches the main one", a["ok"] and s.curre
 # ---------------------------------------------------------------- the second program closed with sales waiting; opened with the main one off
 until(lambda: time.time() - off.got < 1, 20); time.sleep(1.5); W.how = "cut"; time.sleep(3); r = B.tl_call("create_sale", [sale(C[67], "قبل الإطفاء")]); L.stopped = True; time.sleep(1); off._close(); off.wdb.close()
 u = sqlite3.connect(os.path.join(off.dir, "wait.db")); q = u.execute("SELECT q FROM w").fetchone()[0]
-q2 = dict(json.loads(q), no="DZAS009999"); u.execute("INSERT INTO w (u,st,q) VALUES ('never','new',?)", (json.dumps(q2),)); u.execute("UPDATE w SET st='new' WHERE u<>'never'"); u.commit(); u.close()
+q2 = dict(json.loads(q), no="DZAS009999"); u.execute("INSERT INTO w (u,st,q) VALUES ('never','new',?)", (json.dumps(q2),)); u.execute("INSERT INTO w (u,st,q) VALUES ('never2','new',?)", (json.dumps(dict(q2, m='debt_pay', no=None)),)); u.execute("UPDATE w SET st='new' WHERE u NOT LIKE 'never%'"); u.commit(); u.close()
 L, B = open_second(L.home, W); off = L.off
 check("39 opened with the main one off: it works", until(lambda: st(B)["st"] == "off", 12) and B.tl_call("login", ["sami", "123456"])["ok"] and st(B)["n"] == 1, st(B))
 r2 = B.tl_call("create_sale", [sale(C[68], "قبل الإطفاء")]); W.how = ""; ok = until(lambda: st(B)["st"] == "up" and not st(B)["n"])

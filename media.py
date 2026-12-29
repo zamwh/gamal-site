@@ -43,6 +43,12 @@ def watermark(im, logo_path, rel=0.11, opacity=0.6):
     return base.convert("RGB")
 
 
+def _own():
+    """A new picture's name. In a press made on the second laptop while alone: the same name on both laptops (core.past)."""
+    import core
+    return "s" + core.new_id()[:20] if core.past().get("u") else "%d_%s" % (time.time(), secrets.token_hex(5))
+
+
 def save_piece_photo(data_url, folder, logo_path=None, crop=None, enhance_it=True):
     m = re.match(r"data:image/(jpeg|jpg|png|webp|heic);base64,(.+)$", data_url or "", re.S)
     if not m:
@@ -69,7 +75,7 @@ def save_image(im, folder, logo_path=None, crop=None, enhance_it=True, prefix=""
     if crop:
         im = im.crop(crop)
     im = watermark(im, logo_path)
-    name = f"{prefix}{int(time.time())}_{secrets.token_hex(5)}.jpg"
+    name = f"{prefix}{_own()}.jpg"
     os.makedirs(folder, exist_ok=True)
     im.save(os.path.join(folder, name), "JPEG", quality=quality, optimize=True, progressive=True)
     return name
@@ -118,7 +124,7 @@ def save_raw_image(raw, folder, prefix=""):
     if len(raw) > 15_000_000:
         raise GoldError("الصورة كبيرة جداً")
     os.makedirs(folder, exist_ok=True)
-    name = f"{prefix}{int(time.time())}_{secrets.token_hex(5)}.{ext}"
+    name = f"{prefix}{_own()}.{ext}"
     with open(os.path.join(folder, name), "wb") as f:
         f.write(raw)
     return name

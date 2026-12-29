@@ -88,6 +88,7 @@ def link_keys(store):
     out = [k for k in (store.setting("pos_keys", {}) or {}).values() if k]
     for r in (store.setting("live_pcs", {}) or {}).values():
         out += [r["key"]] + list(r.get("old") or [])
+    out += [r["k"] for r in (store.setting("till_keys", {}) or {}).values() if r.get("k")]      # links sent from a second laptop (till_off.py)
     return out
 
 

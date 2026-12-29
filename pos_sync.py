@@ -34,6 +34,12 @@ def keys(store, owner_id):
 
 
 def _branch_for(store, key):
+    import till_relay
+    sec = till_relay.second_of(store, key)            # a second laptop's own key: good while its main laptop has it and is good itself
+    if sec:
+        if not sec["on"]:
+            raise GoldError("هذا اللابتوب انفصل من المحل")
+        key = sec["of"]
     if store.mode == "live":              # the real book: only the computers let in with the owner's code (live_lock.py)
         import live_lock
         bid = live_lock.branch_of(store, key)
@@ -245,6 +251,10 @@ def sync(store, data):
     branch_id = _branch_for(store, data.get("key"))
     uid = _branch_user(store, branch_id)
     store.set_setting("pos_last_sync", {"ts": time.time(), "branch": branch_id})
+    if isinstance(data.get("till"), list):
+        import till_relay
+        if not till_relay.second_of(store, data.get("key")):
+            till_relay.put_keys(store, str(data["key"]), data["till"])
     applied, conflicts, pieces_in = [], [], []
     # new pieces entered at the branch: the server becomes their home, so the website and every branch see them
     import media, os

@@ -38,7 +38,7 @@ def _due_date(days):
         return None
     if n > 3650:
         raise GoldError("مهلة السداد طويلة جداً")
-    return (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+    return (core.today() + datetime.timedelta(days=n)).isoformat()
 
 
 def owed(s, phone):
@@ -48,7 +48,8 @@ def owed(s, phone):
 
 def _number(s, kind):
     if core.past().get("vno"):
-        return core.past()["vno"]
+        if core.past()["vno"].get(kind):
+            return core.past()["vno"][kind]
     pre = "DB" if kind == "debt" else "RC"
     n = (s.one("SELECT COUNT(*) c FROM vouchers WHERE kind=?", (kind,)) or {"c": 0})["c"] + 1
     while s.one("SELECT 1 FROM vouchers WHERE number=?", (f"{pre}-{n:05d}",)):
@@ -82,7 +83,7 @@ def add_sale_debt(s, uid, inv, paid_now, due_days=None, card=0, commit=True):
     if rest <= 0:
         return None
     lim = credit_limit(s)
-    if lim and owed(s, phone) + rest > lim and not core.past().get("ts"):
+    if lim and owed(s, phone) + rest > lim and not core.past().get("late"):
         raise GoldError(f"سقف الدين للعميل {lim:,.0f} ر.ي، وبهذه الفاتورة يتجاوزه")
     name = (inv.get("customer_name") or "").strip()
     due = _due_date(due_days)

@@ -29,6 +29,7 @@ STATUSES = ("available", "reserved", "sold", "transfer", "inactive")
 ROLES = ("owner", "manager", "accountant", "seller")
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS presses (u TEXT PRIMARY KEY, ts TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS branches (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT, phone TEXT, map_url TEXT);
@@ -96,7 +97,9 @@ OWN_ITEM = "COALESCE(ii.outside,0)=0"                                        # l
 
 
 # Dec 2026: the second laptop sells alone while the main one is away (till_off.py). When its sales arrive they are written down as they
-# happened: `past()` holds, for this thread only, their time, prices, number and total. SKEW: the main laptop's clock, on the second one.
+# happened: `past()` holds, for this thread only, their time, prices, numbers and total. SKEW: the main laptop's clock, on the second one.
+# "u" is the press's own name: every id made in it comes out of it, so the same press gives the same ids on both laptops. "late": it is
+# being written down after it happened, so the rules and passwords that were checked then are not asked again.
 _PAST = threading.local()
 SKEW = 0
 
@@ -109,7 +112,16 @@ def now():
     return past().get("ts") or (dt.datetime.now() + dt.timedelta(seconds=SKEW)).replace(microsecond=0).isoformat(sep=" ")
 
 
+def today():
+    return dt.date.fromisoformat(now()[:10])
+
+
 def new_id():
+    d = past()
+    if d.get("u"):
+        tag, k = sys._getframe(1).f_code.co_name, d.setdefault("k", {})
+        k[tag] = k.get(tag, 0) + 1
+        return hashlib.sha256(("%s|%s|%d" % (d["u"], tag, k[tag])).encode()).hexdigest()[:32]
     return uuid.uuid4().hex
 
 
@@ -501,6 +513,8 @@ class Store:
 
     def check_manager_password(self, password):
         """True when the password belongs to an active owner or manager (needed to close a shift)."""
+        if past().get("late"):
+            return True
         for u in self.q("SELECT pw_hash,salt FROM users WHERE active=1 AND role IN ('owner','manager')"):
             if hmac.compare_digest(u["pw_hash"], _hash_pw(password or "", u["salt"])):
                 return True
@@ -657,7 +671,11 @@ class Store:
         return sorted(rows, key=lambda r: next((i for i, w in enumerate(order) if w in (r["name"] or "")), 99))
 
     # ---- pieces
-    def _next_code(self, commit=True):
+    def _next_code(self, commit=True, own=False):
+        c = past().get("code")
+        if c and not own:                          # made on the second laptop while alone: its label may already be on the piece
+            c["n"] = c.get("n", 0) + 1
+            return "%s%06d" % (c["pre"], c["from"] + c["n"] - 1)
         seq = int(self.setting("piece_seq", 0)) + 1
         self.set_setting("piece_seq", seq, commit)
         # each branch POS has its own prefix (set when it is linked to the server), so codes never collide
@@ -711,7 +729,7 @@ class Store:
         days = int((self.setting("showcase", {}) or {}).get("new_days", 14) or 0)
         if days > 0 and category != "weighed":
             self.db.execute("UPDATE pieces SET new_until=? WHERE id=?",
-                            ((dt.date.today() + dt.timedelta(days=days)).isoformat(), pid))
+                            ((today() + dt.timedelta(days=days)).isoformat(), pid))
         self.log(uid, "piece_add", "piece", pid, {"code": code, "weight": weight, "karat": karat})
         self.db.commit()
         p = self.piece(code)
@@ -1024,7 +1042,7 @@ class Store:
                 mode = w.get("making_mode") or "gram"
                 if mode not in ("gram", "fixed"):
                     raise GoldError("نوع المصنعية غير صحيح")
-                pid, code, ts0 = new_id(), self._next_code(commit=False), now()     # no commit mid-sale: a refused invoice leaves nothing
+                pid, code, ts0 = new_id(), self._next_code(commit=False, own=i.get("_own")), now()     # no commit mid-sale: a refused invoice leaves nothing
                 self.db.execute("""INSERT INTO pieces (id, code, type, karat, weight, making_mode, making_value, category,
                                    cost_per_gram, branch_id, status, show_online, notes, created_by, created_at, updated_at)
                                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -1086,7 +1104,7 @@ class Store:
                 raise GoldError("سعر الجرام غير صحيح")
             if p["category"] == "clean_scrap" and p["cost_per_gram"] is not None and not (res and res["kind"] == "full") and not synced:
                 floor = p["cost_per_gram"] + min_margin
-                if gp < floor and u["role"] != "owner" and not past().get("ts"):
+                if gp < floor and u["role"] != "owner" and not past().get("late"):
                     raise GoldError(f"سعر الجرام للقطعة {p['code']} أقل من الحد الأدنى المسموح")
             mk = item.get("making")
             if mk not in (None, "") and synced:
@@ -1097,7 +1115,7 @@ class Store:
                     raise GoldError("المصنعية لا تزيد عن الأصلية ولا تقل عن صفر")
                 floor = float(self.setting("min_making_gram", 0) or 0)
                 per_g = mk if p["making_mode"] == "gram" else mk / max(p["weight"], 0.001)
-                if floor and per_g < floor and u["role"] not in ("owner", "manager") and not past().get("ts"):
+                if floor and per_g < floor and u["role"] not in ("owner", "manager") and not past().get("late"):
                     raise GoldError(f"مصنعية {p['code']} أقل من المسموح ({int(floor):,} للجرام). تحتاج موافقة المدير")
             price = self.piece_price(p, gp, mk)
             lines.append((p, base, price))
@@ -1710,6 +1728,8 @@ class Store:
         dest_dir = dest_dir or os.path.join(self.base_dir, "backups")
         os.makedirs(dest_dir, exist_ok=True)
         dest = os.path.join(dest_dir, f"{self.mode}-{dt.datetime.now():%Y%m%d-%H%M%S}.db")
+        if past().get("u"):
+            self.db.commit()                       # a copy can't be made in the middle of a save
         bk = sqlite3.connect(dest)
         self.db.backup(bk)
         bk.close()
