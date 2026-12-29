@@ -91,7 +91,7 @@ try:
           and d["model"] == "gpt-6.2-sol" and d["reasoning"] == {"effort": "low"} and x["audio"]["output"]["voice"] == "coral", x["model"])
     check("2  both scripts complete, for a woman's voice, nothing left unfilled", "{" not in x["instructions"] and "{" not in d["instructions"] and "المستشارة الآلية" in x["instructions"]
           and "Delegate to the backend when" in x["instructions"] and "Interruption policy" in x["instructions"] and "Backchannel policy" in x["instructions"])
-    check("3  the brain has today's prices, the real drop since the last day, and the shop's rules", "50,500" in d["instructions"] and "1,500 ريال يمني في الجرام" in d["instructions"]
+    check("3  the brain has today's prices, the real drop since the last day, and the shop's rules", "50,500" in d["instructions"] and "1,500 ريال في الجرام" in d["instructions"]
           and "49,000" in d["instructions"] and "مركز جرعان" in d["instructions"] and "ما فيه استرجاع" in d["instructions"], d["instructions"][-1500:])
     check("4  the clock starts with the customer's own voice, not with Zadarma's recording", 1.8 < row["answered"] - row["created"] < 2.6, row["answered"] - row["created"])
     check("5  after the goodbye the line is closed by itself", row["reason"] == "bye" and 2.9 < row["talk_s"] < 6.5, row)
@@ -134,6 +134,34 @@ try:
     check("19 near the limit: told to close, then the closing itself with his name, in the form OpenAI asks for", len(c) == 2 and all("delegation_id" in m and m["delegation_id"] is None for m in c)
           and c[0]["content"] == phone.WRAP and c[1]["content"].startswith("<say>") and "خالد" in c[1]["content"], c)
     check("20 the agreed time stands: 115 seconds, closing from 93", phone.call_limits(dict(phone.DEFAULT, max_s=500)) == (93, 115))
+    x = SEEN["accept"][0]
+    check("26 the voice itself carries today's numbers and the drop, so a price is answered at once", "الجرام كان بـ52,000، وصار اليوم بـ50,500 ريال، يعني كل عشرة جرام أوفر لك بـ15,000 ريال" in x["instructions"]
+          and "بيع 50,500" in x["instructions"] and "الجنيه الذهب اليوم" in x["instructions"] and x["speech_eagerness"] == "high" and x["delegation"]["responses"]["service_tier"] == "priority", x["instructions"][:3000])
+    phone.NUDGE_S, phone.NUDGES = 1.0, 2
+    row, card = run("s12", [(0.2, U("هلا")), (0.5, A("الذهب نزل اليوم.")), (5.0, A("في أمان الله."))])
+    c = [(round(t, 1), m["content"]) for q, t, m in SEEN["client"] if q == "s12"]
+    check("27 quiet after his words: told to go on with a new idea and a question, twice at most, never after the goodbye", len(c) == 2 and all(m == phone.NUDGE for _, m in c) and 1.3 < c[0][0] < 2.2, c)
+    row, card = run("s13", [(0.2, U("هلا")), (0.5, A("سؤال؟")), (0.7, {"type": "session.delegation.created"}), (3.5, A("الجواب، في أمان الله."))])
+    check("28 while the brain thinks nobody hurries it", not [1 for q, _, m in SEEN["client"] if q == "s13"])
+    T = lambda d, a, b, x: dict(d, start_ms=a, end_ms=b, event_id=x)
+    row, card = run("s14", [(0.2, T(U("ألو"), 0, 200, "a")), (0.4, T(A("كلام طويل"), 300, 3400, "b")), (4.2, T(A(" في أمان الله."), 3500, 4200, "c"))])
+    check("29 his voice is still heard after his words are written: not counted as quiet", not [1 for q, _, m in SEEN["client"] if q == "s14"], [m for q, _, m in SEEN["client"] if q == "s14"])
+    phone.NUDGE_S, phone.NUDGES = 5, 3
+    real = [(0.2, T(U("ألو"), 0, 200, "1")), (0.4, T(A("السلام"), 400, 700, "2")), (0.5, T(U(" "), 500, 510, "3")), (0.6, T(A(" عليكم ورحمة الله."), 710, 1300, "4")), (0.9, T(U("وعليكم السلام ورحمة"), 2000, 2700, "5")),
+            (1.0, T(A("كيف"), 2750, 2900, "6")), (1.1, T(U(" الله"), 2710, 2950, "7")), (1.2, T(A(" حالك أستاذ؟"), 2910, 3600, "8")), (1.6, T(A("تمام، في أمان الله."), 5200, 5900, "9")),
+            (2.0, T(U("تمام يعطيك"), 6000, 6300, "10")), (2.1, T(A(" الله"), 6310, 6400, "11")), (2.2, T(U(" العافية"), 6350, 6600, "12"))]
+    row, card = run("s15", real)
+    check("30 the written call reads as it was said, not word against word", row["transcript"].split("\n") == ["العميل: ألو", "المستشار: السلام عليكم ورحمة الله.", "العميل: وعليكم السلام ورحمة الله", "المستشار: كيف حالك أستاذ؟ تمام، في أمان الله. الله", "العميل: تمام يعطيك العافية"], row["transcript"])
+    check("31 a goodbye mixed with his thanks still closes the line", row["reason"] == "bye", row["reason"])
+    s.db.execute("DELETE FROM prices"); s.set_prices(own["id"], 50000, 48000); s.db.execute("UPDATE prices SET created_at=?", ((phone.dt.date.today() - phone.dt.timedelta(days=1)).isoformat() + " 09:00:00",)); s.set_prices(own["id"], 51000, 49000); s.db.commit()
+    row, card = run("s16", talk)
+    y = SEEN["accept"][-1]["instructions"]
+    check("32 the book shows no drop: none is claimed, today's price is given, the team is told", "بـ51,000 ريال" in y and "فلا تقل إن السعر نزل" in y and "أوفر لك" not in y and "فما قال له إن الذهب نزل" in card, card)
+    s.db.execute("UPDATE prices SET created_at=? WHERE k21_sell=50000", ((phone.dt.date.today() - phone.dt.timedelta(days=1)).isoformat() + " 09:00:00",))
+    s.db.execute("INSERT INTO prices SELECT * FROM prices WHERE 0"); s.set_prices(own["id"], 53000, 50000); s.db.execute("UPDATE prices SET created_at=? WHERE k21_sell=53000", ((phone.dt.date.today() - phone.dt.timedelta(days=6)).isoformat() + " 09:00:00",)); s.db.commit()
+    nw = ph._news("normal")[1]
+    check("33 lower than two weeks' highest only: said exactly so", "عن أعلى سعر في آخر أسبوعين" in nw and "53,000" in nw and "نزل اليوم" not in nw, nw)
+    check("34 it leads: news then a question, no early goodbye, an alternative to what is missing", all(w in phone.SCRIPT for w in ("أنت اللي تقود المكالمة", "هذا اهتمام مو وداع", "معها بديل متوفر", "للادخار ولا للزينة؟", "الختام مرة وحدة بس")))
     ph.save({"brain": "gpt-6.1-terra", "voice": "marin"}); ph.save({"brain": "evil"})
     v = ph.settings_view(); say, br = ph._prompts(ph.cfg(), "خالد", "strong")
     check("21 the owner's choice of brain is kept, an unknown one refused; the ladder is shorter", v["brain"] == "gpt-6.1-terra" and len(ph._sessions(ph.cfg(), say, br)) == 2)

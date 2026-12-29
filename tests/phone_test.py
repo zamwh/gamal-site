@@ -118,7 +118,7 @@ try:
     ins = b.get("session", {}).get("instructions", "")
     check('6  the script: salam first, then «how are you, أستاذ محمد», permission, the strong drop, WhatsApp offer, thanks with يعطيك العافية, one shop',
           "«السلام عليكم ورحمة الله.» واسكت" in ins and "لا ترجع ترد عليه" in ins and "«كيف حالك أستاذ محمد؟" in ins
-          and "وقتك يسمح" in ins and "أشكرك على وقتك أستاذ محمد، ويعطيك العافية" in ins and "نزول واضح" in ins and "الواتساب" in ins and "خليجية" in ins
+          and "وقتك يسمح" in ins and "أشكرك على وقتك أستاذ محمد، ويعطيك العافية" in ins  and "أرقام اليوم" in ins and "فلا تقل إن السعر نزل" in ins and "الواتساب" in ins and "خليجية" in ins
           and "بجوار البوابة الرئيسية لمركز جرعان" in ins and "لا تقول «فرع»" in ins and b["session"]["audio"]["output"]["voice"] == "coral"
           and "المستشارة الآلية" in ins and "المستشار الآلي" not in ins and "صوت عالي" in ins and "{" not in ins)
     ok = wait(lambda: any(x.get("type") == "session.instructions.append" for x in SEEN["client"]), 6)

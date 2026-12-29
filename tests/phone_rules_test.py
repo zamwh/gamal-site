@@ -52,12 +52,12 @@ wa_status = p._whatsapp_status()
 check("an unlinked WhatsApp account is never described as ready to send",
       "غير مربوط" in wa_status and "لا تعد" in wa_status, wa_status)
 check("new collections are mentioned only when the customer context calls for them",
-      "لا تذكر التشكيلات الجديدة تلقائياً" in phone.SCRIPT
-      and "سأل عن الجديد" in phone.SCRIPT and "ما أبدى اهتمام: لا تلح" in phone.SCRIPT, "context rules missing")
+      "للادخار ولا للزينة؟" in phone.SCRIPT
+      and "زينة: عندنا تشكيلات جديدة" in phone.SCRIPT and "قال مو مهتم: لا تلح" in phone.SCRIPT, "context rules missing")
 check("investment interest uses only available gold bars and pounds and asks consent",
       "السبائك والجنيهات المتوفرة بس" in phone.SCRIPT
       and "الموافقة يجب أن تأتي صراحة من العميل" in phone.SCRIPT, "investment/consent rules missing")
-formatted = phone.SCRIPT.format(name="أحمد", news="خبر", news_line="الذهب نزل", gram="52000 ريال",
+formatted = phone.SCRIPT.format(name="أحمد", news="خبر", news_line="الذهب نزل", quick="جرام بـ52000 ريال",
                                 whatsapp_status=wa_status, role="المستشار الآلي", gender="", delegation=phone.DELEGATION)
 check("the call script fits all live values without missing placeholders",
       "أحمد" in formatted and "52000 ريال" in formatted and "{name}" not in formatted
