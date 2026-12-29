@@ -124,4 +124,56 @@ Get-Content "$root\code\launcher.log" | Write-Host
 if (!$ok -or $n -eq 0) { throw "the program did not open by itself after installing WebView2" }
 Write-Host "REPAIRED ITSELF AND OPENS"
 Get-Process GamalAlmshrqi -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# Updates from the REAL server, on a Windows without the authorities behind the site's certificate (29 Dec 2026: no computer could fetch updates).
+$pol = "HKLM:\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot"
+New-Item $pol -Force | Out-Null
+Set-ItemProperty $pol DisableRootAutoUpdate 1 -Type DWord
+$n = 0
+foreach ($st in "LocalMachine\Root", "LocalMachine\AuthRoot", "LocalMachine\CA", "CurrentUser\Root", "CurrentUser\AuthRoot", "CurrentUser\CA") {
+  Get-ChildItem "Cert:\$st" -ErrorAction SilentlyContinue | Where-Object { $_.Subject -match "ISRG|Internet Security Research|Let's Encrypt|DST Root|Google Trust|GTS|GlobalSign|SSL\.com|SSL Corp" } | ForEach-Object { Remove-Item $_.PSPath -Force -ErrorAction SilentlyContinue; $n++ }
+}
+$plain = python -c "import urllib.request as u`ntry: u.urlopen(u.Request('https://almshrqigold.com/c',headers={'User-Agent':'GamalAlmshrqi/1.0'}),timeout=30); print('OPENED')`nexcept Exception as e: print(e)"
+Write-Host "authorities removed: $n ; plain Python here says: $plain"
+if ("$plain" -notmatch "CERTIFICATE_VERIFY_FAILED") { throw "this Windows still knows the authority: the test would prove nothing" }
+function Copies { @(Get-ChildItem "$root\code" -Directory -Filter "r*" -ErrorAction SilentlyContinue | Where-Object { Test-Path "$($_.FullName)\release.json" }) }
+function FetchesUpdate($secs) {                       # the program asks by itself 90 seconds after it opens
+  for ($i = 0; $i -lt $secs; $i += 5) { if ((Copies).Count) { return $true }; Start-Sleep 5 }
+  return $false
+}
+Get-ChildItem "$root\code" -Directory -Filter "r*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+Start-Process $exe
+if (!(FetchesUpdate 420)) { throw "the program could not fetch an update from the server" }
+$new = (Copies)[-1].Name
+Write-Host "UPDATE FETCHED WITHOUT AUTHORITIES: $new"
+Stop-Process -Name GamalAlmshrqi -Force; Start-Sleep 3
+# the fetched copy starts, and reaches the server too (it writes max_r again only after the server answered)
+$sf = "$root\code\state.json"
+$j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json
+$j.PSObject.Properties.Remove("max_r")
+[IO.File]::WriteAllText($sf, ($j | ConvertTo-Json -Depth 9))
+Start-Process $exe
+$again = $false
+foreach ($i in 1..60) { Start-Sleep 5; try { if ((Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).max_r) { $again = $true; break } } catch { } }
+Shot "updated"
+$started = [bool](Select-String -Path "$root\code\launcher.log" -Pattern "start $new " -Quiet)
+Write-Host "the fetched copy $new started: $started ; it reaches the server: $again"
+if (!$started) { throw "the fetched copy did not start" }
+if (!$again -and !$env:TRY_BRANCH) { throw "the fetched copy cannot reach the server" }
+Stop-Process -Name GamalAlmshrqi -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+# installing over an older copy: the new installer's own program must be the one that starts, and the shop's files stay
+New-Item -ItemType Directory -Force "$root\code\r9999" | Out-Null
+Set-Content "$root\code\r9999\release.json" '{"r": 9999, "files": []}'
+$books = Get-ChildItem $root -File | ForEach-Object { $_.Name }
+$p = Start-Process -PassThru "Output\GamalAlmshrqi_Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/MERGETASKS=`"!drivers`""
+$null = $p.Handle
+if (!$p.WaitForExit(600000) -or $p.ExitCode -ne 0) { throw "installing over the old one failed" }
+if (Test-Path "$root\code\r9999") { throw "the older copy stayed" }
+$lost = $books | Where-Object { $_ -like "*.db" -and !(Test-Path "$root\$_") }
+if ($lost -or !($books -like "*.db")) { throw "the shop's files: lost '$lost' of '$books'" }
+Start-Sleep 20
+if (!(Get-Process GamalAlmshrqi -ErrorAction SilentlyContinue)) { throw "the program did not open after installing over the old one" }
+Write-Host "INSTALLED OVER THE OLD ONE: older copies gone, books kept ($($books -join ', '))"
+Get-Process GamalAlmshrqi -ErrorAction SilentlyContinue | Stop-Process -Force
+Set-ItemProperty $pol DisableRootAutoUpdate 0 -Type DWord
 exit 0      # every failure above throws; without this the refused curl of Net would be the result

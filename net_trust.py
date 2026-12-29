@@ -1,15 +1,20 @@
 # -*- coding: utf-8 -*-
-"""The shop program's own list of trusted certificate authorities, and the plain reason when the server cannot be reached.
+"""How the shop program talks to the internet: under its own name, with its own list of certificate authorities, and with a plain reason when it fails.
+
+The name: Cloudflare in front of the shop's site turns away Python's general name («Python-urllib», error 1010, 29 Dec 2026: no computer could fetch
+updates or sync while the browser opened the site). The program now says who it is.
 
 Python on Windows trusts only what the Windows store already holds, and a new Windows fetches an authority only when Windows' own parts need it: the browser
 opens the site and the program does not (29 Dec 2026, a new laptop). The list browsers use (Mozilla's, assets/roots.pem from certifi) is
 added to the store's. Every connection is still checked in full: name, dates and authority."""
 import os
+import re
 import socket
 import ssl
 import urllib.error
 import urllib.request
 
+NAME = "GamalAlmshrqi/1.0"
 ROOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "roots.pem")
 _default = ssl.create_default_context
 
@@ -28,12 +33,21 @@ def context(purpose=ssl.Purpose.SERVER_AUTH, *, cafile=None, capath=None, cadata
 def install():
     ssl.create_default_context = context
     ssl._create_default_https_context = context
-    urllib.request.install_opener(None)         # urllib keeps the list of its first call: let it be made again
+    o = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context()))
+    o.addheaders = [("User-Agent", NAME)]
+    urllib.request.install_opener(o)
 
 
 def why(e):
     """(reason, short code for a photo) of a failed call. The reasons' sentences are UPD_MSG in the screen."""
     if isinstance(e, urllib.error.HTTPError):
+        if e.code == 403 and "cloudflare" in str((e.headers or {}).get("Server") or "").lower():
+            try:
+                n = re.search(rb"error code: (\d+)", e.read(400) or b"")       # the site's shield, not our server
+            except Exception:
+                n = None
+            if n:
+                return "shield", "HTTP-403-" + n.group(1).decode()
         return ("server" if e.code >= 500 else "refused"), "HTTP-%d" % e.code
     x = e.reason if isinstance(e, urllib.error.URLError) and isinstance(e.reason, BaseException) else e
     if isinstance(x, ssl.SSLCertVerificationError):

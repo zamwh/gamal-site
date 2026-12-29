@@ -23,6 +23,11 @@ CloseApplications=yes
 Name: "desktopicon"; Description: "Desktop shortcut"; GroupDescription: "Shortcuts:"
 Name: "drivers"; Flags: checkedonce; Description: "Install printer, QR and NFC reader drivers"; GroupDescription: "Devices:"
 
+; Copies of the program downloaded before are older than this installer, and the launcher would go on starting them (29 Dec 2026: a reinstall kept the
+; fault). Only the program's copies go: the shop's book, pictures and backups are in the folder above and are never touched.
+[InstallDelete]
+Type: filesandordirs; Name: "{localappdata}\GamalAlmshrqi\code\r*"
+
 [Files]
 Source: "..\dist\GamalAlmshrqi\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

@@ -38,7 +38,7 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\setup.iss
       - name: Install it and open the program (nothing is published when it does not open)
-        timeout-minutes: 20
+        timeout-minutes: 40
         shell: pwsh
         run: ./.github/try_installer.ps1
       - name: Keep the picture
