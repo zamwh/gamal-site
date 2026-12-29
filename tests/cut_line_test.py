@@ -1,15 +1,16 @@
 """29 Dec 2026, the shop's line cuts long answers («IncompleteRead»): the real server behind a line that closes after so many bytes, the real updater, and
 the updater of the installer the shop already has (1.0.17 = 0cb8b8e)."""
-import http.client, importlib.util, json, os, random, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
+import http.client, importlib.util, json, os, random, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 for k in list(os.environ):
     if k.lower().endswith("_proxy"): os.environ.pop(k)
+import atexit
 import core, net_trust, pos_release, pos_update
 res = []
 def check(n, ok, i=''): res.append(bool(ok)); print(('PASS ' if ok else 'FAIL ') + n, '' if ok else str(i)[:300])
-DATA = tempfile.mkdtemp(); PORT = 8131
-srv = subprocess.Popen([sys.executable, '-c', "import runpy, sys, web; web.LIMITS['upd'] = (10**9, 60); sys.argv[0] = 'server.py'; runpy.run_path('server.py', run_name='__main__')", '--mode', 'demo', '--port', str(PORT), '--host', '127.0.0.1', '--data', DATA, '--admin-password', 'Test-12345'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-for _ in range(60):
+DATA = tempfile.mkdtemp(); _f = socket.socket(); _f.bind(("127.0.0.1", 0)); PORT = _f.getsockname()[1]; _f.close()
+srv = subprocess.Popen([sys.executable, '-c', "import runpy, sys, web; web.LIMITS['upd'] = (10**9, 60); sys.argv[0] = 'server.py'; runpy.run_path('server.py', run_name='__main__')", '--mode', 'demo', '--port', str(PORT), '--host', '127.0.0.1', '--data', DATA, '--admin-password', 'Test-12345'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT); atexit.register(srv.kill)
+for _ in range(240):
     time.sleep(0.5)
     try:                                   # until the server itself offers the release
         q = urllib.request.Request("http://127.0.0.1:%d/api/pos/update/manifest" % PORT, b'{"r": 0, "launcher": 2, "key": ""}', {"Content-Type": "application/json"})
@@ -58,12 +59,12 @@ if src.returncode == 0:
     cut[0] = lambda: 40000
     def tries(u, n):
         for i in range(n):
-            r = u.check_now()
+            r = u.last = u.check_now()
             if r == "ready": return i + 1
         return 0
     real = old.Updater._download                      # what the server used to say: 256 KB at a time
     old.Updater._download = staticmethod(lambda g, p, s, h, c: real(g, p, s, h, 262144)); u = computer(old, True)
-    check("1 the fault itself: 1.0.17 on such a line never finishes", tries(u, 6) == 0 and ("CUT" in u.code or "Incomplete" in u.code), (u.code, u.status))
+    check("1 the fault itself: 1.0.17 on such a line never finishes", tries(u, 6) == 0 and ("CUT" in u.code or "Incomplete" in u.code), (u.last, u.code, u.status, pos_release.latest(DATA)))
     old.Updater._download = staticmethod(real); u = computer(old, True)
     n = tries(u, 1); check("2 with the server's small pieces 1.0.17 finishes at the first press", n == 1 and same(old), (n, u.status))
     cut[0] = lambda: 1 << 40 if random.random() < 0.97 else random.randint(200, 20000); random.seed(4); u = computer(old, True)
