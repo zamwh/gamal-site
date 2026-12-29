@@ -28,14 +28,18 @@ Source: "..\dist\GamalAlmshrqi\*"; DestDir: "{app}"; Flags: ignoreversion recurs
 
 Source: "drivers\*"; DestDir: "{app}\drivers"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Tasks: drivers
 Source: "install_drivers.bat"; DestDir: "{app}"; Flags: ignoreversion
-; Microsoft's own small installer of WebView2, which draws the screens (engine.py uses it too)
+; Microsoft's WebView2 draws the screens. The small installer stays beside the program (engine.py repairs with it, needs internet);
+; the whole one is inside ours, so a new computer needs no internet. Taken out only where it is missing, and deleted afterwards.
 Source: "webview2setup.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "webview2full.exe"; DestDir: "{tmp}"; Flags: ignoreversion nocompression deleteafterinstall; Check: NoWebView2
 
 [Icons]
 Name: "{group}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"
 Name: "{autodesktop}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "{tmp}\webview2full.exe"; Parameters: "/silent /install"; StatusMsg: "Installing Microsoft WebView2 (a few minutes)..."; Flags: waituntilterminated skipifdoesntexist; Check: NoWebView2
+; only when that did not work
 Filename: "{app}\webview2setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installing Microsoft WebView2 (needs internet, a few minutes)..."; Flags: waituntilterminated; Check: NoWebView2
 Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""Start-Process -Verb RunAs -Wait -WindowStyle Hidden -FilePath '{app}\install_drivers.bat'"""; StatusMsg: "Installing device drivers..."; Flags: runhidden waituntilterminated; Tasks: drivers; Check: not WizardSilent
 Filename: "{app}\GamalAlmshrqi.exe"; Description: "Run Gamal Almshrqi"; Flags: nowait postinstall skipifsilent

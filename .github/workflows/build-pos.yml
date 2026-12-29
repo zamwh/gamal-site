@@ -21,12 +21,17 @@ jobs:
         run: echo "v=$(python -c 'import re;print(re.search(r"LAUNCHER_VERSION = (\d+)", open("launcher.py", encoding="utf-8").read()).group(1))')" >> $GITHUB_OUTPUT
       - name: Build exe
         run: pyinstaller --noconfirm --windowed --additional-hooks-dir build_hooks --name GamalAlmshrqi --icon assets\icon.ico --add-data "build/app_code;app_code" --add-data "ui;ui" --add-data "site;site" --add-data "assets;assets" --add-data "skills;skills" --hidden-import pos_update --hidden-import web --hidden-import admin --hidden-import analytics --hidden-import pos_sync --hidden-import staff_agent --hidden-import telegram_bot --hidden-import devices --hidden-import sync_client launcher.py
-      - name: Microsoft's WebView2 installer (checked to be signed by Microsoft)
+      - name: Microsoft's WebView2 installers, the small and the whole (checked to be signed by Microsoft)
         shell: pwsh
         run: |
           Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile installer\webview2setup.exe
-          $s = Get-AuthenticodeSignature installer\webview2setup.exe
-          if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "not Microsoft's file: $($s.Status) $($s.SignerCertificate.Subject)" }
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/?linkid=2124701" -OutFile installer\webview2full.exe
+          foreach ($f in "webview2setup.exe", "webview2full.exe") {
+            $s = Get-AuthenticodeSignature "installer\$f"
+            Write-Host "$f $((Get-Item "installer\$f").Length) $($s.Status)"
+            if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "not Microsoft's file: $f $($s.Status) $($s.SignerCertificate.Subject)" }
+          }
+          if ((Get-Item installer\webview2full.exe).Length -lt 80MB) { throw "this is not the whole WebView2" }
       - name: Build installer
         env:
           APP_VERSION: 1.0.${{ github.run_number }}

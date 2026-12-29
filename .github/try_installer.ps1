@@ -31,16 +31,29 @@ function Shot($n) {
     $bmp.Save("$pwd\shots\$n.png")
   } catch { Write-Host "no picture: $($_.Exception.Message)" }
 }
+# No internet for anything but the build's own runner, like a new computer that is not connected yet
+function Net($on) {
+  if ($on) { Set-NetFirewallProfile -All -DefaultOutboundAction Allow; Remove-NetFirewallRule -Group "try" -ErrorAction SilentlyContinue; return }
+  Get-Process Runner.* | Where-Object Path | Select-Object -ExpandProperty Path -Unique | ForEach-Object { $null = New-NetFirewallRule -DisplayName "try $_" -Group "try" -Direction Outbound -Action Allow -Program $_ }
+  Get-NetFirewallRule -Direction Outbound -Action Allow -Enabled True | Where-Object { $_.Group -ne "try" } | Disable-NetFirewallRule
+  Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Block
+  foreach ($u in "https://go.microsoft.com", "https://msedge.api.cdp.microsoft.com", "http://1.1.1.1") {
+    curl.exe -s -o NUL --max-time 8 $u
+    if ($LASTEXITCODE -eq 0) { throw "the internet is still open: $u" }
+  }
+  Write-Host "NO INTERNET"
+}
 Write-Host "WebView2 on this Windows: $(Wv2)"
 RemoveWv2
 Write-Host "removed: '$(Wv2)'"
+Net $false
 $root = Join-Path $env:LOCALAPPDATA "GamalAlmshrqi"
 $p = Start-Process -PassThru "Output\GamalAlmshrqi_Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/MERGETASKS=`"!drivers`"","/LOG=shots\install.log"
 $null = $p.Handle
 if (!$p.WaitForExit(600000)) { throw "the installer did not finish" }      # not -Wait: that also waits for the program it opens
 if ($p.ExitCode -ne 0) { Get-Content shots\install.log -Tail 40; throw "installer exit $($p.ExitCode)" }
 if (!(Wv2)) { Get-Content shots\install.log -Tail 60; throw "the installer did not bring WebView2" }
-Write-Host "the installer brought WebView2 $(Wv2)"
+Write-Host "the installer brought WebView2 $(Wv2) WITHOUT INTERNET"
 $exe = Join-Path $env:LOCALAPPDATA "Programs\GamalAlmshrqi\GamalAlmshrqi.exe"
 if (!(Test-Path $exe)) { throw "not installed: $exe" }
 if (!(Get-Process GamalAlmshrqi -ErrorAction SilentlyContinue)) { Start-Process $exe }
@@ -72,8 +85,9 @@ if (!$g) { throw "the program closed by itself" }
 if (@($kids).Count -eq 0) { throw "no window was drawn" }
 Write-Host "INSTALLED PROGRAM OPENS"
 Stop-Process -Name GamalAlmshrqi -Force
+Net $true
 
-# the same computer when it disappears later, or the installer had no internet: one clear message, no broken window
+# the same computer when it disappears later: one clear message, no broken window
 Start-Sleep 3
 RemoveWv2
 Start-Process $exe
