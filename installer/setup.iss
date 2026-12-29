@@ -28,13 +28,28 @@ Source: "..\dist\GamalAlmshrqi\*"; DestDir: "{app}"; Flags: ignoreversion recurs
 
 Source: "drivers\*"; DestDir: "{app}\drivers"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Tasks: drivers
 Source: "install_drivers.bat"; DestDir: "{app}"; Flags: ignoreversion
+; Microsoft's own small installer of WebView2, which draws the screens (engine.py uses it too)
+Source: "webview2setup.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"
 Name: "{autodesktop}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "{app}\webview2setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installing Microsoft WebView2 (needs internet, a few minutes)..."; Flags: waituntilterminated; Check: NoWebView2
 Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""Start-Process -Verb RunAs -Wait -WindowStyle Hidden -FilePath '{app}\install_drivers.bat'"""; StatusMsg: "Installing device drivers..."; Flags: runhidden waituntilterminated; Tasks: drivers; Check: not WizardSilent
 Filename: "{app}\GamalAlmshrqi.exe"; Description: "Run Gamal Almshrqi"; Flags: nowait postinstall skipifsilent
 ; an update sent by the server installs silently and starts the program again by itself
 Filename: "{app}\GamalAlmshrqi.exe"; Flags: nowait; Check: WizardSilent
+
+[Code]
+function Has(Root: Integer; Path: String): Boolean;
+var V: String;
+begin
+  Result := RegQueryStringValue(Root, Path + 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', V) and (V <> '') and (V <> '0.0.0.0');
+end;
+
+function NoWebView2: Boolean;
+begin
+  Result := not (Has(HKLM, 'SOFTWARE\WOW6432Node\') or Has(HKLM, 'SOFTWARE\') or Has(HKCU, 'SOFTWARE\'));
+end;

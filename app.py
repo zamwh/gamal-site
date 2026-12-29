@@ -1990,6 +1990,9 @@ class Api:
 
 
 def main():
+    import engine
+    if not engine.ready():               # Windows without what draws the screens: said and installed, never a broken window
+        return
     import till_link
     if till_link.linked():               # a second laptop: the main one's screens, no book here
         return till_link.second_main()
