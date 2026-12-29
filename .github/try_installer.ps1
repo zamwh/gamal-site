@@ -130,8 +130,8 @@ $pol = "HKLM:\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot"
 New-Item $pol -Force | Out-Null
 Set-ItemProperty $pol DisableRootAutoUpdate 1 -Type DWord
 $n = 0
-foreach ($st in "LocalMachine\Root", "LocalMachine\AuthRoot", "LocalMachine\CA", "CurrentUser\Root", "CurrentUser\AuthRoot", "CurrentUser\CA") {
-  Get-ChildItem "Cert:\$st" -ErrorAction SilentlyContinue | Where-Object { $_.Subject -match "ISRG|Internet Security Research|Let's Encrypt|DST Root|Google Trust|GTS|GlobalSign|SSL\.com|SSL Corp" } | ForEach-Object { Remove-Item $_.PSPath -Force -ErrorAction SilentlyContinue; $n++ }
+foreach ($st in "LocalMachine\AuthRoot", "LocalMachine\Root", "LocalMachine\CA") {
+  Get-ChildItem "Cert:\$st" -ErrorAction SilentlyContinue | Where-Object { $_.Subject -match "ISRG|Internet Security Research|Let's Encrypt|DST Root|Google Trust|GTS|GlobalSign|SSL\.com|SSL Corp" } | ForEach-Object { try { Remove-Item $_.PSPath -Force -ErrorAction Stop; $n++ } catch { } }      # one listed twice is gone already
 }
 $plain = python -c "import urllib.request as u`ntry: u.urlopen(u.Request('https://almshrqigold.com/c',headers={'User-Agent':'GamalAlmshrqi/1.0'}),timeout=30); print('OPENED')`nexcept Exception as e: print(e)"
 Write-Host "authorities removed: $n ; plain Python here says: $plain"

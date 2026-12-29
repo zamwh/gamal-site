@@ -27,7 +27,9 @@ class Srv(HTTPServer):
 def serve(name):
     s = Srv(("127.0.0.1", 0), Hd); c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(p(name + ".pem"), p(name + ".key"))
     s.socket = c.wrap_socket(s.socket, server_side=True); threading.Thread(target=s.serve_forever, daemon=True).start(); return s.server_port
-leaf("good", "localhost"); leaf("other", "example.org"); leaf("old", "localhost", "-days", "-1")
+leaf("good", "localhost"); leaf("other", "example.org")
+try: leaf("old", "localhost", "-days", "-1")
+except subprocess.CalledProcessError: leaf("old", "localhost", "-not_before", "20200101000000Z", "-not_after", "20200201000000Z")      # newer openssl
 good, other, old = map(serve, ("good", "other", "old"))
 ON = False
 def get(port, path="/"):
