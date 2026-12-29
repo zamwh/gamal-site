@@ -1153,11 +1153,14 @@ const ST={available:'متاحة',reserved:'محجوزة',sold:'مباعة',trans
 const RL={owner:'صاحب المحل',manager:'مدير',accountant:'محاسب',seller:'بائع'};
 const UPD_MSG={up_to_date:'البرنامج على آخر نسخة ✓',ready:'نزل التحديث. البرنامج يعيد التشغيل الآن…',installer_ready:'نزلت نسخة كاملة جديدة. يتم التثبيت الآن، والبرنامج يرجع لحاله…',
   not_linked:'البرنامج مو مربوط بالسيرفر.',not_launcher:'التحديث يشتغل في البرنامج المثبّت فقط.',no_release:'ما فيه نسخة على السيرفر بعد.',
-  bad_release:'النسخة الجديدة ما اشتغلت على هذا الجهاز من قبل، فبقي على النسخة الحالية.',error:'تعذّر الاتصال بالسيرفر. تأكد من الإنترنت وجرّب بعد شوي.'};
+  bad_release:'النسخة الجديدة ما اشتغلت على هذا الجهاز من قبل، فبقي على النسخة الحالية.',error:'تعذّر الاتصال بالسيرفر. تأكد من الإنترنت وجرّب بعد شوي.',
+  clock:'تاريخ هذا الجهاز غلط. اضبط التاريخ والساعة من إعدادات ويندوز وجرّب مرة ثانية.',cert:'الاتصال الآمن بالسيرفر ما اكتمل على هذا الجهاز. ممكن برنامج حماية أو الشبكة تعترضه. جرّب نت الجوال.',
+  dns:'الجهاز ما لقى عنوان السيرفر. تأكد من الإنترنت أو جرّب نت الجوال.',blocked:'الشبكة أو برنامج حماية يمنع الاتصال بالسيرفر. جرّب نت الجوال.',slow:'السيرفر ما رد في الوقت. النت بطيء أو متقطع، جرّب مرة ثانية.',
+  server:'السيرفر يعيد التشغيل أو مشغول. جرّب بعد دقيقتين.',refused:'السيرفر رفض الطلب من هذا الجهاز.',disk:'ما قدر البرنامج يحفظ التحديث على هذا الجهاز. تأكد من المساحة وبرنامج الحماية.'};
 async function updNow(){const b=$('updBtn'),s=$('updSt');if(!b||b.dataset.busy)return;b.dataset.busy=1;b.style.opacity=.5;
   s.textContent='جاري البحث عن تحديث… إذا فيه تحديث ينزل الآن، انتظر شوي.';let d={res:'error'};
   try{const r=await PYA.update_now();if(r&&r.ok)d=r.data}catch(e){}
-  s.textContent=(UPD_MSG[d.res]||UPD_MSG.error)+(d.r&&d.res!=='ready'&&d.res!=='installer_ready'?' (النسخة '+d.r+')':'');
+  s.textContent=(UPD_MSG[d.res]||UPD_MSG.error)+(d.r&&d.res!=='ready'&&d.res!=='installer_ready'?' (النسخة '+d.r+')':'')+(d.code?' رمز المشكلة: '+d.code:'');
   if(d.res!=='ready'&&d.res!=='installer_ready'){delete b.dataset.busy;b.style.opacity=''}}
 /* what saves money, a record or paper is done once: the same call again while the first is on its way, or right after it (a nervous
    double press), is dropped without a word. The same thing on purpose, a moment later, goes through. */

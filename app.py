@@ -10,9 +10,11 @@ import core
 from agent import SalesAgent, DEFAULT_AI
 from analytics import Analytics
 import media
+import net_trust
 from core import GoldError, Store
 
 BASE = os.environ.get("GAMAL_CODE_DIR") or getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+net_trust.install()          # before anything talks to the server
 MODE_FILE = os.path.join(core.BASE_DIR, "mode.json")
 
 
@@ -931,7 +933,7 @@ class Api:
         res = upd.check_now()
         if res in ("ready", "installer_ready"):
             threading.Timer(2.5, upd.apply).start()      # the screen first says «يعيد التشغيل», then the program switches
-        return {"ok": True, "data": {"res": res, "r": r}}
+        return {"ok": True, "data": {"res": res, "r": r, "code": getattr(upd, "code", "")}}
 
     # ---- piece labels: drawn here and sent straight to the printer (label_print.py), never through the screen's engine
     def _label_data(self, code, upper=False):

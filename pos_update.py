@@ -61,6 +61,7 @@ class Updater:
         self.app = app
         self.post = post or self._post
         self.status = "idle"
+        self.code = ""                 # why the last «إحضار التحديثات» failed, short enough to read in a photo
         self.ready = None              # "code" | "installer" when something waits for an idle moment
         self.started = time.time()
         self._lk = threading.Lock()     # one check at a time: the minute loop and the «إحضار التحديثات» button
@@ -250,12 +251,15 @@ class Updater:
         with self._lk:
             if self.ready:
                 return "installer_ready" if self.ready == "installer" else "ready"
+            self.code = ""
             try:
                 return self.check_once()
             except Exception as e:
+                import net_trust
                 self.status = "error: %s" % str(e)[:100]
-                print("update now:", e, flush=True)
-                return "error"
+                res, self.code = net_trust.why(e)
+                print("update now:", self.code, e, flush=True)
+                return res
 
     def start(self):
         threading.Thread(target=self.loop, daemon=True, name="pos-update").start()
