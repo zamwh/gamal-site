@@ -213,15 +213,15 @@ def num(text):
     return v if v > 0 else None
 
 
-def save_price(app, buy, sell, pound_buy=None, pound_sell=None):
+def save_price(app, buy, sell, pound_buy=None, pound_sell=None, b24=None, s24=None):
     with app.lock:
         owner = app.store.one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")["id"]
-        app.store.set_prices(owner, sell, buy, pound_sell=pound_sell, pound_buy=pound_buy)
+        app.store.set_prices(owner, sell, buy, pound_sell=pound_sell, pound_buy=pound_buy, k24_sell=s24, k24_buy=b24)
         app.store.db.commit()
         p = app.store.current_prices()
-    return ("✅ تحدّث السعر:\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}{}\n"
+    return ("✅ تحدّث السعر:\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nجرام 24 (السبائك): شراء {:,.0f} · بيع {:,.0f}{}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}{}\n"
             "الموقع وبرنامج المحل والوكيل والمكالمات يستخدمونه الحين، وينشر في القناة تلقائياً.").format(
-        buy, sell, p["pound_buy"], p["pound_sell"], "" if pound_buy else " (محسوب: جرام × 8)")
+        buy, sell, p["k24_buy"], p["k24_sell"], "" if s24 else " (محسوب من 21)", p["pound_buy"], p["pound_sell"], "" if pound_buy else " (محسوب: جرام × 8)")
 
 
 def hero_view(app):

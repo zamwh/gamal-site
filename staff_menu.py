@@ -280,6 +280,8 @@ def price(app):
     if not p:
         return "سعر الذهب اليوم\nما فيه سعر معتمد. أدخله من البرنامج أو لوحة الإدارة."
     out = ["سعر الذهب (عيار 21)", f"بيع: {_n(p.get('k21_sell'))} · شراء: {_n(p.get('k21_buy'))} ريال للجرام"]
+    if p.get("k24_sell"):
+        out.append(f"جرام 24 (السبائك): بيع {_n(p.get('k24_sell'))} · شراء {_n(p.get('k24_buy'))}")
     if p.get("pound_sell"):
         out.append(f"الجنيه: بيع {_n(p.get('pound_sell'))} · شراء {_n(p.get('pound_buy'))}")
     out.append(f"آخر تحديث: {_when(p.get('created_at'))}")

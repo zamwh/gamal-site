@@ -181,8 +181,8 @@ TOOLS = [
      "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {"name": "start_stocktake", "description": "بدء جرد جديد داخل المحادثة (بكلمة السر)، والمسح يكون في نفس البطاقة.",
      "parameters": {"type": "object", "properties": {}}}},
-    {"type": "function", "function": {"name": "set_prices", "description": "اعتماد أسعار اليوم (جرام 21 بيع وشراء، والجنيه اختياري) — بطاقة تأكيد بكلمة السر.",
-     "parameters": {"type": "object", "properties": {"k21_sell": {"type": "number"}, "k21_buy": {"type": "number"}, "pound_sell": {"type": "number"}, "pound_buy": {"type": "number"}},
+    {"type": "function", "function": {"name": "set_prices", "description": "اعتماد أسعار اليوم (جرام 21 بيع وشراء، وجرام 24 للسبائك والجنيه اختياريين) — بطاقة تأكيد بكلمة السر.",
+     "parameters": {"type": "object", "properties": {"k21_sell": {"type": "number"}, "k21_buy": {"type": "number"}, "k24_sell": {"type": "number", "description": "جرام عيار 24 للسبائك"}, "k24_buy": {"type": "number"}, "pound_sell": {"type": "number"}, "pound_buy": {"type": "number"}},
                     "required": ["k21_sell", "k21_buy"]}}},
     {"type": "function", "function": {"name": "restock_done", "description": "تنبيه الشراء: «اشتريت» يبدأ عدّ الجرامات من جديد (بعد تأكيد).",
      "parameters": {"type": "object", "properties": {}}}},
@@ -480,7 +480,7 @@ class ShopAssistant:
                "today": self._period(today, today),
                "stocktake_today": ({"status": "مفتوح" if st["status"] == "open" else "انتهى", "started_at": st["started_at"]} if st else "ما انعمل جرد اليوم"),
                "restock": {"grams_since_last_purchase": round(rs["sold_g"], 2), "alert_at_grams": rs["threshold_g"], "due": rs["due"]},
-               "prices": {k: p.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy", "created_at")} if p else "ما فيه سعر معتمد",
+               "prices": {k: p.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy", "pound_sell", "pound_buy", "created_at")} if p else "ما فيه سعر معتمد",
                "till_lock": ops.till_lock(s, owner["id"]) if owner else ""}
         return out, {"type": "status", **out}
 
@@ -567,11 +567,14 @@ class ShopAssistant:
         return ({"waiting": "كلمة السر", "already_open": bool(open_)},
                 {"type": "stocktake", "auto": False, "open_id": open_["id"] if open_ else ""})
 
-    def t_set_prices(self, k21_sell, k21_buy, pound_sell=None, pound_buy=None):
+    def t_set_prices(self, k21_sell, k21_buy, pound_sell=None, pound_buy=None, k24_sell=None, k24_buy=None):
         a, b = _num(k21_sell), _num(k21_buy)
         if not (a > 0 and b > 0) or b > a:
             return {"error": "الأسعار غير منطقية (الشراء لازم أقل من البيع)"}, None
         prm = {"k21_sell": a, "k21_buy": b}
+        for k, v in (("k24_sell", k24_sell), ("k24_buy", k24_buy)):
+            if v:
+                prm[k] = _num(v)
         if pound_sell:
             prm["pound_sell"] = _num(pound_sell)
         if pound_buy:
@@ -580,6 +583,8 @@ class ShopAssistant:
         lab = "اعتماد سعر جرام 21: بيع %s · شراء %s" % ("{:,.0f}".format(a), "{:,.0f}".format(b))
         if old.get("k21_sell"):
             lab += " (السابق %s / %s)" % ("{:,.0f}".format(old["k21_sell"]), "{:,.0f}".format(old["k21_buy"]))
+        if prm.get("k24_sell"):
+            lab += " · جرام 24: بيع %s" % "{:,.0f}".format(prm["k24_sell"]) + (" · شراء %s" % "{:,.0f}".format(prm["k24_buy"]) if prm.get("k24_buy") else "")
         return {"waiting": "تأكيد بكلمة السر"}, self._act("set_prices", lab, "password", **prm)
 
     def t_restock_done(self):

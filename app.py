@@ -491,6 +491,8 @@ class Api:
     def add_piece(self, p):
         def f():
             uid = self._need_login()
+            if int(p["karat"]) != 21 and not (int(p["karat"]) == 24 and "سبيك" in str(p["type"])):
+                raise GoldError("القطع عيار 21. عيار 24 للسبائك فقط")
             r = self._s.add_piece(
                 uid, p["type"], p["karat"], p["weight"], p["making_mode"], p["making_value"],
                 p["branch_id"], p.get("category", "new"), p.get("cost_per_gram") or None, p.get("notes", ""),
@@ -1201,7 +1203,7 @@ class Api:
             if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
                 raise GoldError("اكتب اسم العميل — ما تطلع فاتورة بدون اسم")
             pr = s.current_prices() or {}
-            if d.get("seen") and pr.get("k21_sell") and abs(float(d["seen"]) - float(pr["k21_sell"])) > .01:     # two laptops: the other one just changed it
+            if any(d.get(a) and pr.get(b) and abs(float(d[a]) - float(pr[b])) > .01 for a, b in (("seen", "k21_sell"), ("seen24", "k24_sell"))):     # two laptops: the other one just changed it
                 raise GoldError("تغيّر سعر الذهب قبل لحظات. راجع المبلغ الجديد ثم اضغط دفع")
             adj, reason = float(d.get("adjust_amount") or 0), d.get("adjust_reason", "")
             vip, gift = (d.get("vip_card") or "").strip(), (d.get("gift_card") or "").strip()
@@ -1604,7 +1606,7 @@ class Api:
                 return {"text": "انقفل اليوم وانرسل التقرير.\n" + "\n".join(r.get("lines") or []), "closed": True}
             if do == "set_prices":
                 need_pw()
-                prm = {k: float(p[k]) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy") if p.get(k)}
+                prm = {k: float(p[k]) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy", "pound_sell", "pound_buy") if p.get(k)}
                 self._s.set_prices(uid, **prm)
                 import sync_client
                 sync_client.mark_price_changed(self._s)

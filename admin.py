@@ -234,7 +234,8 @@ def post(app, u, path, d):
             return {"ok": True, "invoice": (r.get("number") if isinstance(r, dict) else None)}
         if path == "/api/admin/piece_add":
             s.require(u["id"], "owner", "manager")
-            p = s.add_piece(u["id"], str(d.get("type", "")).strip()[:30] or "قطعة", 21, d.get("weight"),
+            p = s.add_piece(u["id"], str(d.get("type", "")).strip()[:30] or "قطعة",
+                            24 if d.get("karat") == 24 and "سبيك" in str(d.get("type", "")) else 21, d.get("weight"),       # only a bar can be 24
                             "fixed" if d.get("making_mode") == "fixed" else "gram", d.get("making_value") or 0,
                             str(d.get("branch_id", "")), "new", None, "", bool(d.get("show_online", True)),
                             str(d.get("title", ""))[:80], [], "", str(d.get("occasion", ""))[:20], str(d.get("description", ""))[:400])
@@ -250,7 +251,7 @@ def post(app, u, path, d):
             return {"ok": True}
         if path == "/api/admin/prices":
             s.set_prices(u["id"], d.get("k21_sell"), d.get("k21_buy"), pound_sell=d.get("pound_sell") or None,
-                         pound_buy=d.get("pound_buy") or None, usd_rate=d.get("usd_rate") or None,
+                         pound_buy=d.get("pound_buy") or None, k24_sell=d.get("k24_sell") or None, k24_buy=d.get("k24_buy") or None, usd_rate=d.get("usd_rate") or None,
                          sar_rate=d.get("sar_rate") or None)
             return {"ok": True}
         if path == "/api/admin/settings":

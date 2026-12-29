@@ -529,6 +529,11 @@ class Store:
         derive = lambda base, k: round(base * k / 21)
         pw = float(self.setting("pound_weight", 8))
         opt = lambda v: num(v) if v else None
+        for k24, k21, w in ((opt(k24_sell), k21_sell, "بيع"), (opt(k24_buy), k21_buy, "شراء")):      # the bars' price typed by hand: a missing or extra zero stops here
+            if k24 and not k21 < k24 < k21 * 1.5:
+                raise GoldError("راجع سعر %s جرام عيار 24: لازم يكون أعلى من عيار 21 وقريب منه (المحسوب %s)" % (w, "{:,.0f}".format(derive(k21, 24))))
+        if opt(k24_sell) and opt(k24_buy) and num(k24_buy) > num(k24_sell):
+            raise GoldError("سعر شراء عيار 24 أعلى من سعر البيع")
         row = {
             "k21_sell": k21_sell, "k21_buy": k21_buy,
             "k18_sell": opt(k18_sell) or derive(k21_sell, 18),

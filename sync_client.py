@@ -325,7 +325,7 @@ def _round(s, c, snap, timeout, L):
     if c.get("reset_server"):
         body["reset_demo"] = True
     if c.get("price_pending") and pr:
-        body["price"] = {k: pr.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy")}
+        body["price"] = {k: pr.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy", "pound_sell", "pound_buy")}
     try:
         req = urllib.request.Request(c["url"] + "/api/pos/sync", json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -497,10 +497,12 @@ def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
         if p["code"] in known and p["code"] not in live and p["code"] not in freed:
             core.mark_sold_elsewhere(s, p["code"])
     sp = res.get("prices") or {}
-    if sp.get("k21_sell") and not c.get("price_pending") and (not pr or pr.get("k21_sell") != sp["k21_sell"] or pr.get("k21_buy") != sp["k21_buy"]):
+    if sp.get("k21_sell") and not c.get("price_pending") and (
+            not pr or any(sp.get(k) and pr.get(k) != sp[k] for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy"))):
         owner = s.one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
         if owner:
-            s.set_prices(owner["id"], sp["k21_sell"], sp["k21_buy"], pound_sell=sp.get("pound_sell"), pound_buy=sp.get("pound_buy"))
+            s.set_prices(owner["id"], sp["k21_sell"], sp["k21_buy"], pound_sell=sp.get("pound_sell"), pound_buy=sp.get("pound_buy"),
+                         k24_sell=sp.get("k24_sell"), k24_buy=sp.get("k24_buy"))
     if isinstance(res.get("interest"), dict):            # views / saves per piece from the website, for the pieces screen
         s.set_setting("piece_interest", {"at": time.strftime("%Y-%m-%d %H:%M"),
                                          "by_code": {str(k)[:20]: [int(v[0]), int(v[1])] for k, v in res["interest"].items()

@@ -329,7 +329,7 @@ def sync(store, data):
     if pr and pr.get("k21_sell") and pr.get("k21_buy"):
         owner = store.one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")["id"]
         store.set_prices(owner, pr["k21_sell"], pr["k21_buy"], pound_sell=pr.get("pound_sell") or None,
-                         pound_buy=pr.get("pound_buy") or None)
+                         pound_buy=pr.get("pound_buy") or None, k24_sell=pr.get("k24_sell") or None, k24_buy=pr.get("k24_buy") or None)
     held = core.hold_info(store)
     stock = [{"code": p["code"], "status": "reserved" if p["code"] in held else p["status"], "type": p["type"], "weight": p["weight"], "karat": p["karat"],
               "branch_id": p["branch_id"], "title": (p["title"] if "title" in p.keys() else None) or p["type"],
@@ -358,7 +358,7 @@ def sync(store, data):
         notices_ok = True
     cur = store.current_prices() or {}
     return {"ok": True, "notices_ok": notices_ok, "demo_reset": int(store.setting("demo_reset_n", 0) or 0), "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "web_orders": _web_orders(store), "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
-            "prices": {k: cur.get(k) for k in ("k21_sell", "k21_buy", "pound_sell", "pound_buy", "created_at")}}
+            "prices": {k: cur.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy", "pound_sell", "pound_buy", "created_at")}}
 
 
 def _web_orders(store):

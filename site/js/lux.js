@@ -64,7 +64,7 @@
     var setP = ps.find(function (p) { return p.kind === 'طقم' && p.code !== main.code }) || ps[0];
     $('#lxCards').innerHTML =
       card(t('مجموعة مميزة', 'Signature'), null, [t('عقود بتكوين مركزي', 'Centre-piece Necklaces'), t('قطع تبني حضورها من الوسط، بنقش مرتب.', 'Pieces built around a central motif, with orderly engraving.')], '#collections', false, necklace.photo) +
-      card(newest ? t('وصل حديثاً', 'New arrival') : t('اختيار اليوم', "Today's pick"), pick, ['', (pick.weight + t(' جرام · عيار 21', ' g · 21K'))],
+      card(newest ? t('وصل حديثاً', 'New arrival') : t('اختيار اليوم', "Today's pick"), pick, ['', (pick.weight + t(' جرام · عيار ' + (pick.karat || 21), ' g · ' + (pick.karat || 21) + 'K'))],
            newest && fresh.length > 1 ? '#collection-new' : '#p-' + pick.code, true, pick.photo) +
       card(t('باقة العروس', 'Bridal'), null, [t('تنسيق متكامل ليوم العمر', 'A Complete Wedding Set'), t('عقد وحلق وكف وحزام، متناسقة.', 'Necklace, earrings, hand piece and belt, all matching.')], '#bride', false, setP.photo);
     rise();

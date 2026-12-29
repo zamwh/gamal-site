@@ -48,8 +48,10 @@
   /* ---------- currency ---------- */
   var CUR = 'YER';
   try { CUR = localStorage.getItem('gm_cur') || 'YER' } catch (e) { }
-  function conv(yer, cur) { var r = (SITE.prices && SITE.prices.rates) || {}; cur = cur || CUR; if (cur === 'SAR' && r.sar) return yer / r.sar; if (cur === 'USD' && r.usd) return yer / r.usd; return yer }
-  function curLbl(cur) { cur = cur || CUR; return cur === 'SAR' ? 'ر.س' : cur === 'USD' ? '$' : 'ر.ي' }
+  // a currency whose rate the shop has not set: the price stays in Yemeni riyal, never the same number with another sign
+  function rate(cur) { var r = (SITE.prices && SITE.prices.rates) || {}; return +(cur === 'SAR' ? r.sar : cur === 'USD' ? r.usd : 0) || 0 }
+  function conv(yer, cur) { return yer / (rate(cur || CUR) || 1) }
+  function curLbl(cur) { cur = cur || CUR; if (!rate(cur)) cur = 'YER'; return cur === 'SAR' ? 'ر.س' : cur === 'USD' ? '$' : 'ر.ي' }
   function money(yer, cur) { return fmt(conv(yer, cur)) + ' ' + curLbl(cur) }
   function moneyH(yer, cur) { return '<span class="num">' + fmt(conv(yer, cur)) + '</span><span class="cur">' + curLbl(cur) + '</span>' }
   $$('#cur button').forEach(function (b) { b.onclick = function () { CUR = b.dataset.c; try { localStorage.setItem('gm_cur', CUR) } catch (e) { } renderAll(); route() } });
@@ -347,10 +349,11 @@
     var col = function (k) { return COLS.filter(function (c) { return c.key === 'cat-' + k })[0] };
     var items = function (k) { return colItems(col(k)) };
     var cnt = function (n) { return n + (n > 2 ? ' قطع' : n === 2 ? ' قطعتين' : ' قطعة') };
-    var NAMES = { sets: 'الأطقم', necklaces: 'العقود', bracelets: 'الأساور', rings: 'الخواتم', earrings: 'الحلق', chains: 'السلاسل', belts: 'الأحزمة' };
-    var ORDER = ['sets', 'necklaces', 'bracelets', 'chains', 'rings', 'earrings', 'belts'];
+    var NAMES = { sets: 'الأطقم', necklaces: 'العقود', bracelets: 'الأساور', rings: 'الخواتم', earrings: 'الحلق', chains: 'السلاسل', belts: 'الأحزمة', bars: 'السبائك' };
+    var ORDER = ['sets', 'necklaces', 'bracelets', 'chains', 'rings', 'earrings', 'belts', 'bars'];
     // every section is always shown (owner, 2026-12-03), even before it has pieces; each tile is a square
-    var live = ORDER;
+    // (the bars wait for their first piece or picture: there is no drawing standing in for them)
+    var live = ORDER.filter(function (k) { return k !== 'bars' || catPic(k) || items(k).some(function (p) { return p.photo }) });
     row.innerHTML = live.map(function (k) {
       var its = items(k).filter(function (p) { return p.photo }), pic = catPic(k) || (its.filter(function (p) { return p.featured })[0] || its[0] || {}).photo || 'img/cat_' + k + '.webp';
       return '<a class="g2q" href="#collection-cat-' + k + '" draggable="false"><span class="g2q-im"><img src="' + esc(pic) + '" alt="" loading="lazy" draggable="false"></span><span class="g2q-n"><b>' + NAMES[k] + '</b><small>' + (items(k).length ? cnt(items(k).length) : '&nbsp;') + '</small></span></a>';
@@ -407,11 +410,11 @@
     { key: 'engagement', t: 'للخطوبة', s: 'قطع أخف وأنعم', f: function (p) { return p.occasion === 'خطوبة' } }];
   // shop by category: what a piece is, read from its own name and type (a set with a belt also counts as a belt)
   var CATS = [['rings', 'خواتم', ['خاتم', 'خواتم']], ['chains', 'سلاسل', ['سلسل', 'سلاسل']], ['bracelets', 'أساور', ['أسورة', 'اسورة', 'أساور', 'اساور', 'بنجري', 'غوايش']],
-              ['belts', 'أحزمة', ['حزام', 'احزمة']], ['necklaces', 'عقود وكردانات', ['عقد', 'كردان']], ['sets', 'أطقم', ['طقم', 'أطقم']], ['earrings', 'حلق', ['حلق', 'أقراط']]];
+              ['belts', 'أحزمة', ['حزام', 'احزمة']], ['necklaces', 'عقود وكردانات', ['عقد', 'كردان']], ['sets', 'أطقم', ['طقم', 'أطقم']], ['earrings', 'حلق', ['حلق', 'أقراط']], ['bars', 'سبائك', ['سبيك', 'سبائك']]];
   CATS.forEach(function (c) { COLS.push({ key: 'cat-' + c[0], t: c[1], s: 'تسوّق حسب الفئة', f: function (p) { var h = (p.title || '') + ' ' + (p.kind || ''); return c[2].some(function (w) { return h.indexOf(w) >= 0 }) } }) });
   function renderCats() {
     var r = $('#catRow'); if (!r) return;
-    r.innerHTML = CATS.map(function (c) {
+    r.innerHTML = CATS.filter(function (c) { return c[0] !== 'bars' || catPic('bars') || colItems(COLS.filter(function (x) { return x.key === 'cat-bars' })[0]).length }).map(function (c) {
       var n = colItems(COLS.filter(function (x) { return x.key === 'cat-' + c[0] })[0]).length;
       return '<a href="#collection-cat-' + c[0] + '" data-img="' + esc(catPic(c[0]) || 'img/cat_' + c[0] + '.webp') + '"><b>' + c[1] + '</b><small>' + (n ? n + (n > 2 ? ' قطع' : n === 2 ? ' قطعتين' : ' قطعة') : 'قريباً') + '</small></a>';
     }).join('');
@@ -472,7 +475,7 @@
     return '<article class="card ' + (p.status === 'sold' ? 'soldout ' : '') + (extra || '') + '" data-code="' + esc(p.code) + '"><div class="ph">' + strip +
       '<span class="tag">' + p.karat + 'K</span>' + (p.status === 'sold' ? '<span class="tag l so">نفذ من المخزون</span>' : p.status === 'reserved' ? '<span class="tag l">محجوزة</span>' : p.is_new ? '<span class="tag l nw">وصل حديثاً</span>' : '') +
       '<button class="fav' + (fav ? ' on' : '') + '" data-fav="' + esc(p.code) + '" aria-label="اختياراتي"><svg class="i"><use href="#s-heart"/></svg></button><span class="qv">شاهد القطعة</span></div>' +
-      '<div class="bd"><h3>' + esc(p.title) + '</h3><div class="m"><span class="num">' + p.weight.toFixed(2) + '</span> جم · عيار 21</div><div class="pr">' + (p.status === 'sold' ? '' : moneyH(p.price)) + '</div></div></article>';
+      '<div class="bd"><h3>' + esc(p.title) + '</h3><div class="m"><span class="num">' + p.weight.toFixed(2) + '</span> جم · عيار ' + (p.karat || 21) + '</div><div class="pr">' + (p.status === 'sold' ? '' : moneyH(p.price)) + '</div></div></article>';
   }
   function swipe(sw) {
     var ph = sw.parentNode, dots = $$('.dots i', ph), n = dots.length, t, down = null;
@@ -519,7 +522,7 @@
     if (!$('#spot')) return;
     var p = SITE.pieces.filter(function (x) { return x.style === 'فخم' && x.photo })[1] || SITE.pieces[0]; if (!p) return;
     $('#spot').innerHTML = '<div class="ph wipe" id="spotPh"><img src="' + esc(p.photo) + '" alt="' + esc(p.title) + '"></div><div><span class="eyebrow rv">قطعة الأسبوع</span><h2 class="ttl rv d1">' + esc(p.title) + '</h2><p class="lead rv d2">' + esc(p.description || '') + '</p>' +
-      '<div class="meta2 rv d2"><div><small>الوزن</small><b class="num">' + p.weight.toFixed(2) + '</b> جم</div><div><small>العيار</small><b class="num">21K</b></div><div><small>الاستلام</small><b>' + ((SITE.branches || []).length === 1 ? 'من المحل' : 'من أي فرع') + '</b></div></div>' +
+      '<div class="meta2 rv d2"><div><small>الوزن</small><b class="num">' + p.weight.toFixed(2) + '</b> جم</div><div><small>العيار</small><b class="num">' + (p.karat || 21) + 'K</b></div><div><small>الاستلام</small><b>' + ((SITE.branches || []).length === 1 ? 'من المحل' : 'من أي فرع') + '</b></div></div>' +
       '<div class="pr rv d3">' + moneyH(p.price) + '</div><div class="rv d3" style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn g" href="#p-' + p.code + '">تفاصيل القطعة <svg class="i ar"><use href="#s-arr"/></svg></a><button class="btn" data-open-chat="أبغى أعرف أكثر عن ' + esc(p.title) + '">اسأل المستشار</button></div></div>';
     bindChatBtns($('#spot'));
   }
@@ -576,11 +579,11 @@
         (photos.length > 1 ? '<div class="th">' + gal.map(function (g, i) { return '<button' + (i ? '' : ' class="on"') + ' data-ph="' + esc(g.url) + '" data-i="' + i + '"><img src="' + esc(g.url) + '" alt="">' + (RL[g.role] ? '<small>' + RL[g.role] + '</small>' : '') + '</button>' }).join('') + '</div>' : '') + '</div>' +
         '<div class="pi"><div class="crumbs"><a href="#home">الرئيسية</a><span>/</span><a href="#collections">المجموعات</a><span>/</span><span>' + esc(p.kind) + '</span></div>' +
         '<h1>' + esc(p.title) + '</h1>' + (p.status === 'sold' ? '<span class="avail" style="color:var(--mut,#999)"><i></i>نفذ من المخزون · عليها طلب</span>' : p.status === 'reserved' ? '<span class="avail" style="color:var(--warn)"><i></i>محجوزة حالياً</span>' : '<span class="avail"><i></i>متوفرة · ' + ((SITE.branches || []).length === 1 ? 'تستلمها من المحل' : 'تستلمها من الفرع اللي يريحك') + '</span>') +
-        '<div class="specs"><div><small>الوزن</small><b class="num">' + p.weight.toFixed(2) + '</b> جم</div><div><small>العيار</small><b class="num">21K</b></div>' + (p.set ? '<div><small>القطع</small><b class="num">' + (p.items || []).length + '</b></div>' : '<div><small>رقم القطعة</small><b class="num">' + esc(p.code) + '</b></div>') + '</div>' +
+        '<div class="specs"><div><small>الوزن</small><b class="num">' + p.weight.toFixed(2) + '</b> جم</div><div><small>العيار</small><b class="num">' + (p.karat || 21) + 'K</b></div>' + (p.set ? '<div><small>القطع</small><b class="num">' + (p.items || []).length + '</b></div>' : '<div><small>رقم القطعة</small><b class="num">' + esc(p.code) + '</b></div>') + '</div>' +
         (p.set ? '<p class="desc">يتكون من: ' + esc((p.parts || []).join('، ')) + '. وتقدر تاخذ أي قطعة منه لحالها.</p>' : '') +
         (!p.set && p.set_code && BY[p.set_code] ? '<a class="setlink" href="#p-' + esc(p.set_code) + '">من طقم «' + esc(BY[p.set_code].title) + '» — شاهد الطقم كامل</a>' : '') +
         (p.description ? '<p class="desc">' + esc(p.description) + '</p>' : '') +
-        (p.status === 'sold' ? '' : '<div class="price">' + moneyH(p.price) + '</div><div class="pnote">' + (CUR === 'YER' ? 'تقريباً ' + esc(money(p.price, 'USD')) + ' · ' + esc(money(p.price, 'SAR')) : esc(money(p.price, 'YER'))) + '</div><div class="pnote2">على سعر ذهب اليوم، والسعر النهائي بسعر يوم الشراء</div>') +
+        (p.status === 'sold' ? '' : '<div class="price">' + moneyH(p.price) + '</div><div class="pnote">' + (CUR === 'YER' || !rate(CUR) ? (rate('USD') || rate('SAR') ? 'تقريباً ' : '') + ['USD', 'SAR'].filter(rate).map(function (c) { return esc(money(p.price, c)) }).join(' · ') : esc(money(p.price, 'YER'))) + '</div><div class="pnote2">على سعر ذهب اليوم، والسعر النهائي بسعر يوم الشراء</div>') +
         '<div class="acts">' + (p.status === 'available' ? '<button class="btn g" data-buy="full">' + (p.set ? 'اشترِ الطقم كامل بتحويل' : 'اشترها بتحويل كامل') + '</button><button class="btn btn2l" data-buy="deposit">' + (p.set ? 'احجز الطقم بعربون ' : 'احجزها بعربون ') + pct + '%<small>تنحفظ ' + (SITE.deposit_hours || 24) + ' ساعة، وما يثبت السعر</small></button>' : '') +
         '<button class="btn" data-fav2>' + (inList(p.code) ? 'في اختياراتي' : 'أضف لاختياراتي') + '</button><button class="btn" data-open-chat="أبغى أعرف أكثر عن ' + esc(p.title) + ' (' + p.code + ')"><svg class="b"><use href="#s-spark"/></svg>اسأل المستشار</button>' +
         '<a class="btn wide" href="#" data-ask><svg class="b"><use href="#s-wa"/></svg>استفسر عنها على واتساب</a><a class="btn wide" href="#" data-share>شاركها مع أحد</a></div></div></div>' +
@@ -870,7 +873,7 @@
     var items = SITE.pieces.filter(function (p) { return p.photo }).slice().sort(function (a, b) { return a.code < b.code ? 1 : -1 }).slice(0, 7);
     g.innerHTML = items.map(function (p, i) {
       return '<a class="ei e' + (i + 1) + ' rv' + (i % 2 ? ' d1' : '') + '" href="#p-' + p.code + '"><span class="eim"><img loading="lazy" src="' + esc(p.photo) + '" alt="' + esc(p.title) + '"></span>' +
-        '<span class="et"><b>' + esc(p.title) + '</b><small><span class="num">' + p.weight.toFixed(2) + '</span> جم · عيار 21</small><span class="ep">' + moneyH(p.price) + '</span></span></a>';
+        '<span class="et"><b>' + esc(p.title) + '</b><small><span class="num">' + p.weight.toFixed(2) + '</span> جم · عيار ' + (p.karat || 21) + '</small><span class="ep">' + moneyH(p.price) + '</span></span></a>';
     }).join('');
     reveal();
   }

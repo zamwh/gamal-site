@@ -162,7 +162,7 @@
       $('#phc', sh.el).onclick = function () { sh.close(); load() };
     }).catch(function (e) { toast((e && e.error) || 'خطأ') });
   }
-  var KINDS = ['طقم', 'عقد', 'سلسلة', 'حلق', 'خاتم', 'أسورة', 'كف', 'حزام', 'جنيه'];
+  var KINDS = ['طقم', 'عقد', 'سلسلة', 'حلق', 'خاتم', 'أسورة', 'كف', 'حزام', 'جنيه', 'سبيكة'];
   function addSheet() {
     api('/api/admin/branches').then(function (brs) {
       var kind = KINDS[0];
@@ -172,18 +172,22 @@
         '<div class="g2f"><label class="fld"><span>الوزن (جرام)</span><input class="inp" id="nw" type="number" step="0.001" inputmode="decimal"></label>' +
         '<label class="fld"' + (MULTI ? '' : ' style="display:none"') + '><span>الفرع</span><select class="inp" id="nb">' + brs.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>' }).join('') + '</select></label>' +
         '<label class="fld"><span>المصنعية</span><select class="inp" id="nm"><option value="gram">على الجرام</option><option value="fixed">مبلغ ثابت</option></select></label>' +
-        '<label class="fld"><span>قيمة المصنعية</span><input class="inp" id="nv" type="number" inputmode="numeric"></label></div>' +
+        '<label class="fld"><span>قيمة المصنعية</span><input class="inp" id="nv" type="number" inputmode="numeric"></label>' +
+        '<label class="fld" id="nkr" style="display:none"><span>عيار السبيكة</span><select class="inp" id="nkt"><option value="">اختر العيار</option><option>24</option><option>21</option></select></label></div>' +
         '<label class="fld"><span>المناسبة (اختياري)</span><select class="inp" id="no"><option value="">—</option><option>عرس</option><option>خطوبة</option><option>هدية</option><option>يومي</option></select></label>' +
         '<label class="fld"><span>وصف مختصر لشكلها (يقرأه المستشار)</span><input class="inp" id="nd" placeholder="مثل: حزام بوحدات ورد متصلة"></label>' +
         '<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="non" checked> تظهر في الموقع</label>' +
         '<div style="display:flex;gap:10px;margin-top:8px"><button class="btn g" id="nsv" style="flex:1">حفظ وإضافة الصور</button><button class="btn" id="ncl">إلغاء</button></div>');
-      $$('#kp button', sh.el).forEach(function (b) { b.onclick = function () { kind = b.textContent; $('#nk', sh.el).value = ''; $$('#kp button', sh.el).forEach(function (x) { x.classList.toggle('on', x === b) }) } });
+      var isBar = function () { return ($('#nk', sh.el).value.trim() || kind).indexOf('سبيك') >= 0 }, kar = function () { $('#nkr', sh.el).style.display = isBar() ? '' : 'none' };
+      $('#nk', sh.el).oninput = kar;
+      $$('#kp button', sh.el).forEach(function (b) { b.onclick = function () { setTimeout(kar, 0); kind = b.textContent; $('#nk', sh.el).value = ''; $$('#kp button', sh.el).forEach(function (x) { x.classList.toggle('on', x === b) }) } });
       $('#ncl', sh.el).onclick = sh.close;
       $('#nsv', sh.el).onclick = function () {
         var w = +$('#nw', sh.el).value, t = $('#nk', sh.el).value.trim() || kind;
         if (!(w > 0)) return toast('اكتب الوزن');
+        if (isBar() && !$('#nkt', sh.el).value) return toast('اختر عيار السبيكة: 24 أو 21');
         var btn = this; btn.disabled = true;
-        api('/api/admin/piece_add', { type: t, title: $('#nt', sh.el).value.trim(), weight: w, branch_id: $('#nb', sh.el).value, making_mode: $('#nm', sh.el).value,
+        api('/api/admin/piece_add', { type: t, karat: isBar() ? +$('#nkt', sh.el).value : 21, title: $('#nt', sh.el).value.trim(), weight: w, branch_id: $('#nb', sh.el).value, making_mode: $('#nm', sh.el).value,
           making_value: +$('#nv', sh.el).value || 0, occasion: $('#no', sh.el).value, description: $('#nd', sh.el).value.trim(), show_online: $('#non', sh.el).checked })
           .then(function (r) { sh.close(); toast('تمت إضافة ' + r.code); photoSheet(r.code) })
           .catch(function (e) { btn.disabled = false; toast((e && e.error) || 'خطأ') });
@@ -313,7 +317,7 @@
     api('/api/admin/settings').then(function (d) {
       var p = d.prices || {}, L = d.links || {};
       mp.innerHTML = head('الإعدادات') + '<div class="g2"><div class="box"><h3>سعر الذهب اليوم</h3><div class="sub">يظهر في الموقع فوراً</div>' +
-        f('k21_sell', 'جرام 21 — بيع', p.k21_sell) + f('k21_buy', 'جرام 21 — شراء', p.k21_buy) + f('pound_sell', 'الجنيه — بيع (اختياري)', p.pound_sell) + f('pound_buy', 'الجنيه — شراء (اختياري)', p.pound_buy) + f('sar_rate', 'سعر الريال السعودي بالريال اليمني', p.sar_rate) + f('usd_rate', 'سعر الدولار بالريال اليمني', p.usd_rate) +
+        f('k21_sell', 'جرام 21 — بيع', p.k21_sell) + f('k21_buy', 'جرام 21 — شراء', p.k21_buy) + f('k24_sell', 'جرام 24 للسبائك — بيع (فاضي = من سعر 21)', '') + f('k24_buy', 'جرام 24 — شراء (فاضي = من سعر 21)', '') + f('pound_sell', 'الجنيه — بيع (اختياري)', p.pound_sell) + f('pound_buy', 'الجنيه — شراء (اختياري)', p.pound_buy) + f('sar_rate', 'سعر الريال السعودي بالريال اليمني', p.sar_rate) + f('usd_rate', 'سعر الدولار بالريال اليمني', p.usd_rate) +
         '<button class="btn g full" id="svP">حفظ الأسعار</button></div>' +
         '<div class="box"><h3>المساعد الذكي</h3><div class="sub">المفتاح يُحفظ في السيرفر فقط ولا يظهر في الموقع</div>' + f('api_key', 'مفتاح OpenAI', d.ai.api_key, 'text') + f('model', 'النموذج الأساسي', d.ai.model, 'text') + f('model_strong', 'نموذج اللحظات الحاسمة', d.ai.model_strong, 'text') + f('daily_cap_usd', 'السقف اليومي بالدولار', d.ai.daily_cap_usd) + f('monthly_cap_usd', 'السقف الشهري بالدولار', d.ai.monthly_cap_usd) +
         '<label class="chk"><input type="checkbox" id="aiOn"' + (d.ai.enabled ? ' checked' : '') + '><span>تشغيل المساعد في الموقع</span></label><button class="btn g full" id="svA">حفظ</button><button class="btn full" id="tsA" style="margin-top:10px">اختبار المساعد</button><div id="tsR" style="margin-top:12px;font-size:14px;line-height:1.9"></div></div></div>' +
@@ -375,7 +379,7 @@
           else { b.previousSibling.select(); document.execCommand('copy'); done() }
         } });
       }).catch(function (e) { $('#posKeys').textContent = e.error || 'تعذر التحميل' });
-      $('#svP').onclick = function () { var b = {}; ['k21_sell', 'k21_buy', 'pound_sell', 'pound_buy', 'sar_rate', 'usd_rate'].forEach(function (k) { b[k] = parseFloat($('#f_' + k).value) || null }); api('/api/admin/prices', b).then(function () { toast('تم حفظ الأسعار') }).catch(function (e) { toast(e.error || 'خطأ') }) };
+      $('#svP').onclick = function () { var b = {}; ['k21_sell', 'k21_buy', 'k24_sell', 'k24_buy', 'pound_sell', 'pound_buy', 'sar_rate', 'usd_rate'].forEach(function (k) { b[k] = parseFloat($('#f_' + k).value) || null }); api('/api/admin/prices', b).then(function () { toast('تم حفظ الأسعار') }).catch(function (e) { toast(e.error || 'خطأ') }) };
       $('#tsA').onclick = function () {
         var b = this; b.disabled = true; b.textContent = 'جاري الاختبار...';
         api('/api/admin/ai_test', {}).then(function (r) {

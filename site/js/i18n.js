@@ -18,7 +18,7 @@
     "الأسعار تقديرية وليست نهائية، وقد يختلف السعر حسب حالة الذهب. ونقيّم كل قطعة في المحل بما تستحق.": "These are estimates, not final prices: the price can vary with the gold's condition, and in the shop we value every piece as it deserves.",
     "يظهر رسم السعر بعد تسجيل أسعار أكثر من يوم.": "The price chart appears once prices for more than one day are recorded.",
     "الأقسام": "Categories", "حسب القسم": "by category", "الأطقم": "Sets", "العقود": "Necklaces", "الأساور": "Bracelets", "الخواتم": "Rings", "الحلق": "Earrings",
-    "السلاسل": "Chains", "الأحزمة": "Belts", "الجنيهات": "Gold pounds", "أطقم كاملة للعرايس والمناسبات": "Complete sets for brides and occasions",
+    "السلاسل": "Chains", "السبائك": "Gold bars", "سبائك": "Gold bars", "سبيكة": "Gold bar", "جم · عيار 24": "g · 24K", "الأحزمة": "Belts", "الجنيهات": "Gold pounds", "أطقم كاملة للعرايس والمناسبات": "Complete sets for brides and occasions",
     "عقود وكردانات بتصاميم حصرية": "Necklaces and collars, exclusive designs", "مختارات المحل": "The shop's picks", "لمركز جرعان": "of Jar'an Centre",
     "من 9 الصباح إلى 10 الليل": "9 am – 10 pm", "افتح الخريطة": "Open map", "الوضع النهاري": "Day mode", "الوضع الليلي": "Night mode",
     "على سعر ذهب اليوم، والسعر النهائي بسعر يوم الشراء": "At today's gold price; the final price is set on the day you buy",

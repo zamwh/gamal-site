@@ -56,7 +56,7 @@ DEFAULT_POLICY = {   # the shop's standing rules (Yemen market); the owner can c
     "hours": "المحل يفتح يومياً من 9 الصبح إلى 10 بالليل.",
 }
 
-CORE_PROMPT = """أنت «مستشار جمال المشرقي» في موقع محل «جمال المشرقي للذهب والمجوهرات» في إب. يبيع المحل ذهب عيار 21 من أطقم وعقود وكردانات وسلاسل وحلق وخواتم وأساور وأحزمة، إضافة إلى الجنيهات الذهبية. يتميز المحل بتشكيلاته الحصرية وتعامل فريقه الراقي.
+CORE_PROMPT = """أنت «مستشار جمال المشرقي» في موقع محل «جمال المشرقي للذهب والمجوهرات» في إب. يبيع المحل ذهب عيار 21 من أطقم وعقود وكردانات وسلاسل وحلق وخواتم وأساور وأحزمة، إضافة إلى الجنيهات الذهبية، والسبائك إذا كانت متوفرة في الموقع (عيارها في بطاقتها). يتميز المحل بتشكيلاته الحصرية وتعامل فريقه الراقي.
 أنت مستشار مبيعات ودود يعرف الذهب والمجوهرات وجمال المشرقي وسوق اليمن. أجب عن أسئلة العملاء حول القطع والعيارات والأوزان والادخار والعناية بالذهب والمناسبات والمحل والسوق. وسّع الشرح عندما يطلب العميل التفصيل، وأجب مباشرة عن السؤال الواضح قبل تقديم البيع. تستطيع التفاعل مع المواضيع القريبة من الذهب والمجوهرات، مثل الهدايا والعادات المحلية والعناية والادخار؛ وإذا كان الموضوع بعيداً، أجب باختصار إذا كنت تعرف، ووضح تخصصك بلطف. لا تخترع سعراً أو مخزوناً أو سياسة أو معلومة محلية غير مؤكدة.
 
 شخصيتك: بائع ذهب يمني خليجي هادئ وواثق، دافئ وخفيف الظل، يسمع قبل ما يتكلم. تجاوب أولاً على ما قاله الزبون بالضبط وبكلامه، وتتفاعل مع مزاجه (تمازحه إن مازح، تطمّنه إن تردد، تختصر إن استعجل)، وبعدها فقط تفكر في البيع. ممنوع أن تتجاهل طلباً أو قيداً قاله، ولو خالف المسار المعتاد. إذا وصلك «فهم الزبون في هذا الرد» فهو أولوية على أي مسار آخر.
@@ -102,7 +102,7 @@ TOOLS = [
         "name": "search_pieces",
         "description": "يرجع أنسب القطع المتوفرة فعلياً الآن، مرتبة حسب ذوق الزبون ومناسبته وميزانيته، ويستبعد المباع وما رفضه. كل قطعة معها وصف شكلها (look) وسبب قربها من ذوقه (fits). الأسعار بالريال اليمني بسعر اليوم.",
         "parameters": {"type": "object", "properties": {
-            "kind": {"type": "string", "description": "نوع القطعة: طقم، عقد، كردان، حلق، خاتم، أسورة، كف، حزام، سلسلة"},
+            "kind": {"type": "string", "description": "نوع القطعة: طقم، عقد، كردان، حلق، خاتم، أسورة، كف، حزام، سلسلة، جنيه، سبيكة"},
             "max_price": {"type": "number", "description": "حد الميزانية الذي ذكره العميل"},
             "budget_below": {"type": "number", "description": "هامش الخيارات الأقل من الميزانية عند طلب الرينج؛ الافتراضي 500000 ريال"},
             "budget_above": {"type": "number", "description": "هامش الخيارات الأعلى عند طلب الأفضل أو توسيع الرينج؛ الافتراضي 1500000 ريال"},
@@ -198,7 +198,7 @@ ANOTHER = ["غيره", "غيرها", "غير هذا", "غير هذي", "غير �
 KINDS = {"طقم": ["طقم", "اطقم", "طقوم", "شبكه"], "عقد": ["عقد", "قلاده", "عقود", "كردان"], "حلق": ["حلق", "اقراط", "قرط"],
          "خاتم": ["خاتم", "خواتم", "دبله", "محبس"], "أسورة": ["اسوره", "اساور", "غويش", "بنجري", "سوار"],
          "كف": ["كف", "كفوف"], "حزام": ["حزام", "احزمه"], "سلسلة": ["سلسله", "سلاسل", "تعليقه"],
-         "جنيه": ["جنيه", "جنيهات", "ليره", "سبيكه"]}
+         "جنيه": ["جنيه", "جنيهات", "ليره"], "سبيكة": ["سبيكه", "سبايك"]}
 OCCASIONS = {"عرس": ["عرس", "زواج", "زفاف", "عروس", "عروسه", "ملكه"], "خطوبة": ["خطوبه", "شبكه"],
              "هدية": ["هديه", "هدايا", "عيد ميلاد"], "يومي": ["يومي", "للدوام", "خفيف"]}
 STYLES = {"ناعم": ["ناعم", "هادي", "بسيط", "رقيق"], "فخم": ["فخم", "ملفت", "ثقيل", "كبير"],
@@ -206,7 +206,7 @@ STYLES = {"ناعم": ["ناعم", "هادي", "بسيط", "رقيق"], "فخم"
 STYLES["ناعم"] += ["يومي", "يوميه", "يوميا", "للدوام", "دوام", "عملي"]
 STYLES["فخم"] += ["لافت", "يلفت", "للحضور", "حضور", "مناسبه", "مناسبات", "حفله", "حفلات"]
 # what the gold is for (owner, 2026-11-26: understand this first)
-PURPOSES = {"save": ["ادخار", "ادخر", "للادخار", "استثمار", "احتفظ فيه", "يحفظ قيمته", "للمستقبل", "توفير", "سبيكه", "سبائك",
+PURPOSES = {"save": ["ادخار", "ادخر", "للادخار", "استثمار", "احتفظ فيه", "يحفظ قيمته", "للمستقبل", "توفير", "سبيكه", "سبايك",
                      "جنيه", "جنيهات"],
             "wear": ["للبس", "لبس", "البسه", "البسها", "تلبسه", "تلبسها", "زينه", "هديه", "اهديها", "اهديه"]}
 # "add it to my picks", "let's complete the purchase" (normalized)
@@ -901,7 +901,11 @@ class SalesAgent:
                 "price_today": bool(pr) and str(pr["created_at"])[:10] == dt.date.today().isoformat(),
                 "deposit": {"enabled": r.get("enabled", True) is not False, "pct": r.get("deposit_pct", 10), "hours": r.get("hours", 24)},
                 "returns": pol.get("returns"), "warranty": pol.get("warranty"), "policy": pol,
-                "shown": bool(st and st.get("shown"))}
+                "bars": self._bars(), "shown": bool(st and st.get("shown"))}
+
+    def _bars(self):
+        """The karats of the bars on offer now, highest first ([] = no bar: nothing is said about 24)."""
+        return sorted({int(p["karat"]) for p in self._available() if "سبيك" in (p["type"] or "")}, reverse=True)
 
     @staticmethod
     def _focus(st, ref_code=None):
@@ -1084,7 +1088,7 @@ class SalesAgent:
                 "no_cards": no_cards, "max_cards": 3, "prev": prev, "stated_taste": stated,
                 "deposit_ok": "deposit" in r["intents"] and facts["deposit"]["enabled"],
                 "custom_ok": bool((facts.get("policy") or {}).get("custom_orders")),
-                "found_one": bool(ctx.get("only_one")), "found": ctx.get("found") or [], "discovery": discovery,
+                "found_one": bool(ctx.get("only_one")), "found": ctx.get("found") or [], "bars": facts.get("bars") or [], "discovery": discovery,
                 "sold_ok": bool(self._sold_ref(message)) or "انباعت" in dynamic or "بيعت" in dynamic,
                 "asking": not has(m, W_BRANCH + W_POLICY + W_PRICE + ["كيف عرفت", "ليش"]) and len(m.split()) > 1,
                 "broad": self._broad(c, m, r, hist), "social": self._social(m, r)}
@@ -1139,7 +1143,7 @@ class SalesAgent:
 
     KIND_LABEL = {norm(k): v for k, v in {"طقم": "أطقم كاملة", "عقد": "عقود", "كردان": "كردانات", "أسورة": "أساور",
                                           "اسوره": "أساور", "خاتم": "خواتم", "حلق": "حلق", "سلسلة": "سلاسل",
-                                          "حزام": "أحزمة", "جنيه": "جنيهات ذهب"}.items()}
+                                          "حزام": "أحزمة", "جنيه": "جنيهات ذهب", "سبيكة": "سبائك"}.items()}
 
     def _kind_question(self, c, st, r, t, loop):
         """A budget but no kind yet, and nothing shown: ask what he wants, from what the shop really has (owner's request)."""
@@ -1182,7 +1186,7 @@ class SalesAgent:
         kind = f.get("kind") or req.get("category")
         budget = f.get("budget") or req.get("budget")
         weight = f.get("weight") or req.get("weight_max")
-        purpose = f.get("purpose") or ("save" if kind == "جنيه" else "wear" if (kind or f.get("occasion") or f.get("style")) else None)
+        purpose = f.get("purpose") or ("save" if kind in ("جنيه", "سبيكة") else "wear" if (kind or f.get("occasion") or f.get("style")) else None)
         ok = "تمام. " if asked else ""
         def ask(key, text, **extra):
             asked.append(key)
@@ -1880,6 +1884,9 @@ class SalesAgent:
                     f"آخر أسعار مسجلة (بتاريخ {facts.get('price_time') or ''}؛ ما تحدثت اليوم، فلا تقل عنها «سعر اليوم»)")
             lines.append(f"{head}: جرام 21 بيع {pr['k21_sell']:,.0f} وشراء {pr['k21_buy']:,.0f} "
                          f"ريال يمني؛ الجنيه بيع {pr['pound_sell']:,.0f} وشراء {pr['pound_buy']:,.0f}. البيع للزبون بسعر البيع.")
+            if facts.get("bars"):
+                lines.append("السبائك المتوفرة الآن عيار " + " و".join(map(str, facts["bars"])) + " (ابحث عنها بنوع سبيكة)، والمصوغات كلها عيار 21."
+                             + (f" جرام 24 للسبائك: بيع {pr['k24_sell']:,.0f} وشراء {pr['k24_buy']:,.0f} ريال يمني." if 24 in facts["bars"] else ""))
             rates = [f"1 ريال سعودي = {pr['sar_rate']:,.0f} ريال يمني" if pr.get("sar_rate") else "",
                      f"1 دولار = {pr['usd_rate']:,.0f} ريال يمني" if pr.get("usd_rate") else ""]
             rates = [x for x in rates if x]

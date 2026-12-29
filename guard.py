@@ -382,8 +382,8 @@ def morning_price(app, t=None, send=None):
         return False
     with app.lock:
         app.store.set_setting("price_ask_day", today)
-    text = ("☀️ سعر الذهب اليوم\nآخر سعر ({}):\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}\n\nنفس السعر اليوم؟").format(
-        str(p["created_at"])[:10], float(p["k21_buy"]), float(p["k21_sell"]), float(p["pound_buy"] or 0), float(p["pound_sell"] or 0))
+    text = ("☀️ سعر الذهب اليوم\nآخر سعر ({}):\nجرام 21: شراء {:,.0f} · بيع {:,.0f}\nجرام 24: شراء {:,.0f} · بيع {:,.0f}\nالجنيه: شراء {:,.0f} · بيع {:,.0f}\n\nنفس السعر اليوم؟").format(
+        str(p["created_at"])[:10], float(p["k21_buy"]), float(p["k21_sell"]), float(p["k24_buy"] or 0), float(p["k24_sell"] or 0), float(p["pound_buy"] or 0), float(p["pound_sell"] or 0))
     (send or (lambda x, b: owner_card(x, b, app)))(text, [[{"text": "✅ نفس السعر", "callback_data": "c:prs"}, {"text": "✏️ سعر جديد", "callback_data": "c:pr"}]])
     return True
 

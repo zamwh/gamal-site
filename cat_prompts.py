@@ -5,7 +5,7 @@ The prompts are written in English because the image models follow English best;
 
 # key, Arabic name, shown in the site's category tiles (the glove is only a prompt)
 KINDS = [("necklaces", "العقود", True), ("sets", "الأطقم", True), ("earrings", "الحلق", True), ("rings", "الخواتم", True),
-         ("bracelets", "الأساور", True), ("chains", "السلاسل", True), ("belts", "الأحزمة", True), ("gloves", "الكفوف", False)]
+         ("bracelets", "الأساور", True), ("chains", "السلاسل", True), ("belts", "الأحزمة", True), ("bars", "السبائك", True), ("gloves", "الكفوف", False)]
 NAME = {k: n for k, n, _ in KINDS}
 SITE_KEYS = [k for k, _, s in KINDS if s]
 
@@ -84,8 +84,18 @@ _SHOT = {
 }
 
 
+# a bar is not worn: no model in the picture
+_BAR = ("Square 1:1 luxury product photograph, photorealistic. One attached reference: the photo of the gold bar. SHAPE LOCK: the exact bar from the photo, "
+        "not redesigned: the same proportions, edges, stamps, numbers and letters exactly as they are, nothing added, nothing removed, nothing invented. "
+        "SHOT: the bar lies on dark brown velvet, a slight three-quarter angle from above, in the exact centre of the frame, razor sharp, the whole bar visible.")
+
+
 def prompt(key):
     """The full copy-paste prompt for one kind of piece."""
+    if key == "bars":
+        return "\n\n".join([_BAR, _SQUARE, "LIGHT AND COLOUR (the site's palette): deep warm black-brown background, almost black; one large soft key light from the "
+                            "side making the gold glow, a thin warm rim light, deep quiet shadows.",
+                            "NEGATIVE: no people, no hands, no text or logo that is not on the bar itself, no watermark, no other jewelry, no coins, no bright background."])
     if key not in _SHOT:
         return ""
     return "\n\n".join([_HEAD, _LOCK, _SHOT[key], _SQUARE, _FRAME, _WORN, _CLEAR, _FIDELITY, _STYLE, _NEG, _END])
