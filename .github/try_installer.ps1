@@ -124,3 +124,4 @@ Get-Content "$root\code\launcher.log" | Write-Host
 if (!$ok -or $n -eq 0) { throw "the program did not open by itself after installing WebView2" }
 Write-Host "REPAIRED ITSELF AND OPENS"
 Get-Process GamalAlmshrqi -ErrorAction SilentlyContinue | Stop-Process -Force
+exit 0      # every failure above throws; without this the refused curl of Net would be the result
