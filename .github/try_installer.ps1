@@ -126,16 +126,7 @@ Write-Host "REPAIRED ITSELF AND OPENS"
 Get-Process GamalAlmshrqi -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # Updates from the REAL server, on a Windows without the authorities behind the site's certificate (29 Dec 2026: no computer could fetch updates).
-$pol = "HKLM:\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot"
-New-Item $pol -Force | Out-Null
-Set-ItemProperty $pol DisableRootAutoUpdate 1 -Type DWord
-$n = 0
-foreach ($st in "LocalMachine\AuthRoot", "LocalMachine\Root", "LocalMachine\CA") {
-  Get-ChildItem "Cert:\$st" -ErrorAction SilentlyContinue | Where-Object { $_.Subject -match "ISRG|Internet Security Research|Let's Encrypt|DST Root|Google Trust|GTS|GlobalSign|SSL\.com|SSL Corp" } | ForEach-Object { try { Remove-Item $_.PSPath -Force -ErrorAction Stop; $n++ } catch { } }      # one listed twice is gone already
-}
-$plain = python -c "import urllib.request as u`ntry: u.urlopen(u.Request('https://almshrqigold.com/c',headers={'User-Agent':'GamalAlmshrqi/1.0'}),timeout=30); print('OPENED')`nexcept Exception as e: print(e)"
-Write-Host "authorities removed: $n ; plain Python here says: $plain"
-if ("$plain" -notmatch "CERTIFICATE_VERIFY_FAILED") { throw "this Windows still knows the authority: the test would prove nothing" }
+& "$PSScriptRoot\forget_authorities.ps1"
 function Copies { @(Get-ChildItem "$root\code" -Directory -Filter "r*" -ErrorAction SilentlyContinue | Where-Object { Test-Path "$($_.FullName)\release.json" }) }
 function FetchesUpdate($secs) {                       # the program asks by itself 90 seconds after it opens
   for ($i = 0; $i -lt $secs; $i += 5) { if ((Copies).Count) { return $true }; Start-Sleep 5 }
@@ -175,5 +166,5 @@ Start-Sleep 20
 if (!(Get-Process GamalAlmshrqi -ErrorAction SilentlyContinue)) { throw "the program did not open after installing over the old one" }
 Write-Host "INSTALLED OVER THE OLD ONE: older copies gone, books kept ($($books -join ', '))"
 Get-Process GamalAlmshrqi -ErrorAction SilentlyContinue | Stop-Process -Force
-Set-ItemProperty $pol DisableRootAutoUpdate 0 -Type DWord
+Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot" DisableRootAutoUpdate 0 -Type DWord
 exit 0      # every failure above throws; without this the refused curl of Net would be the result
