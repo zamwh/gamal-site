@@ -53,15 +53,15 @@ check("an unlinked WhatsApp account is never described as ready to send",
       "غير مربوط" in wa_status and "لا تعد" in wa_status, wa_status)
 check("new collections are mentioned only when the customer context calls for them",
       "لا تذكر التشكيلات الجديدة تلقائياً" in phone.SCRIPT
-      and "إذا أبدى اهتماماً بالمشغولات" in phone.SCRIPT, "context rules missing")
+      and "سأل عن الجديد" in phone.SCRIPT and "ما أبدى اهتمام: لا تلح" in phone.SCRIPT, "context rules missing")
 check("investment interest uses only available gold bars and pounds and asks consent",
-      "إذا ذكر الادخار أو الاستثمار" in phone.SCRIPT
+      "السبائك والجنيهات المتوفرة بس" in phone.SCRIPT
       and "الموافقة يجب أن تأتي صراحة من العميل" in phone.SCRIPT, "investment/consent rules missing")
 formatted = phone.SCRIPT.format(name="أحمد", news="خبر", news_line="الذهب نزل", gram="52000 ريال",
-                                whatsapp_status=wa_status, investment_options=options)
+                                whatsapp_status=wa_status, role="المستشار الآلي", gender="", delegation=phone.DELEGATION)
 check("the call script fits all live values without missing placeholders",
       "أحمد" in formatted and "52000 ريال" in formatted and "{name}" not in formatted
-      and "{investment_options}" not in formatted)
+      and "{" not in formatted and "Delegate to the backend when" in formatted)
 
 import voice
 check("voice style calls for reactive concise answers and exact supplied figures",

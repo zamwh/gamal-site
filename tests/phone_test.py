@@ -77,6 +77,7 @@ base = "127.0.0.1:%d" % fake.server_address[1]
 phone.LIVE_URL = "http://%s/v1/live/sessions" % base
 phone.WS_BASE = "ws://%s/v1/live/sessions" % base
 phone.ZD_API = "http://%s" % base
+phone.RESP_URL = "http://%s/none" % base
 
 def wait(fn, s):
     end = time.time() + s
@@ -116,10 +117,10 @@ try:
           and tr.get("trunk", {}).get("caller_number") == "+966567843426" and SEEN["create"][-1]["auth"] == "Bearer sk-test", (r, tr))
     ins = b.get("session", {}).get("instructions", "")
     check('6  the script: salam first, then «how are you, أستاذ محمد», permission, the strong drop, WhatsApp offer, thanks with يعطيك العافية, one shop',
-          "«السلام عليكم ورحمة الله.» بس" in ins and "لا ترجع ترد السلام عليه" in ins and "«كيف حالك أستاذ محمد؟" in ins
-          and "«وعليكم السلام" not in ins and "«الحمد لله، دوم يا رب.»" not in ins and "إن كان وقتك يسمح" in ins
-          and "أشكرك على وقتك أستاذ محمد، ويعطيك العافية" in ins and "نزول واضح" in ins and "الواتساب" in ins and "خليجية" in ins
-          and "بجوار البوابة الرئيسية لمركز جرعان" in ins and "لا تقول «فرع»" in ins and b["session"]["audio"]["output"]["voice"] == "coral" and "المستشارة الآلية" in ins and "بصوت عالي" in ins)
+          "«السلام عليكم ورحمة الله.» واسكت" in ins and "لا ترجع ترد عليه" in ins and "«كيف حالك أستاذ محمد؟" in ins
+          and "وقتك يسمح" in ins and "أشكرك على وقتك أستاذ محمد، ويعطيك العافية" in ins and "نزول واضح" in ins and "الواتساب" in ins and "خليجية" in ins
+          and "بجوار البوابة الرئيسية لمركز جرعان" in ins and "لا تقول «فرع»" in ins and b["session"]["audio"]["output"]["voice"] == "coral"
+          and "المستشارة الآلية" in ins and "المستشار الآلي" not in ins and "صوت عالي" in ins and "{" not in ins)
     ok = wait(lambda: any(x.get("type") == "session.instructions.append" for x in SEEN["client"]), 6)
     check('7  at the wrap-up time the advisor is told to close', ok, SEEN["client"])
     ok = wait(lambda: len(SEEN["hangup"]) >= 1, 6)
