@@ -208,6 +208,16 @@ async def m():
         await pg.click("#idGo"); await pg.wait_for_selector("#idDel", timeout=8000); await pg.click("#idDel"); await pg.wait_for_timeout(300)
         check("«شيلها» removes it", await pg.is_visible("#idGo") and api._idcard is None)
         S.take = S_take
+        bt = "#buyLines>div:first-child .bt"; val = lambda: pg.input_value(bt)
+        check("the kind is written already: «كسر ذهب»", await val() == "كسر ذهب")
+        await pg.click(bt); await pg.keyboard.type("خاتم"); check("typing replaces it", await val() == "خاتم")
+        await pg.fill(bt, "كسر ذهب"); await pg.select_option("#buyLines .bs", "0"); clean = await val()
+        await pg.select_option("#buyLines .bs", "1"); check("a clean piece asks for its own name; back to scrap writes it again", clean == "" and await val() == "كسر ذهب", clean)
+        await pg.fill("#bn", "سالم علي"); await pg.fill("#buyLines .bw", "3.5"); await pg.wait_for_timeout(200); await pg.screenshot(path="/tmp/buy_default.png")
+        await pg.click("#buySave"); await pg.wait_for_timeout(2000)
+        n2 = await pg.evaluate("window._lastInv.number"); it = s.invoice(n2)["items"][0]
+        check("name and weight are enough: the voucher says «كسر ذهب»", n2 != no and it["description"] == "كسر ذهب" and it["weight"] == 3.5, it)
+        await pg.evaluate("closeModal()")
         await pg.evaluate("go('dash')"); await pg.wait_for_timeout(1200)
         t = await pg.inner_text("#rpBuy")
         check("the reports page lists the vouchers", no in t and "موجودة" in t and "بدون" in t, t)

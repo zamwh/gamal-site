@@ -1465,8 +1465,10 @@ document.addEventListener('keydown',e=>{if(!$('v-sale').classList.contains('on')
   if(e.key==='F2'){e.preventDefault();setMode('code')}else if(e.key==='F9'){e.preventDefault();checkout()}});
 
 /* purchase */
+const SCRAP='كسر ذهب';   /* the kind already written on a scrap line; a clean piece needs its own name (it goes on a label) */
+function buyKind(s){const t=s.parentElement.querySelector('.bt');if(s.value==='0'){if(t.value===SCRAP)t.value=''}else if(!t.value.trim())t.value=SCRAP}
 function addBuyLine(){const d=document.createElement('div');d.className='grid';d.style.gridTemplateColumns='1.3fr .7fr .8fr 1fr 1fr auto';d.style.marginBottom='8px';
-  d.innerHTML=`<input placeholder="النوع (أسورة، خاتم...)" class="bt"><select class="bk"><option>21</option><option>18</option><option>24</option></select><input type="number" placeholder="الوزن" class="bw" oninput="buyTotal()"><input type="number" placeholder="سعر الجرام (فاضي = سعر اليوم)" class="bg" oninput="buyTotal()"><select class="bs"><option value="1">كسر</option><option value="0">قطعة نظيفة</option></select><button class="btn sm red" onclick="this.parentElement.remove();buyTotal()">✕</button>`;
+  d.innerHTML=`<input placeholder="النوع (أسورة، خاتم...)" class="bt" value="${SCRAP}" onfocus="this.select()"><select class="bk"><option>21</option><option>18</option><option>24</option></select><input type="number" placeholder="الوزن" class="bw" oninput="buyTotal()"><input type="number" placeholder="سعر الجرام (فاضي = سعر اليوم)" class="bg" oninput="buyTotal()"><select class="bs" onchange="buyKind(this)"><option value="1">كسر</option><option value="0">قطعة نظيفة</option></select><button class="btn sm red" onclick="this.parentElement.remove();buyTotal()">✕</button>`;
   $('buyLines').appendChild(d)}
 function buyTotal(){const p=INFO.prices||{};let t=0;document.querySelectorAll('#buyLines>div').forEach(d=>{const k=d.querySelector('.bk').value;const w=+d.querySelector('.bw').value||0;const g=+d.querySelector('.bg').value||p['k'+k+'_buy']||0;t+=w*g});$('btotal').textContent=fmt(Math.round(t))}
 /* the seller's ID: on the printer's glass, one press, and it comes cut out and the right way up (seller_id.py). It stays on this computer */
@@ -1481,7 +1483,7 @@ function idDraw(){const b=$('idBox');if(!b)return;const s=$('buySave');if(s)s.di
 async function idScan(){if(IDBUSY)return;IDBUSY=true;idDraw();try{IDC=await api('id_scan')}catch(e){}IDBUSY=false;idDraw()}
 async function idTurn(){try{IDC=await api('id_turn')}catch(e){}idDraw()}
 async function idDrop(){IDC=null;idDraw();try{await api('id_clear')}catch(e){}}
-async function doBuy(){if(IDBUSY)return toast('لحظة، السكانر لسه يمسح الهوية',true);const items=[...document.querySelectorAll('#buyLines>div')].map(d=>({type:d.querySelector('.bt').value,karat:+d.querySelector('.bk').value,weight:+d.querySelector('.bw').value,gram_price:+d.querySelector('.bg').value||null,as_scrap:d.querySelector('.bs').value==='1'})).filter(i=>i.weight>0);
+async function doBuy(){if(IDBUSY)return toast('لحظة، السكانر لسه يمسح الهوية',true);const items=[...document.querySelectorAll('#buyLines>div')].map(d=>({type:d.querySelector('.bt').value.trim()||(d.querySelector('.bs').value==='1'?SCRAP:''),karat:+d.querySelector('.bk').value,weight:+d.querySelector('.bw').value,gram_price:+d.querySelector('.bg').value||null,as_scrap:d.querySelector('.bs').value==='1'})).filter(i=>i.weight>0);
   const inv=await api('create_purchase',{items,customer_name:$('bn').value,customer_phone:$('bp').value,customer_id_note:$('bi').value,id_token:IDC?IDC.token:'',paid_from:paySegV('buyM','drawer')});
   if(inv.cash_out!=null&&inv.cash_out>0)toast('الدرج فيه '+fmt(inv.cash_out)+' بس، والباقي '+fmt(inv.total-inv.cash_out)+' انحسب من خارج الدرج');paySegSet($('buyM').querySelector('button'),'drawer');
   IDC=null;idDraw();if(inv.id_failed)toast('انحفظ السند لكن صورة الهوية ما انحفظت',true);
