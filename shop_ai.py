@@ -155,7 +155,7 @@ TOOLS = [
      "parameters": {"type": "object", "properties": {"topic": {"type": "string"}}, "required": ["topic"]}}},
     {"type": "function", "function": {"name": "print_invoice",
      "description": "إعادة طباعة فاتورة بيع على طابعة الفواتير. بدون confirmed يطلع زر تأكيد لصاحب المحل؛ مع confirmed=true تنطبع على طول (فقط بعد ما قال نعم).",
-     "parameters": {"type": "object", "properties": {"number": {"type": "string"}, "copies": {"type": "string", "enum": ["both", "customer", "shop"]},
+     "parameters": {"type": "object", "properties": {"number": {"type": "string"}, "copies": {"type": "string", "enum": ["customer", "shop"], "description": "نسخة العميل هي الأصل؛ shop فقط إذا طلب نسخة المحل"},
                                                      "confirmed": {"type": "boolean"}}, "required": ["number"]}}},
     {"type": "function", "function": {"name": "print_label",
      "description": "إعادة طباعة ملصق قطعة برمزها. نفس قاعدة التأكيد.",
@@ -492,7 +492,7 @@ class ShopAssistant:
                 {"type": "guide", "rows": [{"title": h["title"], "steps": h["steps"], "notes": h.get("notes", []), "view": h.get("view", "")} for h in hits[:2]]})
 
     # ---- the few things it may do (the screen carries them out)
-    def t_print_invoice(self, number, copies="both", confirmed=False):
+    def t_print_invoice(self, number, copies="customer", confirmed=False):
         no = str(number).strip().upper()
         inv = self.s.one("SELECT number, created_at, customer_name, total, status, kind FROM invoices WHERE number=? OR number LIKE ?", (no, "%" + no))
         if not inv:
@@ -500,7 +500,8 @@ class ShopAssistant:
         if inv["kind"] != "sale":
             return {"error": "هذي فاتورة شراء، تنطبع من شاشة الفواتير"}, None
         label = "فاتورة %s · %s · %s ريال · %s" % (inv["number"], inv["customer_name"] or "بدون اسم", "{:,.0f}".format(inv["total"]), inv["created_at"][:10])
-        copies = copies if copies in ("both", "customer", "shop") else "both"
+        copies = "shop" if copies == "shop" else "customer"
+        label += " · نسخة المحل" if copies == "shop" else ""
         card = {"type": "action", "do": "print_invoice", "params": {"number": inv["number"], "copies": copies}, "label": label, "need": "confirm", "auto": bool(confirmed)}
         return ({"done": "انرسلت للطابعة" if confirmed else "بانتظار تأكيد صاحب المحل", "invoice": dict(inv), "void": inv["status"] == "void"}, card)
 

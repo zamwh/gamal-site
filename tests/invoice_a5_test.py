@@ -90,14 +90,15 @@ other = app.lock.acquire(timeout=.2)
 if other: app.lock.release()
 busy = api.print_invoice(inv['number'], {})
 t.join()
-check('12 print: both copies on A5 (paper 11) on its side, in colour, on the chosen printer', seen['r'] == {'ok': True, 'data': True}
-      and got == {'name': 'HP Color', 'n': 2, 'size': (2481, 1754), 'paper': 11, 'land': True, 'color': True}, (seen, got))
+check('12 print: the customer\'s copy alone, even where «both» was saved before, on A5 (paper 11) on its side, in colour, on the chosen printer', seen['r'] == {'ok': True, 'data': True}
+      and got == {'name': 'HP Color', 'n': 1, 'size': (2481, 1754), 'paper': 11, 'land': True, 'color': True}, (seen, got))
 check('13 a second print meanwhile answers «busy», and sales keep the lock', busy == {'ok': True, 'data': 'busy'} and other)
 api.print_invoice(inv['number'], {'copies': 'customer', 'color': '0'})
 check('14 «customer copy only» and «black and white», default printer', got['n'] == 1 and got['color'] is False and got['name'] == 'Default Printer', got)
 api.print_invoice(inv['number'], {'dx': 3})
 real_data = api._invoice_data; api._invoice_data = lambda n: big
-check('15 a big invoice prints all its pages', api.print_invoice(big['number'], {})['data'] is True and got['n'] == 4)
+check('15 a big invoice prints all its pages', api.print_invoice(big['number'], {})['data'] is True and got['n'] == 2)
+check('15b the shop\'s copy only when asked for by name', api.print_invoice(big['number'], {'copies': 'shop'})['data'] is True and got['n'] == 2)
 api._invoice_data = real_data
 LP.gdi_pages = lambda *a, **k: (_ for _ in ()).throw(OSError('printer_unavailable'))
 r1 = api.print_invoice(inv['number'], {})
@@ -105,7 +106,7 @@ LP.default_printer = lambda: ''
 r2 = api.print_invoice(inv['number'], {})
 check('16 a stopped printer / no printer are plain answers', r1['data'] == 'printer_unavailable' and r2['data'] == 'no_printer', (r1, r2))
 log = open(os.path.join(s.base_dir, 'print.log'), encoding='utf-8').read()
-check('17 every invoice print leaves a line in print.log', ('invoice %s (both)' % inv['number']) in log and 'printer_unavailable' in log)
+check('17 every invoice print leaves a line in print.log', ('invoice %s (customer)' % inv['number']) in log and '(shop)' in log and 'printer_unavailable' in log)
 appmod.sys.platform = real_plat
 check('18 off Windows the program says so', api.print_invoice(inv['number'], {})['data'] == 'not_windows')
 check('19 the invoice window gets the picture', api.invoice_png(inv['number'])['data'].startswith('data:image/png;base64,'))
@@ -254,6 +255,20 @@ try:
 finally:
     p.terminate()
 
+# ---- the count goes on from page to page (29 Dec 2026)
+def _num(img, r):
+    X0, X1, Y0, Y1 = (R.COL['n'][0] + 2) * k, (R.COL['n'][1] - 3) * k, (R.ROWS[r] + R.TOP + 2) * k, (R.ROWS[r + 1] + R.TOP - 2) * k
+    return np.asarray(img.convert('L').crop((int(X0), int(Y0), int(X1), int(Y1)))) < 170
+P3 = R.render(dict(big, items=(big['items'] * 3)[:20]), copies=('customer',))
+clean = R._Page('customer', 300).img
+check('18b page one keeps the design\'s 1 to 8 untouched', len(P3) == 3 and all((_num(P3[0], r) == _num(clean, r)).all() for r in range(8)))
+want = R._Page('customer', 300); want.count_from(9, 8); w3 = R._Page('customer', 300); w3.count_from(17, 8)
+check('18c page two counts 9 to 16, page three 17 to 24', all((_num(P3[1], r) == _num(want.img, r)).all() and (_num(P3[2], r) == _num(w3.img, r)).all() and _num(P3[1], r).sum() > 60 for r in range(8))
+      and not any((_num(P3[1], r) == _num(clean, r)).all() for r in range(8)))
+like = R._Page('customer', 300); like.d.rectangle([0, 0, 1, 1]); font = LP._font(R.DIGITS, int(round(9 * k)))
+bw = like.d.textbbox((0, 0), '8', font=font); h8 = np.where(_num(clean, 7).any(1))[0]
+check('18d the new numbers are as tall as the design\'s own', abs((bw[3] - bw[1]) - (h8[-1] - h8[0] + 1)) <= 2, (bw, h8[-1] - h8[0] + 1))
+
 # ---- the screen
 STUB = """(()=>{const real=window.pywebview.api;window.__c=[];window.__r=true;window.__d=0;
  window.pywebview={api:new Proxy({},{get:(_,m)=>['print_invoice','open_url','print_silent'].includes(m)?(...a)=>{window.__c.push([m,...a]);return new Promise(r=>setTimeout(()=>r({ok:true,data:m==='print_invoice'?window.__r:true}),window.__d))}:real[m]})}})()"""
@@ -267,9 +282,9 @@ async def ui():
         await pg.click('#nav a[data-v=set]'); await pg.wait_for_timeout(500)
         await pg.evaluate("showPane('invoice')"); await pg.wait_for_timeout(300)
         check('37 settings: A5 approved invoice selected, its printer, copies, colour and nudge shown',
-              await pg.evaluate("$('stPaper').value") == 'a5' and await pg.is_visible('#ivCp') and await pg.is_visible('#ivCl') and await pg.is_visible('#ivPr'))
-        await pg.select_option('#ivCp', 'customer'); await pg.select_option('#ivCl', '0'); await pg.fill('#ivPr', 'HP Color'); await pg.dispatch_event('#ivPr', 'change')
-        check('38 the choices are kept', await pg.evaluate("invGet().copies") == 'customer' and await pg.evaluate("invGet().color") == '0' and await pg.evaluate("lbGet().doc") == 'HP Color')
+              await pg.evaluate("$('stPaper').value") == 'a5' and await pg.locator('#ivCp').count() == 0 and await pg.is_visible('#ivCl') and await pg.is_visible('#ivPr'))
+        await pg.select_option('#ivCl', '0'); await pg.fill('#ivPr', 'HP Color'); await pg.dispatch_event('#ivPr', 'change')
+        check('38 the choices are kept', await pg.evaluate("invGet().color") == '0' and await pg.evaluate("lbGet().doc") == 'HP Color')
         await pg.evaluate("go('inv')"); await pg.wait_for_timeout(700)
         await pg.fill('#iq', inv['number'][-3:]); await pg.wait_for_timeout(700)
         rows = await pg.eval_on_selector_all('#invT tr td:first-child', 'e=>e.map(x=>x.textContent)')
@@ -285,11 +300,17 @@ async def ui():
         await pg.evaluate("window.__d=600; doPrint(); doPrint()"); await pg.wait_for_timeout(100)
         c = await pg.evaluate("__c")
         check('43 «print» sends this invoice straight to the program with the settings, once', len(c) == 1 and c[0][0] == 'print_invoice' and c[0][1] == inv['number']
-              and c[0][2]['copies'] == 'customer' and c[0][2]['color'] == '0' and c[0][2]['pr'] == 'HP Color', c)
+              and c[0][2]['copies'] == '' and c[0][2]['color'] == '0' and c[0][2]['pr'] == 'HP Color', c)
         await pg.wait_for_timeout(800)
         await pg.evaluate("window.__c=[]; sendWA()"); await pg.wait_for_timeout(600)
         c = await pg.evaluate("__c")
         check('44 the WhatsApp button opens WhatsApp with the invoice', c and c[0][0] == 'open_url' and c[0][1].startswith('https://api.whatsapp.com/send?'), c)
+        await pg.evaluate("window.__c=[];window.__d=0"); await pg.evaluate(f"api('invoice','{inv['number']}').then(printInvoice)"); await pg.wait_for_timeout(900)
+        await pg.get_by_role('button', name='اطبع نسخة المحل').click(); await pg.wait_for_timeout(400); c = await pg.evaluate("__c")
+        check('44b from the invoices screen «اطبع نسخة المحل» prints the shop copy', len(c) == 1 and c[0][2]['copies'] == 'shop', c)
+        await pg.screenshot(path='/tmp/inv_window.png')
+        await pg.evaluate("window.__c=[];localStorage.setItem('gm_inv',JSON.stringify({copies:'both',color:'1'}))"); await pg.evaluate(f"api('invoice','{inv['number']}').then(i=>printInvoice(i,true))"); await pg.wait_for_timeout(1200); c = await pg.evaluate("__c")
+        check('44c after a sale: one print by itself, no shop copy, no button for it, whatever was saved before', len(c) == 1 and c[0][2]['copies'] == '' and await pg.get_by_role('button', name='اطبع نسخة المحل').count() == 0, c)
         await pg.evaluate("window.__r='printer_unavailable'; window.__d=0; doPrint()"); await pg.wait_for_timeout(300)
         check('45 a stopped printer is said plainly', 'مطفأة' in await pg.inner_text('#toast'))
         check('46 no script errors', not errs, errs[:3])

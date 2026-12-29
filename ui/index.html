@@ -970,11 +970,11 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
           </div>
           <div class="sp-p" data-p="invoice">
             <h2>تصميم الفاتورة والطباعة</h2><p class="mut sub">الفاتورة صفحة كاملة على طابعة المحل العادية.</p>
-            <div class="grid g2"><div><label>حجم الورق</label><select id="stPaper" onchange="PRINT_SIZE=this.value;try{localStorage.setItem('gm_paper',this.value)}catch(e){};invOptsShow()"><option value="a5">A5 — الفاتورة المعتمدة (نسخة العميل + نسخة المحل)</option><option value="a4">A4</option><option value="th80">حراري 80 مم (طابعة الإيصالات)</option><option value="th58">حراري 58 مم (طابعة صغيرة)</option></select></div>
+            <div class="grid g2"><div><label>حجم الورق</label><select id="stPaper" onchange="PRINT_SIZE=this.value;try{localStorage.setItem('gm_paper',this.value)}catch(e){};invOptsShow()"><option value="a5">A5 — الفاتورة المعتمدة</option><option value="a4">A4</option><option value="th80">حراري 80 مم (طابعة الإيصالات)</option><option value="th58">حراري 58 مم (طابعة صغيرة)</option></select></div>
             <div><label>الطباعة بعد البيع</label><select id="stAuto" onchange="AUTO_PRINT=this.value==='1';try{localStorage.setItem('gm_autoprint',this.value)}catch(e){}"><option value="1">تلقائية بدون نافذة</option><option value="0">أطبع بنفسي</option></select></div></div>
             <div id="invOpts">
               <div class="grid g2" style="margin-top:12px"><div><label>طابعة الفواتير (فاضي = الطابعة الافتراضية في ويندوز)</label><input id="ivPr" list="prnList2" placeholder="اختر من القائمة" onchange="invOptsSave()"><datalist id="prnList2"></datalist></div>
-                <div><label>النسخ في كل طباعة</label><select id="ivCp" onchange="invOptsSave()"><option value="both">نسخة العميل + نسخة المحل (ورقتين)</option><option value="customer">نسخة العميل فقط</option><option value="shop">نسخة المحل فقط</option></select></div></div>
+                <div><label>النسخ</label><p class="mut" style="font-size:13px;line-height:1.8;margin:0">تنطبع نسخة العميل بس. تحتاج نسخة المحل؟ «الفواتير والسندات» ← «عرض وطباعة» ← «اطبع نسخة المحل».</p></div></div>
               <div class="grid g2"><div><label>الألوان</label><select id="ivCl" onchange="invOptsSave()"><option value="1">ملونة</option><option value="0">أبيض وأسود (توفير حبر)</option><option value="auto">حسب إعداد الطابعة</option></select></div>
                 <div><label>الهوامش (المسافة البيضاء حول الفاتورة)</label><div class="pills" id="ivMg"><span data-v="0">بدون</span><span data-v="1">1 مم</span><span data-v="2">2 مم</span><span data-v="3">3 مم</span><span data-v="4">4 مم</span><span data-v="5">5 مم</span></div></div></div>
               <div class="ivadj">
@@ -1682,11 +1682,11 @@ function waLink(inv){let ph=String(inv.customer_phone||'').replace(/[^0-9]/g,'')
   return 'https://wa.me/'+ph+'?text='+encodeURIComponent(L.join('\n'))}
 async function sendWA(){const inv=window._lastInv;if(inv&&inv.kind==='sale')return shareInvoice(inv.number);const u=waLink(inv);if(!u){toast('ما فيه رقم جوال للعميل في الفاتورة');return}try{await api('open_url',u)}catch(e){}}
 async function shareInvoice(no){try{const u=await api('invoice_share',no);await api('open_url',u);toast('انفتح واتساب: أرسل الرسالة للعميل')}catch(e){}}
-const INV_DEF={copies:'both',color:'1',dx:0,dy:0,margin:3,scale:100,ink:0};
+const INV_DEF={color:'1',dx:0,dy:0,margin:3,scale:100,ink:0};
 const inkTxt=v=>(v=Math.round(+v||0))?(v<0?'أفتح '+(-v)+'٪':'أغمق '+v+'٪'):'عادي';
 function invGet(){let o={};try{o=JSON.parse(localStorage.getItem('gm_inv')||'{}')}catch(e){}return Object.assign({},INV_DEF,o)}
 function invOptsShow(){const a5=PRINT_SIZE==='a5';if($('invOpts'))$('invOpts').style.display=a5?'':'none';if($('invOther'))$('invOther').style.display=a5?'none':''}
-function invOptsLoad(){if(!$('ivCp'))return;const o=invGet(),l=lbGet();$('ivPr').value=l.doc||'';$('ivCp').value=o.copies;$('ivCl').value=String(o.color);invAdjShow(o);invOptsShow();
+function invOptsLoad(){if(!$('ivCl'))return;const o=invGet(),l=lbGet();$('ivPr').value=l.doc||'';$('ivCl').value=String(o.color);invAdjShow(o);invOptsShow();
   try{PYA.list_printers().then(r=>{if(r&&r.ok)$('prnList2').innerHTML=(r.data||[]).filter(x=>!x.virtual).map(x=>'<option value="'+x.name.replace(/"/g,'&quot;')+'">').join('')})}catch(e){}}
 function invAdjShow(o){$('ivSc').textContent=Math.round(o.scale)+'%';$('ivDxV').textContent=(o.dx>0?'يمين ':o.dx<0?'يسار ':'')+Math.abs(o.dx)+' مم';$('ivDyV').textContent=(o.dy>0?'تحت ':o.dy<0?'فوق ':'')+Math.abs(o.dy)+' مم';
   document.querySelectorAll('#ivMg span').forEach(x=>x.classList.toggle('on',+x.dataset.v===+o.margin));if($('ivInk'))$('ivInk').textContent=inkTxt(o.ink);invPrev()}
@@ -1696,14 +1696,14 @@ function invReset(){const o=invGet();Object.assign(o,{dx:0,dy:0,margin:3,scale:1
 document.addEventListener('click',e=>{const m=e.target.closest('#ivMg span');if(!m)return;const o=invGet();o.margin=+m.dataset.v;invPut(o)});
 let _ivT=0;function invPrev(){clearTimeout(_ivT);_ivT=setTimeout(async()=>{if(!$('ivPrev')||!(window.pywebview&&window.pywebview.api))return;
   try{const r=await PYA.invoice_print_preview(invGet());if(r&&r.ok)$('ivPrev').src=r.data}catch(e){}},250)}
-function invOptsSave(){const o=invGet();o.copies=$('ivCp').value;o.color=$('ivCl').value;
+function invOptsSave(){const o=invGet();o.color=$('ivCl').value;
   try{localStorage.setItem('gm_inv',JSON.stringify(o))}catch(e){}const l=lbGet();l.doc=$('ivPr').value.trim();try{localStorage.setItem('gm_label',JSON.stringify(l))}catch(e){}toast('انحفظ')}
 function invStepDay(n){const v=$('iday').value||LDAY();const d=new Date(v+'T12:00:00');if($('iday').value)d.setDate(d.getDate()+n);
   $('iday').value=d.toISOString().slice(0,10);$('imon').value='';loadInvoices()}
-async function directInvoice(no){if(!(window.pywebview&&window.pywebview.api))return false;
+async function directInvoice(no,copies){if(!(window.pywebview&&window.pywebview.api))return false;
   if(document.body.classList.contains('printing')){printFail('busy');return false}
   const o=invGet(),l=lbGet();document.body.classList.add('printing');let r;
-  try{const x=await PYA.print_invoice(no,{pr:l.doc||'',copies:o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});r=x&&x.ok?x.data:'error'}
+  try{const x=await PYA.print_invoice(no,{pr:l.doc||'',copies:copies||'',color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});r=x&&x.ok?x.data:'error'}
   catch(e){r='error'}finally{document.body.classList.remove('printing')}
   if(r===true)return true;if(r==='not_windows'){toast('الطباعة المباشرة تعمل على ويندوز فقط',true);return false}printFail(r);return false}
 async function invTestPrint(){const rows=await api('list_invoices','sale','','');if(!rows.length)return toast('ما فيه فواتير بيع للتجربة',true);
@@ -1712,7 +1712,7 @@ async function printInvoice(inv,auto){const sale=inv.kind==='sale';window._lastI
   $('print').innerHTML=invHTML(inv);
   const wa=sale&&inv.customer_phone;
   modal(`<h2>${sale?'فاتورة':'سند'} ${esc(inv.number)}</h2><p>${inv.total<0?'يُرد للعميل نقداً':'الإجمالي'} <b class="gold-t">${fmt(Math.abs(inv.total))}</b> ريال</p><div id="prst" class="mut" style="margin:-4px 0 10px"></div>
-  <div class="row" style="flex-wrap:wrap"><button class="btn gold" onclick="doPrint().then(s=>{$('prst').textContent=s?'انرسلت للطابعة':''})">طباعة</button>${inv.debt_voucher?`<button class="btn" onclick="printVoucher('${inv.debt_voucher}')">سند الدين</button>`:''}${sale?'<button class="btn" onclick="sendWA()">إرسال للعميل واتساب</button>':''}
+  <div class="row" style="flex-wrap:wrap"><button class="btn gold" onclick="doPrint().then(s=>{$('prst').textContent=s?'انرسلت للطابعة':''})">طباعة</button>${sale&&!auto&&PRINT_SIZE==='a5'?`<button class="btn" onclick="directInvoice('${inv.number}','shop').then(s=>{$('prst').textContent=s?'انرسلت نسخة المحل للطابعة':''})">اطبع نسخة المحل</button>`:''}${inv.debt_voucher?`<button class="btn" onclick="printVoucher('${inv.debt_voucher}')">سند الدين</button>`:''}${sale?'<button class="btn" onclick="sendWA()">إرسال للعميل واتساب</button>':''}
     <label class="row" style="color:var(--txt);margin:0"><input type="checkbox" ${AUTO_PRINT?'checked':''} style="width:auto" onchange="AUTO_PRINT=this.checked;try{localStorage.setItem('gm_autoprint',this.checked?'1':'0')}catch(e){}"> طباعة تلقائية بعد كل بيع</label>
   <button class="btn" onclick="closeModal()">إغلاق</button></div>
   ${PRINT_SIZE==='a5'?`<div class="invprev" style="background:#fff;padding:8px;border-radius:10px"><img id="invPv" alt="" style="display:block;width:100%;height:auto"></div>`:`<div class="invprev"><div>${$('print').innerHTML}</div></div>`}`);
@@ -1756,7 +1756,7 @@ function aiBubble(who,text){if($('aiFeed').querySelector('.ai-empty'))$('aiFeed'
   const b=document.createElement('div');b.className='ai-b';b.textContent=text;d.appendChild(b);$('aiFeed').appendChild(d);aiScroll();return d}
 function aiMic(btn){micName(btn,'aiIn',{live:false,kind:'ask',onState:st=>aiState(st==='rec'?'<span class="ai-wave"><i></i><i></i><i></i><i></i><i></i></span> أسمعك… خلّص كلامك ويوقف لحاله':st==='busy'?'<span class="ai-dots"><i></i><i></i><i></i></span> أكتب كلامك…':''),
   done:t=>aiSend()})}
-function aiCtx(){const o=invGet();return {margin_mm:o.margin,size_percent:o.scale,moved_right_mm:o.dx,moved_down_mm:o.dy,copies:o.copies,theme:document.documentElement.classList.contains('dark')?'dark':'light'}}
+function aiCtx(){const o=invGet();return {margin_mm:o.margin,size_percent:o.scale,moved_right_mm:o.dx,moved_down_mm:o.dy,theme:document.documentElement.classList.contains('dark')?'dark':'light'}}
 function aiAsk(t){$('aiIn').value=t;aiSend()}
 async function aiSend(){const t=$('aiIn').value.trim();if(!t||AI_BUSY)return;$('aiIn').value='';AI_BUSY=true;aiBubble('u',t);
   aiState('<span class="ai-dots"><i></i><i></i><i></i></span> لحظة…');
@@ -1821,7 +1821,7 @@ function aiCard(box,c){const el=document.createElement('div');el.className='ai-c
   else return;
   box.appendChild(el)}
 async function aiPrint(no,btn,copies){btn&&(btn.disabled=true);const o=invGet();let ok=false;
-  try{const x=await PYA.print_invoice(no,{pr:lbGet().doc||'',copies:copies||o.copies,color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});
+  try{const x=await PYA.print_invoice(no,{pr:lbGet().doc||'',copies:copies||'',color:o.color,dx:o.dx||0,dy:o.dy||0,margin:o.margin,scale:o.scale,ink:o.ink||0});
     ok=x&&x.ok&&x.data===true;if(!ok)printFail(x&&x.ok?x.data:'error');else toast('انرسلت الفاتورة '+no+' للطابعة')}catch(e){}btn&&(btn.disabled=false);return ok}
 async function aiLabel(code,n,btn){btn&&(btn.disabled=true);const ok=await directLabel(code,n||1,lbGet());btn&&(btn.disabled=false);return ok}
 function aiOpen(v){const m={settings_invoice:'invoice',settings_devices:'devices',settings_users:'users',settings_backup:'backup',settings_shop:'shop',settings_look:'look',settings_link:'link',settings_alerts:'alerts'}[v];

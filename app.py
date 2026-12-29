@@ -1687,8 +1687,9 @@ class Api:
             return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
 
     def print_invoice(self, number, opts=None):
-        """Print the sale invoice on A5, straight to the printer (never through the screen's engine): the customer's copy and
-        the shop's copy as two pages. True, or a reason (no_printer / busy / printer_unavailable / error / not_windows)."""
+        """Print the sale invoice on A5, straight to the printer (never through the screen's engine): the customer's copy alone. The
+        shop's copy comes only when asked for by name (the invoices screen). A purchase or debt voucher keeps its two copies: the shop's holds the
+        signature and the seller's ID. True, or a reason (no_printer / busy / printer_unavailable / error / not_windows)."""
         if not self._uid:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
         if sys.platform != "win32":
@@ -1696,11 +1697,11 @@ class Api:
         if not self._gate():
             return {"ok": True, "data": "busy"}
         import time as _t
-        t0, res, o = _t.time(), "error", opts or {}
+        t0, res, o, which = _t.time(), "error", opts or {}, ()
         try:
             import invoice_render, label_print
             inv = {"kind": "voucher"} if self._is_voucher(number) else self._invoice_data(number)
-            which = {"customer": ("customer",), "shop": ("shop",)}.get(str(o.get("copies") or ""), ("customer", "shop"))
+            which = {"customer": ("customer",), "shop": ("shop",)}.get(str(o.get("copies") or ""), ("customer",) if inv["kind"] == "sale" else ("customer", "shop"))
             pr = str(o.get("pr") or "").strip() or label_print.default_printer()
             if not pr:
                 raise OSError("no_printer")
@@ -1722,7 +1723,7 @@ class Api:
             self._print_log("invoice %s on %r: %r" % (number, o.get("pr") or "default", e))
         finally:
             Api._print_gate.release()
-        self._print_log("invoice %s (%s) on %r -> %s in %.1fs" % (number, o.get("copies") or "both", o.get("pr") or "default", res, _t.time() - t0))
+        self._print_log("invoice %s (%s) on %r -> %s in %.1fs" % (number, "+".join(which), o.get("pr") or "default", res, _t.time() - t0))
         return {"ok": True, "data": res}
 
     @staticmethod

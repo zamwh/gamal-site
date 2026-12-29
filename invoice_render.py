@@ -3,7 +3,8 @@
 The design itself (gold frame, logo, table, QR to the «تواصل معنا» page) is two pictures in assets/ — the customer's copy and the
 shop's copy — drawn from the approved PDF at 300 dots per inch. Here the sale is written onto them: date, time, number, the
 customer, up to 8 lines (type and code, weight in grams and «ملي», count, total), the total, the amount in words, the currency.
-More than 8 pieces continue on another pair of pages. The same pictures are printed (two A5 pages per print: customer + shop),
+More than 8 pieces continue on another page, and so does their count (9 to 16, 17 to 24…). The same pictures are printed (a sale:
+the customer's copy alone; the shop's copy only when asked for from the invoices screen, 29 Dec 2026),
 sent on Telegram, and shown behind the invoice link a customer opens on WhatsApp — the same look everywhere.
 
 All positions are in the PDF's points (1/72 inch) of one copy, the copy sitting 6.37 points from the top of the A5 page."""
@@ -23,6 +24,7 @@ COL = {"n": (549.8, 582.9), "total": (459.6, 549.8), "milli": (425.1, 459.6), "g
        "karat": (324.4, 359.8), "item": (66.6, 324.4), "kasr": (12.4, 66.6)}
 INK = (24, 20, 14)
 AR, LAT = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf"
+DIGITS = "label-digits-700.ttf"           # the letter the design's own 1…8 are printed in
 PER_PAGE = 8
 LABELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "labels")
 STAMP = os.path.join(BASE, "assets", "stamp_ring.png")
@@ -113,6 +115,19 @@ class _Page:
         mask = ln.point(lambda v: 255 - v)
         self.img.paste(Image.new("RGB", ln.size, fill), (x, y), mask)
         return (x / self.k, (x + ln.width) / self.k)          # where it landed (points), e.g. to centre something under it
+
+    def count_from(self, first, rows):
+        """The design has 1, 2, 3… printed beside its lines: on the second page and after, the count goes on from the page before."""
+        if first <= 1:
+            return
+        font = label_print._font(DIGITS, int(round(9 * self.k)))
+        for r in range(rows):
+            X0, Y0 = self.px(COL["n"][0] + 1.2, ROWS[r] + 1.2)
+            X1, Y1 = self.px(COL["n"][1] - 2.0, ROWS[r + 1] - 1.2)
+            self.d.rectangle([X0, Y0, X1, Y1], fill=(255, 255, 255))
+            s = str(first + r)
+            b = self.d.textbbox((0, 0), s, font=font)
+            self.d.text(((X0 + X1) / 2 - (b[0] + b[2]) / 2, (Y0 + Y1) / 2 - (b[1] + b[3]) / 2), s, font=font, fill=(140, 98, 19))
 
     def tick(self, x0, y0, x1, y1):
         X0, Y0 = self.px(x0, y0)
@@ -247,6 +262,7 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
         last = ci == len(chunks) - 1
         for which in copies:
             pg = _Page(which, dpi)
+            pg.count_from(ci * PER_PAGE + 1, PER_PAGE)
             pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")        # level with «التاريخ:» and «الساعة:» on the design
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
             ph = str(inv.get("customer_phone") or "").strip()
@@ -361,6 +377,7 @@ def render_purchase(inv, dpi=300, copies=("customer", "shop"), id_img=None):
         last = ci == len(chunks) - 1
         for which in copies:
             pg = _BuyPage(which)
+            pg.count_from(ci * BUY_ROWS + 1, BUY_ROWS)
             pg.text(date, 468, 542.5, 89.2, 102.2, 9.5, "right")
             pg.text(time_, 468, 542.5, 104.2, 117.2, 9.5, "right")
             pg.party(inv.get("customer_name"), inv.get("customer_phone"), inv.get("customer_id_note"), "ishtarayna")
