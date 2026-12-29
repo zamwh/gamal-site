@@ -35,6 +35,13 @@ try:
     check('N1 the branch keeps its report until the next sync', len(bs.setting('notice_outbox', [])) == 1)
     out = _sc.run_once(bs)
     check('N2 after the sync the branch outbox is empty (the server took it)', bs.setting('notice_outbox', []) == [], (out, bs.setting('notice_outbox')))
+    # a sale the second laptop made alone keeps its own number and time, and reaches the website like any other
+    free = [p['code'] for p in bs.q("SELECT code FROM pieces WHERE status='available'") if p['code'] in call('/api/avail')['available']]
+    _core._PAST.d = {'ts': _core.now()[:11] + '00:00:01', 'no': 'DZAS000001'}
+    try: iv = bs.create_sale(bo, [{'code': free[0]}], 'بيع بدون اتصال', pay_method='cash')
+    finally: _core._PAST.d = None
+    out = _sc.run_once(bs)
+    check('O1 a sale made alone on the second laptop reaches the server', iv['number'] == 'DZAS000001' and free[0] not in call('/api/avail')['available'] and not _sc._pending_sales(bs, _sc._cfg(bs)), out)
 finally:
     srv.terminate()
 print('SUMMARY', sum(1 for r in res if r[1]), '/', len(res))

@@ -95,8 +95,18 @@ OWN_N = "COUNT(CASE WHEN COALESCE(outside,0)=0 OR total<>outside THEN 1 END)"   
 OWN_ITEM = "COALESCE(ii.outside,0)=0"                                        # lines that are this shop's pieces
 
 
+# Dec 2026: the second laptop sells alone while the main one is away (till_off.py). When its sales arrive they are written down as they
+# happened: `past()` holds, for this thread only, their time, prices, number and total. SKEW: the main laptop's clock, on the second one.
+_PAST = threading.local()
+SKEW = 0
+
+
+def past():
+    return getattr(_PAST, "d", None) or {}
+
+
 def now():
-    return dt.datetime.now().replace(microsecond=0).isoformat(sep=" ")
+    return past().get("ts") or (dt.datetime.now() + dt.timedelta(seconds=SKEW)).replace(microsecond=0).isoformat(sep=" ")
 
 
 def new_id():
@@ -510,6 +520,8 @@ class Store:
 
     # ---- prices
     def current_prices(self):
+        if past().get("prices"):
+            return dict(past()["prices"])
         return self.one("SELECT * FROM prices ORDER BY created_at DESC, rowid DESC LIMIT 1")
 
     def set_prices(self, uid, k21_sell, k21_buy, k18_sell=None, k18_buy=None, k24_sell=None,
@@ -933,6 +945,8 @@ class Store:
 
     # ---- invoices
     def _next_invoice_no(self, kind, commit=True):
+        if past().get("no"):                       # its paper was already printed with this number
+            return past()["no"]
         seq = int(self.setting("invoice_seq", 0)) + 1
         self.set_setting("invoice_seq", seq, commit)
         prefix = {"sale": "S", "purchase": "P"}[kind]
@@ -945,15 +959,18 @@ class Store:
     def invoice_scan_code(self, number):
         """What the invoice's barcode holds: its number and 6 secret digits only the shop can make, so a typed or
         made-up number can't stand in for the customer's original invoice at an exchange."""
-        number = str(number or "").strip().upper()
-        h = hmac.new(bytes.fromhex(self.setting("secret")), ("scan|" + number).encode(), hashlib.sha256).hexdigest()
+        return self.scan_of(self.setting("secret"), str(number or "").strip().upper())
+
+    @staticmethod
+    def scan_of(secret, number):
+        h = hmac.new(bytes.fromhex(secret), ("scan|" + number).encode(), hashlib.sha256).hexdigest()
         return number + "%06d" % (int(h[:12], 16) % 1000000)
 
     def parse_invoice_scan(self, payload):
         """The invoice number from a scanned invoice barcode, or None when it isn't one of ours."""
         payload = str(payload or "").strip().upper()
         if len(payload) > 6 and payload[-6:].isdigit() and hmac.compare_digest(self.invoice_scan_code(payload[:-6]), payload):
-            return payload[:-6]
+            return (self.setting("till_alias", {}) or {}).get(payload[:-6], payload[:-6])
         return None
 
     def verify_signature(self, number, total, created_at, sig):
@@ -1069,7 +1086,7 @@ class Store:
                 raise GoldError("سعر الجرام غير صحيح")
             if p["category"] == "clean_scrap" and p["cost_per_gram"] is not None and not (res and res["kind"] == "full") and not synced:
                 floor = p["cost_per_gram"] + min_margin
-                if gp < floor and u["role"] != "owner":
+                if gp < floor and u["role"] != "owner" and not past().get("ts"):
                     raise GoldError(f"سعر الجرام للقطعة {p['code']} أقل من الحد الأدنى المسموح")
             mk = item.get("making")
             if mk not in (None, "") and synced:
@@ -1080,7 +1097,7 @@ class Store:
                     raise GoldError("المصنعية لا تزيد عن الأصلية ولا تقل عن صفر")
                 floor = float(self.setting("min_making_gram", 0) or 0)
                 per_g = mk if p["making_mode"] == "gram" else mk / max(p["weight"], 0.001)
-                if floor and per_g < floor and u["role"] not in ("owner", "manager"):
+                if floor and per_g < floor and u["role"] not in ("owner", "manager") and not past().get("ts"):
                     raise GoldError(f"مصنعية {p['code']} أقل من المسموح ({int(floor):,} للجرام). تحتاج موافقة المدير")
             price = self.piece_price(p, gp, mk)
             lines.append((p, base, price))
@@ -1110,6 +1127,10 @@ class Store:
         exch_total = sum(x["line_total"] for x in exch)
         trade_total += exch_total
         total = round(subtotal + adjust_amount - deposit - trade_total)
+        if past().get("total") is not None and total != past()["total"]:      # what the customer really paid
+            adjust_amount += past()["total"] - total
+            adjust_reason = adjust_reason or "فرق بيع بدون اتصال"
+            total = past()["total"]
         if total < 0 and synced:
             total = total if (exch or trades) else 0      # money given back at the shop: the same on the server
         elif total < 0 and (exch or trades) and pay_method in (None, "", "cash"):

@@ -2,8 +2,9 @@
 """A second laptop at the same till (Dec 2026).
 
 One laptop is the main one: the book, the printers, the link to the website and the backups are all there, as before. The second one
-keeps no book at all: it shows the main one's screens and every button pressed on it runs on the main one, through the shop's own
-network (no internet needed). So there is one drawer, one shift, one row of invoice numbers, and a piece can't be sold twice.
+has no book of its own: it shows the main one's screens and every button pressed on it runs on the main one, through the shop's own
+network (no internet needed). So there is one drawer, one shift, one row of invoice numbers, and a piece can't be sold twice. When the
+main one is away the second goes on selling from a copy, and hands its sales over when the line is back: till_off.py.
 
   Hub   runs in the main laptop's program: it listens only after the owner linked a laptop (or while he is linking one).
   Link  runs in the second laptop's program instead of the shop's book.
@@ -35,6 +36,7 @@ import uuid
 import zlib
 
 import core
+import till_off
 from core import GoldError
 
 PORTS = (8797, 8798, 8799)
@@ -267,7 +269,10 @@ class Hub:
         self.path = os.path.join(self.base, "till.json")
         d = _read(self.path)
         self.id, self.devices = d.get("id") or secrets.token_hex(8), list(d.get("devices") or [])
+        self.gone = [x for x in (d.get("gone") or []) if time.time() - x.get("t", 0) < 30 * 86400]     # unlinked: only what it had sold before may still arrive
+        self.nth = int(d.get("nth") or 0)
         self.sessions, self.chal = {}, {}
+        self.doing, self.late, self.rl, self.cl = set(), [], threading.RLock(), threading.Lock()
         self.code = None                          # {"code", "until", "tries", "half": {sid: ...}, "done": name}
         self.lk = threading.RLock()
         self.httpd = self.sock = self.port = None
@@ -282,7 +287,7 @@ class Hub:
         return bool(self.devices)
 
     def _save(self):
-        _write(self.path, {"id": self.id, "devices": self.devices})
+        _write(self.path, {"id": self.id, "devices": self.devices, "gone": self.gone, "nth": self.nth})
 
     # ---- listening
     def start(self):
@@ -413,6 +418,7 @@ class Hub:
     def remove(self, did):
         with self.lk:
             gone = [d for d in self.devices if d["id"] == did]
+            self.gone += [dict(d, t=time.time(), till=core.now()) for d in gone]
             self.devices = [d for d in self.devices if d["id"] != did]
             self.sessions.pop(did, None)
             self._save()
@@ -454,6 +460,13 @@ class Hub:
                 self.app.lock.release()
         return self._pv
 
+    def _letters(self, dev):
+        with self.lk:
+            if dev.get("nth") is None:
+                dev["nth"], self.nth = self.nth, self.nth + 1
+                self._save()
+            return till_off.letters(dev["nth"])
+
     # ---- the journal
     def _j(self, sql, a=()):
         with self._jl:
@@ -482,6 +495,14 @@ class Hub:
             return ({"st": "no"} if not r else {"st": "unsure"} if r[0][0] is None else {"st": "done", "r": json.loads(r[0][0])}), b""
         if op == "get":
             return self._file(str(q.get("p") or ""))
+        if op == "copy":
+            with self.cl:
+                v, head, blob = self.pulse(), *till_off.copy_of(self.app.store, self._letters(dev))
+                return dict(head, st="ok", v=v, idx=dev["nth"], now=core.now()), blob
+        if op == "replay":
+            return till_off.replay(self, dev, q), b""
+        if op == "late":
+            return till_off.finish(self, dev), b""
         s = self.sessions.get(dev["id"])
         if not s or s.sid != q.get("sid") or s.store is not self.app.store:      # restarted, linked again, or another book was opened
             return {"st": "gone"}, b""
@@ -515,23 +536,27 @@ class Hub:
 
     def _do(self, s, c, m, a, u):
         res = None
+        self.doing.add(u)
         try:
             fn = None if m.startswith("_") or not re.fullmatch(r"[a-z0-9_]{2,40}", m) else getattr(s.api, m, None)
             if not callable(fn):
                 raise GoldError("أمر غير معروف")
             keep = bool(u) and not READS.match(m)
+            if keep and self._j("SELECT 1 FROM j WHERE u=?", (u,)):      # already here: sold alone and handed over, and this old message came after it
+                raise GoldError("انحفظت من قبل")
             if keep:
                 self._j("INSERT OR REPLACE INTO j (u,dev,m,t,r) VALUES (?,?,?,?,NULL)", (u, s.dev, m, time.time()))
             res = json.dumps(fn(*a), ensure_ascii=False, default=str)
             if keep:
                 self._j("UPDATE j SET r=? WHERE u=?", (res if len(res) < 400_000 else json.dumps({"ok": True, "data": None}), u))
-                self._j("DELETE FROM j WHERE t<?", (time.time() - 3 * 86400,))
+                self._j("DELETE FROM j WHERE t<?", (time.time() - 30 * 86400,))
         except GoldError as e:
             res = json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
         except Exception as e:
             if res is None:
                 res = json.dumps({"ok": False, "error": "خطأ غير متوقع: " + str(e)}, ensure_ascii=False)
             print("till call", m, repr(e), flush=True)
+        self.doing.discard(u)
         c.res = res
         c.ev.set()
 
@@ -583,6 +608,8 @@ def _handler(hub):
                         return self._out(413, b"")
                     return self._out(200, json.dumps(hub.pair_msg(json.loads(self.rfile.read(n)))).encode())
                 dev = next((d for d in hub.devices if d["id"] == self.headers.get("X-D")), None) if self.path == "/till" else None
+                left = None if dev else next((d for d in hub.gone if d["id"] == self.headers.get("X-D")), None) if self.path == "/till" else None
+                dev = dev or left
                 if not dev:
                     return self._out(403, b"")
                 key, r = bytes.fromhex(dev["key"]), str(self.headers.get("X-R") or "")
@@ -590,6 +617,8 @@ def _handler(hub):
                 if not 0 < n <= MAX_BODY or not hmac.compare_digest(str(self.headers.get("X-A") or ""), _stamp(key, r, n)):
                     return self._out(403, b"")
                 q, _ = unseal(key, b"q", self.rfile.read(n))
+                if left and not (q.get("op") == "late" or q.get("op") == "replay" and str(q.get("ts")) <= left["till"]):
+                    return self._out(403, b"")
                 head, blob = hub.message(dev, q)
                 self._out(200, seal(key, b"r", dict(head, q=q.get("q")), blob))
             except (ValueError, KeyError, TypeError, zlib.error):
@@ -754,26 +783,33 @@ class Link:
         self.n, self.open = 0, set()
         self.lk, self.ol = threading.Lock(), threading.Lock()
         self.fails, self.stopped = 0, False
+        self.off, self.who = None, None              # till_off.Off, and who is signed in here (in memory only)
         self._wake = threading.Event()
 
     def start(self):
         threading.Thread(target=self._heart, daemon=True, name="till-heart").start()
+        if self.off:
+            threading.Thread(target=self._copy, daemon=True, name="till-copy").start()
         return self
 
     # ---- one message
     def _send(self, q, timeout=9):
         q = dict(q, q=secrets.token_hex(8))
         box, r = seal(self.key, b"q", q), secrets.token_hex(8)
+        went = False
         try:
-            c = http.client.HTTPConnection(self.at[0], self.at[1], timeout=timeout)
+            c = http.client.HTTPConnection(self.at[0], self.at[1], timeout=min(timeout, 2.5))
             try:
+                c.connect()
+                c.sock.settimeout(timeout)
+                went = True
                 c.request("POST", "/till", box, {"X-D": self.cfg["id"], "X-R": r, "X-A": _stamp(self.key, r, len(box))})
                 a = c.getresponse()
                 body = a.read()
             finally:
                 c.close()
         except (OSError, http.client.HTTPException) as e:
-            raise Down(str(e))
+            raise Down("lost" if went else "away")
         if a.status == 403:
             raise Down("removed")
         try:
@@ -795,9 +831,101 @@ class Link:
                 raise Down("open")
             with self.lk:
                 self.n, self.sid = 0, o["sid"]
-                self.epoch += 1
                 self.open = set()
+            if not self._sign():
+                self.epoch += 1
             return self.sid
+
+    def _sign(self):
+        """The main program opened again, or the line is back: whoever was signed in here goes on without typing again."""
+        who = self.who
+        if not who:
+            return False
+        if self._say("login", list(who)).get("ok"):
+            return True
+        self.who = None                              # another password by now
+        return False
+
+    def _say(self, m, a):
+        with self.lk:
+            self.n += 1
+            n, sid = self.n, self.sid
+            self.open.add(n)
+        try:
+            for _ in range(10):
+                h, _b = self._send({"op": "call", "sid": sid, "n": n, "ack": n, "m": m, "a": a, "u": ""})
+                if h.get("st") != "wait":
+                    break
+        finally:
+            self._done(sid, n)
+        return h["r"] if h.get("st") == "done" else {}
+
+    def _back(self):
+        """What was sold alone is handed over, then the main laptop takes over again."""
+        o = self.off
+        if not o or not (o.on or o.waiting()):
+            return True
+        if not o.back(self):
+            return False
+        with o.lk:
+            if o.waiting():                          # one more, sold while the others were on their way
+                return False
+            if o.on:
+                if not self.who:                     # signed out meanwhile
+                    self._say("logout", [])
+                elif not self._sign():
+                    self.epoch += 1
+                o.on = False
+        return True
+
+    def _copy(self):
+        """The copy of the book, kept fresh: after a change, not more often than the laptops can bear."""
+        o, had, seen = self.off, None, set()
+        while not self.stopped:
+            time.sleep(min(2, self.beat * 2))
+            try:
+                if self.state != "up" or o.on or not self.v:
+                    continue
+                age = time.time() - o.got
+                if o.head and (had == self.v and age < 300 or age < max(10 if self.beat >= 1 else .5, o.cost * 40)):
+                    continue
+                t = time.time()
+                h, b = self._send({"op": "copy"}, 60)
+                if h.get("st") != "ok":              # the main laptop has an older version
+                    time.sleep(5)
+                    continue
+                import datetime as dt
+                skew = (dt.datetime.fromisoformat(h.pop("now")) - dt.datetime.now()).total_seconds()
+                h = dict({k: h[k] for k in ("mode", "book", "pre", "n", "idx", "v")}, skew=skew if abs(skew) > 5 else 0, at=core.now())
+                o.cost = time.time() - t
+                if o.take(h, b):
+                    had = h["v"]
+                    self._pics(o, seen)
+            except Down:
+                pass
+            except Exception as e:
+                print("till copy:", repr(e), flush=True)
+                time.sleep(3)
+
+    def _pics(self, o, seen):
+        """The photos of the newest pieces on sale, a few at a time, so they also show while alone."""
+        db = sqlite3.connect(os.path.join(o.dir, o.head["mode"] + ".db"))
+        try:
+            rows = db.execute("SELECT photos FROM pieces WHERE status IN ('available','reserved') AND photos LIKE '[\"%' ORDER BY created_at DESC LIMIT 600").fetchall()
+        finally:
+            db.close()
+        n = 0
+        for (x,) in rows:
+            f = str(json.loads(x)[0])
+            if f in seen or n >= 60 or self.state != "up":
+                continue
+            seen.add(f)
+            if not os.path.exists(o.photo(f)):
+                n += 1
+                h, b = self.get("/media/" + f)
+                if h.get("st") == "ok":
+                    o.photo(f, b)
+                time.sleep(.05)
 
     # ---- is it there?
     def _heart(self):
@@ -808,6 +936,9 @@ class Link:
                 if h.get("st") == "gone":
                     self._open(self.sid)
                 elif h.get("st") == "ok":
+                    if not self._back():
+                        time.sleep(.3)
+                        continue
                     self.v, self.fails, self.state = h["v"], 0, "up"
                     if self.cfg.get("ip") != self.at[0] or self.cfg.get("port") != self.at[1]:
                         self.cfg.update(ip=self.at[0], port=self.at[1])
@@ -820,8 +951,16 @@ class Link:
                 removed = str(e) == "removed"
                 if removed:
                     self.state = "removed"
+                    if self.off and self.off.ready():    # what it sold before that still reaches the shop; then the copy goes
+                        try:
+                            if self.off.back(self):
+                                self.off.wipe()
+                        except Down:
+                            pass
                 elif self.fails >= 2:
                     self.state = "down"
+                    if self.off:
+                        self.off.enter(self.who)
                 if self.fails >= 2:                  # moved to another address? (removed: another laptop may sit at the old address)
                     try:
                         m = find(lambda c: c.get("id") == self.cfg["main"], wait=.7, ports=self.ports, udp=self.udp, deep=self.fails % 10 == 5)
@@ -838,8 +977,12 @@ class Link:
     def call(self, m, a):
         t0, keep, u = time.time(), not READS.match(m), uuid.uuid4().hex
         sid = n = None
-        sent = False
+        sent, off = False, self.off
         while True:
+            if off and off.on:
+                r = off.call(m, a, u)
+                if r is not None and not (sent and r.get("error") == till_off.NEEDS):
+                    return r
             try:
                 if sid is None:
                     sid = self._open()
@@ -853,7 +996,6 @@ class Link:
                 with self.lk:
                     ack = min(self.open) if self.sid == sid and self.open else n
                 h, _ = self._send({"op": "call", "sid": sid, "n": n, "ack": min(ack, n), "m": m, "a": a, "u": u, "age": time.time() - t0})
-                sent = True
                 st = h.get("st")
                 if st == "wait":
                     continue
@@ -863,6 +1005,12 @@ class Link:
                     return h["r"]
                 if st == "gone":                     # the main program restarted under us
                     self._open(sid)
+                    if self.who and m not in ("login", "logout"):      # signed in again by itself: go on
+                        if keep:
+                            h, _ = self._send({"op": "ask", "u": u})
+                        if not keep or h.get("st") == "no" and time.time() - t0 < LATE:
+                            sid = None
+                            continue
                     if not keep:
                         return {"ok": False, "error": "سجّل الدخول من جديد", "gone": True}
                     h, _ = self._send({"op": "ask", "u": u})
@@ -872,6 +1020,15 @@ class Link:
                             else "ما انحفظت العملية: البرنامج في اللابتوب الرئيسي انفتح من جديد. ادخل وأعدها"}
                 return {"ok": False, "error": "خطأ في الاتصال"}
             except Down as e:
+                sent = sent or n is not None and str(e) != "away"
+                if off and off.ready() and str(e) != "removed" and (self.state != "up" or time.time() - t0 > 5):
+                    off.enter(self.who)
+                    if off.on and (not sent or not keep or m in till_off.DOES):
+                        self._done(sid, n)
+                        continue                     # answered above, from the copy
+                    if off.on and time.time() - t0 > 8:
+                        self._done(sid, n)
+                        return {"ok": False, "error": CUT + " قبل ما نتأكد أن العملية انحفظت. راجعها بعد ما يرجع الاتصال"}
                 if str(e) == "removed" and time.time() - t0 > 3:
                     self._done(sid, n)
                     return {"ok": False, "error": "هذا اللابتوب انفصل من الرئيسي"}
@@ -922,14 +1079,29 @@ class SecondApi:
         self._voice = {}
 
     def tl_state(self):
-        return {"ok": True, "data": {"st": self._l.state, "v": self._l.v, "e": self._l.epoch, "main": self._l.cfg.get("main_name") or ""}}
+        l, o = self._l, self._l.off
+        d = {"st": l.state, "v": l.v, "e": l.epoch, "main": l.cfg.get("main_name") or ""}
+        if o:
+            d.update(n=o.count(), sent=o.sent)
+            if o.on and l.state != "removed":
+                d.update(st="off", v="off%d" % o.v, at=str(o.head.get("at") or "")[:10])
+        return {"ok": True, "data": d}
 
     def tl_call(self, m, a=None):
         self._app.last_activity = time.time()
-        return self._l.call(str(m), list(a or []))
+        r = self._l.call(str(m), list(a or []))
+        if m == "login" and r.get("ok"):
+            self._l.who = tuple(a[:2])
+        elif m == "logout":
+            self._l.who = None
+        return r
 
     def till_unlink(self):
         """Back to a computer of its own (the trial). The main laptop keeps everything."""
+        if self._l.off:
+            if self._l.off.count():
+                return {"ok": False, "error": "فيه %d فاتورة ما وصلت للابتوب الرئيسي. وصّله بالرئيسي أول، وبعدها فك الربط" % self._l.off.count()}
+            self._l.off.wipe()
         self._l.stopped = True
         try:
             os.replace(second_file(), second_file() + ".old")
@@ -1073,8 +1245,22 @@ def second_server(link, port=0):
                 from web import CTYPES
                 with open(own, "rb") as f:
                     return self._out(200, f.read(), CTYPES[m.group(2)], "public, max-age=86400")
+            off, pic = link.off, re.fullmatch(r"/media/([A-Za-z0-9_-]+\.(jpg|jpeg|png|webp))", path)
+            if off and pic and off.ready() and os.path.isfile(off.photo(pic.group(1))):
+                from web import CTYPES
+                with open(off.photo(pic.group(1)), "rb") as f:
+                    return self._out(200, f.read(), CTYPES[pic.group(2)], "public, max-age=600")
             try:
-                h, blob = link.get("/pos/index.html" if path in ("/pos", "/pos/") else path)
+                if off and off.on:                   # alone: this laptop's own screens
+                    if path.startswith("/pos"):
+                        with open(os.path.join(BASE, "ui", "index.html"), "rb") as f:
+                            h, blob = {"st": "ok", "ct": "text/html; charset=utf-8"}, f.read()
+                    else:
+                        h, blob = {"st": "none"}, b""
+                else:
+                    h, blob = link.get("/pos/index.html" if path in ("/pos", "/pos/") else path)
+                    if off and pic and off.ready() and h.get("st") == "ok":
+                        off.photo(pic.group(1), blob)
             except Down:
                 if path.startswith("/pos"):          # not there now: the waiting page, which comes back by itself
                     with open(page, "rb") as f:
@@ -1104,7 +1290,9 @@ def second_main():
     import webview
     from app import WIN_TITLE, window_do
     app = SecondApp()
-    link = Link().start()
+    link = Link()
+    link.off = till_off.Off(core.BASE_DIR)
+    link.start()
     srv = second_server(link)
     api = SecondApi(app, link)
     try:

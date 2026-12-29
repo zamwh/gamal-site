@@ -2,6 +2,7 @@
 """Customer debts (credit sales) and the printed vouchers: a debt voucher when a sale is left partly unpaid,
 a receipt voucher when the customer pays some of it. The balance of a customer is always the sum of his lines."""
 from core import GoldError, new_id, now
+import core
 import ops
 
 SCHEMA = """
@@ -46,6 +47,8 @@ def owed(s, phone):
 
 
 def _number(s, kind):
+    if core.past().get("vno"):
+        return core.past()["vno"]
     pre = "DB" if kind == "debt" else "RC"
     n = (s.one("SELECT COUNT(*) c FROM vouchers WHERE kind=?", (kind,)) or {"c": 0})["c"] + 1
     while s.one("SELECT 1 FROM vouchers WHERE number=?", (f"{pre}-{n:05d}",)):
@@ -79,7 +82,7 @@ def add_sale_debt(s, uid, inv, paid_now, due_days=None, card=0, commit=True):
     if rest <= 0:
         return None
     lim = credit_limit(s)
-    if lim and owed(s, phone) + rest > lim:
+    if lim and owed(s, phone) + rest > lim and not core.past().get("ts"):
         raise GoldError(f"سقف الدين للعميل {lim:,.0f} ر.ي، وبهذه الفاتورة يتجاوزه")
     name = (inv.get("customer_name") or "").strip()
     due = _due_date(due_days)

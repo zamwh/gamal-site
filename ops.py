@@ -442,7 +442,7 @@ def till_lock(s, uid):
     the count and the drawer count. Only when the shop has the shifts feature on."""
     try:
         import core
-        if core.features(s).get("shifts") is False:
+        if core.features(s).get("shifts") is False or core.past().get("ts"):      # sold earlier, with the shift open then
             return ""
     except Exception:
         pass

@@ -102,7 +102,7 @@ async def main():
         check("4 one code, typed once: both screens say it is linked", T.linked())
         await A.click("#tlDone button"); await B.context.close()
         # it starts again as a second laptop
-        link = T.Link((port,), udp, .4).start(); srv = T.second_server(link, free()); sapp = T.SecondApp(); sapi = T.SecondApi(sapp, link)
+        link = T.Link((port,), udp, .4); link.off = T.till_off.Off(home2); link.start(); srv = T.second_server(link, free()); sapp = T.SecondApp(); sapi = T.SecondApi(sapp, link)
         B = await window(b, sapi, f"http://127.0.0.1:{srv.server_address[1]}/", errs)
         await B.wait_for_url("**/pos/index.html", timeout=15000); await B.wait_for_timeout(1200)
         check("5 it opens on the main one's login by itself", await B.is_visible("#lp") and not await B.is_visible("#tlJoinP")); await shot(B, "b4_login2")
@@ -148,26 +148,40 @@ async def main():
         await A.wait_for_selector("#cntElse", timeout=9000)
         await B.evaluate("go('sale')"); await B.wait_for_timeout(300); await B.evaluate("go('count')"); await B.wait_for_timeout(1200)
         check("16 taken over: the other steps back and nothing it read is lost", await B.evaluate("!!FC") and C[4] in json.dumps(api.stocktake_board(s.one("SELECT id FROM stocktakes WHERE status='open'")["id"])["data"]["scanned"]))
-        s.db.execute("UPDATE stocktakes SET status='closed', result='{}'"); s.db.commit()
+        s.db.execute("UPDATE stocktakes SET status='closed', result='{}', started_at='2020-01-01 10:00:00'"); s.db.commit()
         # its own look
         await B.evaluate("setTheme('dark')"); await B.wait_for_timeout(600)
         check("17 night look on one does not darken the other", (api.ui_prefs()["data"].get("theme") or "light") != "dark" and sapi.ui_prefs()["data"]["theme"] == "dark")
         await B.evaluate("setTheme('light')")
         await B.evaluate("openSettings('devices')"); await B.wait_for_timeout(1200)
         check("18 linking is only on the main one", not await B.is_visible("text=اربط لابتوب ثاني"))
-        # the line is cut
+        # the line is cut: it goes on alone
+        for _ in range(100):
+            if link.off.ready() and link.off.head.get("v") == link.v and time.time() - link.off.got > .5: break
+            await B.wait_for_timeout(200)
+        await B.evaluate("go('sale')"); C2 = [q["code"] for q in s.q("SELECT code FROM pieces WHERE status='available' ORDER BY rowid DESC LIMIT 4")]
         at = link.at; link.at = ("127.0.0.1", 9); find = T.find; T.find = lambda *a, **k: []
-        await until(B, "document.getElementById('tlOff').style.display==='flex'", timeout=15000); await shot(B, "b9_cut")
-        check("19 the line is cut: the second says so and locks", "انقطع الاتصال" in await B.inner_text("#tlOffB"))
+        await until(B, "$('tlAlone').offsetParent!==null", timeout=15000)
+        check("19 the line is cut: a quiet word at the top, nothing is locked", "بدون اللابتوب الرئيسي" in await B.inner_text("#tlAlone") and await B.evaluate("$('tlOff').style.display") != "flex" and await B.evaluate("USER.role") == "owner")
+        n1 = s.one("SELECT COUNT(*) n FROM invoices")["n"]
+        for k in range(2):
+            await B.evaluate("CART.length=0;renderCart()"); await ring(B, C2[k]); await B.evaluate("$('cn').value='بيع منقطع';PAY='cash';renderCart()")
+            await B.keyboard.press("F2"); await B.wait_for_timeout(700); await B.keyboard.press("1"); await B.wait_for_timeout(2000)
+            if not k: await shot(B, "b9_sold_alone")
+            await B.evaluate("closeModal()")
+        await B.wait_for_timeout(1300); t = await B.inner_text("#tlAlone"); await shot(B, "b9_cut")
+        check("19a two sales with the real buttons while alone", "فاتورتين" in t and s.one("SELECT COUNT(*) n FROM invoices")["n"] == n1, t)
+        w = await B.evaluate("[document.documentElement.scrollWidth,innerWidth,$('tlAlone').getBoundingClientRect().left,$('bell').getBoundingClientRect().left]")
+        check("19b the top bar still fits", w[0] <= w[1] and w[3] >= 0 and w[2] >= 0, w)
+        await B.reload(); await login(B); check("19c the screen opened again while alone: signs in and works", await B.evaluate("PIECES.length") > 0)
         check("20 the main one goes on selling", api.piece(C[5])["ok"])
         link.at = at; T.find = find
-        await until(B, "document.getElementById('tlOff').style.display==='none'", timeout=9000)
-        check("21 back by itself, still signed in", await B.evaluate("USER.role") == "owner")
+        await until(B, "$('tlAlone').style.display==='none'", timeout=15000); await shot(B, "b9_back")
+        await until(B, "$('toast').textContent.includes('رجع الاتصال')", timeout=5000)
+        check("21 back by itself, still signed in, both sales in the book", await B.evaluate("USER.role") == "owner" and s.one("SELECT COUNT(*) n FROM invoices WHERE customer_name='بيع منقطع'")["n"] == 2)
         # the main program restarted
-        app._hub.sessions.clear()
-        await B.wait_for_selector("text=ادخل من جديد", timeout=9000); await shot(B, "b10_again")
-        await B.click("#tlOffB button"); await login(B)
-        check("22 the main program opened again: sign in and go on", await B.evaluate("USER.role") == "owner")
+        app._hub.sessions.clear(); await B.wait_for_timeout(2500)
+        check("22 the main program opened again: nobody is asked anything", await B.evaluate("$('tlOff').style.display") != "flex" and (await B.evaluate("PYA.shift_current()"))["ok"])
         # unlinked
         await A.evaluate("openSettings('devices')"); await A.wait_for_timeout(1200); print("     modal:", await A.evaluate("$('mbg').style.display+' '+$('modal').innerText.slice(0,120)")); 
         try: await A.click("#tlBox button:has-text('فصل')", timeout=4000)

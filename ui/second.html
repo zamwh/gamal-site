@@ -21,7 +21,7 @@ const A=()=>window.pywebview.api,$=i=>document.getElementById(i),E=s=>String(s||
 let T0=Date.now(),ask=false;
 function set(i,h){if($(i)._h!==h){$(i)._h=h;$(i).innerHTML=h}}
 async function look(){let d=null;try{d=(await A().tl_state()).data}catch(e){}
-  if(d){const n=E(d.main);if(d.st==='up')return location.replace('/pos/index.html');
+  if(d){const n=E(d.main);if(d.st==='up'||d.st==='off')return location.replace('/pos/index.html');
     if(!ask){$('bar').style.display=d.st==='removed'?'none':'';
       if(d.st==='removed')set('b',`<h1>انفصل هذا اللابتوب</h1><p>صاحب المحل فصله من «${n}». لربطه من جديد اضغط الزر، ثم اكتب الرمز الجديد في شاشة الدخول.</p>`);
       else if(Date.now()-T0<7000)set('b',`<h1>نتصل باللابتوب الرئيسي</h1><p>«${n}»</p>`);
@@ -29,6 +29,6 @@ async function look(){let d=null;try{d=(await A().tl_state()).data}catch(e){}
       set('f',d.st==='removed'?'<button class="g" onclick="go()">جهّزه للربط من جديد</button>':Date.now()-T0<7000?'':'<button onclick="un()">فك الربط من هذا اللابتوب</button>')}}
   setTimeout(look,800)}
 function un(){ask=true;$('bar').style.display='none';set('b','<h1>فك الربط؟</h1><p>هذا اللابتوب يرجع جهاز تجربة لحاله. بيانات المحل في اللابتوب الرئيسي ما يتغير فيها شي.</p>');set('f','<button class="g" onclick="go()">نعم، فك الربط</button><button onclick="ask=false">إلغاء</button>')}
-async function go(){ask=true;await A().till_unlink();set('b','<h1>البرنامج يعيد التشغيل…</h1>');set('f','')}
+async function go(){ask=true;const r=await A().till_unlink();if(r&&!r.ok){set('b','<h1>انتظر</h1><p>'+E(r.error)+'</p>');set('f','<button class="g" onclick="ask=false">تمام</button>');return}set('b','<h1>البرنامج يعيد التشغيل…</h1>');set('f','')}
 window.addEventListener('pywebviewready',look);
 </script></body></html>

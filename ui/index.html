@@ -310,7 +310,7 @@ html.dark .pslot{background:rgba(30,24,14,.55)}html.dark .pslot b{color:#ecd29a}
 .tchip{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:13px;background:var(--glass2);border:1px solid var(--brd);font-size:13.5px;white-space:nowrap}
 .tchip.mut{color:var(--mut)}
 body.one .brx{display:none!important}
-body.till2 .mainonly{display:none!important}
+body.till2 .mainonly{display:none!important}body.alone #shopName{display:none}#tlAlone{background:var(--gg);color:var(--ggt)}
 #ticker .chip{padding:7px 12px;font-size:13.5px;border-radius:13px;flex:none}
 #ticker{min-width:0;flex:0 1 auto!important;flex-wrap:wrap;height:36px;overflow:hidden;align-content:flex-start}
 .top{min-width:0}
@@ -677,12 +677,17 @@ header.top{grid-column:2;grid-row:1}#mainv{grid-column:2;grid-row:2}
 .fc-sb i.done{background:#3ca863}
 .fc-foot{display:flex;gap:10px;align-items:center;margin-top:14px}
 .fc-foot .tm{color:var(--mut);font-size:14px;margin-left:auto}
-.fc-miss{max-height:430px;overflow:auto}
+.fc-2 .fc-big b{font-size:72px}.fc-2 .fc-hero{padding:16px 22px;gap:14px}.fc-2{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:start}.fc-2 .fc-hero{grid-template-columns:1fr}.fc-2 .fc-hero .fc-last{min-height:0}
+.fc-left{position:sticky;top:0}.fc-miss{height:max(360px,calc(100vh - 350px));overflow:auto}
+.fc-mt{display:flex;align-items:center;gap:10px;margin-bottom:8px}.fc-mt h3{margin:0;flex:1}
+.fc-cat{cursor:pointer;border-radius:12px;padding:5px 8px;margin:0 -8px 6px!important}.fc-cat.on{background:var(--gg)}.fc-cat.on .t,.fc-cat.on .n{color:var(--ggt)}
+.fc-more{margin:0 0 8px;width:100%}
 .fc-mg{font-size:13px;color:var(--mut);margin:10px 0 6px;font-weight:700}
 .fc-mi{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.55);margin-bottom:6px}
 html.dark .fc-mi{background:rgba(255,255,255,.06)}
 .fc-mi .fc-ph{width:42px;height:42px;border-radius:10px;font-size:13px}
 .fc-mi b{font-size:14px}.fc-mi span{color:var(--mut);font-size:13px;margin-right:auto}
+.fc-miss.few .fc-mi .fc-ph{width:84px;height:84px;font-size:26px}.fc-miss.few .fc-mi b{font-size:17px}.fc-miss.few .fc-mi span{font-size:16px;color:inherit}
 .fc-mi.al{background:rgba(214,110,0,.14)}
 /* plain panels while counting: frosted glass is redrawn with every flash, and an ordinary laptop falls behind */
 #v-count .glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--solid,rgba(255,252,244,.93))}html.dark #v-count .glass{background:rgba(38,30,18,.94)}
@@ -782,6 +787,7 @@ html.dark .fc-mi{background:rgba(255,255,255,.06)}
   <header class="top glass">
     <div class="brand"><img id="topLogo" src="/assets/logo_mark.png" alt=""><b id="shopName">جمال المشرقي للذهب والمجوهرات</b></div>
     <div class="tchip ume" onclick="userMenu()" title="الحساب"><span class="av2" id="avatar"></span><span id="whoName"></span><small id="whoRole"></small></div>
+    <div class="tchip" id="tlAlone" style="display:none"></div>
     <div class="tchip" id="shiftChip" onclick="go('shifts')" style="cursor:pointer"></div>
     <span id="modeTop"></span>
     <div class="sp"></div>
@@ -2104,13 +2110,13 @@ async function fcOpen(id,take){const at=await countAt(take);if(at)return countEl
 function fcStats(){let n=0,found=0,g=0,fg=0;const cats={};
   for(const c in FC.p){const p=FC.p[c],k=p._cat;cats[k]=cats[k]||{n:0,f:0};cats[k].n++;n++;g+=+p.weight||0;if(FC.sc[c]!==undefined){cats[k].f++;found++;fg+=+p.weight||0}}
   return {n,found,g,fg,cats}}
-function fcDraw(){if(!FC)return;$('countBox').innerHTML=`<div class="glass card fc-hero"><div><div class="fc-big"><b id="fcN">0</b><span id="fcOf"></span></div><div class="fc-sub" id="fcSub"></div>
+function fcDraw(){if(!FC)return;$('countBox').innerHTML=`<div class="fc-2"><div><div class="glass card fc-hero"><div><div class="fc-big"><b id="fcN">0</b><span id="fcOf"></span></div><div class="fc-sub" id="fcSub"></div>
     <div class="fc-bar"><i id="fcBar"></i><em id="fcPct"></em></div></div>
     <div><div class="fc-last" id="fcLast"><small>جاهز — امسح الملصقات ورا بعض</small><div class="r"><div class="fc-ph"></div><div><b>بدون ما تلمس الشاشة</b><p>كل ملصق ينحسب مرة وحدة</p></div></div></div>
     <div class="fc-chips"><div class="fc-chip ok"><span>انمسحت</span><span id="fcCk">0</span></div><div class="fc-chip al"><span>تنبيهات</span><span id="fcAl">0</span></div><div class="fc-chip rd" id="fcRd"><span>القارئ</span><span>وصل كله</span></div></div></div></div>
-  <div class="fc-grid"><div class="glass card"><h3 style="margin-top:0">حسب النوع</h3><div id="fcCats"></div>
-      <div class="fc-foot"><span class="tm" id="fcTm"></span><button class="btn sm" id="fcSnd" type="button" onclick="fcSndSet();this.blur()"></button><button class="btn gold" onclick="closeCount()">إنهاء الجرد وحفظ التقرير</button></div></div>
-    <div class="glass card"><h3 style="margin-top:0" id="fcMh">الناقص</h3><div class="fc-miss" id="fcMiss"></div></div></div>`;fcSndShow();fcUpdate(true)}
+  <div class="glass card" style="margin-top:14px"><h3 style="margin-top:0">حسب النوع</h3><div id="fcCats"></div>
+      <div class="fc-foot"><span class="tm" id="fcTm"></span><button class="btn sm" id="fcSnd" type="button" onclick="fcSndSet();this.blur()"></button><button class="btn gold" onclick="closeCount()">إنهاء الجرد وحفظ التقرير</button></div></div></div>
+    <div class="glass card fc-left"><div class="fc-mt"><h3 id="fcMh">القطع الباقية</h3><button class="btn sm" id="fcAll" type="button" style="display:none" onclick="fcPick('');this.blur()">كل الأنواع</button></div><div class="fc-miss" id="fcMiss"></div></div></div>`;fcSndShow();fcUpdate(true)}
 /* a scan costs one light paint (the number, the bars): the long list of the missing waits for a pause in the scanning, so the
    reader's continuous mode never has to wait for the screen (Dec 2026) */
 let _fcR=0,_fcL=0,_fcLt=0;function fcUpdate(now){if(FC&&FC.show&&FC.show.fl){FC.fls.push([FC.show.fl,_fcSd]);FC.show.fl=null}if(now){_fcPaint();_fcList();return}
@@ -2120,19 +2126,26 @@ const fcOrder=()=>CATS.slice(1).map(c=>c[1]).concat(['أخرى']).filter(k=>FC.S
 function _fcPaint(){if(!FC||!$('fcN'))return;const S=FC.S,pct=S.n?Math.floor(100*S.found/S.n):0;
   $('fcN').textContent=S.found;$('fcOf').textContent='من '+S.n+' قطعة';$('fcSub').textContent=fmt(Math.round(S.fg*100)/100)+' جم من '+fmt(Math.round(S.g*100)/100)+' جم · باقي '+(S.n-S.found)+' قطعة';
   $('fcBar').style.width=pct+'%';$('fcBar').classList.toggle('done',!!S.n&&S.found===S.n);$('fcPct').textContent=pct+'٪';
-  $('fcCk').textContent=S.found;$('fcAl').textContent=FC.al.length;$('fcMh').textContent='الناقص ('+(S.n-S.found)+')';
-  const box=$('fcCats');if(box._id!==FC.id||!box.firstChild){box._id=FC.id;FC.cat={};box.innerHTML=fcOrder().map(k=>`<div class="fc-cat" data-k="${k}"><span class="t">${k}</span><div class="fc-sb"><i></i></div><span class="n"></span></div>`).join('');
+  $('fcCk').textContent=S.found;$('fcAl').textContent=FC.al.length;fcHead();
+  const box=$('fcCats');if(box._id!==FC.id||!box.firstChild){box._id=FC.id;FC.cat={};box.innerHTML=fcOrder().map(k=>`<div class="fc-cat" data-k="${k}" onclick="fcPick('${k}')"><span class="t">${k}</span><div class="fc-sb"><i></i></div><span class="n"></span></div>`).join('');
     box.querySelectorAll('.fc-cat').forEach(e=>FC.cat[e.dataset.k]={i:e.querySelector('i'),n:e.querySelector('.n'),f:-1})}
   for(const k in FC.cat){const e=FC.cat[k],c=S.cats[k];if(!c||e.f===c.f)continue;e.f=c.f;const d=c.f===c.n;e.i.style.width=Math.round(100*c.f/c.n)+'%';e.i.className=d?'done':'';e.n.textContent=c.f+' من '+c.n+(d?' ✓':'')}
   const L=FC.show;if(L){FC.show=null;if(L.p)fcLast(L.p);else if(L.re)fcLast(...L.re);else if(L.bad)fcLastBad();}
   FC.fls.splice(0).forEach(([a,sd])=>sd===null?fcFlash(...a):fcHalf(sd,...a))}
-function _fcList(){clearTimeout(_fcL);if(!FC||!$('fcMiss'))return;_fcLt=performance.now();const miss={},num={};
-  for(const c in FC.p)if(FC.sc[c]===undefined){const k=FC.p[c]._cat;num[k]=(num[k]||0)+1;if(num[k]<=12)(miss[k]=miss[k]||[]).push(FC.p[c])}
+/* what is left, so a lost piece can be looked for: every one of them once they are few or a kind is chosen; while there are many, the first of
+   each kind (thousands of rows would hold up the reader) */
+const FC_FEW=400;
+function fcHead(){const k=FC.k,c=k&&FC.S.cats[k],n=k?(c?c.n-c.f:0):FC.S.n-FC.S.found;$('fcMh').textContent=(k?'الباقي من '+k:'القطع الباقية')+' ('+n+')';$('fcAll').style.display=k?'':'none'}
+function fcPick(k){if(!FC)return;FC.k=FC.k===k?'':k;document.querySelectorAll('#fcCats .fc-cat').forEach(e=>e.classList.toggle('on',e.dataset.k===FC.k));fcHead();_fcList();$('fcMiss').scrollTop=0}
+function _fcList(){clearTimeout(_fcL);if(!FC||!$('fcMiss'))return;_fcLt=performance.now();const miss={},num={},left=FC.S.n-FC.S.found,lim=FC.k?1500:left<=FC_FEW?FC_FEW:12;
+  for(const c in FC.p)if(FC.sc[c]===undefined){const k=FC.p[c]._cat;if(FC.k&&k!==FC.k)continue;num[k]=(num[k]||0)+1;if(num[k]<=lim)(miss[k]=miss[k]||[]).push(FC.p[c])}
+  $('fcMiss').classList.toggle('few',left>0&&left<=12);
   $('fcMiss').innerHTML=fcOrder().filter(k=>miss[k]).map(k=>`<div class="fc-mg">${k} · ${num[k]}</div>`+miss[k].map(p=>{const ph=photoOf(p);
       return `<div class="fc-mi"><div class="fc-ph" style="${ph?`background-image:url('${ph}')`:''}">${ph?'':esc((p.type||'')[0]||'')}</div><b>${esc(titleOf(p))}</b><span>${p.code} · ${p.weight} جم</span></div>`}).join('')
-      +(num[k]>12?`<div class="mut" style="font-size:13px;margin:0 8px 8px">و${num[k]-12} غيرها</div>`:'')).join('')
+      +(num[k]>lim?`<button class="btn sm fc-more" type="button" onclick="${FC.k?'':`fcPick('${k}')`}">${FC.k?`و ${num[k]-lim} غيرها، تطلع لما تمسح`:`اعرض كل الباقي من ${k} (${num[k]})`}</button>`:'')).join('')
+    +(FC.k&&!num[FC.k]?`<p class="ok-t">${FC.k}: كلها انمسحت</p>`:'')
     +(FC.al.length?`<div class="fc-mg">تنبيهات (${FC.al.length})</div>`+FC.al.map(a=>`<div class="fc-mi al"><div class="fc-ph" style="background:#b36400;color:#fff">!</div><b>${esc(a.code)} · ${esc(a.why||'')}</b><span>${a.invoice?'فاتورة '+esc(a.invoice):''}</span></div>`).join(''):'')
-    ||'<p class="ok-t">كل القطع انمسحت</p>';
+    ||(left?'':'<p class="ok-t">كل القطع انمسحت</p>');
   fcTick()}
 function fcTick(){if(!FC||!$('fcTm'))return;const s=Math.max(0,Math.round((Date.now()-FC.t0)/1000)),m=Math.floor(s/60),n=Object.keys(FC.sc).length;
   $('fcTm').textContent='مدة الجرد '+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0')+(m?' · '+Math.round(n/Math.max(1,s/60))+' قطعة بالدقيقة':'')}
@@ -2699,11 +2712,17 @@ async function tlChanged(){if(!USER||!INFO)return;const v=(document.querySelecto
   if(busy())return;const L={'v-pieces':loadPieces,'v-inv':loadInvoices,'v-cust':()=>loadCustomers(),'v-res':loadRes,'v-shifts':()=>loadShifts(),'v-day':()=>loadDay()}[v];if(L)try{await L()}catch(e){}}
 let _tlB=false;function tlSee(v){if(!v){TLV='';return}if(!TLV){TLV=v;return}if(v===TLV||_tlB)return;TLV=v;_tlB=true;tlChanged().finally(()=>_tlB=false)}
 async function tlPulse(){if(T2)return;let v='';try{const r=await PYA.till_pulse();v=(r&&r.data)||''}catch(e){}tlSee(v);clearTimeout(tlPulse.t);tlPulse.t=setTimeout(tlPulse,v?2000:20000)}
+/* Dec 2026: the main laptop is away: this one goes on selling, and says so quietly */
+let _tlN=null;function tlAlone(d){const e=$('tlAlone'),off=d.st==='off',old=off&&d.at&&d.at!==LDAY();
+  const t=!off?'':'<b>تشتغل بدون اللابتوب الرئيسي</b>'+(d.n?' · '+(d.n===1?'فاتورة تنرسل':d.n===2?'فاتورتين تنرسل':d.n+(d.n<11?' فواتير تنرسل':' فاتورة تنرسل'))+' لما يرجع':'')+(old?' · راجع سعر الذهب':'');
+  document.body.classList.toggle('alone',off);if(e._t!==t){e._t=t;e.innerHTML=t;e.style.display=t?'':'none'}
+  if(_tlN!==null&&!off&&d.st==='up'){if(d.sent>_tlN)toast('رجع الاتصال، والفواتير وصلت للابتوب الرئيسي');_tlN=null}else if(off&&_tlN===null)_tlN=d.sent}
 let _tlE=null,_tlD=0;
 function tlCover(h){const o=$('tlOff');if(!h){o.style.display='none';o._h='';return}if(o._h!==h){o._h=h;$('tlOffB').innerHTML=h}o.style.display='flex'}
 async function tlState(){let d=null;try{const r=await window.pywebview.api.tl_state();d=r&&r.data}catch(e){}
-  if(d){if(_tlE===null&&d.e)_tlE=d.e;
-    if(d.st==='removed')tlCover('<h2>انفصل هذا اللابتوب</h2><p style="font-size:18px;line-height:1.9">صاحب المحل فصله من اللابتوب الرئيسي، أو البرنامج هناك مو شغّال.</p><div class="row" style="justify-content:center;margin-top:12px"><button class="btn gold" onclick="location.href=\'/\'">تمام</button></div>');
+  if(d){if(_tlE===null&&d.e)_tlE=d.e;tlAlone(d);
+    if(d.st==='off'){_tlD=0;tlCover('');tlSee(d.v)}
+    else if(d.st==='removed')tlCover('<h2>انفصل هذا اللابتوب</h2><p style="font-size:18px;line-height:1.9">صاحب المحل فصله من اللابتوب الرئيسي، أو البرنامج هناك مو شغّال.</p><div class="row" style="justify-content:center;margin-top:12px"><button class="btn gold" onclick="location.href=\'/\'">تمام</button></div>');
     else if(d.st!=='up'){if(++_tlD>1)tlCover('<h2>انقطع الاتصال باللابتوب الرئيسي</h2><p style="font-size:18px;line-height:1.9">نحاول نرجع الاتصال، انتظر شوي. لا تقفل البرنامج.</p><p class="mut">تأكد أن اللابتوب الرئيسي شغّال ومفتوح، والجهازين على نفس الواي فاي.</p>')}
     else if(_tlE!==null&&d.e!==_tlE){if(!USER)location.reload();else if(!Object.values(_FLY).includes(Infinity)){tlCover(`<h2>ادخل من جديد</h2><p style="font-size:18px;line-height:1.9">البرنامج في اللابتوب الرئيسي انفتح من جديد.</p>${TLast?`<p style="font-size:18px"><b>${esc(TLast)}</b></p>`:''}<div class="row" style="justify-content:center;margin-top:12px"><button class="btn gold" onclick="location.reload()">دخول</button></div>`)}}
     else{_tlD=0;tlCover('');tlSee(d.v)}}
