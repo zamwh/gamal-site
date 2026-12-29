@@ -1811,6 +1811,11 @@ FEATURES = [("buy", "شراء الذهب (الكسر)"), ("weight", "البيع 
             ("contact_site", "زر الموقع في صفحة التواصل (رمز الفاتورة)")]
 
 
+def site_open(s):
+    """Is the whole store shown to customers? Until its official launch (closed unless the owner opened it from Telegram) they see only the piece they scan."""
+    return bool(s.setting("site_open", False))
+
+
 def features(s):
     off = s.setting("features_off", []) or []
     return {k: k not in off for k, _ in FEATURES}

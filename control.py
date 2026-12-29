@@ -177,8 +177,26 @@ def features_view(app):
         f = core.features(app.store)
     rows = [[{"text": ("✅ " if f[k] else "⛔ ") + name, "callback_data": "c:f:" + k}] for k, name in core.FEATURES]
     rows.append([{"text": "🎙️ الصوت للزبائن", "callback_data": "c:vo"}])
+    with app.lock:
+        rows.insert(0, [{"text": "🌐 المتجر للعملاء: " + ("مفتوح" if core.site_open(app.store) else "مخفي"), "callback_data": "c:so"}])
     return ("🧩 الميزات: اضغط على أي ميزة تشغّلها أو توقفها. الموقوفة تختفي من برنامج المحل خلال دقيقة، وبياناتها تبقى محفوظة.",
             _back(rows))
+
+
+def site_view(app, flip=None):
+    """The store's official launch: one switch, asked twice."""
+    import core
+    with app.lock:
+        if flip is not None:
+            app.store.set_setting("site_open", bool(flip))
+            app.store.db.commit()
+        on = core.site_open(app.store)
+    if on:
+        return ("🌐 المتجر مفتوح: العملاء يشوفون الموقع كامل ويشترون ويحجزون منه.",
+                _back([[{"text": "🔒 أخفِ المتجر", "callback_data": "c:so0"}]]))
+    return ("🌐 المتجر مخفي: اللي يمسح ملصق قطعة تطلع له صفحة القطعة وحدها، والباقي صفحة التواصل بس.\n"
+            "المسؤول الداخل للوحة التحكم يشوف الموقع كامل من جواله.\n\nالإطلاق الرسمي يفتح الموقع كامل للكل على طول.",
+            _back([[{"text": "🚀 أطلق المتجر رسمياً", "callback_data": "c:so1"}]]))
 
 
 def feature_flip(app, key):

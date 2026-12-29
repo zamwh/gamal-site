@@ -38,7 +38,7 @@ CTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp":
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; "
        "base-uri 'self'; form-action 'self'; object-src 'none'")
-LIMITS = {"pair": (6, 3600), "live": (20, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "relay": (1200, 60), "static": (600, 60)}
+LIMITS = {"pair": (6, 3600), "live": (20, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "relay": (1200, 60), "static": (600, 60), "scan": (40, 60)}
 
 
 def lan_ip():
@@ -288,7 +288,7 @@ class Server:
         return False, """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>جمال المشرقي للذهب والمجوهرات</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;
 font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0c0b09;color:#f3ead7}img{height:84px}h1{font-size:20px;color:#d8b35a}p{color:#d9cfb8}a{color:#d8b35a}</style></head>
-<body><div><img src="/img/logo_night.png" alt="جمال المشرقي"><h1>الرابط غير صحيح</h1><p>امسح الرمز المطبوع على فاتورتك.</p><a href="/">تصفح قطعنا</a></div></body></html>"""
+<body><div><img src="/img/logo_night.png" alt="جمال المشرقي"><h1>الرابط غير صحيح</h1><p>امسح الرمز المطبوع على فاتورتك.</p><a href="/c">تواصل معنا</a></div></body></html>"""
 
     def certificate(self, codes_text):
         """A plain page proving the pieces came from the shop: photo, kind, weight, karat and the day it was sold.
@@ -317,7 +317,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
 .c img{width:110px;height:110px;object-fit:cover;border-radius:12px}.c b{font-size:17px}.c p{margin:6px 0;color:#d9cfb8;font-size:14px}
 .c .w{color:#d8b35a}.bad{border-color:#a33}.f{text-align:center;color:#8d846f;font-size:13px;padding:18px}a{color:#d8b35a}
 </style></head><body><div class="h"><img src="/img/logo_night.png" alt="جمال المشرقي"><h1>✓ شهادة قطعة أصلية</h1><p>جمال المشرقي للذهب والمجوهرات — إب</p></div>"""
-                + "".join(cards) + '<div class="f">احتفظ بهذه الصفحة. <a href="/">تصفح قطعنا</a></div></body></html>')
+                + "".join(cards) + '<div class="f">احتفظ بهذه الصفحة. <a href="/c">تواصل معنا</a></div></body></html>')
 
     def piece_payload(self, code):
         s = self.app.store
@@ -424,6 +424,17 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
             def do_HEAD(self):
                 self.do_GET()
 
+            def _store_closed(self, staff=True):
+                """True for a customer while the store waits for its launch (core.site_open): he gets the piece he scanned and the contact page, nothing else.
+                This computer itself (the guard, the updater's trial, the tests) and whoever is signed in to the panel still see the whole site."""
+                h = (self.headers.get("Host") or "").split(":")[0].strip().lower()
+                if h in ("127.0.0.1", "localhost") and not self.headers.get("Cf-Connecting-Ip"):
+                    return False
+                with server.app.lock:
+                    if core.site_open(server.app.store):
+                        return False
+                return not (staff and admin.user_for(server.app, self.headers.get("Cookie")))      # staff=False: a scanned label opens the same for everyone
+
             def do_GET(self):
                 uu = urllib.parse.urlparse(self.path)
                 path, u_q = uu.path, uu.query
@@ -445,6 +456,20 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 if path.startswith("/api/") and server.limited(self._ip(), "api"):
                     return self._send(429, {"error": "too many requests"})
                 try:
+                    closed = path in ("/", "/robots.txt", "/scene", "/api/site", "/api/avail", "/api/voice/status") or path.startswith(("/p/", "/api/piece/"))
+                    closed = closed and self._store_closed(not path.startswith("/p/"))
+                    if closed and path.startswith("/p/") and re.fullmatch(r"/p/[A-Za-z0-9]{1,20}", path):
+                        import piece_page
+                        if server.limited(self._ip(), "scan"):
+                            return self._send(429, "محاولات كثيرة، انتظر دقيقة", "text/plain; charset=utf-8")
+                        code, html = piece_page.page(server, path[3:])
+                        return self._send(code, html, "text/html; charset=utf-8", "no-store", {"X-Robots-Tag": "noindex, nofollow"})
+                    if closed and path == "/":
+                        return self._send(302, b"", "text/plain; charset=utf-8", "no-store", {"Location": "/c"})
+                    if closed and path == "/robots.txt":
+                        return self._send(200, b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8", "no-cache")
+                    if closed:
+                        return self._send(404, {"error": "not found"})
                     if path == "/robots.txt":
                         return self._send(200, b"User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n", "text/plain; charset=utf-8", "no-cache")
                     mc = re.fullmatch(r"/[Cc]/([A-Za-z0-9.]{1,250})(?:/([A-Fa-f0-9]{1,40}))?", path)     # the certificate behind the invoice's QR
@@ -618,7 +643,7 @@ document.getElementById('wa').onclick=openWA;
                         try:
                             with app.lock:
                                 lk = server._links(app.store)
-                                site_on = core.features(app.store).get("contact_site", True)
+                                site_on = core.features(app.store).get("contact_site", True) and core.site_open(app.store)
                         except Exception:
                             lk = {}
                         lk = {k: str(v) for k, v in lk.items() if k in ("whatsapp", "wa_channel", "telegram", "facebook", "tiktok", "instagram", "gmaps")}
@@ -748,6 +773,8 @@ document.getElementById('wa').onclick=openWA;
                 except ValueError:
                     return self._send(400, {"error": "bad json"})
                 app = server.app
+                if (path in ("/api/chat", "/api/terms", "/api/request", "/api/order_state") or path.startswith("/api/voice/")) and self._store_closed():
+                    return self._send(404, {"error": "not found"})
                 try:
                     h_ = self.headers.get("Host", "")
                     https = "; Secure" if (self.headers.get("X-Forwarded-Proto") == "https" or h_.split(":")[0].lower() in core.SITE_DOMAINS) else ""

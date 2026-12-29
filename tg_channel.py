@@ -241,7 +241,7 @@ def buttons(store, p, base, sold=False):
     if wa:
         rows.append([{"text": "💬 تواصل مع فريق المبيعات", "url": wa}])
     if base:
-        rows.append([{"text": "🛍️ اعرضها واشترِها من الموقع", "url": f"{base.rstrip('/')}/p/{p['code']}"}])
+        rows.append([{"text": "🛍️ اعرضها واشترِها من الموقع" if core.site_open(store) else "✨ شوف تفاصيل القطعة", "url": f"{base.rstrip('/')}/p/{p['code']}"}])
     return {"inline_keyboard": rows}
 
 

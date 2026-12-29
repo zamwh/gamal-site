@@ -14,6 +14,8 @@ for _ in range(40):
     try: urllib.request.urlopen(f'http://127.0.0.1:{PORT}/api/avail', timeout=2); break
     except Exception: time.sleep(.5)
 U = f'http://127.0.0.1:{PORT}'
+import core                                    # the website button exists only once the store is launched
+st0 = core.Store('demo', DATA); st0.set_setting('site_open', True); st0.db.commit(); st0.db.close()
 
 async def m():
     async with async_playwright() as pw:

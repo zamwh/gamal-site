@@ -484,6 +484,14 @@ class Bot(threading.Thread):
                 with app.lock:
                     t, k = control.state_view(app, text[3:])
                 return self._edit(token, chat, mid, "تم ✅\n" + t, k)
+            if text in ("c:so", "c:so0", "c:so1", "c:soy"):         # the store: hidden until its official launch
+                if text != "c:so" and not self._is_owner(chat):
+                    return self._edit(token, chat, mid, "إطلاق المتجر وإخفاؤه لصاحب المحل فقط.", control._back())
+                if text == "c:so1":
+                    return self._edit(token, chat, mid, "متأكد؟ الموقع كامل يفتح لكل الناس على طول، ويقدرون يحجزون ويشترون منه.",
+                                      control._back([[{"text": "نعم، أطلق المتجر", "callback_data": "c:soy"}, {"text": "لا", "callback_data": "c:so"}]]))
+                t, k = control.site_view(app, {"c:soy": True, "c:so0": False}.get(text))
+                return self._edit(token, chat, mid, t, k)
             if text == "c:ft" or text.startswith("c:f:"):
                 if text.startswith("c:f:"):
                     try:
@@ -2059,7 +2067,7 @@ class Bot(threading.Thread):
                 self.send(token, chat, cap, btn)
         if res.get("offer"):
             o = res["offer"]
-            btn = [{"text": "احجز أو اشترِ من الموقع", "url": f"{base}/p/{o['code']}"}] if base else []
+            btn = [{"text": "احجز أو اشترِ من الموقع" if __import__("core").site_open(app.store) else "صفحة القطعة", "url": f"{base}/p/{o['code']}"}] if base else []
             if o.get("wa"):
                 btn.append({"text": "كلّم المبيعات على واتساب", "url": o["wa"].replace("%7BBASE%7D", base).replace("{BASE}", base)})
             self.send(token, chat, f"{o['title']} — {o['price']:,} ريال. اختر الطريقة:", btn or None)
