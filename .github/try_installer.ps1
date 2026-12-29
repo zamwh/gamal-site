@@ -3,7 +3,9 @@
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force shots | Out-Null
 $root = Join-Path $env:LOCALAPPDATA "GamalAlmshrqi"
-$p = Start-Process -Wait -PassThru "Output\GamalAlmshrqi_Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/MERGETASKS=`"!drivers`"","/LOG=shots\install.log"
+$p = Start-Process -PassThru "Output\GamalAlmshrqi_Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/MERGETASKS=`"!drivers`"","/LOG=shots\install.log"
+$null = $p.Handle
+if (!$p.WaitForExit(240000)) { throw "the installer did not finish" }      # not -Wait: that also waits for the program it opens
 if ($p.ExitCode -ne 0) { Get-Content shots\install.log -Tail 40; throw "installer exit $($p.ExitCode)" }
 $exe = Join-Path $env:LOCALAPPDATA "Programs\GamalAlmshrqi\GamalAlmshrqi.exe"
 if (!(Test-Path $exe)) { throw "not installed: $exe" }
