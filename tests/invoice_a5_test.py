@@ -311,6 +311,15 @@ async def ui():
         await pg.screenshot(path='/tmp/inv_window.png')
         await pg.evaluate("window.__c=[];localStorage.setItem('gm_inv',JSON.stringify({copies:'both',color:'1'}))"); await pg.evaluate(f"api('invoice','{inv['number']}').then(i=>printInvoice(i,true))"); await pg.wait_for_timeout(1200); c = await pg.evaluate("__c")
         check('44c after a sale: one print by itself, no shop copy, no button for it, whatever was saved before', len(c) == 1 and c[0][2]['copies'] == '' and await pg.get_by_role('button', name='اطبع نسخة المحل').count() == 0, c)
+        JSV = "const v={kind:'%s',number:'%s',kind_label:'سند',name:'علي',phone:'770000001',amount:5,balance_after:0,total:5,items:[],ts:'2026-12-22 13:00',created_at:'2026-12-22 13:00'};"
+        shop_btn = pg.get_by_role('button', name='اطبع نسخة المحل')
+        for n, (kind, no, call) in enumerate((('purchase', 'PS-9', 'printInvoice(v%s)'), ('debt', 'DB-9', '{const a=api;api=async m=>m==="voucher"?v:"";printVoucher(v.number%s).finally(()=>api=a)}'))):
+            await pg.evaluate("localStorage.setItem('gm_autoprint','0');AUTO_PRINT=false;window.__r=true;window.__c=[]")
+            await pg.evaluate('()=>{' + JSV % (kind, no) + call % ',true' + '}'); await pg.wait_for_timeout(500); hidden = await shop_btn.count() == 0
+            await pg.evaluate('()=>{' + JSV % (kind, no) + call % '' + '}'); await pg.wait_for_timeout(500); await pg.evaluate("window.__c=[]")
+            await shop_btn.click(); await pg.wait_for_timeout(300); c = await pg.evaluate("__c")
+            if kind == 'purchase': await pg.screenshot(path='/tmp/voucher_window.png')
+            check('44%s %s voucher: the shop copy only by its button, in a window opened by hand' % ('de'[n], kind), hidden and len(c) == 1 and c[0][1] == no and c[0][2]['copies'] == 'shop', (hidden, c))
         await pg.evaluate("window.__r='printer_unavailable'; window.__d=0; doPrint()"); await pg.wait_for_timeout(300)
         check('45 a stopped printer is said plainly', 'مطفأة' in await pg.inner_text('#toast'))
         check('46 no script errors', not errs, errs[:3])

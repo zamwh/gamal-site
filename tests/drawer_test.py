@@ -73,6 +73,12 @@ check("16 250 movements at random: the drawer is right after every one", not wro
 v = D(api.debt_pay(P, 1000, "سداد"))
 st = ledger.statement_doc(s, P); check("16b the customer's statement ends with what he owes", st["rows"][-1][5] == ledger.owed(s, P) and api.sheet_view("customer", {"phone": P})["ok"], st["rows"][-1])
 ims = invoice_render.render_voucher(v)
+import label_print
+_n, _g, _p = [], label_print.gdi_pages, sys.platform
+label_print.gdi_pages = lambda pr, pages, *a, **k: _n.append(len(pages)); sys.platform = "win32"
+try: [api.print_invoice(v["number"], dict(pr="E", **o)) for o in ({}, {"copies": "both"}, {"copies": "shop"})]
+finally: sys.platform = _p; label_print.gdi_pages = _g
+check("17a a debt or receipt voucher prints one copy", _n == [1, 1, 1], _n)
 check("17 the vouchers on the invoice's paper, two copies, and in the window", len(ims) == 2 and ims[0].size == invoice_render.render_purchase({"items": []}, copies=("shop",))[0].size and api.invoice_png(v["number"])["ok"] and v["method"] == "cash", v)
 async def ui():
     from playwright.async_api import async_playwright

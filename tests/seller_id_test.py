@@ -141,15 +141,18 @@ check("the sale invoice is untouched", R.render(dict(plain, kind="sale"), 300, (
 if os.environ.get("SHOTS"):
     shop.save(os.path.join(os.environ["SHOTS"], "voucher_shop.png")); cust.save(os.path.join(os.environ["SHOTS"], "voucher_customer.png")); none.save(os.path.join(os.environ["SHOTS"], "voucher_none.png"))
 
-# printing goes to the invoice printer with both copies
+# printing goes to the invoice printer: the seller's copy alone, the shop's (with the ID) by hand
 import label_print
 got = {}
 rp = label_print.gdi_pages
 label_print.gdi_pages = lambda pr, pages, *a, **k: got.update(pr=pr, n=len(pages), card=has_card(pages[-1]))
 sys.platform = "win32"
-try: pr = api.print_invoice(inv["number"], {"pr": "EPSON L3250 Series"})
+try:
+    pr = api.print_invoice(inv["number"], {"pr": "EPSON L3250 Series"}); auto = dict(got)
+    api.print_invoice(inv["number"], {"pr": "EPSON L3250 Series", "copies": "shop"})
 finally: sys.platform = plat; label_print.gdi_pages = rp
-check("printed straight to the printer: two copies, the ID on the shop's", pr.get("data") is True and got == {"pr": "EPSON L3250 Series", "n": 2, "card": True}, (pr, got))
+check("printed straight to the printer: the seller's copy alone, without the ID", pr.get("data") is True and auto == {"pr": "EPSON L3250 Series", "n": 1, "card": False}, (pr, auto))
+check("the shop's copy when asked for by name: the ID is on it", got == {"pr": "EPSON L3250 Series", "n": 1, "card": True}, got)
 
 # private: nothing of it leaves
 sent = json.dumps(sync_client._collect(s, sync_client._cfg(s)) if hasattr(sync_client, "_collect") else {}, default=str, ensure_ascii=False)

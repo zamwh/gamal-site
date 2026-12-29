@@ -1687,9 +1687,8 @@ class Api:
             return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
 
     def print_invoice(self, number, opts=None):
-        """Print the sale invoice on A5, straight to the printer (never through the screen's engine): the customer's copy alone. The
-        shop's copy comes only when asked for by name (the invoices screen). A purchase or debt voucher keeps its two copies: the shop's holds the
-        signature and the seller's ID. True, or a reason (no_printer / busy / printer_unavailable / error / not_windows)."""
+        """Print an invoice or a voucher on A5, straight to the printer (never through the screen's engine): the customer's copy alone. The
+        shop's copy (with the seller's ID on a purchase) comes only when asked for by name, from the document's own window. True, or a reason (no_printer / busy / printer_unavailable / error / not_windows)."""
         if not self._uid:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
         if sys.platform != "win32":
@@ -1701,7 +1700,7 @@ class Api:
         try:
             import invoice_render, label_print
             inv = {"kind": "voucher"} if self._is_voucher(number) else self._invoice_data(number)
-            which = {"customer": ("customer",), "shop": ("shop",)}.get(str(o.get("copies") or ""), ("customer",) if inv["kind"] == "sale" else ("customer", "shop"))
+            which = ("shop",) if o.get("copies") == "shop" else ("customer",)
             pr = str(o.get("pr") or "").strip() or label_print.default_printer()
             if not pr:
                 raise OSError("no_printer")
