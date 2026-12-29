@@ -59,6 +59,9 @@ async def m():
         check('9 while asking it says «searching»; then «on the newest version (12)»', 'جاري البحث' in t1 and 'آخر نسخة' in t2 and '12' in t2, (t1, t2))
         await pg.evaluate("window.__u='cert';window.__k='CERT-20'"); await pg.click('#updBtn'); await pg.wait_for_timeout(500); t = await pg.inner_text('#updSt')
         check('9b the reason, with a code to photograph', 'الاتصال الآمن' in t and 'CERT-20' in t, t); await pg.screenshot(path='/tmp/upd_reason.png'); await pg.evaluate("window.__k=''")
+        L = "18:00 — <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED]>"
+        t = await pg.evaluate("async L=>{INFO=INFO||{mode:'demo'};const a=api;api=async m=>m==='sync_status'?{linked:true,queued_sales:0,queued_pieces:0,last_error:L}:a(m);try{await loadSync()}finally{api=a}return $('syState').textContent}", L)
+        check('9c the site-link page shows the whole reason (it was swallowed as a tag)', 'CERTIFICATE_VERIFY_FAILED' in t, t)
         await pg.evaluate("window.__u='ready'"); await pg.click('#updBtn'); await pg.wait_for_timeout(500)
         t3 = await pg.inner_text('#updSt')
         check('10 a new version: «downloaded, restarting now», and the button stays off', 'يعيد التشغيل' in t3 and await pg.evaluate("!!$('updBtn').dataset.busy"), t3)
