@@ -7,6 +7,7 @@ updates or sync while the browser opened the site). The program now says who it 
 Python on Windows trusts only what the Windows store already holds, and a new Windows fetches an authority only when Windows' own parts need it: the browser
 opens the site and the program does not (29 Dec 2026, a new laptop). The list browsers use (Mozilla's, assets/roots.pem from certifi) is
 added to the store's. Every connection is still checked in full: name, dates and authority."""
+import http.client
 import os
 import re
 import socket
@@ -50,6 +51,8 @@ def why(e):
                 return "shield", "HTTP-403-" + n.group(1).decode()
         return ("server" if e.code >= 500 else "refused"), "HTTP-%d" % e.code
     x = e.reason if isinstance(e, urllib.error.URLError) and isinstance(e.reason, BaseException) else e
+    if isinstance(x, http.client.IncompleteRead):
+        return "cut", "CUT-%d" % len(x.partial or b"")                       # the answer began and stopped on the way
     if isinstance(x, ssl.SSLCertVerificationError):
         n = getattr(x, "verify_code", 0)
         return ("clock" if n in (9, 10) else "cert"), "CERT-%s" % n          # 9 not valid yet, 10 expired: nearly always the computer's date

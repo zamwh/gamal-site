@@ -835,7 +835,8 @@ document.getElementById('wa').onclick=openWA;
                                 if not tgt:
                                     return self._send(200, {"r": 0})
                                 man = pos_release.manifest(data_dir, tgt)
-                                return self._send(200, {"r": tgt, "files": man["files"], "chunk": pos_release.CHUNK,
+                                what = {"list": pos_release.listing(data_dir, tgt)} if data.get("small") else {"files": man["files"]}
+                                return self._send(200, {"r": tgt, **what, "chunk": pos_release.PIECE,
                                                         "installer": {k: v for k, v in pos_release.installer_info(data_dir).items() if k in ("tag", "size", "sha", "launcher")}})
                             if path == "/api/pos/update/piece":
                                 r = int(data.get("r") or 0)

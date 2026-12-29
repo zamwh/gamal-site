@@ -1,0 +1,5 @@
+# The shop program compares files byte by byte with the server: Windows must not change the line ends (it made a new computer download 112 files again)
+* text=auto eol=lf
+*.bat text eol=crlf
+*.txt -text
+run.bat -text

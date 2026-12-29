@@ -40,7 +40,7 @@ try:
         return real(path, body, raw)
     u.post = post
     st = u.check_once()
-    pieces = [c for c in calls if c[0].endswith('/piece')]
+    pieces = [c for c in calls if c[0].endswith('/piece') and c[1] != 'release.json']
     check('4 release 1 built: every file came from the local copy, nothing downloaded', st == 'ready' and not pieces and os.path.isfile(os.path.join(pos_update.CODE, 'r1', 'release.json')), (st, pieces))
     r, d = launcher.choose(); check('5 the launcher picks release 1', r == 1 and d.endswith('r1'), (r, d))
     # release 2: one small file and the big one changed
@@ -52,11 +52,11 @@ try:
     except IOError:
         first = 'cut'
     st = u.check_once()
-    pieces = [c for c in calls if c[0].endswith('/piece')]
+    pieces = [c for c in calls if c[0].endswith('/piece') and c[1] != 'release.json']
     paths = {c[1] for c in pieces}
     check('7 only the changed files are downloaded', paths == {'app.py', 'site/big.bin'}, paths)
     big = [c for c in pieces if c[1] == 'site/big.bin']
-    check('8 the big file came in 256 KB pieces and resumed after a cut (no piece fetched from zero twice)', first == 'cut' and st == 'ready' and len([c for c in big if c[2] == 0]) == 1 and len(big) == 4, big)
+    check('8 the big file came in small pieces and resumed after a cut (no piece fetched from zero twice)', first == 'cut' and st == 'ready' and len([c for c in big if c[2] == 0]) == 1 and len(big) == 26, big)
     check('9 the new copy matches the server byte for byte', open(os.path.join(pos_update.CODE, 'r2', 'site', 'big.bin'), 'rb').read() == open(os.path.join(FB, 'site', 'big.bin'), 'rb').read())
     r, d = launcher.choose(); check('10 the launcher moves to release 2 on the next start', r == 2)
     # crash loop: three more starts without "healthy" -> marked bad, back to 1

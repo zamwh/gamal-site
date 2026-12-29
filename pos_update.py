@@ -8,6 +8,7 @@ minutes (never in the middle of a sale) or at the next start. The launcher undoe
 
 A full installer (rare: only when the launcher or the libraries change) comes the same way and is run silently when the program is idle."""
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 
 ROOT = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "GamalAlmshrqi")
@@ -57,6 +59,8 @@ def launcher_version():
 
 
 class Updater:
+    WAITS = (1, 2, 4, 8)               # a shop's line that cuts: asked again after these seconds
+
     def __init__(self, app, post=None):
         self.app = app
         self.post = post or self._post
@@ -77,10 +81,27 @@ class Updater:
 
     def _post(self, path, body, raw=False):
         url, key = self._cfg()
-        req = urllib.request.Request(url + path, data=json.dumps(dict(body, key=key)).encode(), headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            b = r.read()
-        return b if raw else json.loads(b)
+        data = json.dumps(dict(body, key=key)).encode()
+        for wait in self.WAITS + (None,):
+            got = b""
+            try:
+                req = urllib.request.Request(url + path, data=data, headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    size = int(r.headers.get("Content-Length") or 0)
+                    while True:
+                        b = r.read1(65536)
+                        if not b:
+                            break
+                        got += b
+                if len(got) < size:
+                    raise http.client.IncompleteRead(got, size - len(got))
+                return got if raw else json.loads(got)
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                if raw and got:
+                    return got                          # the line was cut: what arrived is kept and the rest is asked for from there
+                if wait is None or (isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429):
+                    raise
+            time.sleep(wait)
 
     def report(self, status, note=""):
         try:
@@ -124,7 +145,7 @@ class Updater:
             return "not_linked"
         if not launcher_version():
             return "not_launcher"                       # started from the source code (development): never touch files
-        man = self.post("/api/pos/update/manifest", {"r": running_r(), "launcher": launcher_version()})
+        man = self.post("/api/pos/update/manifest", {"r": running_r(), "launcher": launcher_version(), "small": 1})
         inst = man.get("installer") or {}
         if inst.get("launcher", 0) > launcher_version() and inst.get("sha"):
             if self._get_installer(inst):
@@ -142,7 +163,17 @@ class Updater:
         if tgt in st.get("bad", []):
             return "bad_release"
         self.status = "downloading"
-        self._build(tgt, man["files"], int(man.get("chunk") or 262144))
+        chunk = int(man.get("chunk") or 262144)
+        files = man.get("files")
+        if files is None:                                # the list of files comes in pieces too: it is longer than some lines let through
+            p = os.path.join(CODE, "list%d.json" % tgt)
+            os.makedirs(CODE, exist_ok=True)
+            self._download(lambda off, n: self.post("/api/pos/update/piece", {"r": tgt, "path": "release.json", "off": off, "n": n}, raw=True),
+                           p, man["list"]["size"], man["list"]["sha"], chunk)
+            with open(p, encoding="utf-8") as fh:
+                files = json.load(fh)["files"]
+            os.remove(p)
+        self._build(tgt, files, chunk)
         st = _state()
         st["max_r"] = tgt
         _save_state(st)

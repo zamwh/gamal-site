@@ -18,6 +18,7 @@ import urllib.request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 CHUNK = 256 * 1024
+PIECE = 24 * 1024                  # what a shop asks for at a time: some lines cut longer answers, and then nothing of them is kept by programs before r115
 KEEP = 5
 ROOT_SKIP = {"server.py", "launcher.py"}          # only these are never run inside the shop program (the launcher is frozen in the exe)
 DIRS = ("ui", "site", "assets", "skills")
@@ -196,9 +197,15 @@ def report(store, branch, d):
 
 
 # ---------------------------------------------------------------- serving pieces of files
+def listing(data, r):
+    """The release's own list of files, to be fetched in pieces like any file (it is the longest answer of all)."""
+    p = os.path.join(rdir(data), "r%d" % r, "release.json")
+    return {"size": os.path.getsize(p), "sha": sha_file(p)}
+
+
 def piece(data, r, rel, off, n):
     man = manifest(data, r)
-    if not any(f["path"] == rel for f in man["files"]):
+    if rel != "release.json" and not any(f["path"] == rel for f in man["files"]):
         raise ValueError("ملف غير موجود في هذا الإصدار")
     p = os.path.join(rdir(data), "r%d" % r, *rel.split("/"))
     n = max(1, min(int(n or CHUNK), 1024 * 1024))
