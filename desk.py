@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS desk_ev (seq INTEGER PRIMARY KEY AUTOINCREMENT, u TEX
   ts TEXT NOT NULL, d TEXT, res TEXT);
 CREATE TABLE IF NOT EXISTS desk_users (id TEXT PRIMARY KEY, username TEXT NOT NULL, name TEXT NOT NULL, salt TEXT, pw_hash TEXT, active INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS desk_dev (id TEXT PRIMARY KEY, h TEXT NOT NULL, name TEXT, code TEXT, uid TEXT, st TEXT NOT NULL, asked REAL, by_name TEXT, at TEXT, seen REAL);
+CREATE TABLE IF NOT EXISTS desk_cnt (n INTEGER PRIMARY KEY AUTOINCREMENT, cid TEXT NOT NULL, code TEXT NOT NULL, ts TEXT, who TEXT, phone INTEGER NOT NULL, UNIQUE (cid, code));
+CREATE TABLE IF NOT EXISTS desk_tal (n INTEGER PRIMARY KEY AUTOINCREMENT, cid TEXT NOT NULL, id TEXT NOT NULL, d TEXT NOT NULL, phone INTEGER NOT NULL, UNIQUE (cid, id));
 CREATE TABLE IF NOT EXISTS desk_sess (uid TEXT PRIMARY KEY, h TEXT NOT NULL, dev TEXT, at REAL, seen REAL);
 """
 
@@ -314,7 +316,8 @@ def _desks(s):
 
 def state(s, u):
     sh, pr, f = _mine(s, u["id"]), s.current_prices() or {}, core.features(s)
-    out = {"name": u["name"], "stop": bool(s.setting("desk_stop")), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
+    c = s.setting("desk_count")
+    out = {"count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
            "price": {k: pr.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy")}, "shift": None, "in": [], "out": [], "to": [], "day": "" if sh else _wait_day(s)}
     if sh:
         n = s.one("SELECT COUNT(*) n FROM invoices WHERE desk=? AND kind='sale' AND status='ok'", (sh["id"],))["n"]
@@ -333,6 +336,8 @@ def look(s, u, m, d):
     import ops
     if m == "state":
         return state(s, u)
+    if m == "count":
+        return count_put(s, u, d)
     if m == "known":                                 # the line was cut long ago: did that press arrive?
         r = s.one("SELECT res FROM desk_ev WHERE u=? AND uid=? AND st='ok'", (str(d.get("u") or ""), u["id"]))
         return {"done": bool(r), "r": json.loads(r["res"]) if r else None}
@@ -768,8 +773,11 @@ def _boss(s, op, d, by, u):
         if not s.setting("desk_stop"):
             s.set_setting("desk_stop", {"by": by, "ts": _now(s), "was": (s.setting("desk_closed") or {}).get("at") or ""})
         return {"open": [x["name"] for x in _desks(s)]}
+    if op == "count":
+        return count_share(s, d, by)
     if op == "go":
         s.set_setting("desk_stop", None, False)
+        s.set_setting("desk_count", None, False)
         s.set_setting("desk_pass", _today())
         return {}
     if op == "approve":
@@ -829,6 +837,89 @@ def live(s):
             "users": s.q("SELECT name, username FROM desk_users WHERE active=1 ORDER BY name")}
 
 
+# ---------------------------------------------------------------- the count from the sellers' phones
+# It opens only while a count is open on a laptop: that screen tells the site (count_share, every few seconds) and takes what the phones read.
+# Codes and numbers are only ever added, each once: a phone that sends again, or a laptop that asks again, changes nothing.
+COUNT_TTL = 14 * 3600
+
+
+def count_share(s, d, by):
+    """From the laptop: this count is open, here is what it has that the site hasn't; back comes what the phones read since. last: the count is being
+    finished, the phones stop now."""
+    import tally
+    cid = str(d.get("id") or "")
+    if not re.fullmatch(r"[0-9a-f-]{8,40}", cid):
+        raise GoldError("طلب غير صالح")
+    now, c = time.time(), s.setting("desk_count")
+    if d.get("last"):
+        if c and c["id"] == cid:
+            s.set_setting("desk_count", None, False)
+    elif not c or c["id"] != cid or now - c.get("seen", 0) > 60:
+        if not c or c["id"] != cid:
+            s.db.execute("DELETE FROM desk_cnt WHERE cid<>?", (cid,))
+            s.db.execute("DELETE FROM desk_tal WHERE cid<>?", (cid,))
+        s.set_setting("desk_count", {"id": cid, "by": by, "how": tally.clean_how(d.get("how")), "seen": now, "who": c.get("who", {}) if c and c["id"] == cid else {}}, False)
+    for x in (d.get("codes") or [])[:2000]:
+        if isinstance(x, list) and len(x) == 2 and re.fullmatch(r"[A-Z0-9]{2,40}", str(x[0])):
+            s.db.execute("INSERT OR IGNORE INTO desk_cnt (cid,code,ts,who,phone) VALUES (?,?,?,?,0)", (cid, x[0], str(x[1])[:19], by))
+    for e in tally.clean(d.get("tally"), by):
+        s.db.execute("INSERT OR IGNORE INTO desk_tal (cid,id,d,phone) VALUES (?,?,?,0)", (cid, e["id"], json.dumps(e, ensure_ascii=False)))
+    s.db.commit()
+    a, b = int(d.get("a") or 0), int(d.get("b") or 0)
+    rows = s.q("SELECT n,code,ts,who FROM desk_cnt WHERE cid=? AND phone=1 AND n>? ORDER BY n LIMIT 1500", (cid, a))
+    tl = s.q("SELECT n,d FROM desk_tal WHERE cid=? AND phone=1 AND n>? ORDER BY n LIMIT 500", (cid, b))
+    c = s.setting("desk_count") or c or {}
+    return {"codes": [[r["code"], r["ts"], r["who"]] for r in rows], "tally": [json.loads(r["d"]) for r in tl], "a": rows[-1]["n"] if rows else a, "b": tl[-1]["n"] if tl else b,
+            "who": [{"name": k, "n": s.one("SELECT COUNT(*) n FROM desk_cnt WHERE cid=? AND who=? AND phone=1", (cid, k))["n"], "done": v.get("done"), "left": v.get("left") or 0, "ago": int(now - v["t"])}
+                    for k, v in (c.get("who") or {}).items()]}
+
+
+def count_state(s, c, name):
+    """For the phone: never how many should be there."""
+    import tally
+    if time.time() - c.get("seen", 0) > COUNT_TTL:
+        return None
+    turned = {e["k"] for e in tally.alive(_tal(s, c["id"])) if e.get("scan")}
+    n = lambda q, *a: s.one("SELECT COUNT(*) n FROM desk_cnt WHERE cid=?" + q, (c["id"],) + a)["n"]
+    return {"id": c["id"], "how": {k: v.get("tray") or 0 for k, v in c["how"].items() if k not in turned}, "again": sorted(turned), "mine": n(" AND who=? AND phone=1", name), "all": n("")}
+
+
+def _tal(s, cid):
+    return {r["id"]: json.loads(r["d"]) for r in s.q("SELECT id, d FROM desk_tal WHERE cid=?", (cid,))}
+
+
+def count_put(s, u, d):
+    """What a phone read: [[code, time]…] → for each: new, dup (by whom), or stop with why (sold, stopped, unknown). The same list again: the same answers."""
+    import ops
+    import tally
+    c = s.setting("desk_count")
+    if not c or c["id"] != d.get("id"):
+        raise GoldError("انتهى الجرد")
+    out, me = [], u["name"]
+    for x in (d.get("codes") or [])[:120]:
+        code = ops.scan_code(x[0] if isinstance(x, list) and x else "")[:40]
+        if not re.fullmatch(r"[A-Z0-9]{2,40}", code):
+            out.append({"c": code, "s": "odd"})
+            continue
+        p = s.one("SELECT code, type, title, weight, status, photos FROM pieces WHERE code=?", (code,))
+        had = s.one("SELECT who, phone FROM desk_cnt WHERE cid=? AND code=?", (c["id"], code))
+        if not had:
+            s.db.execute("INSERT INTO desk_cnt (cid,code,ts,who,phone) VALUES (?,?,?,?,1)", (c["id"], code, str(x[1] if len(x) > 1 else "")[:19] or core.now(), me))
+        r = {"c": code, "s": "new" if not had or (had["who"] == me and had["phone"]) else "dup", "who": had["who"] if had else me}
+        if p:
+            r.update(t=p["title"] or p["type"], w=p["weight"], img=(json.loads(p["photos"] or "[]") or [""])[0])
+        if not p or p["status"] not in ("available", "reserved"):
+            r.update(s="stop", why=ops.stocktake_check(s, c["id"], code)["why"])
+        out.append(r)
+    for e in tally.clean([dict(e, who=me) for e in d.get("tally") or [] if isinstance(e, dict)], me, core.now()):
+        s.db.execute("INSERT OR IGNORE INTO desk_tal (cid,id,d,phone) VALUES (?,?,?,1)", (c["id"], e["id"], json.dumps(e, ensure_ascii=False)))
+    w = dict(c.get("who") or {})
+    w[me] = {"t": time.time(), "done": bool(d.get("done")), "left": int(_num(d.get("left") or 0, "العدد", 0, 1e6))}
+    s.set_setting("desk_count", dict(c, who=w), False)
+    s.db.commit()
+    return {"r": out, "count": count_state(s, c, me)}
+
+
 def round_(s, d):
     """The laptops' part of the ordinary round (pos_sync.sync): their sellers, customers and rules come in, the sellers' presses go out."""
     ep, cur = _ep(s), int(d.get("seq") or 0)
@@ -844,6 +935,7 @@ def round_(s, d):
         st = s.setting("desk_stop")
         if st and d["closed"].get("at") and d["closed"]["at"] != st.get("was"):       # the day was closed since the count began: selling opens again
             s.set_setting("desk_stop", None, False)
+            s.set_setting("desk_count", None, False)
     for c in (d.get("cust") or [])[:500]:
         _customer_in(s, c, cur)
     s.db.commit()

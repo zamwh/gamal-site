@@ -30,7 +30,7 @@ import core
 AGAIN = {"login", "logout", "shift_open", "create_sale", "create_purchase", "set_prices"}
 # carried out here and not repeated on the main laptop: looking, printing, asking the site
 HERE = {"login", "logout", "sync_now", "backup_now", "assistant_ask", "assistant_reset", "invoice_share", "id_scan", "id_turn", "id_clear", "web_order_act",
-        "test_chat", "desk_do", "pw_reset_request", "list_printers", "print_invoice", "print_label", "sheet_print"}
+        "test_chat", "desk_do", "count_phones", "pw_reset_request", "list_printers", "print_invoice", "print_label", "sheet_print"}
 PRINTS = {"print_invoice", "sheet_print", "print_label"}
 USERS = {"create_user", "owner_update_user", "update_my_account", "pw_reset_finish"}      # the account's row travels, never a typed password
 NEEDS = "هذا يتسوى من اللابتوب الرئيسي"
@@ -43,7 +43,7 @@ NUMBERS = 1000                 # so many invoice barcodes are made ready ahead
 KEEP = {"shop", "shop_name", "links", "payments", "purchase", "reservation", "pound_weight", "min_scrap_margin", "min_making_gram", "single_branch",
         "multi_branch", "features_off", "restock", "closed_day", "web_holds", "policy", "credit_limit", "buy_price_range", "label_base", "public_url",
         "site_domains", "open_hours", "till_first", "till_alias", "devices", "piece_seq", "invoice_seq", "res_seq", "showcase", "ui_prefs",
-        "desks_on", "desk_seq", "desk_ep", "single_shop_v1", "tg_link_v1", "one_shop_home_v1", "demo_clean_v1", "demo_reset_n"}
+        "desks_on", "desk_seq", "desk_ep", "count_how", "single_shop_v1", "tg_link_v1", "one_shop_home_v1", "demo_clean_v1", "demo_reset_n"}
 TABLES = {"branches", "users", "prices", "pieces", "invoices", "invoice_items", "exchanges", "trade_ins", "scrap_lots", "reservations", "customers",
           "shifts", "stocktakes", "cards", "card_tx", "debts", "vouchers", "desk_moves", "presses", "settings", "suppliers", "supplier_tx", "notifications"}
 

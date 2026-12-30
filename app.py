@@ -797,6 +797,36 @@ class Api:
             return r
         return self._net(f)
 
+    def stocktake_tally(self, tid, entries):
+        return self._opsu("stocktake_tally", tid, entries)
+
+    def stocktake_compare(self, tid):
+        return self._ops("stocktake_compare", tid)
+
+    def count_how(self):
+        """Which kinds are counted by number (tally.py), and all the kinds."""
+        import tally
+        return self._run(lambda: {"kinds": tally.KINDS, "sets": tally.SETS, "how": tally.how(self._s)})
+
+    def save_count_how(self, d):
+        import tally
+
+        def f():
+            uid = self._s.require(self._need_login(), "owner")["id"]
+            self._s.set_setting("count_how", tally.clean_how(d))
+            self._s.log(uid, "count_how", "setting", None, tally.how(self._s))
+            self._s.db.commit()
+            return tally.how(self._s)
+        return self._run(f)
+
+    def count_phones(self, tid, d):
+        """The open count and the sellers' phones: what this screen has goes up, what they read comes back (desk.count_share). Changes nothing here:
+        the screen saves it like its own scans. None: the shop has no sellers' devices."""
+        import desk
+        if not desk.on(self._s):
+            return {"ok": True, "data": None}
+        return self._net(lambda: self._desk_ask("count", dict(d if isinstance(d, dict) else {}, id=str(tid))))
+
     def stocktake_scan(self, tid, code):
         return self._opsu("stocktake_scan", tid, code)
 

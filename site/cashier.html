@@ -67,6 +67,21 @@ nav i{position:absolute;top:8px;left:18%;width:11px;height:11px;border-radius:50
 .ov>div{width:100%;max-width:560px;max-height:94vh;overflow:auto;background:var(--card);border-radius:20px;padding:20px}
 .ov img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;display:block;margin:12px 0}
 @media (min-width:860px){.two{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}nav button{font-size:18px}}
+/* the count with the phone */
+#cam{position:fixed;z-index:15;inset:0;background:#000;display:flex;flex-direction:column}
+#cb{position:relative;flex:1;overflow:hidden}
+#cv,#co{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cf{position:absolute;inset:0;pointer-events:none}
+#cam.new #cf{box-shadow:inset 0 0 0 14px #25b061}#cam.dup #cf{box-shadow:inset 0 0 0 14px #e2412b}#cam.stop #cf{box-shadow:inset 0 0 0 14px #ef8a12}
+#cs{position:absolute;left:14px;right:14px;bottom:14px;display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;font-weight:700;font-size:18px;background:rgba(0,0,0,.7);color:#fff;line-height:1.45}
+#cs img{width:58px;height:58px;object-fit:cover;border-radius:10px;flex:none}#cs small{display:block;font-weight:400;font-size:15px}
+#cam.new #cs{background:#1f8a4a}#cam.dup #cs{background:#c22f1c}#cam.stop #cs{background:#b35f00}
+#ct{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap}
+#ct button{min-width:60px;height:46px;padding:0 13px;border:0;border-radius:12px;background:rgba(0,0,0,.6);color:#fff}#ct button.on{background:#f3dc9b;color:var(--ggt)}
+#cp0{position:absolute;left:14px;right:14px;bottom:104px;width:auto;text-align:center;margin:0;color:var(--ggt);line-height:34px}
+#cd0{display:flex;align-items:center;gap:14px;background:var(--bg);padding:12px 16px max(12px,env(safe-area-inset-bottom))}#cd0>div{flex:1;line-height:1.3}#cd0 b{font-size:46px;line-height:1}#cd0 .b{width:auto;padding:10px 24px;margin:0}
+.big2{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}.big2 b{display:block;font-size:40px;line-height:1.25}
+.six{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.six .b{margin:0;font-size:26px;min-height:68px}
 #pp{display:none}
 @media print{@page{size:A5 landscape;margin:0}body{background:#fff}body>*{display:none!important}#pp{display:block!important}#pp img{display:block;width:100%;page-break-after:always}#pp img:last-child{page-break-after:auto}}
 </style>
@@ -88,6 +103,7 @@ nav i{position:absolute;top:8px;left:18%;width:11px;height:11px;border-radius:50
   <nav id="n"></nav>
 </div>
 <div id="ovs"></div><div id="toast" hidden role="status"></div><div id="pp"></div>
+<script src="/cashier/scan/engine.js"></script>
 <script>
 'use strict';
 var $=function(i){return document.getElementById(i)},S=null,TAB='sale',CART=[],TR=[],CU={n:'',p:''},PAY='cash',CR=false,BUY=[{}],TOUCH=!matchMedia('(pointer:fine)').matches,LAST=Date.now(),BUSY=false,PEND=null,WT=null,CUT=false;
@@ -118,7 +134,7 @@ function go(){var p=PEND,tries=0,srv=0;
 function cutBox(y){var b=$('cutb');if(!y){if(b)b.remove();return}if(b)return;b=document.createElement('div');b.id='cutb';b.className='ov';b.innerHTML='<div><h2>النت مقطوع</h2><p>العملية محفوظة في الجهاز، وتنرسل لحالها أول ما يرجع النت. لا تعيدها ولا تقفل الصفحة.</p></div>';$('ovs').appendChild(b)}
 function fail(e){if(!e||e.busy||e.out)return;toast(e.cut?'ما فيه نت. جرّب بعد شوي':e.e||'صار خطأ، جرّب مرة ثانية',true)}
 /* ---- in and out */
-function out(t){S=null;$('app').hidden=true;$('in').hidden=false;$('f').hidden=false;$('w').hidden=true;$('ie').textContent=t&&t!=='سجّل الدخول'?t:'';$('p').value='';clearTimeout(WT);var u=store('ck_u');if(u&&!$('u').value)$('u').value=u}
+function out(t){Cn.shut();S=null;$('app').hidden=true;$('in').hidden=false;$('f').hidden=false;$('w').hidden=true;$('ie').textContent=t&&t!=='سجّل الدخول'?t:'';$('p').value='';clearTimeout(WT);var u=store('ck_u');if(u&&!$('u').value)$('u').value=u}
 $('f').onsubmit=function(ev){ev.preventDefault();var b=$('f').querySelector('button');b.disabled=true;$('ie').textContent='';
   post('login',{username:$('u').value,password:$('p').value}).then(function(r){store('ck_u',$('u').value);$('p').value='';if(r.wait)return waiting(r.code);return start()})
   .catch(function(e){$('ie').textContent=e.cut?'ما فيه نت. تأكد من الاتصال وجرّب':e.e||''}).then(function(){b.disabled=false})};
@@ -136,21 +152,22 @@ function start(){return look('state').then(function(s){S=s;$('in').hidden=true;$
     else if(Date.now()-p.t>864e5)store('ck_p',null)}
   draw()})}
 function refresh(q){return look('state').then(function(s){if(!S)return;var a=JSON.stringify(S),b=JSON.stringify(s);S=s;if(a===b)return;head();
-  if(!q||!s.shift||TAB==='drawer'&&!typing()||a.indexOf('"in":[]')<0!==b.indexOf('"in":[]')<0||s.stop!==JSON.parse(a).stop||!JSON.parse(a).shift)draw();else if(TAB==='sale')total()}).catch(function(){})}
+  if(!q||!s.shift||TAB==='drawer'&&!typing()||a.indexOf('"in":[]')<0!==b.indexOf('"in":[]')<0||s.stop!==JSON.parse(a).stop||!s.count!==!JSON.parse(a).count||(TAB==='count'&&JSON.stringify(s.count&&s.count.how)!==JSON.stringify((JSON.parse(a).count||{}).how))||!JSON.parse(a).shift)draw();else if(TAB==='sale')total();else if(TAB==='count')Cn.paint()}).catch(function(){})}
 function typing(){var e=document.activeElement;return e&&/INPUT|SELECT/.test(e.tagName)&&e.value!==''}
 /* ---- the frame */
 function head(){$('hn').textContent=S.name;$('hp').textContent=S.price.k21_sell?fmt(S.price.k21_sell):'—';
-  $('n').innerHTML=[['sale','بيع'],['buy','شراء ذهب',!S.buy],['debt','الديون',!S.debts],['inv','فواتيري'],['drawer','درجي']].filter(function(x){return!x[2]}).map(function(x){return'<button data-t="'+x[0]+'" class="'+(TAB===x[0]?'on':'')+'">'+x[1]+(x[0]==='drawer'&&S['in'].length?'<i></i>':'')+'</button>'}).join('')}
+  $('n').innerHTML=[['count','الجرد',!S.count],['sale','بيع'],['buy','شراء ذهب',!S.buy],['debt','الديون',!S.debts],['inv','فواتيري'],['drawer','درجي']].filter(function(x){return!x[2]}).map(function(x){return'<button data-t="'+x[0]+'" class="'+(TAB===x[0]?'on':'')+'">'+x[1]+(x[0]==='drawer'&&S['in'].length?'<i></i>':'')+'</button>'}).join('')}
 $('n').onclick=function(e){var b=e.target.closest('button');if(!b)return;TAB=b.dataset.t;draw();scrollTo(0,0)};
-function draw(){if(!S)return;head();var h='<p id="cut" class="note r"'+(CUT?'':' hidden')+'>النت مقطوع. البيع يرجع أول ما يرجع النت.</p>';
+function draw(){if(!S)return;if(TAB==='count'&&!S.count){TAB=S.shift?'sale':'drawer';Cn.shut();toast('انتهى الجرد')}head();var h='<p id="cut" class="note r"'+(CUT?'':' hidden')+'>النت مقطوع. البيع يرجع أول ما يرجع النت.</p>';
   if(S.demo)h+='<p class="m" style="text-align:center;margin-bottom:10px">وضع التجربة</p>';
+  if(S.count&&TAB!=='count')h+='<div class="note"><b>بدأ الجرد</b><p class="m">شارك فيه بكاميرا الجوال أو بالقارئ.</p><button class="b g" style="margin-top:10px" onclick="TAB=\'count\';draw();scrollTo(0,0)">ابدأ الجرد</button></div>';
   if(S.stop&&S.shift)h+='<p class="note">بدأ الجرد. البيع والشراء موقوفين، عدّ درجك وسلّمه من «درجي».</p>';
   S['in'].forEach(function(m){h+='<div class="note"><b>'+esc(m.name||m.by_name)+' يسلّمك '+M(m.amount)+' ر.ي</b>'+(m.note?' <span class="m">('+esc(m.note)+')</span>':'')+'<div class="row" style="margin-top:10px"><button class="b g" onclick="take(\''+m.id+'\',true)">استلمتها</button><button class="b x" onclick="take(\''+m.id+'\',false)">ما استلمت</button></div></div>'});
-  var need=!S.shift&&TAB!=='drawer'&&TAB!=='inv';
-  if(S.shift&&S.shift.old&&TAB!=='drawer'&&TAB!=='inv')h+='<div class="c"><h2>درجك من يوم سابق ما تسلّم</h2><p class="m">عدّه وسلّمه أول، بعدها تفتح درج جديد.</p><button class="b g" style="margin-top:12px" onclick="TAB=\'drawer\';draw()">روح لدرجي</button></div>';
+  var need=!S.shift&&TAB!=='drawer'&&TAB!=='inv'&&TAB!=='count';
+  if(S.shift&&S.shift.old&&TAB!=='drawer'&&TAB!=='inv'&&TAB!=='count')h+='<div class="c"><h2>درجك من يوم سابق ما تسلّم</h2><p class="m">عدّه وسلّمه أول، بعدها تفتح درج جديد.</p><button class="b g" style="margin-top:12px" onclick="TAB=\'drawer\';draw()">روح لدرجي</button></div>';
   else if(need)h+='<div class="c"><h2>درجك مقفول</h2><p class="m">افتح درجك عشان تبدأ.</p><button class="b g" style="margin-top:12px" onclick="TAB=\'drawer\';draw()">افتح الدرج</button></div>';
   else h+=V[TAB]();
-  $('v').innerHTML=h;if(AF[TAB]&&!(need||S.shift&&S.shift.old&&TAB!=='inv'&&TAB!=='drawer'))AF[TAB]()}
+  $('v').innerHTML=h;if(AF[TAB]&&!(need||S.shift&&S.shift.old&&TAB!=='inv'&&TAB!=='drawer'&&TAB!=='count'))AF[TAB]()}
 var V={},AF={};
 /* ---- selling */
 V.sale=function(){return'<div class="two"><div class="c"><label for="sc" style="margin-top:0">امسح ملصق القطعة أو اكتب رقمها</label><div class="row"><input id="sc" class="num" autocomplete="off" autocapitalize="characters" enterkeyhint="done" style="flex:3"><button class="b" onclick="scan($(\'sc\').value)">أضف</button></div><div id="cart"></div></div>'+
@@ -165,8 +182,8 @@ AF.sale=function(){custOn();var i=$('sc');i.onkeydown=function(e){if(e.key==='En
 function payDraw(){[].forEach.call($('pay').children,function(b){b.className=b.dataset.p===PAY?'on':'';if(b.dataset.p==='mixed')b.hidden=CR});if(CR&&PAY==='mixed'){PAY='cash';return payDraw()}$('mx').hidden=PAY!=='mixed';if($('cr')){$('cr').checked=CR;$('crx').hidden=!CR}total()}
 /* the reader types like a keyboard: whatever language the keyboard is on, the same letters come out */
 function key(e){if(e.ctrlKey||e.altKey||e.metaKey||!e.code)return'';var m=/^(?:Key([A-Z])|(?:Digit|Numpad)([0-9]))$/.exec(e.code);if(m)return m[1]||(e.shiftKey?'':m[2]);return{Slash:'/',Period:'.',Minus:'-',Semicolon:e.shiftKey?':':'',NumpadDivide:'/'}[e.code]||''}
-var KB='',KT=0;addEventListener('keydown',function(e){var t=document.activeElement;if(!S||TAB!=='sale'||!$('sc')||t&&/INPUT|SELECT/.test(t.tagName)||$('ovs').children.length)return;var n=Date.now();if(n-KT>400)KB='';KT=n;
-  if(e.key==='Enter'){if(KB.length>3){e.preventDefault();scan(KB)}KB='';return}var c=key(e);if(c)KB+=c});
+var KB='',KT=0;addEventListener('keydown',function(e){var t=document.activeElement;if(!S||(TAB==='count'?!S.count:(TAB!=='sale'||!$('sc')))||t&&/INPUT|SELECT/.test(t.tagName)||($('ovs').children.length&&TAB!=='count'))return;var n=Date.now();if(n-KT>400)KB='';KT=n;
+  if(e.key==='Enter'){if(KB.length>3){e.preventDefault();TAB==='count'?Cn.read(KB):scan(KB)}KB='';return}var c=key(e);if(c)KB+=c});
 function scan(v){v=lat(v).trim();if(!v)return;var i=$('sc');if(i)i.value='';var code=(/\/[PC]\/([A-Z0-9]+)$/i.exec(v)||[0,v])[1].toUpperCase();
   if(CART.some(function(x){return x.code===code})){if(confirm('القطعة '+code+' في الفاتورة. تشيلها؟')){CART=CART.filter(function(x){return x.code!==code});cartDraw()}return}
   look('piece',{code:v}).then(function(p){if(CART.some(function(x){return x.code===p.code}))return;p.off=0;CART.push(p);cartDraw();if(i&&!TOUCH)i.focus()}).catch(fail)}
@@ -214,6 +231,54 @@ function openD(b){var v=num($('oc').value);if(v===null||!(v>=0)){toast('اكتب
 function hand(b){var v=num($('hc').value);if(v===null||!(v>=0)){toast('اكتب المبلغ اللي عدّيته',true);return}var o=box('<h2>تسلّم درجك؟</h2><p>عدّيت <b>'+M(v)+'</b> ر.ي. بعد التسليم ما تقدر تعدّل، ويقفل درجك.</p><button class="b g" id="hy" style="margin-top:16px">نعم، سلّمه</button><button class="b" data-x>رجوع</button>');$('hy').onclick=function(){var n=$('hn2').value;o.remove();run(b,'hand',{cash:v,note:n},function(){CART=[];draw();box('<h2 class="good">وصل درجك</h2><p>سلّم النقد للمالك أو المحاسب. يعطيك العافية.</p><button class="b g" data-x style="margin-top:16px">تمام</button>')})}}
 function give(b){var v=num($('ga').value);if(!(v>=1)){toast('اكتب المبلغ',true);return}run(b,'give',{to:$('gt').value,amount:v,note:$('gn').value},function(){draw();toast('ينتظر تأكيد الاستلام')})}
 function take(i,y){act('take',{id:i,ok:y}).then(function(){return refresh()}).then(function(){draw()}).catch(function(e){fail(e);refresh()})}
+/* ---- the count: the phone's camera, a reader, or by number; everything is kept on the device until the shop has it */
+V.count=function(){var c=S.count,ks=Object.keys(c.how),h='<div class="two"><div><div class="c"><h2>الجرد</h2><div class="big2" style="margin:10px 0 16px"><div><b id="cM" class="num"></b><span class="m">انت مسحت</span></div><div><b id="cA" class="num"></b><span class="m">كل الموظفين</span></div></div>'+
+  '<button class="b g" onclick="Cn.open()">امسح بكاميرا الجوال</button><p class="m" style="margin-top:12px">أو امسح بالقارئ على طول، ينحسب هنا. ملصق انمسح من قبل، منك أو من زميلك، ما ينحسب مرتين.</p>'+(c.again.length?'<p class="note" style="margin:12px 0 0">تغيّرت للمسح: <b>'+c.again.join('، ')+'</b>. امسحها ملصق ملصق.</p>':'')+'<p id="cL" class="bad" style="margin-top:8px"></p></div><div id="cS"></div></div><div>';
+  if(ks.length)h+='<div class="c"><h2>بالعدد</h2><p class="m">هذي الأنواع تنعد بدون مسح. كل واحد يكتب اللي عدّه، والبرنامج يجمعها.</p><div id="cK"></div></div>';
+  return h+'<button class="b" id="cD" onclick="Cn.done()"></button></div></div>'};
+AF.count=function(){Cn.sync();Cn.paint();Cn.kinds()};
+var Cn=(function(){var LK=null,D=null,FT=0,BUSYN=false,TM=0,SHOWN='',LIB=null,W=null;
+  /* D: this count on this device: codes waiting for the shop, those answered, the numbers written */
+  function sync(){var id=S.count.id;if(D&&D.id===id)return;var k=store('ck_c');D=k&&k.id===id&&k.who===S.name?k:{id:id,who:S.name,q:[],a:{},t:[],tq:[],done:false};LK=Looks();Object.keys(D.a).concat(D.q.map(function(x){return x[0]})).forEach(function(c){LK.see(c,0)});if(D.q.length||D.tq.length)send()}
+  function keep(){store('ck_c',D)}
+  function mine(){return D.q.length+Object.keys(D.a).filter(function(c){return D.a[c].s==='new'}).length}
+  function paint(){if(!D||!S||!S.count)return;if($('cM')){$('cM').textContent=mine();$('cA').textContent=Math.max(S.count.all+D.q.length,mine());$('cL').textContent=D.q.length+D.tq.length&&CUT?'النت مقطوع. '+(D.q.length+D.tq.length)+' محفوظة في الجهاز، وتنرسل لحالها':'';$('cD').textContent=D.done?'رجعت؟ كمّل الجرد':'خلصت جهتي';
+      var st=Object.keys(D.a).filter(function(c){return D.a[c].s==='stop'});$('cS').innerHTML=st.length?'<div class="note r"><b>ملصقات لازم تنفصل على جنب</b>'+st.map(function(c){return'<div class="ln"><div>'+esc(D.a[c].t||'')+' <span class="m num">'+esc(c)+'</span><br>'+esc(D.a[c].why||'')+'</div></div>'}).join('')+'</div>':''}
+    if(W){$('cn0').textContent=mine();$('cq0').textContent=D.q.length?'ينتظر الإرسال '+D.q.length:'كلها وصلت'}}
+  /* a label from the camera or the reader */
+  function read(raw,cam){if(!S||!S.count)return'ok';sync();var c=codeOf(lat(raw)).toUpperCase(),now=Date.now(),had=LK.all.has(c),r;
+    if(!/^[A-Z]{1,4}\d{6}$/.test(c)){if(!cam||now-(read.t||0)>1600){read.t=now;sign('stop',{t:'ملصق مو من ملصقات المحل'})}return'stop'}
+    if(cam)r=LK.see(c,now);else{r=had?'again':'new';LK.see(c,now)}
+    if(r==='new'){var d=new Date(now),z=function(n){return('0'+n).slice(-2)};D.q.push([c,d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds())]);D.done=false;keep();sign('new',{t:'انحسب',c:c});paint();clearTimeout(TM);TM=setTimeout(send,D.q.length>20?0:120);return'new'}
+    if(r==='again'){var a=D.a[c]||{};sign(a.s==='stop'?'stop':'dup',{t:a.s==='stop'?a.why:'انحسب من قبل'+(a.who&&a.who!==S.name?' عند '+a.who:''),n:a.t,c:c,img:a.img});return'dup'}return D.a[c]&&D.a[c].s==='stop'?'stop':r}
+  function sign(k,o){Tone.play(k);SHOWN=o.c||'';var h=(o.img?'<img alt="" src="/media/'+esc(o.img)+'">':'')+'<div>'+esc(o.t)+(o.n||o.c?'<small>'+esc(o.n||'')+(o.w?' · '+(+o.w).toFixed(2)+' جم':'')+' <span class="num">'+esc(o.c||'')+'</span></small>':'')+'</div>';
+    if(!W){toast(o.t+(o.n?': '+o.n:'')+(o.c?' '+o.c:''),k!=='new');return}$('cam').className=k;$('cs').innerHTML=h;clearTimeout(FT);FT=setTimeout(function(){if(W)$('cam').className=''},k==='new'?750:k==='dup'?1100:2600)}
+  /* small batches in the background; an answer that never came means the same batch again */
+  function send(){if(BUSYN||!D||!S)return;var b=D.q.slice(0,80),t=D.tq.slice(0,100),id=D.id;BUSYN=true;
+    look('count',{id:id,codes:b,tally:t,done:D.done,left:D.q.length-b.length}).then(function(r){BUSYN=false;if(!D||D.id!==id)return;D.q=D.q.slice(b.length);D.tq=D.tq.slice(t.length);
+      r.r.forEach(function(x){if(x.s==='odd')return;D.a[x.c]={s:x.s,t:x.t,w:x.w,img:x.img,why:x.why,who:x.who};if(x.s==='stop')sign('stop',{t:x.why,n:x.t,c:x.c,img:x.img});else if(x.s==='dup')sign('dup',{t:'انحسب من قبل عند '+x.who,n:x.t,c:x.c,img:x.img});else if(SHOWN===x.c&&W)$('cs').innerHTML=(x.img?'<img alt="" src="/media/'+esc(x.img)+'">':'')+'<div>'+esc(x.t||'')+'<small>'+(+x.w).toFixed(2)+' جم <span class="num">'+esc(x.c)+'</span></small></div>'});
+      if(S&&S.count)S.count=r.count||S.count;keep();paint();if(D.q.length||D.tq.length)send()},
+    function(e){BUSYN=false;paint();if(e.cut){clearTimeout(TM);TM=setTimeout(send,3000)}else if(e.e){if(/انتهى الجرد/.test(e.e)){var n=D.q.length;D=null;store('ck_c',null);shut();if(n)box('<h2 class="bad">انقفل الجرد قبل ما توصل '+n+' من مسحاتك</h2><p>كلّم المالك أو المحاسب.</p><button class="b g" data-x style="margin-top:16px">تمام</button>');refresh()}else fail(e)}})}
+  function lib(){return LIB||(LIB=new Promise(function(ok,no){var s=document.createElement('script');s.src='/cashier/scan/zxing.js';s.onload=ok;s.onerror=function(){LIB=null;no('ما تحمّل القارئ. تأكد من النت وجرّب مرة ثانية')};document.head.appendChild(s)}))}
+  function open(){Tone.wake();if(W)return;D.done=false;W=document.createElement('div');W.id='cam';W.innerHTML='<div id="cb"><video id="cv" playsinline muted autoplay></video><canvas id="co"></canvas><div id="cf"></div><div id="ct"><button id="cz" hidden>تقريب</button><button id="cl" hidden>إضاءة</button><button id="cx" hidden>عدسة ثانية</button></div><label id="cp0" class="b g" hidden>صوّر الملصقات بكاميرا الجوال<input type="file" accept="image/*" capture="environment" hidden></label><div id="cs">الكاميرا تفتح…</div></div><div id="cd0"><div><b id="cn0" class="num"></b> <span class="m">ملصق</span><br><span class="m" id="cq0"></span></div><button class="b g" id="ce">رجوع</button></div>';document.body.appendChild(W);paint();
+    $('ce').onclick=close;$('cz').onclick=function(){this.className=Cam.near()?'on':''};$('cl').onclick=function(){var y=this.className!=='on';this.className=y?'on':'';Cam.torch(y)};$('cx').onclick=function(){Cam.swap()};$('cb').onclick=function(e){if(/VIDEO|CANVAS/.test(e.target.tagName))Cam.tap(e)};
+    $('cp0').querySelector('input').onchange=function(){var f=this.files[0];this.value='';if(!f)return;$('cs').textContent='أقرأ الصورة…';Cam.photo(f).then(function(L){if(!W)return;var n=0;L.forEach(function(t){if(!LK.all.has(codeOf(t).toUpperCase())){read(t);n++}});$('cs').textContent=L.length?'في الصورة '+L.length+'، الجديد منها '+n:'ما انقرأ شي في الصورة. قرّب وصوّر مرة ثانية'}).catch(function(){if(W)$('cs').textContent='ما انقرت الصورة'})};
+    lib().then(function(){return Cam.open($('cv'),$('co'),$('cb'),{read:function(t){LAST=Date.now();return read(t,true)},help:function(){if(W){$('cp0').hidden=false;$('cs').textContent='ما انقرأ شي. ابعد الجوال شوي، أو صوّر الملصقات'}},tools:function(c){if(!W)return;$('cz').hidden=!c.zoom;$('cz').className=c.near?'on':'';$('cl').hidden=!c.torch;$('cl').className='';$('cx').hidden=!c.lens}})}).then(function(){if(!W)return Cam.close();$('cs').textContent='مرر الجوال على الملصقات واحد واحد'}).catch(function(e){close();toast(typeof e==='string'?e:'ما انفتحت الكاميرا',true)})}
+  function close(){if(window.Cam)Cam.close();if(W){W.remove();W=null}if(S)paint()}
+  function shut(){close()}
+  /* by number */
+  function live(){var x={};D.t.forEach(function(e){if(e.x)x[e.x]=1});return D.t.filter(function(e){return!e.x&&!x[e.id]})}
+  function put(e){e.id=name();D.t.push(e);D.tq.push(e);D.done=false;keep();kinds();send()}
+  function kinds(){if(!$('cK'))return;var L=live();$('cK').innerHTML=Object.keys(S.count.how).map(function(k){var tray=S.count.how[k],m=L.filter(function(e){return e.k===k}),n=m.reduce(function(a,e){return a+e.n},0),sets=k==='أطقم';
+    return'<div style="padding:16px 0 6px;border-top:1px solid var(--line);margin-top:12px"><div class="tot" style="padding:0 0 10px"><h2>'+k+'</h2><b class="num">'+(sets?m.length:n)+'</b></div>'+(sets?'<p class="m" style="margin-bottom:10px">لكل طقم اضغط كم ملصق فيه الحين. زوج الحلق له ملصق واحد.</p><div class="six">'+[1,2,3,4,5,6].map(function(i){return'<button class="b" onclick="Cn.add(\''+k+'\','+i+')">'+i+'</button>'}).join('')+'</div>':
+      (tray?'<button class="b g" onclick="Cn.add(\''+k+'\','+tray+')">طبق كامل '+tray+'</button><button class="b" onclick="Cn.gap(\''+k+'\','+tray+')">طبق ناقص</button>':'')+'<button class="b" onclick="Cn.num(\''+k+'\')">اكتب العدد</button>')+
+      (m.length?'<p class="m" style="margin-top:10px">آخر شي: '+(sets?'طقم بملصقات عددها '+m[m.length-1].n:m[m.length-1].n)+' <button class="del" style="border:0;background:none;color:var(--bad);padding:10px" onclick="Cn.undo(\''+k+'\')">تراجع</button></p>':'')+'</div>'}).join('')}
+  return{sync:sync,paint:paint,read:function(v){read(v)},open:open,shut:shut,kinds:kinds,
+    add:function(k,n){Tone.wake();Tone.play('new');put({k:k,n:n})},
+    gap:function(k,t){ask('طبق ناقص','كم مكان فاضي؟','',function(v){if(!(v>=0&&v<=t)||v%1){toast('اكتب رقم من 0 إلى '+t,true);return false}put({k:k,n:t-v})})},
+    num:function(k){ask(k,'كم عددها؟','',function(v){if(!(v>=0&&v<=20000)||v%1){toast('اكتب العدد',true);return false}put({k:k,n:v})})},
+    undo:function(k){var m=live().filter(function(e){return e.k===k}),l=m[m.length-1];if(l)put({x:l.id})},
+    done:function(){D.done=!D.done;keep();paint();send();if(D.done)toast('وصلت للمالك. يعطيك العافية')}}})();
 /* ---- small windows, and the paper */
 function box(h){var o=document.createElement('div');o.className='ov';o.innerHTML='<div>'+h+'</div>';o.onclick=function(e){if(e.target.closest('[data-x]'))o.remove()};$('ovs').appendChild(o);return o}
 function ask(t,l,v,f){var o=box('<h2>'+esc(t)+'</h2><label>'+esc(l)+'</label><input class="num" inputmode="decimal" value="'+esc(v)+'"><button class="b g" style="margin-top:16px">تم</button><button class="b" data-x>إلغاء</button>'),i=o.querySelector('input');i.focus();function g(){if(f(num(i.value)||0)!==false)o.remove()}o.querySelector('.g').onclick=g;i.onkeydown=function(e){if(e.key==='Enter')g()}}

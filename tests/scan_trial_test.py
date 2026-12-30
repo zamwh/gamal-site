@@ -15,7 +15,7 @@ def check(name, cond, note=""):
 site, _ = make_app(False); site.server = Server(site, free(), "127.0.0.1"); site.server.start(); URL = "http://127.0.0.1:%d" % site.server.port
 def head(p):
     r = urllib.request.urlopen(URL + p); return r.headers, r.read()
-h, b = head("/cashier/scan"); check("1 the page may open the camera, no other page may", "camera=(self)" in h["Permissions-Policy"] and "camera=()" in head("/cashier")[0]["Permissions-Policy"])
+h, b = head("/cashier/scan"); check("1 the page may open the camera, the shop's site may not", "camera=(self)" in h["Permissions-Policy"] and "camera=()" in head("/admin")[0]["Permissions-Policy"])
 check("2 not for search engines, and it asks the shop's data nothing", "noindex" in h["X-Robots-Tag"] and b"/api/" not in b)
 h, b = head("/cashier/scan/reader.wasm"); check("3 the reader is served from the shop's own address", h["Content-Type"] == "application/wasm" and b[:4] == b"\0asm")
 import pos_release
@@ -55,7 +55,7 @@ async def run(p, mj, tag):
             k = await g.get_attribute("#cam", "class")
             if k and not os.path.exists(S + "/scan_%s.png" % k): await g.screenshot(path=S + "/scan_%s.png" % k)
         if i > 190 or int(await g.inner_text("#cnt")) == 12 and await g.evaluate("DUPS") >= 2: break
-    n, d, v = int(await g.inner_text("#cnt")), await g.evaluate("DUPS"), await g.evaluate("__v"); codes = await g.evaluate("[...G.keys()]"); cm = con + err + out
+    n, d, v = int(await g.inner_text("#cnt")), await g.evaluate("DUPS"), await g.evaluate("__v"); codes = await g.evaluate("[...LK.all.keys()]"); cm = con + err + out
     await g.click("#end"); await g.fill("#real", "١٢"); cmp = await g.inner_text("#cmp")
     if S: await g.screenshot(path=S + "/scan_result.png")
     await b.close(); return n, d, v, codes, cmp, cm, tag
@@ -66,6 +66,31 @@ async def main():
         check("5 every label once: 12, the right ones", n == 12 and set(codes) == set(CODES), (n, set(codes) ^ set(CODES), bad))
         check("6 those passed over again: red, not counted", dup >= 2, dup); check("7 another vibration for each", "60" in v and "[170,90,170]" in v and v.count("60") == 12, v)
         check("8 it matches the number he counted", cmp == "مطابق", cmp); check("9 no error, nothing asked from another address", not bad, bad)
+        # Samsung: the browser offers the wrong back lens first, and a lens that never focuses reads nothing
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--use-file-for-fake-video-capture=" + m])
+        async def phone(js, wait):
+            c = await b.new_context(viewport={"width": 390, "height": 780}, user_agent="Mozilla/5.0 (Linux; Android 15; SM-A546E) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36", permissions=["camera"]); g = await c.new_page()
+            await g.add_init_script("""const M=navigator.mediaDevices,G=M.getUserMedia.bind(M),NAMES=['camera2 2, facing back','camera2 1, facing front','camera2 0, facing back'];window.__op=[];let real;
+M.enumerateDevices=async()=>NAMES.map((l,i)=>({kind:'videoinput',label:l,deviceId:'d'+i}));
+M.getUserMedia=async q=>{const id=q.video.deviceId?q.video.deviceId.exact:'d0';__op.push(NAMES[+id[1]]);const s=await(BLIND(id)?blank():G({video:true}));s.getVideoTracks()[0].getSettings=()=>({deviceId:id});return s};
+function blank(){const c=document.createElement('canvas');c.width=1280;c.height=720;const x=c.getContext('2d');setInterval(()=>{x.fillStyle='#777';x.fillRect(0,0,1280,720)},60);return c.captureStream(15)}
+""" + js)
+            await g.goto(URL + "/cashier/scan"); await g.click("#go")
+            for _ in range(wait):
+                await g.wait_for_timeout(250)
+                if int(await g.inner_text("#cnt")) > 0 or not await g.is_hidden("#ph"): break
+            return g
+        g = await phone("const BLIND=id=>id==='d0'", 60); op = await g.evaluate("__op")
+        check("10 Samsung: the main lens is chosen though the browser offered another", op[:2] == ["camera2 2, facing back", "camera2 0, facing back"] and int(await g.inner_text("#cnt")) > 0, op)
+        g = await phone("const BLIND=id=>id==='d2'", 80); op = await g.evaluate("__op")
+        check("11 the main lens reads nothing: the other one is tried by itself, never the front one", int(await g.inner_text("#cnt")) > 0 and "camera2 1, facing front" not in op, op)
+        g = await phone("const BLIND=id=>true", 120)
+        check("12 no lens reads: he is offered a photo with the phone's own camera", not await g.is_hidden("#ph"))
+        im = np.full((3000, 2200, 3), 120, np.uint8)
+        for i, c in enumerate(CODES): q = cv2.rotate(qr(c, 190), cv2.ROTATE_90_CLOCKWISE) if i % 2 else qr(c, 190); y, x = 150 + (i // 3) * 680, 120 + (i % 3) * 720; im[y:y + 190, x:x + 190] = q[..., None]
+        cv2.imwrite(d + "/p.jpg", cv2.GaussianBlur(im, (0, 0), 1.2)); await g.set_input_files("#ph input", d + "/p.jpg"); await g.wait_for_timeout(4000)
+        check("13 one photo of 12 labels: all 12", int(await g.inner_text("#cnt")) == 12, await g.inner_text("#say")); await g.click("#end"); t = await g.inner_text("#nfo")
+        check("14 the result says which camera it was, for us to read", "SM-A546E" in t and "camera2" not in t or "حدة" in t, t); print("     " + t); await b.close()
         film(110, 1.2, 8, f); os.system("ffmpeg -loglevel error -y -i %s -c:v mjpeg -q:v 5 %s" % (f, m)); r = await run(p, m, "far"); print("     small and blurred (a weak camera): %d of 12" % r[0])
     print("SUMMARY %d / %d" % (OK, N)); sys.stdout.flush(); os._exit(0 if OK == N else 1)
 asyncio.run(main())

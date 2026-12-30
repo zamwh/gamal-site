@@ -117,7 +117,8 @@ def day_list(s, period="day", limit=90):
         x = row(r["started_at"][:n])
         if x["count"] is None:
             x["count"] = r["status"]
-            x["missing"] = len((json.loads(r["result"]) or {}).get("missing") or []) if r["result"] else 0
+            z = (json.loads(r["result"]) or {}) if r["result"] else {}
+            x["missing"] = len(z.get("missing") or []) + int(z.get("short") or 0)
     for r in s.q(f"SELECT DISTINCT substr(opened_at,1,{n}) k FROM shifts ORDER BY k DESC LIMIT ?", (limit,)):
         row(r["k"])
     return sorted(out.values(), key=lambda x: x["k"], reverse=True)[:limit]
@@ -144,7 +145,8 @@ def counts(s, a=None, b=None, limit=60):
                      "expected_g": res.get("expected_g"), "found_g": res.get("found_g"),
                      "missing": [{"code": m.get("code"), "title": m.get("title") or m.get("type") or "", "weight": m.get("weight")}
                                  for m in (res.get("missing") or [])][:200],
-                     "missing_n": len(res.get("missing") or []),
+                     "missing_n": len(res.get("missing") or []) + int(res.get("short") or 0),
+                     "kinds": [{k: x.get(k) for k in ("k", "exp", "got", "diff", "ok")} for x in res.get("kinds") or []],
                      "extra": [{"code": x.get("code"), "why": x.get("why")} for x in (res.get("extra") or [])][:50]})
     return rows
 

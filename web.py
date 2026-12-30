@@ -373,7 +373,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
-                cam, self._camera = getattr(self, "_camera", False), False       # one page may open the camera (/cashier/scan)
+                cam, self._camera = getattr(self, "_camera", False), False       # only the sellers' page and its reader's trial may open the camera
                 self.send_header("Permissions-Policy", ("camera=(self)" if cam else "camera=()") + ", microphone=(self), geolocation=(), payment=()")
                 self.send_header("Cross-Origin-Opener-Policy", "same-origin")
                 self.send_header("Content-Security-Policy", CSP.replace("script-src ", "script-src 'wasm-unsafe-eval' ") if cam else CSP)
@@ -513,14 +513,15 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                                 return self._file(fp, "application/zip", "public, max-age=3600")
                         return self._send(404, {"error": "not found"})
                     if path in ("/cashier", "/cashier/"):      # the sellers' page (desk.py): nothing in it until they sign in
+                        self._camera = True                    # the count with the phone's camera
                         with open(os.path.join(SITE_DIR, "cashier.html"), "rb") as f:
                             return self._send(200, f.read(), "text/html; charset=utf-8", "no-cache", {"X-Robots-Tag": "noindex, nofollow"})
                     m = {"/cashier/scan": ("index.html", "text/html; charset=utf-8"), "/cashier/scan/zxing.js": ("zxing.js", "text/javascript; charset=utf-8"),
-                         "/cashier/scan/reader.wasm": ("zxing_reader.wasm", "application/wasm")}.get(path.rstrip("/"))
+                         "/cashier/scan/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/cashier/scan/reader.wasm": ("zxing_reader.wasm", "application/wasm")}.get(path.rstrip("/"))
                     if m:                                      # the trial of counting with a phone's camera: reads labels in the browser, asks the shop's data nothing
                         self._camera = True
                         with open(os.path.join(SITE_DIR, "scan", m[0]), "rb") as f:
-                            return self._send(200, f.read(), m[1], "no-cache" if m[0] == "index.html" else "public, max-age=86400", {"X-Robots-Tag": "noindex, nofollow"})
+                            return self._send(200, f.read(), m[1], "no-cache" if m[0] in ("index.html", "engine.js") else "public, max-age=86400", {"X-Robots-Tag": "noindex, nofollow"})
                     if path == "/cashier/paper":
                         import desk
                         if server.limited(self._ip(), "desk"):

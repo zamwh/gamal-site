@@ -59,7 +59,7 @@ READS = re.compile(r"^(info|features|login_users|notifications|branches|piece|la
                    r"(list|get|debt_statement|report|interest|sheet_view|sheet_file|supplier_statement|customer_invoices|purchase_list|cards_list|"
                    r"card_lookup|exchange_lookup|set_info|web_orders|web_receipt|label_png|label_style|invoice_png|invoice_print_preview|sync_status|"
                    r"backup_status|shift_current|stocktake_board|stocktake_check|stocktake_get|day_status|chat_logs|session_path|devices_scan|ui_prefs|"
-                   r"piece_photos|count_hold|desk_state)\w*)$")
+                   r"piece_photos|count_hold|desk_state|count_phones|count_how|stocktake_compare)\w*)$")
 
 # ---------------------------------------------------------------- the lock on every message
 P = int("FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245"
