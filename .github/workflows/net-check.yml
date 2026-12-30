@@ -6,10 +6,6 @@ permissions:
   contents: read
 jobs:
   devices:
-    strategy:
-      fail-fast: false
-      matrix:
-        forget: ["yes", "no"]
     runs-on: windows-latest
     timeout-minutes: 14
     steps:
@@ -17,9 +13,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - if: matrix.forget == 'yes'
-        shell: pwsh
-        run: ./.github/forget_authorities.ps1
       - shell: pwsh
-        timeout-minutes: 11
-        run: ./.github/diag/watch.ps1
+        run: ./.github/try_devices.ps1
