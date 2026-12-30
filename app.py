@@ -14,7 +14,8 @@ import net_trust
 from core import GoldError, Store
 
 BASE = os.environ.get("GAMAL_CODE_DIR") or getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-net_trust.install()          # before anything talks to the server
+if not os.environ.get("GAMAL_SITE"):      # the site's own server borrows some of these functions (desk.py): its calls stay as they are
+    net_trust.install()          # before anything talks to the server
 MODE_FILE = os.path.join(core.BASE_DIR, "mode.json")
 
 
@@ -308,7 +309,7 @@ class Api:
     def features(self):
         try:
             with self._app.lock:
-                return {"ok": True, "data": core.features(self._s)}
+                return {"ok": True, "data": dict(core.features(self._s), desks=bool(self._s.setting("desks_on")))}      # a drawer for each seller: off until the owner turns it on (desk.py)
         except Exception:
             return {"ok": True, "data": {}}
 
@@ -735,7 +736,66 @@ class Api:
         return self._ops("shifts")
 
     def stocktake_start(self, branch_id=None):
+        import desk
+        if desk.on(self._s) and not core.past().get("late"):      # the sellers stop first, and all they sold reaches this book: then the shelf is counted
+            r = self._run(lambda: self._s.require(self._need_login(), *__import__("ops").bosses(self._s)))
+            r = r if not r.get("ok") else self._net(lambda: self._desk_ready())
+            if not r.get("ok"):
+                return r
         return self._opsu("stocktake_start", branch_id)
+
+    # ---- the sellers' devices and drawers (desk.py): what only the site knows is asked there; the money is read from this book
+    def _desk_ask(self, op, d=None):
+        """One order to the site. The same order again (the line was cut before the answer) is the same one there, never two."""
+        import time as _t, uuid
+        with self._app.lock:
+            u = self._s.user(self._need_login())
+        body = {"op": op, "d": dict(d or {}, uid=u["id"]), "by": u["name"], "u": uuid.uuid4().hex}
+        for i in range(3):
+            try:
+                return self._server_post("/api/pos/desk", body)
+            except GoldError as e:
+                if "ما فيه اتصال" not in str(e):
+                    raise
+                if i == 2:
+                    raise GoldError(__import__("desk").NET)
+                _t.sleep(1 + i)
+
+    def _desk_pull(self):
+        import desk
+        if not desk.pull(self._app):
+            raise GoldError(desk.NET)
+
+    def _desk_ready(self):
+        self._desk_ask("stop")
+        self._desk_pull()
+
+    def desk_state(self, fresh=False):
+        """«الأدراج»: the drawers from this book, and the devices from the site ("net": False when it can't be reached)."""
+        import desk
+        r = self._run(lambda: self._s.require(self._need_login(), "owner", "manager", "accountant"))
+        if not r.get("ok"):
+            return r
+        live = None
+        try:
+            live = self._server_post("/api/pos/desk", {"op": "live"})
+            if desk.on(self._s) or live.get("on"):
+                desk.pull(self._app, rounds=3, timeout=10)
+        except Exception as e:
+            print("desk state:", e, flush=True)
+        return self._run(lambda: dict(desk.board(self._s), on=desk.on(self._s), net=bool(live), live=live, linked=bool((self._s.setting("sync", {}) or {}).get("key"))))
+
+    def desk_do(self, op, d=None):
+        """on | off | dev_ok | dev_no | stop | go | approve | close | give | take."""
+        def f():
+            with self._app.lock:
+                self._s.require(self._need_login(), *(("owner",) if op in ("on", "off") else ("owner", "manager", "accountant")))
+            if op not in ("on", "off", "dev_ok", "dev_no", "stop", "go", "approve", "close", "give", "take"):
+                raise GoldError("أمر غير معروف")
+            r = self._desk_ask(op, d)
+            self._desk_pull()
+            return r
+        return self._net(f)
 
     def stocktake_scan(self, tid, code):
         return self._opsu("stocktake_scan", tid, code)
@@ -849,7 +909,15 @@ class Api:
         return self._opsu("day_status")
 
     def close_day(self):
-        return self._opsu("close_day")
+        import desk
+        if desk.on(self._s) and not core.past().get("late"):
+            r = self._net(self._desk_ready)
+            if not r.get("ok"):
+                return r
+        r = self._opsu("close_day")
+        if r.get("ok") and desk.on(self._s) and hasattr(self._app._sync, "poke"):
+            self._app._sync.poke()                    # the site hears that the day is closed: the sellers may open tomorrow's drawers
+        return r
 
     def upload_logo(self, data_url):
         """Shop logo for invoices and the program's top bar (PNG with a clear background works best)."""
@@ -1805,6 +1873,21 @@ class Api:
         return self._run(f)
 
     def void_invoice(self, number, reason):
+        r = self._run(lambda: (self._need_login(), self._s.one("SELECT desk, status FROM invoices WHERE number=?", (str(number),)))[1])
+        x = r.get("data") or {}
+        if x.get("desk") and core.past().get("late"):        # made on the second laptop while alone: the site told both
+            return self._run(lambda: None if x["status"] == "void" else self._s.void_invoice(self._need_login(), number, reason))
+        if x.get("desk"):                                     # a seller's invoice: his drawer is on the site, so it is cancelled there first
+            def g():
+                with self._app.lock:
+                    self._s.require(self._need_login(), "owner", "manager")
+                if not str(reason or "").strip():
+                    raise GoldError("سبب الإلغاء مطلوب")
+                a = self._desk_ask("void", {"number": number, "reason": reason})
+                self._desk_pull()
+                return a
+            return self._net(g)
+
         def f():
             import ops
             uid = self._need_login()

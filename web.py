@@ -38,7 +38,7 @@ CTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp":
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; "
        "base-uri 'self'; form-action 'self'; object-src 'none'")
-LIMITS = {"pair": (6, 3600), "live": (20, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "relay": (1200, 60), "static": (600, 60), "scan": (40, 60)}
+LIMITS = {"pair": (6, 3600), "live": (20, 3600), "upd": (900, 60), "voice": (60, 60), "turn": (20, 60), "login": (6, 300), "chat": (12, 60), "terms": (10, 60), "request": (3, 600), "ev": (40, 60), "api": (240, 60), "relay": (1200, 60), "static": (600, 60), "desk": (1200, 60), "desk_in": (40, 300), "scan": (40, 60)}
 
 
 def lan_ip():
@@ -183,7 +183,7 @@ class Server:
         Identical pieces («الحبات», one per label) show once: the free one first; every label's QR still opens it."""
         held = core.held_codes(s)
         out = []
-        rows = [p for p in s.list_pieces() if p["status"] in ("available", "reserved") and core.online_ok(s, p, bid)]
+        rows = [p for p in s.list_pieces(stock=True) if core.online_ok(s, p, bid)]
         order = {p["code"]: i for i, p in enumerate(rows)}
         rows.sort(key=lambda p: 1 if (p["status"] == "reserved" or p["code"] in held) and p.get("twin") else 0)
         rows, al = core.Store.one_of_twins(rows)
@@ -381,6 +381,9 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                 self.send_header("Cache-Control", cache or "no-store")
                 for k, v in (extra or {}).items():
                     self.send_header(k, v)
+                for x in getattr(self, "_cookies", None) or ():
+                    self.send_header("Set-Cookie", x)
+                self._cookies = None
                 if getattr(self, "_cookie", None):
                     self.send_header("Set-Cookie", self._cookie)
                     self._cookie = None
@@ -508,6 +511,19 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                             if os.path.isfile(fp):
                                 return self._file(fp, "application/zip", "public, max-age=3600")
                         return self._send(404, {"error": "not found"})
+                    if path in ("/cashier", "/cashier/"):      # the sellers' page (desk.py): nothing in it until they sign in
+                        with open(os.path.join(SITE_DIR, "cashier.html"), "rb") as f:
+                            return self._send(200, f.read(), "text/html; charset=utf-8", "no-cache", {"X-Robots-Tag": "noindex, nofollow"})
+                    if path == "/cashier/paper":
+                        import desk
+                        if server.limited(self._ip(), "desk"):
+                            return self._send(429, {"error": "too many requests"})
+                        q = urllib.parse.parse_qs(u_q)
+                        with app.lock:
+                            me = desk.who(app.store, self.headers.get("Cookie"))
+                        ps = desk.paper(app, me, (q.get("n") or [""])[0])
+                        k = int((q.get("p") or ["0"])[0]) if (q.get("p") or ["0"])[0].isdigit() else 0
+                        return self._send(200, ps[min(k, len(ps) - 1)], "image/png", "no-store", {"X-Pages": str(len(ps))})
                     if path in ("/pos", "/pos/", "/pos/index.html"):
                         # the shop program's own screen: only for the computer it runs on
                         if self.client_address[0] not in ("127.0.0.1", "::1"):
@@ -725,6 +741,39 @@ document.getElementById('wa').onclick=openWA;
                 except Exception:
                     import traceback; traceback.print_exc()     # never hide an error: it goes to the server log
                     return self._send(500, {"error": "server error"})
+
+            def _cashier(self, app, what, data, ip, https):
+                """One request of the sellers' page: signing in, looking, or one press."""
+                import desk
+                if server.limited(ip, "desk"):
+                    return self._send(429, {"error": "ضغط كثير، انتظر شوي"})
+                ck = self.headers.get("Cookie")
+                sets = {}
+                try:
+                    if what == "login":
+                        if server.limited(ip, "desk_in"):
+                            return self._send(429, {"error": "محاولات كثيرة، انتظر 5 دقائق"})
+                        out, sets = desk.login(app, data, ck, ip, self.headers.get("User-Agent"))
+                    elif what == "poll":
+                        out, sets = desk.poll(app, ck)
+                    elif what == "logout":
+                        with app.lock:
+                            desk.logout(app.store, ck)
+                        out = {}
+                    else:
+                        with app.lock:
+                            me = desk.who(app.store, ck)
+                        if what == "act":
+                            out = desk.act(app, me["id"], str(data.get("m") or ""), data.get("d"), str(data.get("u") or ""))
+                        elif what == "look":
+                            with app.lock:
+                                out = desk.look(app.store, me, str(data.get("m") or ""), data.get("d") if isinstance(data.get("d"), dict) else {})
+                        else:
+                            return self._send(404, {"error": "not found"})
+                except desk.Out as e:
+                    return self._send(401, {"error": str(e)}, cache="no-store")
+                self._cookies = ["%s=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d%s" % (k, v, 400 * 86400 if k == "gm_desk" else desk.SESSION, https) for k, v in sets.items()]
+                return self._send(200, {"r": out}, cache="no-store")
 
             def do_POST(self):
                 path = urllib.parse.urlparse(self.path).path
@@ -1000,7 +1049,17 @@ document.getElementById('wa').onclick=openWA;
                                 res["interest"] = app.analytics.piece_interest([x["code"] for x in res["stock"]])
                             except Exception as e:
                                 print("interest:", e, flush=True)
+                        if data.get("z"):
+                            import gzip
+                            return self._send(200, gzip.compress(json.dumps(res, ensure_ascii=False).encode(), 5), "application/octet-stream")
                         return self._send(200, res)
+                    if path == "/api/pos/desk":       # «الأدراج» in the shop program: devices, approvals, moves (desk.py)
+                        if server.limited(ip, "desk"):
+                            return self._send(429, {"error": "too many requests"})
+                        import desk
+                        return self._send(200, desk.pos(app, data), cache="no-store")
+                    if path.startswith("/api/cashier/"):
+                        return self._cashier(app, path[13:], data, ip, https)
                     if path.startswith("/api/voice/"):   # the voice salesman: open / delegate / beat / close
                         v = getattr(app, "voice", None)
                         if not v:

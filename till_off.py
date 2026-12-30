@@ -30,7 +30,7 @@ import core
 AGAIN = {"login", "logout", "shift_open", "create_sale", "create_purchase", "set_prices"}
 # carried out here and not repeated on the main laptop: looking, printing, asking the site
 HERE = {"login", "logout", "sync_now", "backup_now", "assistant_ask", "assistant_reset", "invoice_share", "id_scan", "id_turn", "id_clear", "web_order_act",
-        "test_chat", "pw_reset_request", "list_printers", "print_invoice", "print_label", "sheet_print"}
+        "test_chat", "desk_do", "pw_reset_request", "list_printers", "print_invoice", "print_label", "sheet_print"}
 PRINTS = {"print_invoice", "sheet_print", "print_label"}
 USERS = {"create_user", "owner_update_user", "update_my_account", "pw_reset_finish"}      # the account's row travels, never a typed password
 NEEDS = "هذا يتسوى من اللابتوب الرئيسي"
@@ -43,9 +43,9 @@ NUMBERS = 1000                 # so many invoice barcodes are made ready ahead
 KEEP = {"shop", "shop_name", "links", "payments", "purchase", "reservation", "pound_weight", "min_scrap_margin", "min_making_gram", "single_branch",
         "multi_branch", "features_off", "restock", "closed_day", "web_holds", "policy", "credit_limit", "buy_price_range", "label_base", "public_url",
         "site_domains", "open_hours", "till_first", "till_alias", "devices", "piece_seq", "invoice_seq", "res_seq", "showcase", "ui_prefs",
-        "single_shop_v1", "tg_link_v1", "one_shop_home_v1", "demo_clean_v1", "demo_reset_n"}
+        "desks_on", "desk_seq", "desk_ep", "single_shop_v1", "tg_link_v1", "one_shop_home_v1", "demo_clean_v1", "demo_reset_n"}
 TABLES = {"branches", "users", "prices", "pieces", "invoices", "invoice_items", "exchanges", "trade_ins", "scrap_lots", "reservations", "customers",
-          "shifts", "stocktakes", "cards", "card_tx", "debts", "vouchers", "settings", "suppliers", "supplier_tx", "notifications"}
+          "shifts", "stocktakes", "cards", "card_tx", "debts", "vouchers", "desk_moves", "presses", "settings", "suppliers", "supplier_tx", "notifications"}
 
 
 # ================================================================ on the main laptop
@@ -139,6 +139,8 @@ def replay(hub, dev, q):
     import sync_client
     app, m, u = hub.app, str(q["m"]), str(q["u"])
     with hub.rl:
+        import desk
+        desk.before(app)                                  # what the sellers did on the site comes first: this press may be about it
         j = hub._j("SELECT r FROM j WHERE u=?", (u,))
         if j and j[0][0] is None and u in hub.doing:
             return {"st": "wait"}
@@ -217,7 +219,7 @@ def replay(hub, dev, q):
             hub._j("UPDATE j SET r=? WHERE u=?", (json.dumps({"ok": True, "data": {"number": no} if sold else None}), u))
             if sold:
                 x = s.one("SELECT total FROM invoices WHERE number=?", (no,))
-                after = core.features(s).get("shifts") is not False and s.one("SELECT 1 FROM shifts WHERE opened_at<=? AND closed_at IS NULL", (q["ts"],)) is None
+                after = core.features(s).get("shifts") is not False and s.one("SELECT 1 FROM shifts WHERE opened_at<=? AND closed_at IS NULL AND desk IS NULL", (q["ts"],)) is None
                 hub.late.append((m, float(x["total"]), after))
             return {"st": "done"}
 
@@ -319,11 +321,11 @@ def _purchase(hub, dev, api, s, q):
 def _shift(hub, dev, api, s, q):
     """One drawer, one shift: the shift opened there is the one open here, from the earlier of the two times."""
     import ops
-    sh = ops.current_shift(s, q["uid"]) or s.one("SELECT * FROM shifts WHERE opened_at>=? ORDER BY opened_at LIMIT 1", (q["ts"],))
+    sh = ops.current_shift(s, q["uid"]) or s.one("SELECT * FROM shifts WHERE opened_at>=? AND desk IS NULL ORDER BY opened_at LIMIT 1", (q["ts"],))
     if not sh:
         return getattr(api, q["m"])(*q["a"])
     if sh["opened_at"] > q["ts"]:
-        before = s.one("SELECT MAX(closed_at) c FROM shifts WHERE id<>?", (sh["id"],))["c"] or ""
+        before = s.one("SELECT MAX(closed_at) c FROM shifts WHERE desk IS NULL AND id<>?", (sh["id"],))["c"] or ""
         s.db.execute("UPDATE shifts SET opened_at=? WHERE id=?", (max(q["ts"], before), sh["id"]))
         s.db.commit()
     return {"ok": True}
@@ -376,11 +378,12 @@ class Copy(core.Store):
 
     def invoice_scan_code(self, number):
         number = str(number or "").strip().upper()
-        r = self.one("SELECT scan FROM off_scan WHERE number=?", (number,))
+        r = self.one("SELECT scan FROM invoices WHERE number=? AND scan IS NOT NULL", (number,)) or self.one("SELECT scan FROM off_scan WHERE number=?", (number,))
         return r["scan"] if r else number
 
     def parse_invoice_scan(self, payload):
-        r = self.one("SELECT number FROM off_scan WHERE scan=?", (str(payload or "").strip().upper(),))
+        p = str(payload or "").strip().upper()
+        r = self.one("SELECT number FROM invoices WHERE scan=?", (p,)) or self.one("SELECT number FROM off_scan WHERE scan=?", (p,))
         return (self.setting("till_alias", {}) or {}).get(r["number"], r["number"]) if r else None
 
 

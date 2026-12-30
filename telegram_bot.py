@@ -492,6 +492,26 @@ class Bot(threading.Thread):
                                       control._back([[{"text": "نعم، أطلق المتجر", "callback_data": "c:soy"}, {"text": "لا", "callback_data": "c:so"}]]))
                 t, k = control.site_view(app, {"c:soy": True, "c:so0": False}.get(text))
                 return self._edit(token, chat, mid, t, k)
+            if text.startswith("c:dk"):                              # the sellers' devices (desk.py)
+                import desk
+                note, by = "", ""
+                try:
+                    with app.lock:
+                        by = "تليجرام"
+                        if text in ("c:dkon", "c:dkoff"):
+                            if not self._is_owner(chat):
+                                raise desk.GoldError("تشغيل كاشير البائعين وإيقافه لصاحب المحل فقط.")
+                            desk.switch(app.store, text == "c:dkon", by)
+                        elif text == "c:dkgo":
+                            app.store.set_setting("desk_stop", None)
+                            note = "✅ انفتح البيع عند البائعين."
+                        elif text.startswith(("c:dk1:", "c:dk0:")):
+                            d = desk.decide(app.store, text[6:], text.startswith("c:dk1:"), by)
+                            note = ("✅ وافقت على جهاز %s (%s)." if text.startswith("c:dk1:") else "⛔ انوقف جهاز %s (%s).") % (d["who"] or "", d["name"])
+                except desk.GoldError as e:
+                    note = "⚠️ " + str(e)
+                t, k = control.desk_view(app, note)
+                return self._edit(token, chat, mid, t, k)
             if text == "c:ft" or text.startswith("c:f:"):
                 if text.startswith("c:f:"):
                     try:

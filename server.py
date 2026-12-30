@@ -11,6 +11,7 @@ import os
 import threading
 import time
 
+os.environ["GAMAL_SITE"] = "1"      # app.py, borrowed by desk.py, leaves this program's own calls out as they are
 import tech
 tech.boot()             # first of all: puts the smart technician's applied patches back on the files, or undoes one that crash-loops
 import core

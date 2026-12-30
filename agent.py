@@ -477,7 +477,7 @@ class SalesAgent:
     def _available(self):
         import core
         bid = core.online_branch(self.store)            # only the shop on show
-        return core.Store.one_of_twins([p for p in self.store.list_pieces(status="available")
+        return core.Store.one_of_twins([p for p in self.store.list_pieces(status="available", stock=True)
                                          if core.online_ok(self.store, p, bid)])[0]     # identical pieces: one
 
     def _match_kind(self, p, kind):

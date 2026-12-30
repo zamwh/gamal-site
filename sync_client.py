@@ -1,6 +1,7 @@
 """Branch side of the sync: the shop POS keeps selling with no internet; when the network is there it sends
 what happened (new pieces, sales, a new gold price) and takes back the shop-wide stock and price."""
 import base64
+import gzip
 import secrets
 import io
 import json
@@ -65,7 +66,7 @@ def _is_sent(c, r, sent=None):
 def _pending_sales(s, c):
     sent = set(c.get("sent_invoices", []))
     rows = s.q("""SELECT i.id, i.number, i.customer_name, i.customer_phone, i.adjust_amount, i.adjust_reason, i.deposit
-                  FROM invoices i WHERE i.kind='sale' AND COALESCE(i.status,'')!='void' ORDER BY i.created_at""")
+                  FROM invoices i WHERE i.kind='sale' AND i.desk IS NULL AND COALESCE(i.status,'')!='void' ORDER BY i.created_at""")
     return [r for r in rows if not _is_sent(c, r, sent)]
 
 
@@ -98,7 +99,7 @@ def _pending_voids(s, c):
     """Sales the server recorded that were cancelled here afterwards: the server cancels its copy too (the piece is back on sale)."""
     sent, done = set(c.get("sent_invoices", [])), set(c.get("sent_voids", []))
     trial = set(c.get("trial_invoices", []))
-    rows = s.q("SELECT id, number, void_reason FROM invoices WHERE kind='sale' AND status='void'")
+    rows = s.q("SELECT id, number, void_reason FROM invoices WHERE kind='sale' AND status='void' AND desk IS NULL")
     out = []
     for r in rows:
         if r["id"] in done or r["id"] in trial or not _is_sent(c, r, sent):
@@ -229,6 +230,11 @@ def _pull_photos(s, c, stock, limit=6, L=None):
 _ROUND = threading.Lock()        # one round at a time (the 30-second loop and "send now" never overlap)
 
 
+def lock_is_none(L):
+    import contextlib
+    return isinstance(L, contextlib.nullcontext)
+
+
 def run_once(s, timeout=25, lock=None, wait=None):
     """One round at a time: a second caller waits for the running round (up to `wait` seconds) and then runs its own."""
     if not _ROUND.acquire(timeout=-1 if wait is None else wait):
@@ -311,7 +317,8 @@ def _snapshot(s, c):
     except Exception:
         dues = []
     notices = list(s.setting("notice_outbox", []) or [])[:20]     # the stocktake and close-day reports for the owner's Telegram
-    return {"sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices(), "voids": _pending_voids(s, c)[:50], "dues": dues,
+    import desk
+    return {"desk": desk.round_body(s), "sales": sales, "pieces": pieces, "upd": upd, "pr": s.current_prices(), "voids": _pending_voids(s, c)[:50], "dues": dues,
             "notices": notices}
 
 
@@ -333,6 +340,7 @@ def _round(s, c, snap, timeout, L):
                                       **({"media": _media(s, p)} if (sigs0.get(p["code"]) if isinstance(sigs0.get(p["code"]), dict) else {}).get("ph") != _ph_sig(p) else {}))
                                  for p in upd]
     body["dues"] = snap.get("dues") or []
+    body["desk"], body["z"] = snap.get("desk"), 1            # z: the answer may come packed (a tenth of the size: the shop's line cuts long ones)
     if snap.get("notices"):
         body["notices"] = snap["notices"]
     tills = [t for f in TILLS for t in f(s)]
@@ -348,7 +356,8 @@ def _round(s, c, snap, timeout, L):
     try:
         req = urllib.request.Request(c["url"] + "/api/pos/sync", json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            res = json.loads(r.read())
+            raw = r.read()
+            res = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
     except Exception as e:                                      # offline: keep everything queued, try again later
         no = isinstance(e, urllib.error.HTTPError) and e.code in (400, 403)     # the server answered and refused this computer's key
         with L:
@@ -357,6 +366,17 @@ def _round(s, c, snap, timeout, L):
             c["last_error"] = f"{time.strftime('%H:%M')} — {str(e)[:120]}"; _save(s, c)
         return {"offline": True, "error": str(e)}
     with L:
+        more = False
+        if isinstance(res.get("desk"), dict):          # what the sellers did on the site comes before the stock: their pieces are sold here by their own invoices
+            import desk
+            try:
+                desk.apply(s, res["desk"], body.get("desk"), None if lock_is_none(L) else L)
+                more = bool(res["desk"].get("more"))
+            except Exception as e:
+                s.db.rollback()
+                more = True
+                print("desk:", repr(e), flush=True)
+        res["_more"] = more
         out = _apply(s, c, body, res, sales, pieces, upd, pr, snap.get("voids") or [])
         if "tills" in snap:
             c = _cfg(s)
@@ -390,6 +410,11 @@ def _pull_new_pieces(s, c, stock):
         if have:
             # trial mode: the website is the truth for stock; a piece sold here in a trial that never reached the site comes back
             trial = set(c.get("trial_invoices", []))
+            if (s.mode == "live" and have["status"] == "sold" and x.get("status") == "available" and not s.one("SELECT 1 FROM invoice_items WHERE piece_id=?", (have["id"],))
+                    and s.one("SELECT 1 FROM audit WHERE action='sold_elsewhere' AND entity_id=?", (have["id"],))):      # closed here by mistake (over 500 pieces, Dec 2026) or its sale on the site was undone
+                s.db.execute("UPDATE pieces SET status='available', updated_at=? WHERE id=?", (core.now(), have["id"]))
+                done.append(code)
+                continue
             live_sale = [r["id"] for r in s.q("""SELECT i.id FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                                                   WHERE ii.piece_id=? AND i.kind='sale' AND COALESCE(i.status,'')!='void'""", (have["id"],))]
             if (s.mode == "demo" and have["status"] in ("sold", "inactive", "transfer") and x.get("status") in ("available", "reserved")
@@ -516,7 +541,7 @@ def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
     known = set(c["sent_pieces"]) | {x["code"] for x in res.get("stock", [])}
     freed = {r["code"] for v in _pending_voids(s, c) for r in s.q("""SELECT p.code FROM invoice_items ii JOIN pieces p ON p.id=ii.piece_id
                                                                     WHERE ii.invoice_id=?""", (v["_id"],))}
-    for p in s.q("SELECT code FROM pieces WHERE status IN ('available','reserved')"):
+    for p in s.q("SELECT code FROM pieces WHERE status IN ('available','reserved')") if not res.get("_more") else ():     # more to come: the piece may be sold in a line not here yet
         if p["code"] in known and p["code"] not in live and p["code"] not in freed:
             core.mark_sold_elsewhere(s, p["code"])
     sp = res.get("prices") or {}
@@ -532,7 +557,7 @@ def _apply(s, c, body, res, sales, pieces, upd, pr, voids=()):
                                                      if isinstance(v, (list, tuple)) and len(v) == 2}})
     c["last_ok"] = time.strftime("%Y-%m-%d %H:%M"); c["last_error"] = None; c["refused"] = False
     _save(s, c)
-    return {"ok": True, "applied": len(res.get("applied", [])), "conflicts": res.get("conflicts", []), "pieces": res.get("pieces", [])}
+    return {"ok": True, "desk_more": bool(res.get("_more")), "applied": len(res.get("applied", [])), "conflicts": res.get("conflicts", []), "pieces": res.get("pieces", [])}
 
 
 

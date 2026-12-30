@@ -304,7 +304,8 @@ class Store:
                           ("outside", "INTEGER NOT NULL DEFAULT 0")],
         "invoices": [("pay_method", "TEXT"), ("trade_in", "REAL NOT NULL DEFAULT 0"), ("pay_currency", "TEXT"), ("pay_foreign", "REAL"),
                      ("outside", "REAL NOT NULL DEFAULT 0"),
-                     ("cash_in", "REAL"), ("cash_out", "REAL"), ("voided_at", "TEXT")],      # what really moved in the drawer (ops.drawer)
+                     ("cash_in", "REAL"), ("cash_out", "REAL"), ("voided_at", "TEXT"),
+                     ("desk", "TEXT"), ("scan", "TEXT")],      # what really moved in the drawer (ops.drawer)
     }
 
     def _migrate(self):
@@ -324,6 +325,8 @@ class Store:
         cards.ensure(self)
         import ledger
         ledger.ensure(self)
+        import desk
+        desk.ensure(self)
         if self.one("SELECT 1 FROM settings WHERE key='secret'") and self.setting("payments") is None:
             self._init_web_settings()
         lk = self.setting("links")                       # Dec 2026: the shop's WhatsApp channel (the invoice QR page shows it), once
@@ -515,13 +518,13 @@ class Store:
         """True when the password belongs to an active owner or manager (needed to close a shift)."""
         if past().get("late"):
             return True
-        for u in self.q("SELECT pw_hash,salt FROM users WHERE active=1 AND role IN ('owner','manager')"):
+        for u in self.q("SELECT pw_hash,salt FROM users WHERE active=1 AND role IN ('owner','manager'%s)" % (",'accountant'" if self.setting("desks_on") else "")):      # a drawer for each seller: the accountant closes too
             if hmac.compare_digest(u["pw_hash"], _hash_pw(password or "", u["salt"])):
                 return True
         return False
 
     def user(self, uid):
-        u = self.one("SELECT id,username,name,role,branch_id FROM users WHERE id=? AND active=1", (uid,))
+        u = self.one("SELECT id,username,name,role,branch_id FROM users WHERE id=? AND active IN (1,3)", (uid,))      # 3: on the site only, a seller of «الكاشير عبر الإنترنت» (desk.py), never a login here
         if not u:
             raise GoldError("المستخدم غير موجود")
         return u
@@ -919,7 +922,8 @@ class Store:
             keep.append(p)
         return keep, alias
 
-    def list_pieces(self, status=None, branch_id=None, search=""):
+    def list_pieces(self, status=None, branch_id=None, search="", stock=False):
+        """stock: everything still in the shop, however many (a list for the screen stops at 500)."""
         sql = ("SELECT p.*, b.name AS branch_name FROM pieces p JOIN branches b ON b.id=p.branch_id "
                "WHERE 1=1")
         args = []
@@ -932,7 +936,9 @@ class Store:
         if search:
             sql += " AND (p.code LIKE ? OR p.type LIKE ? OR p.notes LIKE ? OR p.title LIKE ? OR p.set_title LIKE ? OR p.set_code LIKE ?)"
             args += [f"%{search}%"] * 6
-        sql += " ORDER BY p.created_at DESC LIMIT 500"
+        if stock:
+            sql += " AND p.status IN ('available','reserved')"
+        sql += " ORDER BY p.created_at DESC" + ("" if stock else " LIMIT 500")
         rows = self.q(sql, args)
         has_price = self.current_prices() is not None
         for r in rows:
@@ -977,6 +983,9 @@ class Store:
     def invoice_scan_code(self, number):
         """What the invoice's barcode holds: its number and 6 secret digits only the shop can make, so a typed or
         made-up number can't stand in for the customer's original invoice at an exchange."""
+        r = self.one("SELECT scan FROM invoices WHERE number=? AND scan IS NOT NULL", (str(number or "").strip().upper(),))
+        if r:                                      # made at a seller's device: the site's code is on its paper
+            return r["scan"]
         return self.scan_of(self.setting("secret"), str(number or "").strip().upper())
 
     @staticmethod
@@ -1166,6 +1175,7 @@ class Store:
                          None, None, ts))
         if pay_method:
             self.db.execute("UPDATE invoices SET pay_method=? WHERE id=?", (str(pay_method)[:20], inv_id))
+        self._desk(inv_id, number)
         outside = sum(pr["total"] for p, _, pr in lines if p.get("category") == "outside")
         if outside:                                   # the other shop's money: kept apart from this shop's figures
             self.db.execute("UPDATE invoices SET outside=? WHERE id=?", (outside, inv_id))
@@ -1233,6 +1243,11 @@ class Store:
             if sold:
                 self._drop_rivals(sold["id"], "sold")
         return self.invoice(number)
+
+    def _desk(self, inv_id, number):
+        """Made by a seller at his own drawer (desk.py): the invoice keeps the drawer, and the barcode printed on its paper."""
+        if past().get("desk"):
+            self.db.execute("UPDATE invoices SET desk=?, scan=? WHERE id=?", (past()["desk"], past().get("scan") or self.scan_of(self.setting("secret"), number), inv_id))
 
     def exchange_from_invoice(self, scan):
         """The original invoice's barcode scanned for an exchange: its pieces that can still come back (sold on it, not since
@@ -1349,6 +1364,7 @@ class Store:
         self.db.execute("""INSERT INTO invoices (id, number, kind, branch_id, user_id, customer_name, customer_phone, customer_id_note, subtotal, adjust_amount, adjust_reason, deposit, total, signature, status, void_reason, voided_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (inv_id, number, "purchase", branch_id, uid, customer_name, customer_phone,
                          customer_id_note, subtotal, 0, None, 0, subtotal, sig, "ok", None, None, ts))
+        self._desk(inv_id, number)
         for it, k, w, base, gp, line in rows:
             as_scrap = bool(it.get("as_scrap", True))
             self.db.execute("""INSERT INTO invoice_items (id, invoice_id, piece_id, description, karat, weight,

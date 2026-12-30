@@ -22,6 +22,9 @@ def ensure(s):
     if "due" not in [r[1] for r in s.db.execute("PRAGMA table_info(debts)").fetchall()]:
         s.db.execute("ALTER TABLE debts ADD COLUMN due TEXT")          # the last day to pay this debt (reminders go out on it)
         s.db.commit()
+    if "desk" not in [r[1] for r in s.db.execute("PRAGMA table_info(debts)").fetchall()]:
+        s.db.execute("ALTER TABLE debts ADD COLUMN desk TEXT")         # paid into a seller's own drawer (desk.py): that shift's id
+        s.db.commit()
     for t in ("debts", "vouchers"):                                    # how it was paid: cash goes into the drawer, a transfer does not
         if "method" not in [r[1] for r in s.db.execute(f"PRAGMA table_info({t})").fetchall()]:
             s.db.execute(f"ALTER TABLE {t} ADD COLUMN method TEXT")
@@ -108,12 +111,12 @@ def receive(s, uid, phone, amount, note="", method="cash"):
         raise GoldError("المبلغ غير صحيح")
     if amt <= 0:
         raise GoldError("اكتب مبلغ السداد")
-    if amt > have + 0.005:
+    if amt > have + 0.005 and not (core.past().get("late") and core.past().get("desk")):      # a seller already took it (desk.py): written as it happened
         raise GoldError(f"المبلغ أكبر من الدين الحالي ({have:,.0f} ر.ي)")
     method = "transfer" if method == "transfer" else "cash"
     c = s.one("SELECT name FROM customers WHERE phone=?", (ph,)) or {}
-    s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,note,user_id,method) VALUES (?,?,?,?,?,?,?,?)",
-                 (ph, c.get("name") or "", now(), "payment", -amt, (note or "سداد")[:200], uid, method))
+    s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,note,user_id,method,desk) VALUES (?,?,?,?,?,?,?,?,?)",
+                 (ph, c.get("name") or "", now(), "payment", -amt, (note or "سداد")[:200], uid, method, core.past().get("desk")))
     num = _voucher(s, uid, "receipt", ph, c.get("name") or "", amt, None, note or "سداد من الدين")
     s.db.execute("UPDATE debts SET voucher=? WHERE id=(SELECT MAX(id) FROM debts)", (num,))
     s.db.execute("UPDATE vouchers SET method=? WHERE number=?", (method, num))

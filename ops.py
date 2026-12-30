@@ -424,9 +424,15 @@ def _branch(s, uid):
 
 
 def current_shift(s, uid):
-    """Dec 2026: one shift per branch (the shop's drawer), whoever opened it."""
+    """Dec 2026: one shift per branch (the shop's drawer), whoever opened it. A seller's own drawer (desk.py) only while his press is carried out."""
+    import core
+    if core.past().get("desk"):
+        sh = s.one("SELECT * FROM shifts WHERE id=?", (core.past()["desk"],))
+        if sh:
+            sh.update(shift_numbers(s, sh))
+        return sh
     br = _branch(s, uid)
-    sh = s.one("SELECT * FROM shifts WHERE closed_at IS NULL AND (branch_id=? OR branch_id IS NULL) ORDER BY opened_at DESC LIMIT 1", (br,))
+    sh = s.one("SELECT * FROM shifts WHERE closed_at IS NULL AND desk IS NULL AND (branch_id=? OR branch_id IS NULL) ORDER BY opened_at DESC LIMIT 1", (br,))
     if sh:
         if not sh.get("branch_id"):
             sh["branch_id"] = br
@@ -442,7 +448,7 @@ def till_lock(s, uid):
     the count and the drawer count. Only when the shop has the shifts feature on."""
     try:
         import core
-        if core.features(s).get("shifts") is False or core.past().get("late"):      # sold earlier, with the shift open then
+        if core.features(s).get("shifts") is False or core.past().get("late") or core.past().get("desk"):      # sold earlier, with the shift open then
             return ""
     except Exception:
         pass
@@ -464,13 +470,28 @@ def till_gate(s, uid):
         raise GoldError(why)
 
 
+def _whose(sh):
+    """Which invoices belong to this drawer: a seller's own (desk.py), the shop's one drawer whoever sold, or an old shift that kept no branch."""
+    if sh.get("desk"):
+        return "desk=?", sh["id"]
+    return ("branch_id=? AND desk IS NULL", sh["branch_id"]) if sh.get("branch_id") else ("user_id=? AND desk IS NULL", sh["user_id"])
+
+
+def bosses(s):
+    """Who counts and closes the day: with a drawer for each seller the accountant does it too (owner, 30 Dec 2026)."""
+    return ("owner", "manager") + (("accountant",) if s.setting("desks_on") else ())
+
+
 def drawer(s, sh):
     """Every riyal that went in or out of the drawer in a shift, by kind (Dec 2026). In: the opening cash, cash sales, the cash part
     of the others (paid now on credit, cash and transfer, the rest after a card), debts paid in cash, cards sold or charged for
     cash. Out: gold bought, as far as it was paid from the drawer, and the cash of a sale voided after its own shift had closed.
     The suppliers are the owner's own account: never here."""
     a, b = sh["opened_at"], sh.get("closed_at") or "9999"
-    who, arg = ("branch_id=?", sh["branch_id"]) if sh.get("branch_id") else ("user_id=?", sh["user_id"])
+    mine = bool(sh.get("desk"))                           # a seller's own drawer: what he did, and nothing else (desk.py)
+    who, arg = _whose(sh)
+    # voided later: out of this drawer. A seller's sale voided while his drawer is open simply leaves his sales; afterwards the shop's drawer pays it back
+    old = "desk=? AND 0" if mine else who.replace("desk IS NULL", "(desk IS NULL AND created_at<? OR EXISTS (SELECT 1 FROM shifts x WHERE x.id=invoices.desk AND x.closed_at<=voided_at))")
     from core import OWN_TOTAL
     # gold from another shop: its part of the money goes on to that shop, so it is not counted in
     cash = f"""(CASE WHEN cash_in IS NOT NULL THEN CASE WHEN cash_in>0 THEN MAX(0, cash_in-COALESCE(outside,0)) ELSE cash_in END
@@ -482,10 +503,12 @@ def drawer(s, sh):
     d = {"opening": float(sh["opening_cash"] or 0),
          "sales": one(f"SELECT SUM({cash}) v FROM invoices WHERE kind='sale' AND status='ok' AND (pay_method IS NULL OR pay_method='cash') AND {in_}", arg, a, b),
          "part": one(f"SELECT SUM({cash}) v FROM invoices WHERE kind='sale' AND status='ok' AND pay_method<>'cash' AND {in_}", arg, a, b),
-         "debts": one("SELECT -SUM(amount) v FROM debts WHERE kind='payment' AND COALESCE(method,'cash')='cash' AND ts>=? AND ts<=?", a, b),
-         "cards": one("SELECT SUM(amount) v FROM card_tx WHERE kind IN ('issue','topup') AND method='cash' AND ts>=? AND ts<=?", a, b),
+         "debts": one("SELECT -SUM(amount) v FROM debts WHERE kind='payment' AND COALESCE(method,'cash')='cash' AND ts>=? AND ts<=? AND " + ("desk=?" if mine else "desk IS NULL"), a, b, *([arg] if mine else [])),
+         "cards": 0.0 if mine else one("SELECT SUM(amount) v FROM card_tx WHERE kind IN ('issue','topup') AND method='cash' AND ts>=? AND ts<=?", a, b),
          "buys": -one(f"SELECT SUM(COALESCE(cash_out,total)) v FROM invoices WHERE kind='purchase' AND status='ok' AND {in_}", arg, a, b),
-         "voids": -one(f"SELECT SUM({cash}) v FROM invoices WHERE kind='sale' AND status='void' AND created_at<? AND voided_at>=? AND voided_at<=? AND {who}", a, a, b, arg)}
+         "voids": -one(f"SELECT SUM({cash}) v FROM invoices WHERE kind='sale' AND status='void' AND voided_at>=? AND voided_at<=? AND {old}", a, b, arg, *([] if mine else [a]))}
+    if mine:                                              # handed over from another drawer or from the owner, and the other way
+        d["moves"] = one("SELECT SUM(CASE WHEN dst=? THEN amount ELSE -amount END) v FROM desk_moves WHERE state='ok' AND (dst=? OR src=?)", arg, arg, arg)
     d["expected"] = round(sum(d.values()), 2)
     d["buys_other"] = one(f"SELECT SUM(total-cash_out) v FROM invoices WHERE kind='purchase' AND status='ok' AND cash_out IS NOT NULL AND {in_}", arg, a, b)
     d["foreign"] = s.q(f"""SELECT pay_currency cur, SUM(pay_foreign) amount FROM invoices WHERE kind='sale' AND status='ok' AND pay_currency IN ('SAR','USD')
@@ -495,10 +518,7 @@ def drawer(s, sh):
 
 def shift_numbers(s, sh):
     end = sh.get("closed_at") or "9999"
-    if sh.get("branch_id"):                               # the branch's drawer: every employee's sales in the shift
-        who, arg = "branch_id=?", sh["branch_id"]
-    else:                                                 # an old shift that kept no branch
-        who, arg = "user_id=?", sh["user_id"]
+    who, arg = _whose(sh)
     # gold from another shop: its money went to that shop, so it is neither this shop's sale nor in the drawer
     sales = s.one("""SELECT %s n, COALESCE(SUM(%s),0) amount,
                             COALESCE(SUM(CASE WHEN pay_method IS NULL OR pay_method='cash' THEN %s ELSE 0 END),0) cash,
@@ -587,7 +607,7 @@ def shifts(s, limit=60):
 
 # ---------------- stocktake
 def stocktake_start(s, uid, branch_id=None):
-    s.require(uid, "owner", "manager")
+    s.require(uid, *bosses(s))
     if s.one("SELECT 1 FROM stocktakes WHERE status='open' AND COALESCE(branch_id,'')=?", (branch_id or "",)):
         raise GoldError("فيه جرد مفتوح")
     tid = new_id()
@@ -734,7 +754,7 @@ def stocktake_scan(s, uid, tid, code):
 
 
 def stocktake_close(s, uid, tid):
-    s.require(uid, "owner", "manager")
+    s.require(uid, *bosses(s))
     t = stocktake_get(s, tid)
     if t["status"] != "open":
         raise GoldError("الجرد مغلق")
@@ -798,7 +818,7 @@ def day_status(s, uid):
     sh = current_shift(s, uid)
     done = None
     if not sh:
-        done = s.one("SELECT closed_at, counted_cash, expected_cash FROM shifts WHERE closed_at IS NOT NULL AND substr(opened_at,1,10)=? ORDER BY closed_at DESC LIMIT 1", (day,))
+        done = s.one("SELECT closed_at, counted_cash, expected_cash FROM shifts WHERE closed_at IS NOT NULL AND desk IS NULL AND substr(opened_at,1,10)=? ORDER BY closed_at DESC LIMIT 1", (day,))
     import reports
     f = reports.figures(s, day, day)
     n = None
@@ -812,12 +832,12 @@ def day_status(s, uid):
             "shift": bool(sh), "drawer": sh["drawer"] if sh else None, "expected_cash": sh["expected_now"] if sh else None, "outside": sh["outside"] if sh else 0,
             "drawer_diff": round(float(done["counted_cash"] or 0) - float(done["expected_cash"] or 0)) if done else None,
             "sales_n": f["invoices"], "sales_amount": f["amount"], "grams": f["grams"], "buys_n": f["scrap_bought"]["invoices"],
-            "closed": _day_closed(s, day, since)}
+            "closed": _day_closed(s, day, since), "desks": __import__("desk").day_left(s)}
 
 
 def close_day(s, uid):
     """The end of the day in one report: sales, grams, stocktake, cash drawer, and a backup of the shop's data."""
-    s.require(uid, "owner", "manager")
+    s.require(uid, *bosses(s))
     day, since = closing_day(s)
     if _day_closed(s, day, since):
         raise GoldError("هذا اليوم انقفل من قبل")
@@ -829,13 +849,15 @@ def close_day(s, uid):
         raise GoldError("لازم تسوي جرد اليوم وتنهيه قبل إقفال اليوم")
     if current_shift(s, uid):
         raise GoldError("لازم تعدّ الدرج وتقفل الوردية بكلمة سر المدير قبل إقفال اليوم")
+    import desk
+    desk.day_check(s)
     sales = s.one(f"""SELECT {OWN_N} n, COALESCE(SUM({OWN_TOTAL}),0) amount, COALESCE(SUM(outside),0) outside FROM invoices
                      WHERE kind='sale' AND status='ok' AND created_at>=? AND created_at<?""", (day, nxt))
     grams = s.one(f"""SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                      WHERE i.kind='sale' AND i.status='ok' AND {OWN_ITEM} AND i.created_at>=? AND i.created_at<?""", (day, nxt))
     st = s.one("SELECT status, result FROM stocktakes WHERE started_at>=? AND status='closed' ORDER BY closed_at DESC LIMIT 1", (since,))
     res = json.loads(st["result"]) if st and st["result"] else None
-    sh = s.one("SELECT * FROM shifts WHERE closed_at>=? AND opened_at<? ORDER BY closed_at DESC LIMIT 1", (day, nxt))
+    sh = s.one("SELECT * FROM shifts WHERE desk IS NULL AND closed_at>=? AND opened_at<? ORDER BY closed_at DESC LIMIT 1", (day, nxt))
     lines = [f"المبيعات: {sales['n']} فاتورة · {sales['amount']:,.0f} ر.ي · {grams['g']:.2f} جم"]
     if sales["outside"]:
         lines.append(f"انسحب لمحل آخر: {sales['outside']:,.0f} ر.ي (ذهب من محل آخر، مخصوم من الدرج ومو من مبيعات المحل)")
@@ -846,10 +868,11 @@ def close_day(s, uid):
         lines.append("الجرد: ما انعمل اليوم ⚠️")
     if sh:
         diff = float(sh["counted_cash"] or 0) - float(sh["expected_cash"] or 0)
-        lines.append(f"الدرج: المتوقع {float(sh['expected_cash'] or 0):,.0f} · المعدود {float(sh['counted_cash'] or 0):,.0f} · "
+        lines.append(f"{'درج اللابتوب' if s.setting('desks_on') else 'الدرج'}: المتوقع {float(sh['expected_cash'] or 0):,.0f} · المعدود {float(sh['counted_cash'] or 0):,.0f} · "
                      + ("مطابق ✅" if abs(diff) < 1 else f"{'زيادة' if diff > 0 else 'عجز ⚠️'} {abs(diff):,.0f}"))
     else:
-        lines.append("الدرج: ما انعدّ اليوم")
+        lines.append("الدرج: ما انعدّ اليوم" if not s.setting("desks_on") else "درج اللابتوب: ما انفتح اليوم")
+    lines += desk.day_lines(s, day)
     ok = True
     try:
         s.backup()

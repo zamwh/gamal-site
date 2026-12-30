@@ -349,7 +349,7 @@ def sync(store, data):
                        "description": p.get("description") or "", "own_title": p.get("title") or "",
                        "set_code": p.get("set_code") or "", "set_title": p.get("set_title") or "", "set_slot": p.get("set_slot") or "",
                        "twin": p.get("twin") or ""}}
-             for p in store.list_pieces() if p["status"] in ("available", "reserved")]
+             for p in store.list_pieces(stock=True)]
     notices_ok = False
     if data.get("notices"):                  # the branch's stocktake and close-day reports: to the owner's Telegram, once each
         seen = list(store.setting("notice_seen", []) or [])
@@ -367,7 +367,11 @@ def sync(store, data):
         store.db.commit()
         notices_ok = True
     cur = store.current_prices() or {}
-    return {"ok": True, "notices_ok": notices_ok, "demo_reset": int(store.setting("demo_reset_n", 0) or 0), "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "web_orders": _web_orders(store), "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
+    sellers = None
+    if isinstance(data.get("desk"), dict):     # the sellers' devices (desk.py): what they did goes to the shop's book
+        import desk
+        sellers = desk.round_(store, data["desk"])
+    return {"ok": True, "desk": sellers, "notices_ok": notices_ok, "demo_reset": int(store.setting("demo_reset_n", 0) or 0), "voids_done": voids_done, "branch_id": branch_id, "features_off": store.setting("features_off", []) or [], "holds": held, "web_orders": _web_orders(store), "media": media_out, "applied": applied, "conflicts": conflicts, "pieces": pieces_in, "stock": stock,
             "prices": {k: cur.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy", "pound_sell", "pound_buy", "created_at")}}
 
 

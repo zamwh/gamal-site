@@ -168,7 +168,7 @@ TOOLS = [
     {"type": "function", "function": {"name": "set_theme", "description": "تغيير شكل البرنامج: dark = الوضع الليلي، light = النهاري.",
      "parameters": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["dark", "light"]}}, "required": ["mode"]}}},
     {"type": "function", "function": {"name": "open_screen", "description": "فتح شاشة في البرنامج.",
-     "parameters": {"type": "object", "properties": {"screen": {"type": "string", "enum": ["sale", "pieces", "buy", "cust", "inv", "res", "shifts", "dash", "count", "day", "prices",
+     "parameters": {"type": "object", "properties": {"screen": {"type": "string", "enum": ["sale", "pieces", "buy", "cust", "inv", "res", "shifts", "desks", "dash", "count", "day", "prices",
                                                                                           "settings_invoice", "settings_devices", "settings_users", "settings_backup", "settings_shop", "settings_look", "settings_link", "settings_alerts", "cards", "sup"]}},
                     "required": ["screen"]}}},
     {"type": "function", "function": {"name": "send_invoice_whatsapp", "description": "يفتح واتساب العميل برسالة الشكر ورابط فاتورته (بعد تأكيد).",

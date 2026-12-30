@@ -179,8 +179,28 @@ def features_view(app):
     rows.append([{"text": "🎙️ الصوت للزبائن", "callback_data": "c:vo"}])
     with app.lock:
         rows.insert(0, [{"text": "🌐 المتجر للعملاء: " + ("مفتوح" if core.site_open(app.store) else "مخفي"), "callback_data": "c:so"}])
+        rows.insert(1, [{"text": "🧾 كاشير البائعين من المتصفح: " + ("شغال" if app.store.setting("desks_on") else "موقوف"), "callback_data": "c:dk"}])
     return ("🧩 الميزات: اضغط على أي ميزة تشغّلها أو توقفها. الموقوفة تختفي من برنامج المحل خلال دقيقة، وبياناتها تبقى محفوظة.",
             _back(rows))
+
+
+def desk_view(app, note=""):
+    """The sellers' devices and the switch (desk.py)."""
+    import core
+    import desk
+    with app.lock:
+        x = desk.live(app.store)
+    rows = [[{"text": "✅ %s · %s · %s" % (w["who"] or "", w["name"], w["code"]), "callback_data": "c:dk1:" + w["id"]}, {"text": "❌ ارفض", "callback_data": "c:dk0:" + w["id"]}] for w in x["wait"]]
+    rows += [[{"text": "⛔ وقّف جهاز %s (%s)" % (v["who"] or "—", v["name"]), "callback_data": "c:dk0:" + v["id"]}] for v in x["devs"][:12]]
+    if x["on"] and x["stop"]:
+        rows.append([{"text": "▶️ افتح البيع للبائعين", "callback_data": "c:dkgo"}])
+    rows.append([{"text": "⛔ أوقف كاشير المتصفح", "callback_data": "c:dkoff"}] if x["on"] else [{"text": "✅ شغّل كاشير المتصفح", "callback_data": "c:dkon"}])
+    t = "🧾 كاشير البائعين: %s\n" % ("شغال" if x["on"] else "موقوف")
+    t += "العنوان للبائعين: %s/cashier\nالدخول باسم المستخدم وكلمة السر من «المستخدمين» في برنامج المحل.\n" % core.SITE_DEFAULT
+    if x["on"]:
+        t += "\nالبائعين: %s\nأجهزة تنتظر موافقتك: %d · أجهزة موافق عليها: %d" % ("، ".join(u["name"] for u in x["users"]) or "ما فيه", len(x["wait"]), len(x["devs"]))
+        t += "\n⏸️ البيع موقوف عند البائعين بسبب الجرد." if x["stop"] else ""
+    return (note + "\n\n" if note else "") + t, _back(rows)
 
 
 def site_view(app, flip=None):
