@@ -67,7 +67,7 @@ function LenovoSound($mt) {
 }
 function InstallSound($s) {
   $exe = Join-Path $work $s.Name
-  if ((Get-PSDrive $dir.Substring(0, 1)).Free -lt 2GB) { Log "not enough room"; return "room" }
+  if ((Get-PSDrive $dir.Substring(0, 1)).Free -lt 3GB) { Log "not enough room"; return "room" }
   if (!(Fetch $s.Url $exe $s.Size)) { return "net" }
   if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $s.Sha) { Log "the driver's fingerprint is wrong: thrown away"; Remove-Item $exe -Force; return "net" }
   $sg = Get-AuthenticodeSignature $exe
@@ -113,8 +113,8 @@ Log "---- $($cs.Manufacturer) $($pr.Name) $($pr.Version) ; Windows $([Environmen
 foreach ($v in "AudioEndpointBuilder", "Audiosrv") { Set-Service $v -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service $v -ErrorAction SilentlyContinue }
 foreach ($d in Devices | Where-Object { $_.Class -in "MEDIA", "AudioEndpoint" -and [int]$_.ConfigManagerErrorCode -eq 22 }) { Log "switched on again: $($d.FriendlyName)"; $d | Enable-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue }
 Start-Sleep 2
-$had = Mics; $bad = Broken
-Log "working microphones: $had ; sound services: $((Get-Service Audiosrv -ErrorAction SilentlyContinue).Status) ; without a driver: $($bad.Count) $(($bad | ForEach-Object { "[" + $_.ConfigManagerErrorCode + " " + $_.FriendlyName + " " + @($_.HardwareID)[0] + "]" }) -join ' ')"
+$had = Mics; $bad = @(Broken)
+Log "working microphones: $had ; sound services: $((Get-Service Audiosrv -ErrorAction SilentlyContinue).Status) ; without a driver: $($bad.Count) $(($bad | ForEach-Object { "[" + [int]$_.ConfigManagerErrorCode + " " + $_.FriendlyName + " " + @($_.HardwareID)[0] + "]" }) -join ' ')"
 if ($had -and !$bad.Count -and !$Force) { if (!$Quiet) { Done "الميكروفون شغّال على ويندوز، وما فيه جهاز ناقصه تعريف.`n`nإذا البرنامج ما يسمعك: الإعدادات، الخصوصية، الميكروفون، وشغّل السماح لتطبيقات سطح المكتب." }; Log "nothing to do"; return }
 $res = ""
 $mt = if ($Model) { $Model } elseif ($cs.Manufacturer -match "Lenovo") { "$($pr.Name)".Trim() } else { "" }
@@ -124,10 +124,10 @@ if ((!$had -or $Force) -and $mt.Length -ge 4) {
   $res = if ($s) { InstallSound $s } else { "none" }
   Log "Lenovo's sound driver: $res"
 }
-$ms = FromMicrosoft (Broken)
+$ms = FromMicrosoft @(Broken)
 Start-Sleep 5
 $now = Mics
-Log "working microphones now: $now ; still without a driver: $((Broken).Count)"
+Log "working microphones now: $now ; still without a driver: $(@(Broken).Count)"
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($now -and !$had) { Done "رجع الميكروفون. أعد تشغيل الجهاز مرة عشان يثبت التعريف." }
 elseif ($res -eq "ok" -or $ms) { Done "انركّبت التعريفات. أعد تشغيل الجهاز، وبعدها جرّب الميكروفون." }
