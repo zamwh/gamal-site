@@ -1131,6 +1131,56 @@ class Api:
         self._print_log("label %s x%s on %r via %s -> %s in %.1fs" % (code, copies, o.get("pr") or "default", how or "-", res, _t.time() - t0))
         return {"ok": True, "data": res}
 
+    def label_png_tray(self, kind, no=1, opts=None):
+        """A tray's label as the printer will get it."""
+        def f():
+            import base64, io, label_print, tally
+            self._need_login()
+            o, b = opts or {}, io.BytesIO()
+            try:
+                lab = tally.tray_label(self._s, str(kind), int(no or 1))
+            except ValueError as e:
+                raise GoldError(str(e))
+            label_print.render_tail(lab, 203, float(o.get("dx") or 0), 0, bool(o.get("r"))).convert("L").save(b, "PNG")
+            return "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()
+        return self._run(f)
+
+    def print_trays(self, kind, a, b, opts=None):
+        """The labels of trays a to b of one kind, each once. The data is how many came out, or a reason as print_label gives."""
+        import tally
+
+        def f():
+            self._s.require(self._need_login(), "owner", "manager", "accountant")
+            try:
+                return [tally.tray_label(self._s, str(kind), n) for n in range(int(a), int(b) + 1)]
+            except (TypeError, ValueError) as e:
+                raise GoldError(str(e) if "الطبق" in str(e) else "اكتب رقم الطبق")
+        r = self._run(f)
+        if not r.get("ok"):
+            return r
+        if not r["data"]:
+            return {"ok": False, "error": "اكتب رقم الطبق"}
+        if sys.platform != "win32":
+            return {"ok": True, "data": "not_windows"}
+        if not self._gate():
+            return {"ok": True, "data": "busy"}
+        o, n, res = opts or {}, 0, ""
+        try:
+            import label_print
+            for lab in r["data"]:
+                label_print.print_tail(lab, str(o.get("pr") or "").strip(), 1, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")), str(o.get("kind") or "auto"),
+                                       int(o.get("dpi") or 0), float(o.get("ink") or 0))
+                n += 1
+        except OSError as e:
+            res = str(e) if str(e) in ("no_printer", "printer_unavailable") else "error"
+        except Exception as e:
+            res = "error"
+            self._print_log("trays %s: %r" % (kind, e))
+        finally:
+            Api._print_gate.release()
+        self._print_log("trays %s %s-%s on %r -> %s printed %s" % (kind, a, b, o.get("pr") or "default", n, res))
+        return {"ok": True, "data": n if n else res or "error"}
+
     def _print_log(self, line):
         """print.log beside the shop data: one line per label job, so a problem can be read instead of guessed."""
         try:

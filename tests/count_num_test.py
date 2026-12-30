@@ -52,7 +52,7 @@ bad = tally.clean([{"id": "zz", "k": "خواتم", "n": 1}, E("خواتم", -1),
 # ---- a sale changes what is expected, by itself
 api.login("owner", "123456"); assert api.create_sale({"items": [{"code": setp(five[0])["حزام"]}, {"code": R[0]}, {"code": setp(two[0])["سلسلة"]}], "customer_name": "عميل", "pay_method": "cash"})["ok"]
 c = cmp([E("خواتم", 99)] + allsets[1:-1] + [E("أطقم", 4), E("حلق", 21)]); check("10 a belt, a ring and a chain sold: the set is of four, the lone earring is with the earrings", all(r["ok"] for r in c.values()), c)
-check("11 the choice is the owner's, and cleaned", api.save_count_how({"خواتم": {"num": True, "tray": 42}, "حلق": {"num": True, "tray": 9999}, "أطقم": {"num": True, "tray": 7}, "x": {"num": True}})["data"] == {"خواتم": {"num": True, "tray": 42}, "حلق": {"num": True, "tray": 0}, "أطقم": {"num": True, "tray": 0}})
+check("11 the choice is the owner's, and cleaned", api.save_count_how({"خواتم": {"num": True, "tray": 42}, "حلق": {"num": True, "tray": 9999}, "أطقم": {"num": True, "tray": 7}, "x": {"num": True}})["data"] == {"خواتم": {"num": True, "tray": 42, "n": 0}, "حلق": {"num": True, "tray": 0, "n": 0}, "أطقم": {"num": True, "tray": 0, "n": 0}})
 SHOT = os.environ.get("SHOTS")
 async def shot(g, n, full=False):
     if SHOT: await g.screenshot(path=SHOT + "/" + n + ".png", full_page=full)

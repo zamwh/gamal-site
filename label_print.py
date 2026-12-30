@@ -93,6 +93,30 @@ EAR_CUT_L = TAIL["tail"] + TAIL["face"] + TAIL["fold"] / 2 - 8.0
 EAR_CUT_R = TAIL["tail"] + TAIL["face"] + TAIL["fold"] / 2 + 8.0
 
 
+def _tray(label, k):
+    """A tray's label: the QR on one face; its kind, its number large, how many it holds on the other."""
+    W, H = int(round(TAIL["w"] * k)), int(round(TAIL["h"] * k))
+    can, m = Image.new("L", (W, H), 255), _qr_matrix(label["link"])
+    d, n = ImageDraw.Draw(can), len(m)
+    mod = max(1, int(min(10.6 * k, H - 2 * k) // n))
+    qx, qy = int(round(TAIL["tail"] * k + (TAIL["face"] * k - n * mod) / 2)), (H - n * mod) // 2
+    for r, row in enumerate(m):
+        for c, v in enumerate(row):
+            if v:
+                d.rectangle([qx + c * mod, qy + r * mod, qx + (c + 1) * mod - 1, qy + (r + 1) * mod - 1], fill=0)
+    fx, fw = (TAIL["tail"] + TAIL["face"] + TAIL["fold"]) * k, TAIL["face"] * k
+    ims = []
+    for t, mm in (("طبق " + label["kind"], 2.6), (str(label["tray"]), 4.6), ("يشيل %d" % label["cap"], 2.1)):
+        im = _line(t, "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", int(round(mm * k)))
+        ims.append(im.crop(Image.eval(im, lambda v: 255 - v).getbbox()))
+    top, bot = 1.4 * k, H - 1.4 * k
+    gap, y = (bot - top - sum(i.height for i in ims)) / 2, top
+    for im in ims:
+        can.paste(im, (int(round(fx + (fw - im.width) / 2)), int(round(y))))
+        y += im.height + gap
+    return can
+
+
 def ear_cut(label):
     """Where an earring's label is cut, both sides of the fold. With the word beside the QR a little more is kept (31 Dec 2026)."""
     d = 2.8 if label.get("origin") else 0
@@ -127,6 +151,8 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
     The shop's name is left off an earring unless earring_name is on.
     style: the regular label's design (classic / hero / badge / rules); earrings always keep their own layout."""
     k = dpi / 25.4
+    if label.get("tray"):
+        return _finish(_tray(label, k), k, flip, dx, dy)
     if style in LABEL_STYLES and style != "classic" and not is_earring(label):
         return _finish(_styled(label, dpi, style), k, flip, dx, dy)
     W, H = int(round(TAIL["w"] * k)), int(round(TAIL["h"] * k))

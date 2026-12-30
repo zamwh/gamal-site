@@ -943,9 +943,14 @@ def count_state(s, c, name):
     import tally
     if time.time() - c.get("seen", 0) > COUNT_TTL:
         return None
-    turned = {e["k"] for e in tally.alive(_tal(s, c["id"])) if e.get("scan")}
+    live_ = tally.alive(_tal(s, c["id"]))
+    turned = {e["k"] for e in live_ if e.get("scan")}
+    tr = {}
+    for e in live_:
+        if e.get("t"):
+            tr.setdefault(e["k"], {})[str(e["t"])] = [e["n"], e["who"]]
     n = lambda q, *a: s.one("SELECT COUNT(*) n FROM desk_cnt WHERE cid=?" + q, (c["id"],) + a)["n"]
-    return {"id": c["id"], "how": {k: v.get("tray") or 0 for k, v in c["how"].items() if k not in turned}, "again": sorted(turned), "mine": n(" AND who=? AND phone=1", name), "all": n("")}
+    return {"id": c["id"], "how": {k: v.get("tray") or 0 for k, v in c["how"].items() if k not in turned}, "again": sorted(turned), "trays": {k: v.get("n") or 0 for k, v in c["how"].items() if k not in turned and v.get("n")}, "done": tr, "mine": n(" AND who=? AND phone=1", name), "all": n("")}
 
 
 def _tal(s, cid):
@@ -975,7 +980,7 @@ def count_put(s, u, d):
         if not p or p["status"] not in ("available", "reserved"):
             r.update(s="stop", why=ops.stocktake_check(s, c["id"], code)["why"])
         out.append(r)
-    for e in tally.clean([dict(e, who=me) for e in d.get("tally") or [] if isinstance(e, dict)], me, core.now()):
+    for e in tally.clean([dict(e, who=me) for e in d.get("tally") or [] if isinstance(e, dict)], me, _now(s)):
         s.db.execute("INSERT OR IGNORE INTO desk_tal (cid,id,d,phone) VALUES (?,?,?,1)", (c["id"], e["id"], json.dumps(e, ensure_ascii=False)))
     w = dict(c.get("who") or {})
     w[me] = {"t": time.time(), "done": bool(d.get("done")), "left": int(_num(d.get("left") or 0, "العدد", 0, 1e6))}

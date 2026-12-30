@@ -2,7 +2,8 @@
 """The count by number (31 Dec 2026), beside the count by label: the owner chooses for each kind in الإعدادات › «طريقة الجرد».
 
 Rings move from tray to tray all day, so a tray is nobody: only the total of the kind is counted. A full tray is one press, another says how many places
-are empty. A set is one press: how many of its pieces are seen. What the employee writes is a list of entries {id, k, n, who, ts} which only grows
+are empty. A tray may still carry a label with a number (31 Dec): scanned in the count it is asked «full, or how many places are empty», the same tray is
+never counted twice, and the screens say which trays nobody counted yet. A set is one press: how many of its pieces are seen. What the employee writes is a list of entries {id, k, n, who, ts} which only grows
 (an entry is taken back by another, {id, x}): the laptops' and the phones' lists are simply put together, in any order, as many times as needed."""
 import json
 import re
@@ -29,7 +30,7 @@ def kinds(rows):
 def how(s):
     """{kind: {"num": True, "tray": 42}} for the kinds counted by number; the rest are scanned."""
     h = s.setting("count_how") or {}
-    return {k: {"num": True, "tray": int(h[k].get("tray") or 0)} for k in KINDS if isinstance(h.get(k), dict) and h[k].get("num")}
+    return {k: {"num": True, "tray": int(h[k].get("tray") or 0), "n": int(h[k].get("n") or 0)} for k in KINDS if isinstance(h.get(k), dict) and h[k].get("num")}
 
 
 def clean_how(d):
@@ -37,12 +38,30 @@ def clean_how(d):
     for k in KINDS:
         x = (d or {}).get(k)
         if isinstance(x, dict) and x.get("num"):
-            try:
-                t = int(float(x.get("tray") or 0))
-            except (TypeError, ValueError):
-                t = 0
-            out[k] = {"num": True, "tray": t if 0 < t <= 500 and k != SETS else 0}
+            def num(v, top):
+                try:
+                    v = int(float(v or 0))
+                except (TypeError, ValueError, OverflowError):
+                    v = 0
+                return v if 0 < v <= top and k != SETS else 0
+            t = num(x.get("tray"), 500)
+            out[k] = {"num": True, "tray": t, "n": num(x.get("n"), TRAYS) if t else 0}
     return out
+
+
+TRAYS = 200            # trays of one kind at most
+
+
+def tray_code(k, no):
+    """What a tray's label says: TR, the kind's place in the list, the tray's number. Four digits: never a piece's code (six)."""
+    return "TR%d%03d" % (KINDS.index(k) + 1, no)
+
+
+def tray_label(s, k, no):
+    h = how(s).get(k) or {}
+    if not (h.get("tray") and 1 <= int(no) <= h["n"]):
+        raise ValueError("الطبق غير موجود. اكتب عدد الأطباق واحفظ")
+    return {"tray": int(no), "kind": k, "cap": h["tray"], "link": tray_code(k, int(no))}
 
 
 def clean(entries, who="", ts=""):
@@ -66,14 +85,18 @@ def clean(entries, who="", ts=""):
             if e.get("k") not in KINDS or not 0 <= n <= (12 if e["k"] == SETS else 20000):
                 continue
             x.update(k=e["k"], n=n)
+            if isinstance(e.get("t"), int) and 1 <= e["t"] <= TRAYS and e["k"] != SETS:       # that tray, by its label
+                x["t"] = e["t"]
         out.append(x)
     return out
 
 
 def alive(tal):
-    """The entries nobody took back, the oldest first."""
+    """The entries nobody took back, the oldest first. A tray counted again: only its last count stays."""
     gone = {e["x"] for e in tal.values() if e.get("x")}
-    return sorted((e for e in tal.values() if not e.get("x") and e["id"] not in gone), key=lambda e: (e["ts"], e["id"]))
+    live = sorted((e for e in tal.values() if not e.get("x") and e["id"] not in gone), key=lambda e: (e["ts"], e["id"]))
+    last = {(e["k"], e["t"]): e["id"] for e in live if e.get("t")}
+    return [e for e in live if not e.get("t") or last[(e["k"], e["t"])] == e["id"]]
 
 
 def by_number(h, tal):

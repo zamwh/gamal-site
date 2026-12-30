@@ -30,8 +30,8 @@ import core
 AGAIN = {"login", "logout", "shift_open", "create_sale", "create_purchase", "set_prices"}
 # carried out here and not repeated on the main laptop: looking, printing, asking the site
 HERE = {"login", "logout", "sync_now", "backup_now", "assistant_ask", "assistant_reset", "invoice_share", "id_scan", "id_turn", "id_clear", "web_order_act",
-        "test_chat", "desk_do", "count_phones", "pw_reset_request", "list_printers", "print_invoice", "print_label", "sheet_print"}
-PRINTS = {"print_invoice", "sheet_print", "print_label"}
+        "test_chat", "desk_do", "count_phones", "pw_reset_request", "list_printers", "print_invoice", "print_label", "print_trays", "sheet_print"}
+PRINTS = {"print_invoice", "sheet_print", "print_label", "print_trays"}
 USERS = {"create_user", "owner_update_user", "update_my_account", "pw_reset_finish"}      # the account's row travels, never a typed password
 NEEDS = "هذا يتسوى من اللابتوب الرئيسي"
 NAMES = {"shift_open": "فتح وردية", "shift_close": "إقفال الوردية", "close_day": "إقفال اليوم", "stocktake_start": "بدء جرد", "stocktake_close": "إنهاء الجرد",
