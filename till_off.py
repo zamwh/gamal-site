@@ -44,7 +44,7 @@ KEEP = {"shop", "shop_name", "links", "payments", "purchase", "reservation", "po
         "multi_branch", "features_off", "restock", "closed_day", "web_holds", "policy", "credit_limit", "buy_price_range", "label_base", "public_url",
         "site_domains", "open_hours", "till_first", "till_alias", "devices", "piece_seq", "invoice_seq", "res_seq", "showcase", "ui_prefs",
         "desks_on", "desk_seq", "desk_ep", "count_how", "single_shop_v1", "tg_link_v1", "one_shop_home_v1", "demo_clean_v1", "demo_reset_n"}
-TABLES = {"branches", "users", "prices", "pieces", "invoices", "invoice_items", "exchanges", "trade_ins", "scrap_lots", "reservations", "customers",
+TABLES = {"branches", "users", "prices", "pieces", "invoices", "invoice_items", "exchanges", "trade_ins", "scrap_lots", "cuts", "reservations", "customers",
           "shifts", "stocktakes", "cards", "card_tx", "debts", "vouchers", "desk_moves", "presses", "settings", "suppliers", "supplier_tx", "notifications"}
 
 

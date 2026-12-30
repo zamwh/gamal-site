@@ -22,7 +22,8 @@ import time
 import core
 from core import GoldError
 
-MOST = 5                    # drawers open at the same time
+MOST = 7                    # drawers open at the same time: five sellers, the owner, the accountant
+SAY = 400                   # names said into the microphone in a day, the whole shop (each costs a little)
 SESSION, IDLE = 16 * 3600, 3 * 3600
 CODE_TTL = 1800             # the 4 digits on a new device
 TZ = 3                      # the shop's clock (Aden): the site's server may be on another
@@ -55,6 +56,9 @@ def ensure(s):
     for c in ("desk", "ok_at", "ok_by"):                  # desk: the seller whose own drawer this is (None: the shop's); ok_at: the owner approved it
         if c not in have:
             s.db.execute("ALTER TABLE shifts ADD COLUMN %s TEXT" % c)
+    if "role" not in {r[1] for r in s.db.execute("PRAGMA table_info(desk_users)")}:
+        s.db.execute("ALTER TABLE desk_users ADD COLUMN role TEXT NOT NULL DEFAULT 'seller'")
+    s.db.execute(__import__("desk_print").SCHEMA)
     if "seq" not in {r[1] for r in s.db.execute("PRAGMA table_info(debts)")}:
         s.db.execute("ALTER TABLE debts ADD COLUMN seq INTEGER")
     s.db.execute("CREATE INDEX IF NOT EXISTS ix_inv_desk ON invoices(desk)")
@@ -351,7 +355,15 @@ def look(s, u, m, d):
             raise GoldError(why)
         x = s.piece_price(p)
         return {"code": p["code"], "title": p.get("title") or p["type"], "karat": p["karat"], "weight": p["weight"], "total": x["total"], "making": x["making"],
-                "gram": x["gram_price"]}
+                "gram": x["gram_price"], "mode": p["making_mode"], "mv": p["making_value"]}
+    if m == "job":                                   # is it out of the shop's printer yet?
+        import desk_print
+        return desk_print.state(s, _own(s, u, d.get("number")))
+    if m == "print":
+        import desk_print
+        no = _own(s, u, d.get("number"))
+        desk_print.add(s, no)
+        return desk_print.state(s, no)
     if m == "customers":
         q = _txt(d.get("q"), 40)
         if len(q) < 2:
@@ -491,11 +503,21 @@ def _sale_in(s, d):
         why = _why_not(s, p)
         if why:
             raise GoldError(why)
+        rz = round(_num(it.get("rz") or 0, "التطويل أو التقصير", -5000, 5000), 3)       # longer or shorter for the customer, in grams
+        if rz and (p["weight"] + rz <= 0 or abs(rz) > max(p["weight"], 1) * .6):
+            raise GoldError("تعديل المقاس للقطعة %s غير منطقي" % code)
+        p = dict(p, weight=round(p["weight"] + rz, 3))
         x, off = s.piece_price(p), _num(it.get("off") or 0, "الخصم")
         if off > x["making"]:
             raise GoldError("الخصم على %s أكبر من المسموح" % code)
-        row = {"code": code}
-        if off:
+        row = {"code": code, "resize": rz} if rz else {"code": code}
+        if it.get("mk") not in (None, ""):               # the making itself, as in the shop's program: lower than the piece's own, never higher
+            mk = _num(it["mk"], "المصنعية")
+            if mk > p["making_value"] + .001:
+                raise GoldError("المصنعية لا تزيد عن الأصلية")
+            if mk < p["making_value"] - .0001:
+                row["making"] = mk
+        elif off:
             row["making"] = round(max(0.0, x["making"] - off) / (max(p["weight"], .001) if p["making_mode"] == "gram" else 1), 6)
         items.append(row)
     pm = d.get("pay") if d.get("pay") in ("cash", "transfer", "mixed") else None
@@ -515,6 +537,8 @@ def _sale_in(s, d):
                    due_days=int(_num(d.get("days") or 0, "المهلة", 0, 3650)) or None)
     elif pm == "mixed":
         out["cash_part"] = _num(d.get("cash"), "المبلغ النقدي")
+    if d.get("cur") in ("SAR", "USD"):               # what he handed over, in its own money; the bill stays in Yemeni rials
+        out.update(currency=d["cur"], foreign_amount=_num(d.get("fx"), "المبلغ بالعملة", .01, 1e9))
     for a, b in (("seen", "seen"), ("seen24", "seen24")):
         if d.get(a):
             out[b] = _num(d[a], "السعر")
@@ -540,7 +564,7 @@ def act(app, uid, m, d, u):
         if not fn:
             raise GoldError("أمر غير معروف")
         try:
-            return fn(app, s, s.one("SELECT id, name FROM desk_users WHERE id=?", (uid,)), d, u)
+            return fn(app, s, s.one("SELECT id, name, role FROM desk_users WHERE id=?", (uid,)), d, u)
         except Exception:
             s.db.rollback()
             raise
@@ -574,13 +598,45 @@ def _open(app, s, me, d, u):
     return _end(s, u, q, {"id": q["id"]})
 
 
+def _paper_out(s, no):
+    """Its paper comes out of the shop's printer by itself. Whatever happens to the paper, the sale is saved."""
+    try:
+        import desk_print
+        desk_print.add(s, no)
+    except Exception as e:
+        s.db.rollback()
+        print("desk paper:", repr(e), flush=True)
+
+
+def said(app, raw):
+    """The customer's name, said on the seller's device -> written (voice.py, the shop's key). A day has its limit."""
+    v = getattr(app, "voice", None)
+    if not v:
+        raise GoldError("الصوت مو متاح الحين. اكتب الاسم")
+    with app.lock:
+        s, t = app.store, _today()
+        c = s.setting("desk_said") or {}
+        n = int(c.get("n") or 0) if c.get("day") == t else 0
+        if n >= SAY:
+            raise GoldError("وصلتوا حد الصوت لليوم. اكتب الاسم")
+        s.set_setting("desk_said", {"day": t, "n": n + 1})
+    text, why = v.name_from_voice(raw)
+    if why:
+        print("desk voice:", why, flush=True)
+        raise GoldError(why if "سمعت" in why else "ما قدرت أكتب الاسم. جرّب مرة ثانية أو اكتبه")
+    return {"text": text}
+
+
 def _sale(app, s, me, d, u):
     sh = _sh(s, me)
     if s.setting("desk_stop"):
         raise GoldError(STOPPED)
     a = _sale_in(s, d)
     if d.get("total") is not None:                # the amount the seller told the customer
-        t = sum(s.piece_price(s.piece(i["code"]), None, i.get("making"))["total"] for i in a["items"]) - sum(round(x["weight"] * s.gram_price(x["karat"], "buy")) for x in a.get("trade_in") or [])
+        def sold(i):
+            p = s.piece(i["code"])
+            return s.piece_price(dict(p, weight=round(p["weight"] + (i.get("resize") or 0), 3)), None, i.get("making"))["total"]
+        t = sum(sold(i) for i in a["items"]) - sum(round(x["weight"] * s.gram_price(x["karat"], "buy")) for x in a.get("trade_in") or [])
         if abs(t - float(d["total"])) > len(a["items"]) + len(a.get("trade_in") or []):
             raise GoldError("تغيّر المبلغ. راجع المبلغ الجديد ثم اضغط دفع")
     q = {"shift": sh["id"], "a": [a], "no": _next(s, "S"), "prices": s.current_prices(), "vno": {"debt": _next(s, "DB")} if a.get("credit") else None,
@@ -588,7 +644,7 @@ def _sale(app, s, me, d, u):
     q["scan"] = s.scan_of(s.setting("secret"), q["no"])
     ts = _now(s)
     _start(s, u, me["id"], "sale", ts, q)
-    core._PAST.d = {"u": u, "ts": ts, "no": q["no"], "vno": q["vno"], "desk": sh["id"], "scan": q["scan"]}
+    core._PAST.d = {"u": u, "ts": ts, "no": q["no"], "vno": q["vno"], "desk": sh["id"], "scan": q["scan"], "boss": me["role"] in ("owner", "manager")}
     r = _api(app, _uid(me["id"])).create_sale(a)
     core._PAST.d = None
     if not r.get("ok"):
@@ -601,6 +657,7 @@ def _sale(app, s, me, d, u):
         w.append({"phone": phone, "name": a["customer_name"][:40], "number": q["no"], "total": float(q["res"]["total"]), "codes": [i["code"] for i in a["items"]][:12]})
         s.set_setting("wa_invoice_pending", w[-200:], False)
     res = _end(s, u, q, _answer(s, q["no"]))
+    _paper_out(s, q["no"])
     cb = getattr(s, "invoice_cb", None)
     if cb:
         try:
@@ -634,7 +691,9 @@ def _buy(app, s, me, d, u):
     if not r.get("ok"):
         raise GoldError(r.get("error") or "ما انحفظت")
     q["res"] = s.one("SELECT number, total, adjust_reason, cash_in, cash_out FROM invoices WHERE number=?", (q["no"],))
-    return _end(s, u, q, _answer(s, q["no"]))
+    res = _end(s, u, q, _answer(s, q["no"]))
+    _paper_out(s, q["no"])
+    return res
 
 
 def _pay(app, s, me, d, u):
@@ -650,7 +709,9 @@ def _pay(app, s, me, d, u):
     core._PAST.d = None
     _mark(s, seq)
     q["name"] = v.get("name") or ""
-    return _end(s, u, q, {"number": v["number"], "kind": "receipt", "total": q["amount"], "left": v["balance_after"]})
+    res = _end(s, u, q, {"number": v["number"], "kind": "receipt", "total": q["amount"], "left": v["balance_after"]})
+    _paper_out(s, v["number"])
+    return res
 
 
 def _give(app, s, me, d, u):
@@ -731,6 +792,9 @@ def pos(app, data):
     import pos_sync
     op, by, u = str(data.get("op") or ""), _txt(data.get("by"), 60) or "المحل", str(data.get("u") or "")
     d = data.get("d") if isinstance(data.get("d"), dict) else {}
+    if op == "print":                              # held open, so never inside the lock
+        import desk_print
+        return desk_print.wait(app, data)
     with app.lock:
         s = app.store
         pos_sync._branch_for(s, data.get("key"))
@@ -960,11 +1024,11 @@ def _users_in(s, rows):
         except (KeyError, TypeError):
             continue
         seen.add(i)
-        new = {"id": i, "username": un, "name": nm, "salt": r["salt"], "pw_hash": r["pw_hash"], "active": 1 if r.get("active") else 0}
+        new = {"id": i, "username": un, "name": nm, "salt": r["salt"], "pw_hash": r["pw_hash"], "active": 1 if r.get("active") else 0, "role": r["role"] if r.get("role") in core.ROLES else "seller"}
         old = s.one("SELECT * FROM desk_users WHERE id=?", (i,))
         if old == new:
             continue
-        s.db.execute("INSERT OR REPLACE INTO desk_users (id,username,name,salt,pw_hash,active) VALUES (?,?,?,?,?,?)", tuple(new.values()))
+        s.db.execute("INSERT OR REPLACE INTO desk_users (id,username,name,salt,pw_hash,active,role) VALUES (?,?,?,?,?,?,?)", tuple(new.values()))
         if old and (old["pw_hash"] != new["pw_hash"] or not new["active"]):           # a new password, or stopped: signed out everywhere
             s.db.execute("DELETE FROM desk_sess WHERE uid=?", (i,))
         if s.one("SELECT 1 FROM users WHERE id=?", (_uid(i),)):
@@ -1004,7 +1068,7 @@ _TOLD = {}        # this program's memory of what the site already has: {book: {
 def round_body(s):
     """What goes up with every round. The customers only as they change."""
     out = {"seq": int(s.setting("desk_seq") or 0), "ep": s.setting("desk_ep")}
-    out["users"] = s.q("SELECT id,username,name,salt,pw_hash,active FROM users WHERE role='seller' AND active IN (0,1) AND username NOT LIKE 'pos_branch_%'")
+    out["users"] = s.q("SELECT id,username,name,salt,pw_hash,active,role FROM users WHERE active IN (0,1) AND username NOT LIKE 'pos_branch_%'" + ("" if on(s) else " AND role='seller'"))      # the owner and the accountant sell there too
     if on(s):
         out["closed"] = {"day": s.setting("closed_day") or "", "at": s.setting("closed_at") or ""}
         out["cfg"] = {k: s.setting(k) for k in CFG if s.setting(k) is not None}

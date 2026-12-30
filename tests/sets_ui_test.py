@@ -22,7 +22,7 @@ async def m():
         await pg.click('#asSave'); await pg.wait_for_timeout(400)
         check('2 without the chain it is not saved', not s.q("SELECT 1 FROM pieces WHERE set_title='طقم الهلال'"))
         await pg.fill('[data-sw="سلسلة"]', '14'); await pg.fill('[data-st="سلسلة"]', 'سلسلة الهلال الطويلة')
-        await pg.fill('#as_mv', '3000')
+        await pg.fill('#as_mv', '3000'); await pg.click("#as_or button:has-text('دبي')")
         await pg.click('#asSave'); await pg.wait_for_timeout(1200)
         rows = s.q("SELECT code, set_slot, title, set_code FROM pieces WHERE set_title='طقم الهلال' ORDER BY code")
         check('3 saved: three pieces, each its own code, the chain with its own name',
@@ -59,7 +59,7 @@ async def m():
         inv = s.one("SELECT * FROM invoices WHERE kind='sale' ORDER BY created_at DESC LIMIT 1")
         line = s.one("SELECT * FROM invoice_items WHERE invoice_id=? AND description LIKE '%تقصير%'", (inv["id"],))
         check('10 sold: the invoice has the chain at 12 g with «تقصير 2 جم», and the cut gold is the shop\'s',
-              line and line["weight"] == 12 and line["resize"] == -2 and s.one("SELECT 1 FROM scrap_lots WHERE invoice_id=?", (inv["id"],)), dict(line) if line else None)
+              line and line["weight"] == 12 and line["resize"] == -2 and s.one("SELECT 1 FROM cuts WHERE invoice_id=?", (inv["id"],)), dict(line) if line else None)
         # a set by its number at the cashier
         st = s.create_set(s.one("SELECT id FROM users WHERE username='owner'")["id"], "طقم ثاني", [{"slot": "سلسلة", "weight": 9}, {"slot": "حلق", "weight": 3}])
         await pg.fill('#scan', st["code"]); await pg.press('#scan', 'Enter'); await pg.wait_for_timeout(1200)

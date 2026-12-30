@@ -108,7 +108,7 @@ async def screens():
         check("28 the name picks the kind, the karat waits for a choice", await pg.evaluate("APK") == "سبيكة" and await pg.input_value("#ap_k") == "")
         n = len(s.list_pieces()); await pg.fill("#ap_w", "10"); await pg.fill("#ap_mv", "0"); await pg.click("#apSave"); await pg.wait_for_timeout(500)
         check("29 not saved before the karat is chosen", len(s.list_pieces()) == n and "عيار السبيكة" in await pg.inner_text("#toast"))
-        await pg.select_option("#ap_k", "24")
+        await pg.select_option("#ap_k", "24"); await pg.click("#ap_or button >> nth=0")
         if SH: await pg.evaluate("$('toast').style.display='none'"); await pg.wait_for_timeout(200); await pg.screenshot(path=os.path.join(SH, "bar_new.png"))
         await pg.click("#apSave"); await pg.wait_for_timeout(1500)
         last = s.one("SELECT * FROM pieces ORDER BY rowid DESC LIMIT 1"); check("30 saved: a 24 bar of 10 g", len(s.list_pieces()) == n + 1 and last["type"] == "سبيكة" and last["karat"] == 24, dict(last))

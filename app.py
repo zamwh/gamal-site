@@ -55,6 +55,9 @@ class App:
                 import sync_client
                 self._sync = sync_client.Worker(self)
                 self._sync.start()
+                import desk_print                     # the sellers' papers come out of this laptop's printer
+                self._prn = desk_print.Printer(self)
+                self._prn.start()
             if not getattr(self, "_bak", None):       # this computer's own book to the owner's Telegram
                 import shop_backup
                 self._bak = shop_backup.Sender(self)
@@ -265,7 +268,7 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    def _server_post(self, path, body):
+    def _server_post(self, path, body, timeout=20):
         import sync_client, urllib.request, urllib.error
         with self._app.lock:
             c = sync_client._cfg(self._s)
@@ -273,7 +276,7 @@ class Api:
             raise GoldError("البرنامج مو مربوط بالسيرفر. اطلب من صاحب المحل يغيّر كلمة السر من حسابه")
         req = urllib.request.Request(c["url"].rstrip("/") + path, json.dumps(dict(body, key=c["key"])).encode(), {"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             try:
@@ -500,7 +503,7 @@ class Api:
                 uid, p["type"], p["karat"], p["weight"], p["making_mode"], p["making_value"],
                 p["branch_id"], p.get("category", "new"), p.get("cost_per_gram") or None, p.get("notes", ""),
                 p.get("show_online", True), p.get("title", ""), p.get("photos") or [], p.get("style", ""),
-                p.get("occasion", ""), p.get("description", ""), media=p.get("media") or None)
+                p.get("occasion", ""), p.get("description", ""), media=p.get("media") or None, origin=str(p.get("origin") or ""))
             n = int(p.get("count") or 1)
             if n > 1:                          # «الحبات»: identical pieces in one entry, each its own code and label
                 r = dict(r, codes=self._s.add_twins(uid, r["code"], n))
@@ -537,7 +540,7 @@ class Api:
             uid = self._need_login()
             return self._s.create_set(uid, d.get("title", ""), d.get("parts") or [], 21, d.get("making_mode", "gram"),
                                       d.get("making_value") or 0, d.get("branch_id") or None, bool(d.get("show_online", True)),
-                                      d.get("style", ""), d.get("occasion", ""), d.get("description", ""))
+                                      d.get("style", ""), d.get("occasion", ""), d.get("description", ""), str(d.get("origin") or ""))
         return self._run(f)
 
     def set_info(self, code):
@@ -796,6 +799,26 @@ class Api:
             self._desk_pull()
             return r
         return self._net(f)
+
+    def set_origin(self, code, origin=""):
+        return self._run(lambda: self._s.set_origin(self._need_login(), code, str(origin or "")))
+
+    def print_opts(self, o):
+        """The window tells this laptop's own printer choice, for the papers that print by themselves (desk_print.py)."""
+        import desk_print
+        try:
+            return {"ok": True, "data": desk_print.opts(self._app.store, o if isinstance(o, dict) else {})}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def cuts_board(self):
+        """«القصات»: what is there by weight, and every movement (cuts.py)."""
+        import cuts
+        return self._run(lambda: (self._s.require(self._need_login(), "owner", "manager", "accountant"), cuts.board(self._s))[1])
+
+    def cuts_move(self, kind, grams, note=""):
+        import cuts
+        return self._run(lambda: cuts.move(self._s, self._need_login(), kind, grams, note))
 
     def stocktake_tally(self, tid, entries):
         return self._opsu("stocktake_tally", tid, entries)

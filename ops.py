@@ -876,7 +876,7 @@ def day_status(s, uid):
             "shift": bool(sh), "drawer": sh["drawer"] if sh else None, "expected_cash": sh["expected_now"] if sh else None, "outside": sh["outside"] if sh else 0,
             "drawer_diff": round(float(done["counted_cash"] or 0) - float(done["expected_cash"] or 0)) if done else None,
             "sales_n": f["invoices"], "sales_amount": f["amount"], "grams": f["grams"], "buys_n": f["scrap_bought"]["invoices"],
-            "closed": _day_closed(s, day, since), "desks": __import__("desk").day_left(s)}
+            "closed": _day_closed(s, day, since), "offs": reports.discounts(s, day, day), "desks": __import__("desk").day_left(s)}
 
 
 def close_day(s, uid):
@@ -905,6 +905,13 @@ def close_day(s, uid):
     lines = [f"المبيعات: {sales['n']} فاتورة · {sales['amount']:,.0f} ر.ي · {grams['g']:.2f} جم"]
     if sales["outside"]:
         lines.append(f"انسحب لمحل آخر: {sales['outside']:,.0f} ر.ي (ذهب من محل آخر، مخصوم من الدرج ومو من مبيعات المحل)")
+    import reports
+    offs = reports.discounts(s, day, day)
+    if offs:
+        lines.append(f"الخصومات: {sum(r['off'] for r in offs):,.0f} ر.ي — " + "، ".join(f"{n} {m:,.0f}" for n, _, m in reports.by_who(offs)))
+    cut = s.one("SELECT COALESCE(SUM(CASE WHEN kind='long' THEN -grams END),0) l, COALESCE(SUM(CASE WHEN kind='short' THEN grams END),0) c FROM cuts WHERE ts>=? AND ts<?", (day, nxt))
+    if cut["l"] or cut["c"]:
+        lines.append(f"القصات: تطويل {cut['l']:.2f} جم · تقصير {cut['c']:.2f} جم · الباقي {__import__('cuts').balance(s):.2f} جم")
     if res:
         import tally
         lost = len(res["missing"]) + int(res.get("short") or 0)

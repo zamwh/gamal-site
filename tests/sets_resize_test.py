@@ -38,14 +38,15 @@ inv = s.create_sale(own, [{"code": chain, "resize": -2}], "زبون", "")
 it = inv["items"][0]
 check('6 shortened by 2 g: sold as 18.5 g (gold and making on the new weight)', it["weight"] == 18.5 and it["line_total"] == round(18.5 * gp + 18.5 * 3000), it)
 check('7 the invoice line says so', 'تقصير 2 جم' in it["description"], it["description"])
-check('8 the cut 2 g stay with the shop (its scrap)', round(s.one("SELECT COALESCE(SUM(weight),0) w FROM scrap_lots")["w"] - scrap0, 3) == 2.0)
+import cuts
+check('8 the cut 2 g go into the cuttings, not the scrap', cuts.balance(s) == 2.0 and s.one("SELECT COALESCE(SUM(weight),0) w FROM scrap_lots")["w"] == scrap0)
 check('9 the piece now weighs what was sold', s.piece(chain)["weight"] == 18.5)
 st3 = s.set_info(st["code"])
 check('10 the chain gone: no longer a set (the earrings sell alone)', not st3["alive"] and st3["available"] == [codes[1]], st3)
 p = s.add_piece(own, "سلسلة", 21, 10, "gram", 1000, s.branches()[0]["id"])
 inv = s.create_sale(own, [{"code": p["code"], "resize": 3}], "زبون", "")
-check('11 lengthened by 3 g: sold as 13 g, «تطويل 3 جم», no scrap added', inv["items"][0]["weight"] == 13 and 'تطويل 3 جم' in inv["items"][0]["description"]
-      and inv["total"] == round(13 * gp + 13 * 1000))
+check('11 lengthened by 3 g: sold as 13 g, «تطويل 3 جم», 3 g out of the cuttings', inv["items"][0]["weight"] == 13 and 'تطويل 3 جم' in inv["items"][0]["description"]
+      and inv["total"] == round(13 * gp + 13 * 1000) and cuts.balance(s) == -1.0)
 p = s.add_piece(own, "خاتم", 21, 4, "gram", 1000, s.branches()[0]["id"])
 try:
     s.create_sale(own, [{"code": p["code"], "resize": -4}], "زبون", "")

@@ -95,7 +95,30 @@ def report(s, period="day", anchor=None, date_to=None):
 
 
 # ------------------------------------------------------------------ «التقارير» (Dec 2026): pick the day from a list, then the kind
-KINDS = ("sales", "buys", "counts", "drawer", "sup")
+KINDS = ("sales", "buys", "counts", "drawer", "sup", "disc", "cuts")
+
+
+def discounts(s, a, b):
+    """Every discount given between two days, whoever gave it (the owner too): on which piece, how much, on which invoice."""
+    rows = s.q("""SELECT i.number, i.created_at, i.customer_name, u.name who, p.code, COALESCE(p.title, p.type, ii.description) title, ii.weight, ii.std_making, ii.making,
+                         ii.making_discount off, '' why
+                  FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id JOIN users u ON u.id=i.user_id LEFT JOIN pieces p ON p.id=ii.piece_id
+                  WHERE i.kind='sale' AND i.status='ok' AND ii.making_discount>0 AND substr(i.created_at,1,10) BETWEEN ? AND ?""", (a, b))
+    rows += s.q("""SELECT i.number, i.created_at, i.customer_name, u.name who, '' code, 'على الفاتورة كلها' title, NULL weight, NULL std_making, NULL making,
+                          -i.adjust_amount off, COALESCE(i.adjust_reason,'') why
+                   FROM invoices i JOIN users u ON u.id=i.user_id WHERE i.kind='sale' AND i.status='ok' AND i.adjust_amount<0
+                   AND COALESCE(i.adjust_reason,'')<>'فرق بيع بدون اتصال' AND substr(i.created_at,1,10) BETWEEN ? AND ?""", (a, b))
+    return sorted(rows, key=lambda r: r["created_at"], reverse=True)[:500]
+
+
+def by_who(rows):
+    """[[name, how many, how much]], the most first."""
+    out = {}
+    for r in rows:
+        x = out.setdefault(r["who"], [r["who"], 0, 0])
+        x[1] += 1
+        x[2] += r["off"]
+    return sorted(out.values(), key=lambda x: -x[2])
 
 
 def day_list(s, period="day", limit=90):
@@ -164,6 +187,11 @@ def detail(s, kind, a, b, owner=False):
         return seller_id.purchases(s, a, b, 500)
     if kind == "counts":
         return counts(s, a, b)
+    if kind == "disc":
+        return discounts(s, a, b)
+    if kind == "cuts":
+        return s.q("""SELECT c.ts, c.kind, c.karat, c.grams, c.note, u.name who, i.number FROM cuts c LEFT JOIN users u ON u.id=c.user_id LEFT JOIN invoices i ON i.id=c.invoice_id
+                      WHERE substr(c.ts,1,10) BETWEEN ? AND ? ORDER BY c.ts DESC, c.rowid DESC LIMIT 500""", (a, b))
     if kind == "sup":
         return s.q("""SELECT t.ts, t.kind, t.karat, t.grams, t.amount, t.note, p.name FROM supplier_tx t JOIN suppliers p ON p.id=t.supplier_id
                       WHERE substr(t.ts,1,10) BETWEEN ? AND ? ORDER BY t.ts DESC LIMIT 500""", (a, b))
@@ -203,6 +231,15 @@ def sheet_doc(s, kind, a, b, owner=False):
                  rows=[[r["number"], r["created_at"][:16], r["customer_name"] or "", r["customer_phone"] or "", r["grams"], r["total"]] for r in ok])
         d["total"] = ["المجموع", "", "%d سند" % len(ok), "", tot(4), tot(5)]
         d["sum"] = [("الشراء", "{:,.0f} ر.ي".format(tot(5))), ("الجرامات", "{:,.2f} جم".format(tot(4)))]
+    elif kind == "disc":
+        d.update(title="تقرير الخصومات", head=["الفاتورة", "الوقت", "مين سواه", "القطعة", "الوزن (جم)", "الخصم (ر.ي)"], w=[14, 19, 22, 38, 14, 18], num={4: 2, 5: 0},      # the making itself is on no paper
+                 rows=[[r["number"], r["created_at"][:16], r["who"], ((r["code"] or "") + " " + (r["title"] or "") + (" · " + r["why"] if r["why"] else "")).strip(), r["weight"], r["off"]] for r in rows])
+        d["total"] = ["المجموع", "", "%d خصم" % len(rows), "", None, tot(5)]
+        d["sum"] = [(n, "{:,.0f} ر.ي".format(m)) for n, _, m in by_who(rows)[:6]]
+    elif kind == "cuts":
+        import cuts
+        d.update(title="حركة القصات", head=["الوقت", "الحركة", "الوزن (جم)", "الفاتورة", "القطعة أو الملاحظة", "الموظف"], w=[19, 14, 13, 14, 28, 22], num={2: 2},
+                 rows=[[r["ts"][:16], cuts.KINDS.get(r["kind"], ""), r["grams"], r["number"] or "", r["note"] or "", r["who"] or ""] for r in rows])
     elif kind == "sup":
         d.update(title="حركات الموردين", head=["التاريخ", "المورد", "الحركة", "الوزن (جم)", "المبلغ (ر.ي)", "ملاحظة"], w=[14, 24, 24, 13, 17, 24], num={3: 2, 4: 0},
                  rows=[[r["ts"][:10], r["name"], ops.SUP_KINDS.get(r["kind"], r["kind"]), r["grams"] or None, r["amount"] or None, r["note"] or ""] for r in rows])

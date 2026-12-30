@@ -78,8 +78,10 @@ check("3 the accountant can't turn it on, the owner can", not ACC.desk_do("on")[
 rounds(2)
 check("4 the switch reached the shop's book", s.setting("desks_on") is True and desk.on(S))
 # ---------------------------------------------------------------- signing in
-check("5 the owner's account never opens in the browser, with the right password", "غير صحيحة" in Dev().login("owner", "123456")["error"])
-check("6 nor the accountant's", "غير صحيحة" in Dev().login("muhasib", "12345678")["error"])
+def asks(u, p):                      # 31 Dec 2026: they sell from a phone too; a new device waits for its number to be approved, like anyone's
+    r = Dev().login(u, p); w = api.desk_state()["data"]["live"]["wait"][-1]; api.desk_do("dev_no", {"id": w["id"]}); return bool(r.get("wait")) and r["code"] == w["code"]
+check("5 the owner's account opens in the browser only after the number on the new device is approved", asks("owner", "123456"))
+check("6 the accountant's the same", asks("muhasib", "12345678"))
 check("7 nor the site's own system seller, nor «desk:» names", all("غير صحيحة" in Dev().login(u, "")["error"] for u in ("pos_branch_" + str(br), "desk:x")))
 r = D.login("s0", "pass000")
 check("8 first time: a 4-digit number, and nothing opens", r.get("wait") and re.fullmatch(r"\d{4}", r["code"]) and D.look("state")["st"] == 401, r)
@@ -116,7 +118,7 @@ OPEN = [100000, 50000, 0, 20000, 75000]
 for i, d in enumerate(DEV): d.act("open", cash=OPEN[i])
 check("25 five drawers", len(desk._desks(S)) == 5 and "مفتوح" in D.act("open", cash=5)["error"])
 s.create_user("s6", "سادس", "seller", "pass600", br); rounds(2); Z = Dev(); Z.login("s6", "pass600"); approve(Z, "سادس")
-check("26 a sixth drawer is refused", "الحد الأعلى" in Z.act("open", cash=0)["error"])
+desk.MOST = 5; check("26 one drawer more than the most is refused", "الحد الأعلى" in Z.act("open", cash=0)["error"]); desk.MOST = 7
 p = X.look("piece", code="https://almshrqigold.com/p/" + C[0])
 check("27 a scanned label shows the piece and its price", p["code"] == C[0] and p["total"] == s.piece_price(s.piece(C[0]))["total"], p)
 r = X.act("sale", items=[{"code": C[0]}], pay="cash", name="علي أحمد", phone="770111222", total=p["total"], seen=S.gram_price(21))

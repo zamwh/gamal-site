@@ -27,6 +27,7 @@ BASE_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"
 KARATS = (18, 21, 24)
 STATUSES = ("available", "reserved", "sold", "transfer", "inactive")
 ROLES = ("owner", "manager", "accountant", "seller")
+ORIGINS = ("وطني محلي", "خليجي مستورد", "دبي أصلي")      # where a piece comes from, for its label (the shop's words, 31 Dec 2026)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS presses (u TEXT PRIMARY KEY, ts TEXT);
@@ -294,7 +295,7 @@ class Store:
                    ("title_en", "TEXT"), ("media", "TEXT"), ("new_until", "TEXT"), ("featured", "INTEGER NOT NULL DEFAULT 0"),
                    ("twin", "TEXT"),
                    ("featured_until", "TEXT"), ("media_at", "TEXT"),
-                   ("set_code", "TEXT"), ("set_title", "TEXT"), ("set_slot", "TEXT")],
+                   ("set_code", "TEXT"), ("set_title", "TEXT"), ("set_slot", "TEXT"), ("origin", "TEXT")],
         "reservations": [("hold", "INTEGER DEFAULT 0"), ("hold_until", "REAL"), ("night", "INTEGER DEFAULT 0"), ("reviewed", "INTEGER DEFAULT 0"), ("verdict", "TEXT"),
                          ("ai", "TEXT"), ("dev", "TEXT"), ("ip", "TEXT"), ("rhash", "TEXT"), ("ref", "TEXT"),
                          ("kind", "TEXT NOT NULL DEFAULT 'deposit'"), ("payer_name", "TEXT"),
@@ -319,6 +320,8 @@ class Store:
             self.db.execute("UPDATE branches SET name='الفرع الثالث', address='السبل — داخل ون مول' WHERE address=?", ("خط السبل — مركز وان مول، الدور الأول، المحل رقم 3",))
             self.db.execute("UPDATE branches SET name='الفرع الثاني' WHERE address='بجوار البوابة الرئيسية لمركز جرعان'")
         self._one_shop()
+        import cuts
+        self.db.executescript(cuts.SCHEMA)
         import ops
         ops.ensure(self)
         import cards
@@ -687,7 +690,7 @@ class Store:
 
     def add_piece(self, uid, type_, karat, weight, making_mode, making_value, branch_id,
                   category="new", cost_per_gram=None, notes="", show_online=True,
-                  title="", photos=None, style="", occasion="", description="", code=None, media=None, twin=None):
+                  title="", photos=None, style="", occasion="", description="", code=None, media=None, twin=None, origin=""):
         """twin: the code of the first of identical pieces entered together («الحبات», Dec 2026): each has its own code
         and label, the website shows them as one piece, their photos are shared."""
         u = self.user(uid)
@@ -726,6 +729,8 @@ class Store:
                          style or None, occasion or None, (description or "").strip() or None, pid))
         if twin:
             self.db.execute("UPDATE pieces SET twin=? WHERE id=?", (str(twin)[:20].upper(), pid))
+        if origin in ORIGINS:                  # one or two words beside the QR on the label: nowhere else
+            self.db.execute("UPDATE pieces SET origin=? WHERE id=?", (origin, pid))
         if media:
             self._write_roles(pid, {k: v for k, v in media.items() if k in PHOTO_ROLES}, None)
         # every new piece shows as "new arrival" for a set number of days, then moves to its normal section by itself
@@ -771,7 +776,7 @@ class Store:
                 q = self.add_piece(uid, p["type"], p["karat"], p["weight"], p["making_mode"], p["making_value"], p["branch_id"],
                                    p["category"], p["cost_per_gram"], p["notes"] or "", bool(p["show_online"]), p["title"] or "",
                                    json.loads(p["photos"] or "[]"), p["style"] or "", p["occasion"] or "", p["description"] or "",
-                                   media=media, twin=p["code"])
+                                   media=media, twin=p["code"], origin=p.get("origin") or "")
                 codes.append(q["code"])
         finally:
             self._quiet = quiet
@@ -839,7 +844,7 @@ class Store:
     # ---- sets (Dec 2026): a set is its own pieces, each with its own barcode, sold alone or together. It stays a set
     # (on the site too) while its base is still in stock: the chain and the earrings; without them it just separates.
     def create_set(self, uid, title, parts, karat=21, making_mode="gram", making_value=0, branch_id=None, show_online=True,
-                   style="", occasion="", description=""):
+                   style="", occasion="", description="", origin=""):
         """parts: [{"slot": one of SET_SLOTS, "weight": grams, "title": optional, "making_value": optional}]"""
         title = str(title or "").strip()[:60]
         if not title:
@@ -867,7 +872,7 @@ class Store:
             mv = x.get("making_value")
             p = self.add_piece(uid, x["slot"], karat, x["weight"], making_mode, making_value if mv in (None, "") else mv, branch_id,
                                show_online=show_online, title=(str(x.get("title") or "").strip() or (x["slot"] + " — " + title))[:80],
-                               style=style, occasion=occasion, description=description)
+                               style=style, occasion=occasion, description=description, origin=origin)
             code = code or ("SET" + p["code"])
             self.db.execute("UPDATE pieces SET set_code=?, set_title=?, set_slot=? WHERE id=?", (code, title, x["slot"], p["id"]))
             made.append(p["code"])
@@ -1087,7 +1092,7 @@ class Store:
             # one shop now: pieces entered under another branch's name must not block a sale; the invoice takes the first piece's branch
             branch_id = branch_id or p["branch_id"]
             # Dec 2026: lengthened or shortened for the customer (a chain made longer/shorter): sold at its new weight.
-            # Shortening: the cut gold stays with the shop (into its scrap); lengthening: the added gold is charged like the rest.
+            # The added gold comes out of the shop's cuttings, the cut gold goes into them (cuts.py).
             rz = round(float(item.get("resize") or 0), 3)
             if rz:
                 nw = round(p["weight"] + rz, 3)
@@ -1113,7 +1118,7 @@ class Store:
                 raise GoldError("سعر الجرام غير صحيح")
             if p["category"] == "clean_scrap" and p["cost_per_gram"] is not None and not (res and res["kind"] == "full") and not synced:
                 floor = p["cost_per_gram"] + min_margin
-                if gp < floor and u["role"] != "owner" and not past().get("late"):
+                if gp < floor and u["role"] != "owner" and not past().get("late") and not past().get("boss"):
                     raise GoldError(f"سعر الجرام للقطعة {p['code']} أقل من الحد الأدنى المسموح")
             mk = item.get("making")
             if mk not in (None, "") and synced:
@@ -1124,7 +1129,7 @@ class Store:
                     raise GoldError("المصنعية لا تزيد عن الأصلية ولا تقل عن صفر")
                 floor = float(self.setting("min_making_gram", 0) or 0)
                 per_g = mk if p["making_mode"] == "gram" else mk / max(p["weight"], 0.001)
-                if floor and per_g < floor and u["role"] not in ("owner", "manager") and not past().get("late"):
+                if floor and per_g < floor and u["role"] not in ("owner", "manager") and not past().get("late") and not past().get("boss"):
                     raise GoldError(f"مصنعية {p['code']} أقل من المسموح ({int(floor):,} للجرام). تحتاج موافقة المدير")
             price = self.piece_price(p, gp, mk)
             lines.append((p, base, price))
@@ -1217,13 +1222,7 @@ class Store:
             self.db.execute("UPDATE pieces SET status='sold', updated_at=? WHERE id=?", (ts, p["id"]))
             if rz:
                 self.db.execute("UPDATE pieces SET weight=? WHERE id=?", (p["weight"], p["id"]))
-                if rz < 0:                     # the cut gold is the shop's: into its scrap, at today's buying price
-                    try:
-                        cost = self.gram_price(p["karat"], "buy")
-                    except GoldError:
-                        cost = 0
-                    self.db.execute("INSERT INTO scrap_lots VALUES (?,?,?,?,?,?,?)",
-                                    (new_id(), p["karat"], round(-rz, 3), cost, branch_id, inv_id, ts))
+                __import__("cuts").sale_line(self, uid, inv_id, p["karat"], rz, p["code"], ts)
                 self.log(uid, "resize", "piece", p["id"], {"invoice": number, "code": p["code"], "from": p["_w0"], "to": p["weight"], "grams": rz})
             if price["gram_price"] != base and p.get("category") != "outside":
                 self.log(uid, "price_override", "piece", p["id"],
@@ -1459,6 +1458,7 @@ class Store:
                 if it.get("resize"):          # lengthened/shortened for this sale: the piece goes back as it was
                     self.db.execute("UPDATE pieces SET weight=ROUND(weight-?,3) WHERE id=?", (it["resize"], it["piece_id"]))
         self.db.execute("DELETE FROM scrap_lots WHERE invoice_id=?", (inv["id"],))
+        self.db.execute("DELETE FROM cuts WHERE invoice_id=?", (inv["id"],))
         for x in self.q("SELECT piece_id FROM exchanges WHERE invoice_id=?", (inv["id"],)):
             self.db.execute("UPDATE pieces SET status='sold', updated_at=? WHERE id=? AND status='available'", (now(), x["piece_id"]))
         self.db.execute("UPDATE invoices SET status='void', void_reason=?, voided_by=?, voided_at=? WHERE id=?",
@@ -1708,11 +1708,22 @@ class Store:
         # small letters: some phones' scanners do not take «HTTPS://...» in capitals as a link (Dec 2026)
         return base.replace("https://www.", "https://").lower() + "/p/" + code.upper()
 
+    def set_origin(self, uid, code, origin):
+        """The word beside the QR, chosen wrong the first time (twins and all)."""
+        self.user(uid)
+        p = self.piece(code)
+        if origin and origin not in ORIGINS:
+            raise GoldError("المصدر غير معروف")
+        self.db.execute("UPDATE pieces SET origin=?, updated_at=? WHERE id=? OR (twin IS NOT NULL AND twin=?)", (origin or None, now(), p["id"], p.get("twin") or "-"))
+        self.log(uid, "piece_origin", "piece", p["id"], {"code": p["code"], "origin": origin})
+        self.db.commit()
+        return self.label(code)
+
     def label(self, code):
         p = self.piece(code)
         link = self.label_link(p["code"])
         return {"code": p["code"], "type": p["type"], "karat": p["karat"], "weight": p["weight"],
-                "making_mode": p["making_mode"], "making_value": p["making_value"], "link": link,
+                "making_mode": p["making_mode"], "making_value": p["making_value"], "link": link, "origin": p.get("origin") or "",
                 "barcode": svg_data_uri(barcode_svg(p["code"])), "qr": svg_data_uri(qr_svg(link, small=True))}
 
     # ---- reports

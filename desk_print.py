@@ -1,0 +1,159 @@
+"""The shop has one printer, on the main laptop (31 Dec 2026). A paper made or asked for on the sellers' page comes out of it by itself:
+  the site      add (a line in desk_job) / wait (the laptop's question, held open until there is something: the order arrives within a second) / state (what the page shows)
+  the laptop    Printer, a thread: asks, brings its book up to date, prints with this laptop's own margins and colours, says how it went
+A paper is printed once: the order keeps its name, the laptop remembers those it printed, and an order nobody took in ten minutes is dropped."""
+import json
+import os
+import sys
+import threading
+import time
+import uuid
+import core
+from core import GoldError
+
+SCHEMA = "CREATE TABLE IF NOT EXISTS desk_job (id TEXT PRIMARY KEY, no TEXT NOT NULL, st TEXT NOT NULL, why TEXT, at REAL NOT NULL, sent REAL)"
+KEEP, AGAIN, LIVE, HOLD = 600, 12, 45, 20      # an order's life; asked again when unanswered; the laptop counts as there; how long its question is held
+_CV, _SEEN = threading.Condition(), {}
+WHY = {"no_printer": "ما فيه طابعة مختارة في اللابتوب", "printer_unavailable": "الطابعة طافية أو مفصولة", "busy": "الطابعة مشغولة", "not_windows": "هذا الجهاز ما يطبع"}
+
+
+# ---------------------------------------------------------------- on the site
+def add(s, no):
+    """No commit of its own at the wrong moment: call it after the paper is saved."""
+    now = time.time()
+    r = s.one("SELECT id FROM desk_job WHERE no=? AND st IN ('new','sent') AND at>?", (no, now - 60))       # pressed twice
+    if not r:
+        s.db.execute("DELETE FROM desk_job WHERE at<?", (now - 86400,))
+        s.db.execute("INSERT INTO desk_job (id,no,st,at) VALUES (?,?,'new',?)", (uuid.uuid4().hex, no, now))
+        s.db.commit()
+    with _CV:
+        _CV.notify_all()
+
+
+def live(s):
+    return time.time() - _SEEN.get(s.path, 0) < LIVE
+
+
+def state(s, no):
+    r = s.one("SELECT st, why, at FROM desk_job WHERE no=? ORDER BY at DESC, rowid DESC LIMIT 1", (no,))
+    st = "" if not r else "old" if r["st"] in ("new", "sent") and time.time() - r["at"] > KEEP else r["st"]
+    return {"st": st, "why": (r or {}).get("why") or "", "live": live(s)}
+
+
+def _take(s):
+    now = time.time()
+    rows = s.q("SELECT id, no FROM desk_job WHERE at>? AND (st='new' OR (st='sent' AND sent<?)) ORDER BY at LIMIT 5", (now - KEEP, now - AGAIN))
+    for r in rows:
+        s.db.execute("UPDATE desk_job SET st='sent', sent=? WHERE id=?", (now, r["id"]))
+    if rows:
+        s.db.commit()
+    return rows
+
+
+def wait(app, data):
+    import desk
+    import pos_sync
+    end = time.time() + max(0, min(HOLD, float(data.get("wait") or 0)))
+    first = True
+    while True:
+        with app.lock:
+            s = app.store
+            if first:
+                pos_sync._branch_for(s, data.get("key"))
+                for d in (data.get("done") or [])[:50]:
+                    if isinstance(d, dict):
+                        s.db.execute("UPDATE desk_job SET st=?, why=? WHERE id=?", ("ok" if d.get("ok") else "err", str(d.get("why") or "")[:120], str(d.get("id") or "")))
+                s.db.commit()
+                first = False
+            _SEEN[s.path] = time.time()
+            jobs = _take(s) if desk.on(s) else []
+            if jobs or time.time() >= end:
+                return {"jobs": jobs}
+        with _CV:
+            _CV.wait(min(1.0, max(.05, end - time.time())))
+
+
+# ---------------------------------------------------------------- on the main laptop
+def _file(s):
+    return os.path.join(s.base_dir, "print_opts.json")
+
+
+def opts(s, new=None):
+    """This laptop's printer, colours and margins, as chosen on its screen (kept there by the window): here for papers nobody presses for."""
+    if new is not None:
+        o = {k: new[k] for k in ("pr", "color", "dx", "dy", "margin", "scale", "ink") if isinstance(new.get(k), (str, int, float))}
+        with open(_file(s) + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(o, f, ensure_ascii=False)
+        os.replace(_file(s) + ".tmp", _file(s))
+        return o
+    try:
+        with open(_file(s), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+class Printer(threading.Thread):
+    def __init__(self, app, force=False):
+        super().__init__(daemon=True, name="desk-print")
+        self.app, self.force, self.done, self.ack, self.off = app, force, {}, [], False
+
+    def _ready(self):
+        import desk
+        import sync_client
+        if not (self.force or sys.platform == "win32"):
+            return False
+        with self.app.lock:
+            c = sync_client._cfg(self.app.store)
+            return desk.on(self.app.store) and bool(c.get("url") and c.get("key"))
+
+    def run(self):
+        bad = 0
+        while not self.off:
+            try:
+                if not self._ready():
+                    time.sleep(5)
+                    continue
+                self.round()
+                bad = 0
+            except Exception as e:
+                bad += 1
+                if bad in (1, 20):
+                    print("desk print:", repr(e), flush=True)
+                time.sleep(min(15, 2 * bad))
+
+    def round(self, hold=HOLD):
+        ack = list(self.ack)
+        r = self._api()._server_post("/api/pos/desk", {"op": "print", "wait": 0 if ack else hold, "done": ack}, timeout=hold + 20)
+        self.ack = self.ack[len(ack):]
+        for j in r.get("jobs") or []:
+            if j["id"] not in self.done:
+                self.done[j["id"]] = self.paper(str(j["no"]))
+            self.ack.append(dict(self.done[j["id"]], id=j["id"]))
+
+    def _api(self):
+        import desk
+        with self.app.lock:
+            owner = self.app.store.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1")["id"]
+        return desk._api_here(self.app, owner)
+
+    def paper(self, no):
+        import desk
+        a, r = self._api(), {}
+        for i in range(3):                         # the paper's own invoice comes down first
+            desk.pull(self.app, rounds=3)
+            with self.app.lock:
+                s = self.app.store
+                if s.one("SELECT 1 FROM invoices WHERE number=?", (no,)) or s.one("SELECT 1 FROM vouchers WHERE number=?", (no,)):
+                    break
+            time.sleep(1 + i)
+        else:
+            return {"ok": False, "why": "الفاتورة ما وصلت اللابتوب. اطبعها مرة ثانية"}
+        for i in range(25):
+            r = a.print_invoice(no, opts(self.app.store))
+            if r.get("data") != "busy":
+                break
+            time.sleep(1)
+        if r.get("ok") and r.get("data") is True:
+            return {"ok": True, "why": ""}
+        return {"ok": False, "why": WHY.get(r.get("data")) or r.get("error") or "الطابعة ما طبعت. تأكد من الورق والطابعة"}

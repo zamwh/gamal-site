@@ -103,7 +103,8 @@ n0 = nn()
 with Off_():
     copy = off.app.store
     # selling in every way, buying, cards, debts, suppliers, pieces with photos, sets, customers
-    a = must(do("create_sale", {"items": [{"code": C[0], "making": 2500}], "customer_name": "أحمد", "customer_phone": "777111222", "pay_method": "cash"}), "sale")
+    must(do("cuts_move", "in", 30, "أول رصيد"), "cuttings")
+    a = must(do("create_sale", {"items": [{"code": C[0], "making": 2500, "resize": -0.5}], "customer_name": "أحمد", "customer_phone": "777111222", "pay_method": "cash"}), "sale")
     must(do("create_sale", {"items": [{"code": C[1]}, {"weighed": {"type": "خاتم", "weight": 2.5, "karat": 21, "making_mode": "gram", "making_value": 1000, "note": "بدون ملصق"}}], "customer_name": "وزن", "pay_method": "transfer"}), "weighed")
     must(do("create_sale", {"items": [{"code": C[2]}], "customer_name": "آجل", "customer_phone": "777333444", "credit": True, "paid_now": 5000, "due_days": 10}), "credit")
     v = must(do("debt_pay", "777333444", 1000), "debt_pay")

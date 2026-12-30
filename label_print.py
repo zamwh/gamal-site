@@ -93,6 +93,24 @@ EAR_CUT_L = TAIL["tail"] + TAIL["face"] + TAIL["fold"] / 2 - 8.0
 EAR_CUT_R = TAIL["tail"] + TAIL["face"] + TAIL["fold"] / 2 + 8.0
 
 
+def ear_cut(label):
+    """Where an earring's label is cut, both sides of the fold. With the word beside the QR a little more is kept (31 Dec 2026)."""
+    d = 2.8 if label.get("origin") else 0
+    return EAR_CUT_L + d, EAR_CUT_R - d
+
+
+def _origin(can, k, x0, x1, text):
+    """One or two words standing beside the QR (between x0 and x1, dots), read from the bottom up: the QR stays where it is, same size."""
+    H = can.height
+    for mm in (2.7, 2.55, 2.4, 2.25, 2.1, 1.95, 1.8, 1.65, 1.5):
+        im = _line(text, "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", max(6, int(round(mm * k))))
+        im = im.crop(Image.eval(im, lambda v: 255 - v).getbbox() or (0, 0, im.width, im.height))
+        if im.width <= H - 2.2 * k and im.height <= x1 - x0:
+            break
+    im = im.rotate(90, expand=True, fillcolor=255)
+    can.paste(im, (int(round(x0 + (x1 - x0 - im.width) / 2)), int(round((H - im.height) / 2))), Image.eval(im, lambda v: 255 - v))
+
+
 def is_earring(label):
     """Earrings get their own layout (a cut zone across the fold)."""
     return "حلق" in str((label or {}).get("type") or "")
@@ -122,14 +140,14 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
     q = n * mod
     qx, qy = int(round(face1_x + (TAIL["face"] * k - q) / 2)), int(round((H - q) / 2))
     if is_earring(label):          # earring: the QR centred on what is kept of face one after the cut (the face's start to the cut)
-        qx = int(round((TAIL["tail"] + EAR_CUT_L) / 2 * k - q / 2))
+        qx = int(round((TAIL["tail"] + ear_cut(label)[0]) / 2 * k - q / 2)) if not label.get("origin") else int(round((TAIL["tail"] + 1.0) * k))
     d = ImageDraw.Draw(can)
     for r, row in enumerate(m):
         for c, v in enumerate(row):
             if v:
                 d.rectangle([qx + c * mod, qy + r * mod, qx + (c + 1) * mod - 1, qy + (r + 1) * mod - 1], fill=0)
     if is_earring(label):   # cut guides: thin dashes at the two cuts, mirrored across the fold (they meet when folded)
-        cut_l, cut_r = EAR_CUT_L * k, EAR_CUT_R * k
+        cut_l, cut_r = (c * k for c in ear_cut(label))
         lw, dash, gap_ = max(1, int(round(.2 * k))), .8 * k, .6 * k
         for cx in (cut_l, cut_r):
             yy = .6 * k
@@ -137,6 +155,8 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
                 x0 = int(round(cx - lw / 2))
                 d.rectangle([x0, int(round(yy)), x0 + lw - 1, int(round(min(yy + dash, H - .6 * k)))], fill=0)
                 yy += dash + gap_
+    if label.get("origin"):
+        _origin(can, k, qx + q + 1.0 * k, (ear_cut(label)[0] - .5 if is_earring(label) else TAIL["tail"] + TAIL["face"] - .5) * k, label["origin"])
     # face 2: the shop, a line, type · karat, code, weight — fitted to the face, shrinking together if a long type needs it
     f2x = (TAIL["tail"] + TAIL["face"] + TAIL["fold"]) * k
     f2w = TAIL["face"] * k
@@ -147,8 +167,8 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
         m_v = 0.6 if earring_name else 1.0
         top, bottom = m_v * k, H - m_v * k
     if ear:   # writing centred on what is kept of face two after the cut (the cut to the label's end), 1.3 mm in from each
-        f2x = (EAR_CUT_R + 1.3) * k
-        f2w, pad_x = (TAIL["w"] - 1.3 - EAR_CUT_R - 1.3) * k, 0.3 * k
+        f2x = (ear_cut(label)[1] + 1.3) * k
+        f2w, pad_x = (TAIL["w"] - 1.3 - ear_cut(label)[1] - 1.3) * k, 0.3 * k
     typ = str(label.get("type") or "").strip()
     weight = ("%g" % float(label.get("weight") or 0))
     sizes = {"top": 2.15, "name": 2.75, "type": 2.1, "code": 2.6, "w": 2.1}        # font size, mm
@@ -218,7 +238,7 @@ def render_tail(label, dpi=300, dx=0.0, dy=0.0, flip=False, earring_name=False, 
         px0 = int(round(f2x + (f2w - x.width) / 2))
         can.paste(x, (px0, int(round(y))), Image.eval(x, lambda v: 255 - v))
         y += x.height + gap
-    return _finish(can, k, flip, dx, dy, ear)
+    return _finish(can, k, flip, dx, dy, ear_cut(label) if ear else None)
 
 
 def _tail_right(im, k, ear):
@@ -229,7 +249,8 @@ def _tail_right(im, k, ear):
     parts = [(a, b), (c, w)]
     if ear:
         t = .3
-        parts = [(a, EAR_CUT_L - t), (EAR_CUT_L - t, EAR_CUT_L + t), (EAR_CUT_R - t, EAR_CUT_R + t), (EAR_CUT_R + t, w)]
+        cl, cr = ear
+        parts = [(a, cl - t), (cl - t, cl + t), (cr - t, cr + t), (cr + t, w)]
     out = Image.new(im.mode, im.size, 1 if im.mode == "1" else 255)
     for x0, x1 in parts:
         p0, p1 = int(round(x0 * k)), min(im.width, int(round(x1 * k)))
@@ -237,7 +258,7 @@ def _tail_right(im, k, ear):
     return out
 
 
-def _finish(can, k, flip, dx, dy, ear=False):
+def _finish(can, k, flip, dx, dy, ear=None):
     # black and white only: a thermal printer has no grey
     out = can.point(lambda v: 0 if v < 185 else 255, "1")       # edges count as ink: strokes stay full, as on screen
     if flip:
@@ -281,6 +302,9 @@ def _styled(label, dpi, style):
         for c, v in enumerate(row):
             if v:
                 d.rectangle([qx + c * mod, qy + r * mod, qx + (c + 1) * mod - 1, qy + (r + 1) * mod - 1], fill=0)
+
+    if label.get("origin"):
+        _origin(can, k, qx + q + 1.0 * k, (TAIL["tail"] + TAIL["face"] - .5) * k, label["origin"])
 
     def line(text, font, mm, maxw):
         while True:

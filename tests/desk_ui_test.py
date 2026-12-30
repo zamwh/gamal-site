@@ -58,7 +58,7 @@ async def main():
             await A.evaluate("(c)=>dispatchEvent(new KeyboardEvent('keydown',{key:'ش',code:/\\d/.test(c)?'Digit'+c:'Key'+c}))", ch)
         await A.evaluate("dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter'}))"); await A.wait_for_timeout(500)
         check("8 two pieces by the reader, whatever language the keyboard is on", await A.locator("#cart .ln").count() == 2, await A.inner_text("#cart"))
-        await A.click("#cart .ln >> nth=0 >> div"); await A.fill(".ov input", "1000"); await A.click(".ov .g"); await A.wait_for_timeout(200)
+        await A.click("#cart .ln >> nth=0 >> div"); p0 = S.piece(C[0]); await A.fill("#em", str(round(p0["making_value"] - 1000 / p0["weight"], 6))); await shot(A, "edit"); await A.click("#ey"); await A.wait_for_timeout(200)
         x = [S.piece_price(S.piece(c))["total"] for c in C[:2]]
         check("9 the total with the discount", "{:,}".format(sum(x) - 1000) in await A.inner_text("#tt"), await A.inner_text("#tt"))
         await A.click("#ok"); await A.wait_for_timeout(200); check("10 a name first", "اكتب اسم العميل" in await A.inner_text("#toast"))
@@ -71,7 +71,8 @@ async def main():
         n = S.q("SELECT number,total FROM invoices WHERE desk IS NOT NULL")
         check("13 back: sold once, and the paper opens", len(n) == 1 and n[0]["total"] == sum(x) - 1000 and "تمت الفاتورة" in await A.inner_text("#ovs"), n); await A.wait_for_timeout(1500); await shot(A, "paper")
         check("14 the picture of the invoice is there, ready to print", await A.evaluate("document.querySelector('.ov img').naturalWidth") > 1000)
-        await A.click("[data-pr]"); await A.wait_for_timeout(500); check("15 the print window", await A.evaluate("__pr") == 1 and await A.locator("#pp img").count() >= 1)
+        check("15a no laptop is asking for papers: said plainly", "مو متصل" in await A.inner_text("[data-st]"), await A.inner_text(".ov"))
+        await A.click("[data-lp]"); await A.wait_for_timeout(500); check("15 this device's own print window is there for that", await A.evaluate("__pr") == 1 and await A.locator("#pp img").count() >= 1)
         await A.click(".ov [data-x]"); check("16 an empty invoice is ready for the next", "الفاتورة فاضية" in await A.inner_text("#v"))
         # closed in the middle: reopened, the press is finished
         await A.route("**/api/cashier/act", lambda r: asyncio.ensure_future(r.abort()))

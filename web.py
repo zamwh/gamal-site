@@ -776,6 +776,14 @@ document.getElementById('wa').onclick=openWA;
                         elif what == "look":
                             with app.lock:
                                 out = desk.look(app.store, me, str(data.get("m") or ""), data.get("d") if isinstance(data.get("d"), dict) else {})
+                        elif what == "voice":
+                            try:
+                                raw = base64.b64decode(str(data.get("audio") or ""), validate=True)
+                            except Exception:
+                                raw = b""
+                            if raw[:4] != b"RIFF" or not 2000 < len(raw) <= 1_000_000:
+                                raise GoldError("التسجيل قصير. اضغط وقل الاسم")
+                            out = desk.said(app, raw)
                         else:
                             return self._send(404, {"error": "not found"})
                 except desk.Out as e:
@@ -789,7 +797,7 @@ document.getElementById('wa').onclick=openWA;
                 limit = (MAX_SYNC if path == "/api/pos/sync" else
                          MAX_PIECE if path == "/api/pos/backup" else MAX_RELAY if path == "/api/pos/relay" else
                          MAX_UPLOAD if path in ("/api/request", "/api/admin/photo") else
-                         MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name", "/api/pos/ai") else MAX_BODY)
+                         MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name", "/api/pos/ai", "/api/cashier/voice") else MAX_BODY)
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
