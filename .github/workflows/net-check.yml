@@ -1,0 +1,13 @@
+name: Net check
+on:
+  push:
+    branches: [mic-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./.github/diag/lenovo.ps1
