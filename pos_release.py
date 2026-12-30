@@ -22,7 +22,7 @@ PIECE = 24 * 1024                  # what a shop asks for at a time: some lines 
 KEEP = 5
 ROOT_SKIP = {"server.py", "launcher.py"}          # only these are never run inside the shop program (the launcher is frozen in the exe)
 DIRS = ("ui", "site", "assets", "skills")
-SKIP_EXT = (".pyc", ".db", ".log", ".zip", ".exe", ".mp4", ".mov", ".psd", ".tmp", ".part")
+SKIP_EXT = (".wasm", ".pyc", ".db", ".log", ".zip", ".exe", ".mp4", ".mov", ".psd", ".tmp", ".part")
 _lock = threading.RLock()
 _cache = {}                     # path -> (mtime, size, sha)
 

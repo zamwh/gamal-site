@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="/img/logo_day.png">
+<title>تجربة الجرد بالجوال</title>
+<style>
+@font-face{font-family:Plx;src:url(/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Plx;src:url(/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{--bg:#f6f0e2;--card:#fffdf8;--ink:#2a2010;--mut:#75664b;--line:#e4d8bd;--gg:linear-gradient(135deg,#f3dc9b,#d9ae55 52%,#b98a30);--ggt:#3b2705;--ok:#1f8a4a;--bad:#c22f1c}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;min-width:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.65 Plx,Tahoma,sans-serif}
+button,input{font:inherit;color:inherit}
+.b{display:block;width:100%;min-height:56px;padding:10px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:700;font-size:18px}
+.b.g{background:var(--gg);color:var(--ggt);border-color:#c99b44}
+.b+.b{margin-top:10px}
+.m{color:var(--mut);font-size:15px}
+.n{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.p{max-width:520px;margin:0 auto;padding:26px 18px 34px}
+h1{font-size:25px;line-height:1.4;margin-bottom:10px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:16px 0}
+.c li{margin:0 18px 8px 0}
+#err{color:var(--bad);margin-top:14px}
+/* the camera */
+#cam{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;overflow:hidden}
+#box{position:relative;flex:1;overflow:hidden}
+#v,#o{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cam.new #box{box-shadow:inset 0 0 0 14px var(--ok)}
+#cam.dup #box{box-shadow:inset 0 0 0 14px var(--bad)}
+#fl{position:absolute;inset:0;pointer-events:none}
+#cam.new #fl{box-shadow:inset 0 0 0 14px #25b061}
+#cam.dup #fl{box-shadow:inset 0 0 0 14px #e2412b}
+#say{position:absolute;left:16px;right:16px;bottom:16px;padding:12px 16px;border-radius:14px;text-align:center;font-weight:700;font-size:19px;background:rgba(0,0,0,.66);color:#fff}
+#cam.new #say{background:var(--ok)}#cam.dup #say{background:var(--bad)}
+#top{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;left:12px;display:flex;gap:8px;justify-content:space-between}
+#top button{min-width:64px;height:46px;padding:0 14px;border:0;border-radius:12px;background:rgba(0,0,0,.6);color:#fff}
+#top button.on{background:#f3dc9b;color:var(--ggt)}
+#bar{display:flex;align-items:center;gap:16px;background:var(--bg);padding:12px 16px max(12px,env(safe-area-inset-bottom))}
+#cnt{font-size:58px;font-weight:700;line-height:1}
+#bar>div{flex:1}#bar .b{width:auto;padding:10px 24px}
+.k{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;text-align:center}.k b{display:block;font-size:34px;line-height:1.3}
+#real{width:100%;height:56px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:22px;margin:8px 0}
+#cmp{font-weight:700;font-size:19px;min-height:32px}
+.l{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.l span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+<section class="p" id="home">
+  <h1>تجربة الجرد بالجوال</h1>
+  <p>مرر الكاميرا على الملصقات واحد واحد، وفي الآخر قارن العدد مع عددك.</p>
+  <div class="c"><ul>
+    <li><b style="color:var(--ok)">أخضر:</b> ملصق جديد، انحسب.</li>
+    <li><b style="color:var(--bad)">أحمر:</b> ملصق انحسب من قبل، ما ينحسب مرة ثانية.</li>
+    <li>خل الجوال قريب من الملصق، بين 10 و 20 سم.</li></ul>
+    <p class="m" id="vib">الاهتزاز: مرة وحدة للجديد، ومرتين للمكرر. ومعه صوت مختلف.</p></div>
+  <button class="b g" id="go">افتح الكاميرا</button>
+  <p id="err" role="alert"></p>
+  <p class="m" style="margin-top:14px">هذي صفحة تجربة فقط. ما تغيّر شي في المحل، والصور ما تطلع من جوالك.</p>
+</section>
+<section id="cam" hidden>
+  <div id="box"><video id="v" playsinline muted autoplay></video><canvas id="o"></canvas><div id="fl"></div>
+    <div id="top"><span><button id="zm" hidden>تقريب</button> <button id="tr" hidden>إضاءة</button></span><button id="mu">الصوت شغال</button></div>
+    <div id="say">وجّه الكاميرا على أول ملصق</div></div>
+  <div id="bar"><div><span id="cnt" class="n">0</span> <span class="m">ملصق</span></div><button class="b g" id="end">خلصت</button></div>
+</section>
+<section class="p" id="res" hidden>
+  <h1>نتيجة التجربة</h1>
+  <div class="c k"><div><b id="r1" class="n"></b><span class="m">ملصق انحسب</span></div><div><b id="r2" class="n"></b><span class="m">مرة تكرر</span></div><div><b id="r3" class="n"></b><span class="m">ثانية للملصق</span></div></div>
+  <div class="c"><label for="real">كم ملصق عندك فعلاً؟</label><input id="real" class="n" inputmode="numeric"><p id="cmp"></p></div>
+  <button class="b g" id="more">كمّل المسح</button><button class="b" id="new">تجربة جديدة من الصفر</button>
+  <div class="c"><b>الملصقات اللي انقرت</b><div id="list" style="margin-top:8px"></div></div>
+</section>
+<script src="/cashier/scan/zxing.js"></script>
+<script>
+'use strict';
+var $=function(i){return document.getElementById(i)},G=new Map(),ST=null,ON=false,MUTE=false,AC=null,READ=null,SEQ=0,DUPS=0,T=0,T0=0,FT=0,LOCK=null,PAINT=[],C=document.createElement('canvas'),X=C.getContext('2d',{willReadFrequently:true});
+var GONE=700,LONG=1800;               /* out of sight this long (LONG when nothing else was read in between): seen again is a repeat, not the same look */
+if(!navigator.vibrate)$('vib').textContent='الآيفون ما يسمح لصفحات المتصفح تهتز، فيعطيك صوت مختلف ولون على الشاشة. ارفع الصوت.';
+function show(x){['home','cam','res'].forEach(function(i){$(i).hidden=i!==x});scrollTo(0,0)}
+function codeOf(t){var m=/\/[pc]\/([a-z0-9]+)\/?$/i.exec(t.trim());return m?m[1].toUpperCase():t.trim()}
+function beep(list){if(MUTE||!AC)return;var t=AC.currentTime;list.forEach(function(n){var o=AC.createOscillator(),g=AC.createGain();o.type=n[2]||'sine';o.frequency.value=n[0];g.gain.setValueAtTime(.35,t+n[1]);g.gain.exponentialRampToValueAtTime(.001,t+n[1]+.13);o.connect(g);g.connect(AC.destination);o.start(t+n[1]);o.stop(t+n[1]+.15)})}
+function sign(k,t){var c=$('cam');c.className=k;$('say').textContent=t;clearTimeout(FT);FT=setTimeout(function(){c.className='';$('say').textContent='اللي بعده'},k==='dup'?1100:650);
+  if(k==='new'){beep([[1320,0]]);if(navigator.vibrate)navigator.vibrate(60)}else{beep([[260,0,'square'],[200,.17,'square']]);if(navigator.vibrate)navigator.vibrate([170,90,170])}}
+/* every code is its own piece. The camera sees one label many times a second: that is one look */
+function seen(text,now){var c=codeOf(text);if(!c)return'';var g=G.get(c);
+  if(!g){SEQ++;G.set(c,{n:SEQ,last:now,seq:SEQ,dup:0});if(!T0)T0=now;T=now;$('cnt').textContent=G.size;sign('new','انحسب: '+c);return'new'}
+  var away=now-g.last,again=away>LONG||(away>GONE&&SEQ!==g.seq);g.last=now;
+  if(SEQ!==g.seq){SEQ++;g.seq=SEQ}
+  if(again){g.dup++;DUPS++;g.red=now;sign('dup','انحسب من قبل: '+c)}
+  return g.red&&now-g.red<1200?'dup':'ok'}
+function draw(){var o=$('o'),v=$('v'),w=o.clientWidth,h=o.clientHeight,d=Math.min(devicePixelRatio||1,2);if(o.width!==Math.round(w*d)){o.width=Math.round(w*d);o.height=Math.round(h*d)}
+  var x=o.getContext('2d'),s=Math.max(w/v.videoWidth,h/v.videoHeight),dx=(w-v.videoWidth*s)/2,dy=(h-v.videoHeight*s)/2;x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);x.lineWidth=5;x.lineJoin='round';
+  PAINT.forEach(function(p){x.strokeStyle=p.k==='dup'?'#ff4a32':'#36d67a';x.beginPath();p.q.forEach(function(a,i){x[i?'lineTo':'moveTo'](a.x*s+dx,a.y*s+dy)});x.closePath();x.stroke()})}
+/* only what he sees on the screen is read, at the camera's full sharpness */
+function frame(){var v=$('v'),w=$('box').clientWidth,h=$('box').clientHeight,s=Math.max(w/v.videoWidth,h/v.videoHeight),cw=Math.min(v.videoWidth,Math.round(w/s)),ch=Math.min(v.videoHeight,Math.round(h/s)),m=Math.min(cw,ch);ch=Math.min(ch,Math.round(m*1.15));cw=Math.min(cw,Math.round(m*1.15));
+  var x=Math.round((v.videoWidth-cw)/2),y=Math.round((v.videoHeight-ch)/2),k=Math.min(1,1280/Math.max(cw,ch));C.width=Math.round(cw*k);C.height=Math.round(ch*k);X.drawImage(v,x,y,cw,ch,0,0,C.width,C.height);return{x:x,y:y,k:k}}
+function loop(){if(!ON)return;var v=$('v');if(v.readyState<2||!v.videoWidth||document.hidden){setTimeout(loop,120);return}
+  var f=frame(),t=performance.now();READ(C,X).then(function(L){if(!ON)return;var now=Date.now();PAINT=L.map(function(r){return{k:seen(r.t,now),q:r.q.map(function(p){return{x:p.x/f.k+f.x,y:p.y/f.k+f.y}})}});draw()}).catch(function(e){console.warn(e)}).then(function(){setTimeout(loop,Math.max(15,60-(performance.now()-t)))})}
+function reader(){if(READ)return Promise.resolve();
+  return Promise.resolve().then(function(){ZXingWASM.setZXingModuleOverrides?ZXingWASM.setZXingModuleOverrides({locateFile:function(){return'/cashier/scan/reader.wasm'}}):0;
+    var z=ZXingWASM.prepareZXingModule({overrides:{locateFile:function(){return'/cashier/scan/reader.wasm'}},fireImmediately:true});return z}).then(function(){
+      READ=function(c,x){return ZXingWASM.readBarcodes(x.getImageData(0,0,c.width,c.height),{formats:['QRCode'],maxNumberOfSymbols:8,tryHarder:true,tryInvert:false,tryDownscale:true}).then(function(L){return L.filter(function(r){return r.isValid&&r.text}).map(function(r){var p=r.position;return{t:r.text,q:[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft]}})})}})
+  .catch(function(e){console.warn(e);if(!window.BarcodeDetector)throw{t:'ما تحمّل القارئ. تأكد من النت وجرّب مرة ثانية'};var d=new BarcodeDetector({formats:['qr_code']});READ=function(c){return d.detect(c).then(function(L){return L.map(function(r){return{t:r.rawValue,q:r.cornerPoints}})})}})}
+function start(){var b=$('go'),m=$('more');b.disabled=m.disabled=true;b.textContent='لحظة…';$('err').textContent='';
+  try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){bad('هذا المتصفح ما يفتح الكاميرا. افتح الرابط من Safari في الآيفون أو Chrome في الأندرويد');return}
+  navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}}).then(function(s){ST=s;return reader()}).then(function(){var v=$('v');v.srcObject=ST;show('cam');$('say').textContent=G.size?'كمّل':'وجّه الكاميرا على أول ملصق';return v.play()})
+  .then(function(){ON=true;tune();try{navigator.wakeLock.request('screen').then(function(l){LOCK=l}).catch(function(){})}catch(e){}loop()})
+  .catch(function(e){stop();show('home');bad(e&&e.t||(e&&e.name==='NotAllowedError'?'الكاميرا مقفولة على هذه الصفحة. اسمح لها من إعدادات المتصفح، ثم اضغط مرة ثانية':e&&e.name==='NotFoundError'?'ما لقيت كاميرا في الجهاز':'ما انفتحت الكاميرا. أقفل أي برنامج يستخدمها وجرّب مرة ثانية'))}).then(function(){b.disabled=m.disabled=false;b.textContent='افتح الكاميرا'})}
+function bad(t){$('err').textContent=t;$('go').disabled=$('more').disabled=false;$('go').textContent='افتح الكاميرا'}
+function stop(){ON=false;PAINT=[];if(ST)ST.getTracks().forEach(function(t){t.stop()});ST=null;if(LOCK){LOCK.release().catch(function(){});LOCK=null}}
+/* what this phone's camera offers: sharper up close, a nearer picture, its light */
+function tune(){var t=ST.getVideoTracks()[0],c=t.getCapabilities?t.getCapabilities():{},z=$('zm'),l=$('tr');function set(o){return t.applyConstraints({advanced:[o]}).catch(function(){})}
+  if(c.focusMode&&c.focusMode.indexOf('continuous')>=0)set({focusMode:'continuous'});
+  z.hidden=!(c.zoom&&c.zoom.max>=2);z.className='';z.onclick=function(){var y=z.className!=='on';z.className=y?'on':'';set({zoom:y?2:Math.max(1,c.zoom.min)})};
+  l.hidden=!c.torch;l.className='';l.onclick=function(){var y=l.className!=='on';l.className=y?'on':'';set({torch:y})}}
+$('mu').onclick=function(){MUTE=!MUTE;this.textContent=MUTE?'الصوت مقفول':'الصوت شغال'};
+$('go').onclick=$('more').onclick=start;
+$('new').onclick=function(){G.clear();SEQ=DUPS=T=T0=0;$('cnt').textContent='0';$('real').value='';$('cmp').textContent='';start()};
+$('end').onclick=function(){stop();var n=G.size;$('r1').textContent=n;$('r2').textContent=DUPS;$('r3').textContent=n>1?((T-T0)/1000/(n-1)).toFixed(1):'–';
+  var L=[];G.forEach(function(g,c){L.push([c,g.dup])});$('list').textContent='';L.reverse().forEach(function(x){var d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span');d.className='l';a.className='n';a.textContent=x[0];b.className='m';b.textContent=x[1]?'تكرر '+x[1]:'';d.appendChild(a);d.appendChild(b);$('list').appendChild(d)});if(!n)$('list').textContent='ما انقرأ شي';cmp();show('res')};
+function cmp(){var v=$('real').value.replace(/[٠-٩]/g,function(c){return c.charCodeAt(0)-1632}).replace(/\D/g,''),e=$('cmp');if(!v){e.textContent='';return}var d=G.size-v;e.style.color=d?'var(--bad)':'var(--ok)';e.textContent=d?(d<0?'ما انقرأ '+(-d):'زايد '+d):'مطابق'}
+$('real').oninput=cmp;
+document.addEventListener('visibilitychange',function(){if(document.hidden&&ON){$('end').click()}});
+</script>
+</body>
+</html>
