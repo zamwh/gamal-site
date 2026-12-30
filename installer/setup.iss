@@ -21,7 +21,7 @@ CloseApplications=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Desktop shortcut"; GroupDescription: "Shortcuts:"
-Name: "drivers"; Flags: checkedonce; Description: "Install printer, QR and NFC reader drivers"; GroupDescription: "Devices:"
+Name: "drivers"; Flags: checkedonce; Description: "Install missing drivers (microphone, printer, QR and NFC readers)"; GroupDescription: "Devices:"
 
 ; Copies of the program downloaded before are older than this installer, and the launcher would go on starting them (29 Dec 2026: a reinstall kept the
 ; fault). Only the program's copies go: the shop's book, pictures and backups are in the folder above and are never touched.
@@ -33,6 +33,7 @@ Source: "..\dist\GamalAlmshrqi\*"; DestDir: "{app}"; Flags: ignoreversion recurs
 
 Source: "drivers\*"; DestDir: "{app}\drivers"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Tasks: drivers
 Source: "install_drivers.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "fix_devices.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; Microsoft's WebView2 draws the screens. The small installer stays beside the program (engine.py repairs with it, needs internet);
 ; the whole one is inside ours, so a new computer needs no internet. Taken out only where it is missing, and deleted afterwards.
 Source: "webview2setup.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -40,6 +41,7 @@ Source: "webview2full.exe"; DestDir: "{tmp}"; Flags: ignoreversion nocompression
 
 [Icons]
 Name: "{group}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"
+Name: "{group}\Fix microphone"; Filename: "powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -Command ""Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile -STA -ExecutionPolicy Bypass -File \""{app}\fix_devices.ps1\""'"""; IconFilename: "{app}\GamalAlmshrqi.exe"
 Name: "{autodesktop}\Gamal Almshrqi"; Filename: "{app}\GamalAlmshrqi.exe"; Tasks: desktopicon
 
 [Run]

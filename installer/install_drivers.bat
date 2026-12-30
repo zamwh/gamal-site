@@ -7,5 +7,7 @@ set D=drivers
 if not exist "%D%" set D=installer\drivers
 if exist "%D%" for /r "%D%" %%f in (*.inf) do pnputil /add-driver "%%f" /install >nul 2>nul
 pnputil /scan-devices >nul 2>nul
+rem The microphone and anything else without a driver: goes on by itself after the installer closes (it may download 200 MB). Silent when all is well.
+if exist "%~dp0fix_devices.ps1" start "" /min powershell -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0fix_devices.ps1" -Quiet
 echo Drivers checked. Plug the printer / readers and they will be recognised by Windows.
 timeout /t 4 >nul
