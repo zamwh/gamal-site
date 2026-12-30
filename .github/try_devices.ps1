@@ -1,5 +1,6 @@
-# The device repair on a real Windows that has no sound driver and does not know the certificate authorities. The machines that build have no sound card, so two
-# devices with the ThinkPad T15's own numbers are added: Windows must choose the maker's driver for them. (Hearing a voice needs the real laptop.)
+# The device repair on a real Windows that has no sound driver and does not know the certificate authorities. The machines that build have no sound card, so the
+# proof is that the maker's driver enters Windows' own store and names the ThinkPad T15's sound parts. One made-up device without any driver shows that a missing
+# one is seen. (A made-up sound card is not used: a real driver tried to run it and the machine froze. Hearing a voice needs the real laptop.)
 $ErrorActionPreference = "Stop"
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices; using System.Text;
@@ -18,21 +19,25 @@ public static class Fake {
     return 0; }
 }
 '@
-function Sound { @(Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.HardWareID -match "VEN_10EC|DEV_02C8|DEV_A0C8" }) }
-Write-Host "added codec:" ([Fake]::Add("GMCODEC", @("HDAUDIO\FUNC_01&VEN_10EC&DEV_0257&SUBSYS_17AA22B1&REV_1000", "HDAUDIO\FUNC_01&VEN_10EC&DEV_0257&SUBSYS_17AA22B1"))) "controller:" ([Fake]::Add("GMSST", @("PCI\VEN_8086&DEV_02C8&SUBSYS_22B117AA&CC_0401", "PCI\VEN_8086&DEV_02C8&CC_0401", "PCI\VEN_8086&DEV_02C8")))
-pnputil /scan-devices | Out-Null; Start-Sleep 5
-$dev = { Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match "GMCODEC|GMSST" } }
-& $dev | ForEach-Object { Write-Host "BEFORE" $_.InstanceId ([int]$_.ConfigManagerErrorCode) $_.FriendlyName }
-$b4 = @(Get-WindowsDriver -Online -ErrorAction SilentlyContinue).Count
-Write-Host "sound drivers before:" (Sound).Count "; drivers in the store:" $b4
+
+Write-Host "made-up device:" ([Fake]::Add("GMNONE", @("GAMAL\NO_DRIVER_FOR_THIS")))
+$b4 = @(Get-WindowsDriver -Online).Driver
+Write-Host "drivers in the store before: $($b4.Count)"
 $fix = if ($env:FIX) { $env:FIX } else { "installer\fix_devices.ps1" }
 $t = Get-Date
 powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $fix -Quiet -NoWindow -Model 20S6CTO1WW
-Write-Host "took" ([int]((Get-Date) - $t).TotalSeconds) "s, code $LASTEXITCODE"
-& $dev | ForEach-Object { $i = $_; $v = Get-PnpDeviceProperty -InstanceId $i.InstanceId -KeyName DEVPKEY_Device_DriverInfPath, DEVPKEY_Device_DriverProvider, DEVPKEY_Device_DriverVersion, DEVPKEY_Device_DriverDesc -ErrorAction SilentlyContinue; Write-Host "AFTER" $i.InstanceId ([int]$i.ConfigManagerErrorCode) (($v | ForEach-Object { $_.Data }) -join " | ") }
-$new = @(Get-WindowsDriver -Online | Where-Object { $_.ProviderName -match "Realtek|Intel|Lenovo|Dolby" })
-$new | ForEach-Object { Write-Host "STORE" $_.Driver $_.ProviderName $_.ClassName $_.Version (Split-Path $_.OriginalFileName -Leaf) }
-$codec = & $dev | Where-Object { $_.InstanceId -match "GMCODEC" }
-$who = (Get-PnpDeviceProperty -InstanceId $codec.InstanceId -KeyName DEVPKEY_Device_DriverProvider).Data
-if ($who -notmatch "Realtek") { throw "Windows did not take the maker's sound driver for the T15's codec: '$who'" }
-Write-Host "THE T15'S SOUND DRIVER IS IN PLACE"
+Write-Host "took $([int]((Get-Date) - $t).TotalSeconds) s, code $LASTEXITCODE"
+$log = Get-Content C:\ProgramData\GamalAlmshrqi\devices.log -Encoding UTF8 -Raw
+if ($log -notmatch "NO_DRIVER_FOR_THIS") { throw "a device without a driver was not seen" }
+if ($log -notmatch "Lenovo's sound driver: ok") { throw "the maker's driver was not installed" }
+$new = @(Get-WindowsDriver -Online | Where-Object { $b4 -notcontains $_.Driver })
+$codec = 0; $mic = 0
+foreach ($d in $new) {
+  $ids = @((Get-WindowsDriver -Online -Driver $d.Driver).HardwareId)
+  $c = @($ids | Where-Object { $_ -match "VEN_10EC&DEV_0257.*17AA" }).Count; $m = @($ids | Where-Object { $_ -match "DEV_(02C8|06C8)" }).Count
+  $codec += $c; $mic += $m
+  Write-Host "STORE $($d.Driver) $($d.ProviderName) $($d.ClassName) $($d.Version) $(Split-Path $d.OriginalFileName -Leaf) signed=$($d.DriverSignature) codec=$c mic=$m"
+}
+Write-Host "names the T15's codec: $codec ; names its microphone controller: $mic"
+if (!$codec) { throw "the driver does not know the T15's sound part" }
+Write-Host "THE T15'S SOUND DRIVER IS IN WINDOWS"
