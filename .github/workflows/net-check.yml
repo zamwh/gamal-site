@@ -6,17 +6,20 @@ permissions:
   contents: read
 jobs:
   devices:
+    strategy:
+      fail-fast: false
+      matrix:
+        forget: ["yes", "no"]
     runs-on: windows-latest
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - shell: pwsh
-        timeout-minutes: 30
-        run: |
-          ./.github/forget_authorities.ps1
-          ./.github/try_devices.ps1
-      - if: always()
+      - if: matrix.forget == 'yes'
         shell: pwsh
-        run: Get-Content C:\ProgramData\GamalAlmshrqi\devices.log -Encoding UTF8 -ErrorAction SilentlyContinue
+        run: ./.github/forget_authorities.ps1
+      - shell: pwsh
+        timeout-minutes: 11
+        run: ./.github/diag/watch.ps1
