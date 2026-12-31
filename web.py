@@ -776,6 +776,8 @@ document.getElementById('wa').onclick=openWA;
                         elif what == "look":
                             with app.lock:
                                 out = desk.look(app.store, me, str(data.get("m") or ""), data.get("d") if isinstance(data.get("d"), dict) else {})
+                        elif what == "photo":
+                            out = desk.photo(app, me, data)
                         elif what == "voice":
                             try:
                                 raw = base64.b64decode(str(data.get("audio") or ""), validate=True)
@@ -796,7 +798,7 @@ document.getElementById('wa').onclick=openWA;
                 ip = self._ip()
                 limit = (MAX_SYNC if path == "/api/pos/sync" else
                          MAX_PIECE if path == "/api/pos/backup" else MAX_RELAY if path == "/api/pos/relay" else
-                         MAX_UPLOAD if path in ("/api/request", "/api/admin/photo") else
+                         MAX_UPLOAD if path in ("/api/request", "/api/admin/photo", "/api/cashier/photo") else
                          MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name", "/api/pos/ai", "/api/cashier/voice") else MAX_BODY)
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
@@ -870,9 +872,9 @@ document.getElementById('wa').onclick=openWA;
                         u = admin.user_for(app, self.headers.get("Cookie"))
                         if not u:
                             return self._send(401, {"error": "سجّل الدخول"})
-                        if path == "/api/admin/wa_check":     # reads Meta / the partner: outside the lock, owner only
-                            if u["role"] != "owner" or not getattr(app, "wa", None):
-                                return self._send(403, {"error": "للمالك فقط"})
+                        if path == "/api/admin/wa_check":     # reads Meta / the partner: outside the lock, not for sellers
+                            if u["role"] not in core.BOSS or not getattr(app, "wa", None):
+                                return self._send(403, {"error": "للمالك والمدير والمحاسب"})
                             rows = app.wa.check_link()
                             return self._send(200, {"ok": all(o for o, _ in rows), "rows": [{"ok": o, "text": t} for o, t in rows]})
                         with app.lock:

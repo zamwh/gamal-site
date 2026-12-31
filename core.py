@@ -27,7 +27,7 @@ BASE_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"
 KARATS = (18, 21, 24)
 STATUSES = ("available", "reserved", "sold", "transfer", "inactive")
 ROLES = ("owner", "manager", "accountant", "seller")
-BOSS = ("owner", "manager", "accountant")      # the accountant may do all that a manager may (owner, 31 Dec 2026); what is the owner's alone stays his
+BOSS = ("owner", "manager", "accountant")      # the same rights for the three (31 Dec 2026: the owner is mostly away). One exception: an owner's own account is changed only by an owner
 ORIGINS = ("وطني محلي", "خليجي مستورد", "دبي أصلي")      # where a piece comes from, for its label (the shop's words, 31 Dec 2026)
 
 SCHEMA = """
@@ -374,6 +374,8 @@ class Store:
     def create_user(self, username, name, role, password, branch_id=None, by=None, demo=False):
         if role not in ROLES:
             raise GoldError("رتبة غير معروفة")
+        if by and role == "owner" and self.user(by)["role"] != "owner":
+            raise GoldError("حساب صاحب محل جديد يضيفه صاحب المحل بس")
         if len(password) < (8 if role in ("owner", "manager", "accountant") and not demo else 6):
             raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % (8 if role in ("owner", "manager", "accountant") else 6))
         salt = secrets.token_hex(16)
@@ -415,13 +417,15 @@ class Store:
         return True
 
     def owner_update_user(self, by, target_id, name=None, username=None, new_password=None, role=None, branch_id="__keep__", active=None, delete=False):
-        """Owner only: change, stop (active=0, 1 = resume) or delete (hidden for good, history kept) any other user."""
+        """The owner, the manager or the accountant: change, stop (active=0, 1 = resume) or delete (hidden for good, history kept) any other user."""
         self.require(by, "owner")
         t = self.one("SELECT * FROM users WHERE id=? AND active IN (0,1)", (target_id,))
         if not t:
             raise GoldError("المستخدم غير موجود")
         if target_id == by:
             raise GoldError("حسابك أنت تغيّره من «حسابي»")
+        if (t["role"] == "owner" or role == "owner") and self.user(by)["role"] != "owner":      # nobody shuts the owner out of his own shop
+            raise GoldError("حساب صاحب المحل ما يغيّره إلا صاحب المحل")
         sets, args = [], []
         if delete:
             sets.append("active=2")
@@ -538,7 +542,7 @@ class Store:
 
     def require(self, uid, *roles):
         u = self.user(uid)
-        if u["role"] not in roles and not (u["role"] == "accountant" and "manager" in roles):      # see BOSS
+        if u["role"] not in roles and not (u["role"] in BOSS and ("owner" in roles or "manager" in roles)):      # see BOSS
             raise GoldError("ما عندك صلاحية لهذه العملية")
         return u
 
@@ -717,7 +721,7 @@ class Store:
             raise GoldError("نوع المصنعية غير صحيح")
         if not self.one("SELECT id FROM branches WHERE id=?", (branch_id,)):
             raise GoldError("الفرع غير موجود")
-        if u["role"] == "seller" and u["branch_id"] and u["branch_id"] != branch_id:
+        if u["role"] == "seller" and u["branch_id"] and u["branch_id"] != branch_id and not past().get("late"):
             raise GoldError("البائع يضيف قطعاً لفرعه فقط")
         if code and self.one("SELECT 1 FROM pieces WHERE code=?", (code,)):
             raise GoldError(f"رقم القطعة {code} موجود")
@@ -805,9 +809,10 @@ class Store:
         self.db.commit()
         return self.piece(code)
 
-    def set_piece_photos(self, uid, code, roles):
-        """roles: {"card"|"macro"|"orig": filename or None to remove}. Website order: card, macro, orig."""
-        self.require(uid, "owner", "manager")
+    def set_piece_photos(self, uid, code, roles, allowed=False):
+        """roles: {"card"|"macro"|"orig": filename or None to remove}. Website order: card, macro, orig. allowed: already asked (desk.photo)."""
+        if not allowed:
+            self.require(uid, "owner", "manager")
         p = self.piece(code)
         roles = {k: v for k, v in (roles or {}).items() if k in PHOTO_ROLES}
         old = piece_roles(p)
@@ -1122,7 +1127,7 @@ class Store:
                 raise GoldError("سعر الجرام غير صحيح")
             if p["category"] == "clean_scrap" and p["cost_per_gram"] is not None and not (res and res["kind"] == "full") and not synced:
                 floor = p["cost_per_gram"] + min_margin
-                if gp < floor and u["role"] != "owner" and not past().get("late") and not past().get("boss"):
+                if gp < floor and u["role"] not in BOSS and not past().get("late") and not past().get("boss"):
                     raise GoldError(f"سعر الجرام للقطعة {p['code']} أقل من الحد الأدنى المسموح")
             mk = item.get("making")
             if mk not in (None, "") and synced:

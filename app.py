@@ -613,7 +613,7 @@ class Api:
             if kind not in reports.KINDS:
                 raise GoldError("نوع التقرير غير معروف")
             a, b = reports.bounds(o.get("period") or "day", o.get("anchor"), o.get("to"))[:2]
-            return reports.sheet_doc(self._s, kind, a, b, self._s.user(uid)["role"] == "owner")
+            return reports.sheet_doc(self._s, kind, a, b, self._s.user(uid)["role"] in core.BOSS)
 
     def sheet_view(self, kind, o=None):
         """A statement or a report as it will look on paper: its pages as pictures."""
@@ -1604,7 +1604,7 @@ class Api:
             if kind not in reports.KINDS:
                 raise GoldError("نوع التقرير غير معروف")
             a, b = reports.bounds(period, anchor, date_to)[:2]
-            return reports.detail(self._s, kind, a, b, self._s.user(uid)["role"] == "owner")
+            return reports.detail(self._s, kind, a, b, self._s.user(uid)["role"] in core.BOSS)
         return self._run(f)
 
     def purchase_list(self, period="day", anchor=None, date_to=None):
@@ -1694,7 +1694,7 @@ class Api:
         return {"ok": True}
 
     # ---- «مساعد المحل»: the owner's assistant (shop_ai.py); its tools read this computer's data, the model is reached
-    #      through the shop's server (the key stays there). Owner only.
+    #      through the shop's server (the key stays there). The owner, the manager and the accountant.
     def _assistant(self):
         import shop_ai, sync_client
         with self._app.lock:
@@ -1704,9 +1704,9 @@ class Api:
         if not (c.get("url") and c.get("key")):
             raise GoldError("المساعد يحتاج البرنامج مربوط بالموقع (الإعدادات ← الربط بالموقع)")
         a = getattr(self._ai_at, "assistant", None)
-        if a is None or getattr(a, "_link", None) != (c["url"], c["key"]):
+        if a is None or getattr(a, "_link", None) != (c["url"], c["key"], uid):        # another person signed in: his own talk
             a = shop_ai.ShopAssistant(self._s, self._app.lock, shop_ai.server_model(c["url"], c["key"]))
-            a._link = (c["url"], c["key"])
+            a._link = (c["url"], c["key"], uid)
             self._ai_at.assistant = a
         return a
 
@@ -2039,9 +2039,9 @@ class Api:
             with self._app.lock:
                 uid = self._need_login()
                 u = self._s.user(uid)
-                may = u["role"] in ("owner", "accountant")
+                may = u["role"] in core.BOSS
                 if act not in ("ok", "ig", "bl", "close") or (not may and act != "close"):
-                    raise GoldError("مراجعة الطلبات للمالك أو المحاسب")
+                    raise GoldError("مراجعة الطلبات للمالك أو المدير أو المحاسب")
             r = self._server_post("/api/pos/order_act", {"number": str(number or ""), "act": act if may else "remind", "who": u["name"]})
             sy = getattr(self._app, "_sync", None)
             if act != "close" and sy is not None and hasattr(sy, "poke"):

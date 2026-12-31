@@ -176,13 +176,13 @@ def get(app, u, path, q):
                          WHERE status='open' GROUP BY category ORDER BY n DESC""")
             return {"rows": rows, "by_category": agg}
     if path == "/api/admin/phone_calls":
-        if u["role"] != "owner":
-            raise GoldError("للمالك فقط")
+        if u["role"] not in core.BOSS:
+            raise GoldError("للمالك والمدير والمحاسب")
         ph = getattr(app, "phone", None)
         return ph.recent() if ph else {"calls": [], "ready": False}
     if path == "/api/admin/settings":
-        if u["role"] != "owner":
-            raise GoldError("للمالك فقط")
+        if u["role"] not in core.BOSS:
+            raise GoldError("للمالك والمدير والمحاسب")
         with app.lock:
             ai = app.agent.cfg()
             ai["api_key"] = ("••••" + ai["api_key"][-4:]) if ai.get("api_key") else ""

@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import math
+import os
 import re
 import secrets
 import time
@@ -344,10 +345,16 @@ def _desks(s):
     return s.q("SELECT h.id, h.desk uid, d.name FROM shifts h JOIN desk_users d ON d.id=h.desk WHERE h.closed_at IS NULL AND h.desk IS NOT NULL ORDER BY h.opened_at")
 
 
+def _adders(s):
+    on_, ask = _open_adders(s), _asks(s)
+    return [{"id": r["id"], "name": r["name"], "on": r["id"] in on_, "by": on_.get(r["id"]) or "", "ask": r["id"] in ask}
+            for r in s.q("SELECT id, name FROM desk_users WHERE active=1 AND role='seller' ORDER BY name")]
+
+
 def state(s, u):
     sh, pr, f = _mine(s, u["id"]), s.current_prices() or {}, core.features(s)
     c = s.setting("desk_count")
-    out = {"add": _adds(s, (s.one("SELECT role FROM desk_users WHERE id=?", (u["id"],)) or {}).get("role")), "counting": _counting(s), "count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")) or _counting(s), "lock": "" if sh else _lock(s), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
+    out = {"add": _adds(s, u["id"]), "asked": u["id"] in _asks(s), "adders": _adders(s) if _boss_(s, u["id"]) else None, "counting": _counting(s), "count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")) or _counting(s), "lock": "" if sh else _lock(s), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
            "price": {k: pr.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy")}, "shift": None, "in": [], "out": [], "to": [], "day": "" if sh else _wait_day(s)}
     if sh:
         n = s.one("SELECT COUNT(*) n FROM invoices WHERE desk=? AND kind='sale' AND status='ok'", (sh["id"],))["n"]
@@ -390,8 +397,14 @@ def look(s, u, m, d):
         no = _own(s, u, d.get("number"))
         desk_print.add(s, no)
         return desk_print.state(s, no)
-    if m in ("added", "label", "ljob") and not _adds(s, (s.one("SELECT role FROM desk_users WHERE id=?", (u["id"],)) or {}).get("role")):
-        raise GoldError("للمالك والمدير والمحاسب")
+    if m == "askadd":                                # an employee asks for «إضافة»: it shows on the phones of the three
+        if not _adds(s, u["id"]) and u["id"] not in _asks(s):
+            s.set_setting("desk_adders", {"day": _today(), "on": _open_adders(s), "ask": (_asks(s) + [u["id"]])[-30:]})
+        return {"ok": True}
+    if m in ("added", "label", "ljob", "photos") and not _adds(s, u["id"]):
+        raise GoldError(SHUT)
+    if m == "photos":
+        return _photos(s, str(d.get("code") or "")[:20])
     if m == "added":                                 # the last pieces entered, from here or from the laptop: to print a label again
         return s.q("SELECT code, COALESCE(title,type) title, weight, karat, created_at at FROM pieces WHERE status IN ('available','reserved') AND category='new' ORDER BY created_at DESC, code DESC LIMIT 20")
     if m in ("label", "ljob"):
@@ -601,7 +614,7 @@ def act(app, uid, m, d, u):
             return json.loads(r["res"])
         if not on(s):
             raise Out(OFF)
-        fn = {"open": _open, "sale": _sale, "buy": _buy, "pay": _pay, "give": _give, "take": _take, "hand": _hand, "piece": _piece}.get(m)
+        fn = {"open": _open, "sale": _sale, "buy": _buy, "pay": _pay, "give": _give, "take": _take, "hand": _hand, "piece": _piece, "adder": _adder}.get(m)
         if not fn:
             raise GoldError("أمر غير معروف")
         try:
@@ -738,9 +751,74 @@ def _buy(app, s, me, d, u):
 PIECES = ("طقم", "عقد", "سلسلة", "حلق", "خاتم", "أسورة", "كف", "حزام", "جنيه", "سبيكة")
 
 
-def _adds(s, role):
-    """Who enters pieces from a phone: the owner, the manager and the accountant (31 Dec 2026)."""
-    return role in core.BOSS
+def _boss_(s, uid):
+    return (s.one("SELECT role FROM desk_users WHERE id=?", (uid,)) or {}).get("role") in core.BOSS
+
+
+def _open_adders(s):
+    """The employees for whom adding pieces was opened, today only: {id: who opened it}."""
+    x = s.setting("desk_adders") or {}
+    return x.get("on") or {} if x.get("day") == _today() else {}
+
+
+def _asks(s):
+    x = s.setting("desk_adders") or {}
+    return x.get("ask") or [] if x.get("day") == _today() else []
+
+
+def _adds(s, uid):
+    """Who enters pieces from a phone: the owner, the manager, the accountant, and whoever one of them opened it for (31 Dec 2026)."""
+    return _boss_(s, uid) or uid in _open_adders(s)
+
+
+def _adder(app, s, me, d, u):
+    """One of the three opens or closes «إضافة» for an employee, from his own phone. It closes by itself at the end of the day."""
+    if not _boss_(s, me["id"]):
+        raise GoldError("للمالك والمدير والمحاسب")
+    x = s.one("SELECT id, name FROM desk_users WHERE id=? AND active=1 AND role='seller'", (str(d.get("id") or ""),))
+    if not x:
+        raise GoldError("الموظف غير موجود")
+    yes, on_ = bool(d.get("on")), dict(_open_adders(s))
+    on_.pop(x["id"], None)
+    if yes:
+        on_[x["id"]] = me["name"]
+    q = {"id": x["id"], "name": x["name"], "on": yes}
+    _start(s, u, me["id"], "adder", _now(s), q)
+    s.set_setting("desk_adders", {"day": _today(), "on": on_, "ask": [i for i in _asks(s) if i != x["id"]]}, False)
+    s.log(_uid(me["id"]), "piece_open" if yes else "piece_shut", "user", x["id"], {"name": x["name"]})
+    return _end(s, u, q, {"ok": True})
+
+
+def photo(app, me, data):
+    """One photo of a piece from the phone, put in its place (card, macro, orig). Identical pieces share it."""
+    import media
+    from web import media_dir
+    code, role = str(data.get("code") or "").strip().upper()[:20], str(data.get("role") or "")
+
+    def may():
+        if not on(app.store):
+            raise Out(OFF)
+        if not _adds(app.store, me["id"]):
+            raise GoldError(SHUT)
+        if role not in core.PHOTO_ROLES:
+            raise GoldError("نوع الصورة غير معروف")
+        app.store.piece(code)
+    with app.lock:
+        may()
+        folder = media_dir(app.store)
+    name = media.save_piece_photo(str(data.get("data") or ""), folder, getattr(app, "base_logo", None) or os.path.join(os.path.dirname(os.path.abspath(__file__)), "site", "img", "logo_night.png"), enhance_it=role != "card")      # drawn outside the lock
+    with app.lock:
+        may()
+        s = app.store
+        s.set_piece_photos(_uid(me["id"]), code, {role: name}, allowed=True)
+        return {"photos": _photos(s, code)}
+
+
+def _photos(s, code):
+    return {k: "/media/" + v if v else "" for k, v in core.piece_roles(s.piece(code)).items()}
+
+
+SHUT = "إضافة القطع مقفولة عليك. اطلبها من المالك أو المدير أو المحاسب"
 
 
 def _free_code(s):
@@ -752,8 +830,8 @@ def _free_code(s):
 
 def _piece(app, s, me, d, u):
     """A new piece from the phone: its code is the site's own, the laptops write the same one, its label comes out of the shop's label printer. No drawer needed."""
-    if not _adds(s, me["role"]):
-        raise GoldError("إضافة القطع للمالك والمدير والمحاسب")
+    if not _adds(s, me["id"]):
+        raise GoldError(SHUT)
     if _counting(s):
         raise GoldError("الجرد شغّال. أضف القطعة بعد ما ينتهي الجرد")
     k = _txt(d.get("type"), 30)
@@ -768,7 +846,7 @@ def _piece(app, s, me, d, u):
     if org and org not in core.ORIGINS:
         raise GoldError("اختر المصدر")
     q = {"codes": [_free_code(s) for _ in range(n)], "type": k, "title": _txt(d.get("title"), 80), "karat": karat, "weight": round(float(d["weight"]), 3),
-         "mode": "fixed" if d.get("mode") == "fixed" else "gram", "mv": float(d["mv"]), "origin": org, "online": d.get("online") is not False}
+         "mode": "fixed" if d.get("mode") == "fixed" else "gram", "mv": float(d["mv"]), "origin": org, "online": d.get("online") is not False, "ph": bool(d.get("ph"))}
     if q["weight"] <= 0:
         raise GoldError("الوزن غير صحيح")
     ts = _now(s)
@@ -786,7 +864,7 @@ def _piece_in(s, uid, q, quiet=False):
     twin = q["codes"][0] if len(q["codes"]) > 1 else None
     try:
         for c in q["codes"]:
-            s._quiet = had or quiet or c != q["codes"][0]          # one «photos needed» notice for the lot
+            s._quiet = had or quiet or bool(q.get("ph")) or c != q["codes"][0]          # one «photos needed» notice for the lot
             p = s.one("SELECT id, type, weight FROM pieces WHERE code=?", (c,))
             if p and (p["type"] != q["type"] or abs(p["weight"] - q["weight"]) > .0005):
                 raise GoldError("الرقم %s لقطعة ثانية في هذا الدفتر" % c)
@@ -1250,7 +1328,7 @@ def apply(s, r, sent, lock=None):
 
 
 KINDS = {"open": "فتح درج", "sale": "فاتورة بيع", "buy": "سند شراء", "pay": "سداد دين", "move": "تحويل بين الأدراج", "moved": "استلام تحويل", "hand": "تسليم درج", "ok": "اعتماد درج",
-         "void": "إلغاء فاتورة", "piece": "إضافة قطعة"}
+         "void": "إلغاء فاتورة", "piece": "إضافة قطعة", "adder": "فتح إضافة القطع لموظف"}
 
 
 def _stuck(s, e, q, why):
@@ -1282,6 +1360,8 @@ def _write_down(s, e, q, uid, lock):
         s.db.execute("UPDATE invoices SET cash_in=?, cash_out=?, user_id=? WHERE number=?", (q["res"].get("cash_in"), q["res"].get("cash_out"), uid or owner, q["res"]["number"]))
     elif k == "piece":
         _piece_in(s, uid if uid and s.one("SELECT 1 FROM users WHERE id=? AND active=1", (uid,)) else owner, q, quiet=True)      # the site already asked for its photos
+    elif k == "adder":
+        s.log(uid, "piece_open" if q["on"] else "piece_shut", "user", q["id"], {"name": q["name"]})
     elif k == "open":
         s.db.execute("INSERT INTO shifts (id,user_id,branch_id,opened_at,opening_cash,desk) VALUES (?,?,?,?,?,?)", (q["id"], uid or owner, s.main_branch_id(), ts, q["cash"], str(e.get("uid") or "")))
     elif k == "pay":

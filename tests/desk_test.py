@@ -74,7 +74,8 @@ def approve(d, name):
 D = Dev()
 check("1 off: the page opens but no one gets in", b"<html" in D.raw("GET", "/cashier") and "مو مفعّل" in D.login("s0", "pass000")["error"])
 check("2 off: the laptop goes on exactly as before", not api.features()["data"]["desks"] and api.shift_current()["data"]["drawer"].get("moves") is None)
-check("3 the accountant can't turn it on, the owner can", not ACC.desk_do("on")["ok"] and api.desk_do("on")["ok"], ACC.desk_do("on"))
+SEL0 = type(api)(app); SEL0.login("s0", "pass000")
+check("3 a seller can't turn it on, the accountant can", not SEL0.desk_do("on")["ok"] and ACC.desk_do("on")["ok"])
 rounds(2)
 check("4 the switch reached the shop's book", s.setting("desks_on") is True and desk.on(S))
 # ---------------------------------------------------------------- signing in
