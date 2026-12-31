@@ -70,6 +70,7 @@ sm = core.Store("live", tempfile.mkdtemp()); sm.db.execute("INSERT INTO branches
 sid = sm.create_user("s1", "بائع", "seller", "123456", "m")
 def rnd():
     d = {"key": key, "desk": desk.round_body(sm)}; r = pos_sync.sync(live, d); sm._x = desk.apply(sm, r["desk"], d["desk"]); return r["desk"]
+import ops; ops.open_shift(sm, o2, 0)
 desk.switch(live, True); rnd(); rnd()
 P = live.add_piece(o1, "خاتم", 21, 3, "gram", 2000, "b"); u = lambda: uuid.uuid4().hex
 desk.act(la, sid, "open", {"cash": 0}, u()); r = desk.act(la, sid, "sale", {"items": [{"code": P["code"]}], "pay": "cash", "name": "عميل حقيقي"}, u())

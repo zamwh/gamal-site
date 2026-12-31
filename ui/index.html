@@ -2882,17 +2882,17 @@ setInterval(()=>{if(!T2&&USER&&$('tlBox')&&$('tlBox').offsetParent!==null)tlList
 async function tillCheck(){let why='';try{const r=await PYA.till_lock();why=(r&&r.ok)?(r.data||''):''}catch(e){}
   ['sale','buy'].forEach(v=>{const el=$('tlock-'+v);if(!el)return;
     if(!why){el.classList.remove('on');el.innerHTML='';return}
-    const open=why.startsWith('افتح');
+    const open=why.startsWith('افتح'),cnt=why.includes('ما تنفتح وردية');
     el.innerHTML=`<div class="glass card"><div class="ic">${open?'<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg>':'<svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM6 6h12v15H6z"/><path d="M9 12l2 2 4-4"/></svg>'}</div><h3>${open?'البيع والشراء مقفولين':'الكاشير مقفول'}</h3><p class="mut">${esc(why)}</p>
       ${open?`<div class="row"><input id="tlC-${v}" type="number" placeholder="المبلغ اللي في الدرج الآن" style="max-width:240px"><button class="btn gold" onclick="tillOpen('${v}')">فتح الوردية</button></div>`
-            :`<div class="row"><button class="btn gold" onclick="go('shifts')">إغلاق الوردية</button></div>`}</div>`;
+            :cnt?`<div class="row"><button class="btn gold" onclick="go('count')">روح للجرد</button></div>`:`<div class="row"><button class="btn gold" onclick="go('shifts')">إغلاق الوردية</button></div>`}</div>`;
     el.classList.add('on')});
   return why}
 /* Dec 2026: a new day opens only after the day before it is closed; in an emergency the manager's password opens it */
 async function shiftOpen(cash){const ok=await shiftOpen0(cash);if(ok)setTimeout(nightReview,400);return ok}
 async function shiftOpen0(cash){const r=await PYA.shift_open(cash);if(r.ok)return true;
-  if(!String(r.error||'').includes('ما انقفل')){toast(r.error,true);return false}
-  return await new Promise(res=>{modal(`<h2>اليوم اللي قبل ما انقفل</h2><p>${esc(r.error)}</p><p class="mut">الأفضل تقفل اليوم من «الجرد» ثم «إقفال اليوم». للطوارئ فقط: كلمة سر المدير، ويوصل تنبيه لصاحب المحل.</p>
+  const old=String(r.error||'').includes('فيه جرد مفتوح');if(!old&&!String(r.error||'').includes('ما انقفل')){toast(r.error,true);return false}
+  return await new Promise(res=>{modal(`<h2>${old?'فيه جرد ما انتهى':'اليوم اللي قبل ما انقفل'}</h2><p>${esc(r.error)}</p><p class="mut">${old?'الأفضل تنهي الجرد من «نهاية اليوم» ثم «الجرد».':'الأفضل تقفل اليوم من «الجرد» ثم «إقفال اليوم».'} للطوارئ فقط: كلمة سر المدير، ويوصل تنبيه لصاحب المحل.</p>
     <input id="shPw" type="password" placeholder="كلمة سر المدير" style="margin-top:6px"><div class="row" style="margin-top:12px"><button class="btn gold" id="shPwOk">فتح الوردية</button><button class="btn" id="shPwNo">إلغاء</button></div>`);
     setTimeout(()=>{const i=$('shPw');if(i)i.focus()},50);
     $('shPwNo').onclick=()=>{closeModal();res(false)};

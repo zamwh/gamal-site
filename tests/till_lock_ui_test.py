@@ -15,6 +15,7 @@ owner = s.one("SELECT id FROM users WHERE username='owner'")["id"]
 async def m():
     async with async_playwright() as p:
         old = ops.stocktake_start(s, owner, None)          # a count left open from before any shift
+        s.db.execute("UPDATE stocktakes SET started_at='2026-01-05 10:00:00' WHERE id=?", (old['id'],)); s.db.commit()      # forgotten for days
         b, pg, errs = await H.open_ui(p, api)
         await pg.click('#nav a[data-v=sale]'); await pg.wait_for_timeout(900)
         txt = await pg.inner_text('#tlock-sale')
@@ -26,6 +27,9 @@ async def m():
         r = api.create_purchase({"items": [{"type": "كسر", "karat": 21, "weight": 2, "as_scrap": True}], "customer_name": "سالم"})
         check('3 a purchase too', not r["ok"] and 'الوردية' in r["error"], r)
         await pg.fill('#tlC-sale', '50000'); await pg.click('#tlock-sale .btn.gold'); await pg.wait_for_timeout(900)
+        check('3b a count forgotten since another day: named by its date, and only the manager\'s word opens over it',
+              await pg.evaluate("!!$('shPw')") and '2026-01-05' in await pg.inner_text('body') and not ops.current_shift(s, owner))
+        await pg.fill('#shPw', '123456'); await pg.click('#shPwOk'); await pg.wait_for_timeout(900)
         sh = ops.current_shift(s, owner)
         check('4 opening it from the cashier: the cover goes, the shift has the drawer amount',
               not await pg.evaluate("$('tlock-sale').classList.contains('on')") and sh and sh["opening_cash"] == 50000, sh)

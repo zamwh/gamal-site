@@ -456,6 +456,8 @@ def till_lock(s, uid):
     except Exception:
         pass
     sh = current_shift(s, uid)
+    if not sh and counting(s):
+        return COUNTING
     if not sh:
         return "افتح الوردية أولاً — البيع والشراء ما يشتغلون إلا بوردية مفتوحة"
     br = sh.get("branch_id")
@@ -562,9 +564,39 @@ def day_unclosed(s):
     return "" if closed >= last["d"] else last["d"]
 
 
+UNFINISHED = "ما انتهى"
+
+
+def open_count(s):
+    """When the count that is still open began, or ""."""
+    return (s.one("SELECT MAX(started_at) t FROM stocktakes WHERE status='open'") or {}).get("t") or ""
+
+
+def counting(s):
+    """The shelf is being counted now (a count left open since another day is only forgotten)."""
+    t = open_count(s)
+    try:
+        return bool(t) and (dt.datetime.fromisoformat(now()) - dt.datetime.fromisoformat(t)).total_seconds() < 14 * 3600
+    except ValueError:
+        return False
+
+
+COUNTING = "الجرد شغّال. ما تنفتح وردية لين ينتهي الجرد"
+
+
 def open_shift(s, uid, opening_cash=0, manager_password=""):
     if current_shift(s, uid):
         raise GoldError("الوردية مفتوحة من قبل")
+    import core
+    cnt = None if core.past().get("late") else open_count(s)
+    if cnt:                                    # 31 Dec 2026, always: no drawer opens while the shelf is being counted
+        if counting(s):
+            raise GoldError(COUNTING)
+        if not manager_password:               # one forgotten from another day: finished first, or the manager's word
+            raise GoldError(f"فيه جرد مفتوح من يوم {cnt[:10]} {UNFINISHED}: أنهِه من «الجرد» أول. للطوارئ: كلمة سر المدير")
+        if not s.check_manager_password(manager_password):
+            raise GoldError("كلمة سر المدير غير صحيحة")
+        notify(s, "shift", "⚠️ انفتحت وردية وفيه جرد ما انتهى", f"جرد من يوم {cnt[:10]}. فتحها {(s.user(uid) or {}).get('name') or ''} بكلمة سر المدير.")
     day = day_unclosed(s)
     if day:
         if not manager_password:

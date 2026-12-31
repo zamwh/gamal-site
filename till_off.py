@@ -689,7 +689,8 @@ class Off:
                 if m == "pw_reset_finish":                         # it asks the site first: the program is not held up meanwhile
                     r = fn(api, *a)
                 else:
-                    with self.app.lock:
+                    import contextlib, sync_client             # these two ask the site while the book is held: a round on its way ends first, or each waits for the other
+                    with sync_client._ROUND if m in ("close_day", "stocktake_start") else contextlib.nullcontext(), self.app.lock:
                         s.db.execute("INSERT OR IGNORE INTO presses VALUES (?,?)", (u, q["ts"]))      # saved with the first thing it saves
                         r = fn(api, *a)
                         if r.get("ok"):

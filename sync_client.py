@@ -227,7 +227,7 @@ def _pull_photos(s, c, stock, limit=6, L=None):
         _save(s, c)
 
 
-_ROUND = threading.Lock()        # one round at a time (the 30-second loop and "send now" never overlap)
+_ROUND = threading.RLock()        # one round at a time (the 30-second loop and "send now" never overlap)
 
 
 def lock_is_none(L):

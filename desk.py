@@ -310,6 +310,32 @@ def _wait_day(s):
     return d if d and d > str((s.setting("desk_closed") or {}).get("day") or "") else ""
 
 
+def _counting(s):
+    """The shelf is being counted right now: nothing opens and nothing is sold, whoever says so."""
+    x = s.setting("desk_shop") or {}
+    return bool(x.get("count")) and time.time() - x.get("at", 0) < COUNT_TTL          # a laptop that died in the middle doesn't stop the shop for ever
+
+
+def _lock(s):
+    """Why a seller's drawer can't be opened now, or "". (31 Dec 2026: never during a count, and only with the shop's shift open.)"""
+    if s.setting("desk_stop") or _counting(s):
+        return "بدأ الجرد. ما تنفتح أدراج جديدة لين يتقفل اليوم"
+    day = _wait_day(s)
+    if day:
+        return "يوم %s ما انقفل. كلّم المالك أو المحاسب يقفله" % day
+    if (s.setting("desk_shop") or {}).get("shift") is False:
+        return "وردية المحل مقفولة. المالك أو المحاسب يفتحها من اللابتوب أول"
+    return ""
+
+
+def go_on(s):
+    """«افتح البيع لهم»: never while a count is open."""
+    if _counting(s):
+        raise GoldError("الجرد شغّال. أنهِ الجرد أول، بعدها افتح البيع لهم")
+    s.set_setting("desk_stop", None, False)
+    s.set_setting("desk_count", None, False)
+
+
 def _today():
     return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=TZ)).date().isoformat()
 
@@ -321,7 +347,7 @@ def _desks(s):
 def state(s, u):
     sh, pr, f = _mine(s, u["id"]), s.current_prices() or {}, core.features(s)
     c = s.setting("desk_count")
-    out = {"count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
+    out = {"count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")) or _counting(s), "lock": "" if sh else _lock(s), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
            "price": {k: pr.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy")}, "shift": None, "in": [], "out": [], "to": [], "day": "" if sh else _wait_day(s)}
     if sh:
         n = s.one("SELECT COUNT(*) n FROM invoices WHERE desk=? AND kind='sale' AND status='ok'", (sh["id"],))["n"]
@@ -584,11 +610,9 @@ def _sh(s, me):
 def _open(app, s, me, d, u):
     if _mine(s, me["id"]):
         raise GoldError("درجك مفتوح من قبل")
-    if s.setting("desk_stop"):
-        raise GoldError("بدأ الجرد. ما تنفتح أدراج جديدة لين يتقفل اليوم")
-    day = _wait_day(s)
-    if day:
-        raise GoldError("يوم %s ما انقفل. كلّم المالك أو المحاسب يقفله" % day)
+    why = _lock(s)
+    if why:
+        raise GoldError(why)
     if len(_desks(s)) >= MOST:
         raise GoldError("فيه %d أدراج مفتوحة، وهذا الحد الأعلى. لازم واحد يسلّم درجه" % MOST)
     q = {"id": hashlib.sha256(("shift|" + u).encode()).hexdigest()[:32], "cash": _num(d.get("cash") or 0)}
@@ -629,7 +653,7 @@ def said(app, raw):
 
 def _sale(app, s, me, d, u):
     sh = _sh(s, me)
-    if s.setting("desk_stop"):
+    if s.setting("desk_stop") or _counting(s):
         raise GoldError(STOPPED)
     a = _sale_in(s, d)
     if d.get("total") is not None:                # the amount the seller told the customer
@@ -669,7 +693,7 @@ def _sale(app, s, me, d, u):
 
 def _buy(app, s, me, d, u):
     sh = _sh(s, me)
-    if s.setting("desk_stop"):
+    if s.setting("desk_stop") or _counting(s):
         raise GoldError(STOPPED)
     if core.features(s).get("buy") is False:
         raise GoldError("شراء الذهب موقوف")
@@ -840,8 +864,7 @@ def _boss(s, op, d, by, u):
     if op == "count":
         return count_share(s, d, by)
     if op == "go":
-        s.set_setting("desk_stop", None, False)
-        s.set_setting("desk_count", None, False)
+        go_on(s)
         s.set_setting("desk_pass", _today())
         return {}
     if op == "approve":
@@ -999,6 +1022,10 @@ def round_(s, d):
     for k in CFG:
         if isinstance(d.get("cfg"), dict) and k in d["cfg"] and s.setting(k) != d["cfg"][k]:
             s.set_setting(k, d["cfg"][k], False)
+    if isinstance(d.get("shop"), dict):
+        new, old = {"shift": d["shop"].get("shift"), "count": bool(d["shop"].get("count"))}, s.setting("desk_shop") or {}
+        if any(new[k] != old.get(k) for k in new) or time.time() - old.get("at", 0) > 600:
+            s.set_setting("desk_shop", dict(new, at=time.time()), False)
     if isinstance(d.get("closed"), dict) and d["closed"] != s.setting("desk_closed"):
         s.set_setting("desk_closed", {"day": str(d["closed"].get("day") or "")[:10], "at": str(d["closed"].get("at") or "")[:19]}, False)
         st = s.setting("desk_stop")
@@ -1076,6 +1103,10 @@ def round_body(s):
     out["users"] = s.q("SELECT id,username,name,salt,pw_hash,active,role FROM users WHERE active IN (0,1) AND username NOT LIKE 'pos_branch_%'" + ("" if on(s) else " AND role='seller'"))      # the owner and the accountant sell there too
     if on(s):
         out["closed"] = {"day": s.setting("closed_day") or "", "at": s.setting("closed_at") or ""}
+        import ops
+        f = core.features(s)                         # the shop's own drawer and count: the sellers' drawers follow them
+        out["shop"] = {"shift": None if f.get("shifts") is False else bool(s.one("SELECT 1 FROM shifts WHERE closed_at IS NULL AND desk IS NULL")),
+                       "count": f.get("count") is not False and ops.counting(s)}
         out["cfg"] = {k: s.setting(k) for k in CFG if s.setting(k) is not None}
         t = _TOLD.setdefault(s.path, {"ep": out["ep"], "c": {}})
         if t["ep"] != out["ep"]:

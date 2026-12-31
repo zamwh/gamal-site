@@ -697,7 +697,17 @@ class Api:
         return self._opsu("current_shift")
 
     def shift_open(self, cash=0, manager_password=""):
-        return self._opsu("open_shift", cash, manager_password)
+        return self._heard(self._opsu("open_shift", cash, manager_password))
+
+    def _heard(self, r):
+        """The shop's shift or count has just changed: the site hears now, not in half a minute (the sellers' drawers follow it)."""
+        import desk
+        try:
+            if r.get("ok") and desk.on(self._s) and hasattr(self._app._sync, "poke"):
+                self._app._sync.poke()
+        except Exception:
+            pass
+        return r
 
     def shift_close(self, counted, note="", password=""):
         def f():
@@ -710,7 +720,7 @@ class Api:
         r = self._opsu("close_shift", counted, note)
         if r.get("ok"):
             self._ask_backup()
-        return r
+        return self._heard(r)
 
     def _ask_backup(self):
         """This computer's copy to the owner's Telegram, in the background. Never in the way of what was just done."""
@@ -745,7 +755,7 @@ class Api:
             r = r if not r.get("ok") else self._net(lambda: self._desk_ready())
             if not r.get("ok"):
                 return r
-        return self._opsu("stocktake_start", branch_id)
+        return self._heard(self._opsu("stocktake_start", branch_id))
 
     # ---- the sellers' devices and drawers (desk.py): what only the site knows is asked there; the money is read from this book
     def _desk_ask(self, op, d=None):
@@ -795,6 +805,12 @@ class Api:
                 self._s.require(self._need_login(), *(("owner",) if op in ("on", "off") else ("owner", "manager", "accountant")))
             if op not in ("on", "off", "dev_ok", "dev_no", "stop", "go", "approve", "close", "give", "take"):
                 raise GoldError("أمر غير معروف")
+            if op == "go":                       # this book knows best whether a count is open; the site is told first
+                import ops
+                with self._app.lock:
+                    if ops.counting(self._s):
+                        raise GoldError("الجرد شغّال. أنهِ الجرد أول، بعدها افتح البيع لهم")
+                self._desk_pull()
             r = self._desk_ask(op, d)
             self._desk_pull()
             return r
@@ -950,7 +966,7 @@ class Api:
         at = self.count_hold()
         if at.get("ok") and at["data"]:
             return {"ok": False, "error": "الجرد مفتوح على %s. أنهِه من هناك" % at["data"]}
-        return self._opsu("stocktake_close", tid)
+        return self._heard(self._opsu("stocktake_close", tid))
 
     def stocktake_get(self, tid):
         return self._ops("stocktake_get", tid)

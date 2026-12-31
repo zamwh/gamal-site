@@ -503,7 +503,8 @@ class Bot(threading.Thread):
                                 raise desk.GoldError("تشغيل كاشير البائعين وإيقافه لصاحب المحل فقط.")
                             desk.switch(app.store, text == "c:dkon", by)
                         elif text == "c:dkgo":
-                            app.store.set_setting("desk_stop", None)
+                            desk.go_on(app.store)
+                            app.store.db.commit()
                             note = "✅ انفتح البيع عند البائعين."
                         elif text.startswith(("c:dk1:", "c:dk0:")):
                             d = desk.decide(app.store, text[6:], text.startswith("c:dk1:"), by)

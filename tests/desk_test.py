@@ -323,7 +323,9 @@ check("91 the accountant closes the day alone, each seller in the report", r["ok
 tot = s.one("SELECT SUM(total) t FROM invoices WHERE kind='sale' AND status='ok' AND created_at>=?", (core.today().isoformat(),))["t"]
 check("92 the shop's total is every drawer together", "{:,.0f}".format(tot) in r["data"]["lines"][0], (tot, r["data"]["lines"][0]))
 rounds(2)
-check("93 the day is closed: the sellers may open again", not S.setting("desk_stop") and X.act("open", cash=1000).get("id"))
+check("93 the day is closed; no drawer opens before the shop's own shift", not S.setting("desk_stop") and "وردية المحل" in X.act("open", cash=1000).get("error", ""))
+time.sleep(1.1); assert api.shift_open(0)["ok"]; rounds(1)
+check("93b the shift is open: the sellers may open again",  X.act("open", cash=1000).get("id"))
 # ---------------------------------------------------------------- no internet at the laptop
 keep = sync_client._cfg(s)["url"]; c_ = sync_client._cfg(s); c_["url"] = "http://127.0.0.1:9"; sync_client._save(s, c_)
 import desk as _d; _sl = time.sleep; time.sleep = lambda x: _sl(min(x, .01))
