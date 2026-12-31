@@ -696,6 +696,22 @@ class Api:
     def shift_current(self):
         return self._opsu("current_shift")
 
+    def list_desk_today(self):
+        """With a drawer for each seller: what the whole shop sold since its shift opened (the laptops and the phones), and a mark that changes with every sale or piece."""
+        import desk, ops
+        def f():
+            self._need_login()
+            s = self._s
+            if not desk.on(s):
+                return None
+            sh = s.one("SELECT opened_at FROM shifts WHERE closed_at IS NULL AND desk IS NULL ORDER BY opened_at DESC LIMIT 1")
+            at = sh["opened_at"] if sh else core.today().isoformat()
+            a = s.one("SELECT %s n, COALESCE(SUM(%s),0) amount FROM invoices WHERE kind='sale' AND status='ok' AND created_at>=?" % (ops.OWN_N, ops.OWN_TOTAL), (at,))
+            g = s.one("SELECT COALESCE(SUM(ii.weight),0) g FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id WHERE i.kind='sale' AND i.status='ok' AND %s AND i.created_at>=?" % ops.OWN_ITEM, (at,))["g"]
+            m = s.one("SELECT (SELECT COUNT(*) FROM pieces WHERE status='available') p, (SELECT COUNT(*) FROM invoices) i, (SELECT COUNT(*) FROM invoices WHERE status!='ok') v")
+            return {"sales_n": a["n"], "sales_amount": a["amount"], "grams": round(g, 2), "mark": "%d-%d-%d" % (m["p"], m["i"], m["v"])}
+        return self._run(f)
+
     def shift_open(self, cash=0, manager_password=""):
         return self._heard(self._opsu("open_shift", cash, manager_password))
 

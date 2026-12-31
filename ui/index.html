@@ -2010,10 +2010,14 @@ setInterval(async()=>{if(typeof USER==='undefined'||!USER)return;try{const r=awa
 function userMenu(){modal(`<h2>${esc(USER.name)}</h2><p class="mut">${RL[USER.role]||''}</p><div class="row" style="flex-wrap:wrap">${FEAT.shifts!==false?'<button class="btn" onclick="closeModal();go(\'shifts\')">ورديتي</button>':''}${_MG.includes(USER.role)&&FEAT.count!==false?'<button class="btn" onclick="closeModal();go(\'count\')">الجرد</button>':''}${_MG.includes(USER.role)?'<button class="btn gold" onclick="closeModal();closeDay()">نهاية اليوم</button>':''}<button class="btn" onclick="closeModal();openSettings('users')">حسابي</button><button class="btn red" onclick="doLogout()">تسجيل خروج</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`)}
 /* shift chip + KPIs */
 let SHIFT=null;
-async function shiftChip(){try{SHIFT=await api('shift_current')}catch(e){SHIFT=null}
+/* a drawer for each seller: the counters show the whole shop, the phones too; and what they sell or add shows here by itself */
+let DTOT=null;
+async function deskTot(){if(!FEAT.desks){DTOT=null;return}try{const r=await PYA.list_desk_today();if(r&&r.ok)DTOT=r.data}catch(e){}}
+setInterval(async()=>{if(typeof USER==='undefined'||!USER||!INFO||!FEAT.desks||!$('v-sale').classList.contains('on'))return;const a=(DTOT||{}).mark;await deskTot();if(!DTOT||a===DTOT.mark)return;kpis();if(a)tlChanged()},8000);
+async function shiftChip(){try{SHIFT=await api('shift_current')}catch(e){SHIFT=null}await deskTot();
   $('shiftChip').innerHTML=SHIFT?'<span class="dot"></span>وردية مفتوحة':'<span class="dot w"></span>بدون وردية';kpis()}
-function kpis(){const s=SHIFT||{};const ic={a:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',b:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',c:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',d:'<path d="M5 20h14l-2-11H7zM9 9a3 3 0 016 0"/>'};
-  const k=[['a','مبيعات الوردية',fmt(s.sales_amount||0)],['b','عدد الفواتير',s.sales_n||0],['d','جرامات مباعة',fmt(s.grams||0)+' جم']];
+function kpis(){const s=DTOT||SHIFT||{};const ic={a:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',b:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',c:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',d:'<path d="M5 20h14l-2-11H7zM9 9a3 3 0 016 0"/>'};
+  const k=[['a',DTOT?'مبيعات المحل كله':'مبيعات الوردية',fmt(s.sales_amount||0)],['b','عدد الفواتير',s.sales_n||0],['d','جرامات مباعة',fmt(s.grams||0)+' جم']];
   $('kpis').innerHTML=k.map(x=>`<div class="kpi glass"><div class="ic"><svg viewBox="0 0 24 24">${ic[x[0]]}</svg></div><div><small>${x[1]}</small><b>${x[2]}</b></div></div>`).join('')}
 const _ls=loadSale;loadSale=async function(){await _ls();shiftChip();$('wChip').classList.toggle('on',SMODE==='weight')};
 const _sm=setMode;setMode=function(m){_sm(m);$('wChip').classList.toggle('on',m==='weight')};
@@ -2855,7 +2859,7 @@ async function tlChanged(){if(!USER||!INFO)return;const v=(document.querySelecto
     const gone=CART.filter(c=>!c.weighed&&!c.outside&&!PIECES.some(p=>p.code===c.code));if(!gone.length)return;
     const sold=[];for(const c of gone){try{const r=await PYA.piece(c.code);if(r.ok&&r.data.status==='sold')sold.push(c.code)}catch(e){}}
     if(!sold.length||!sold.some(c=>CART.find(x=>x.code===c)))return;CART=CART.filter(c=>!sold.includes(c.code));if($('mbg').style.display==='flex'&&!_must)closeModal();renderCart();renderGrid();
-    modal(`<h2>انباعت من اللابتوب الثاني</h2><p style="font-size:18px;line-height:1.9">القطعة <b>${sold.map(esc).join('، ')}</b> انباعت قبل شوي من الجهاز الآخر، وانشالت من هذي الفاتورة.</p><div class="row" style="margin-top:12px"><button class="btn gold" onclick="closeModal()">تمام</button></div>`.replace('اللابتوب الثاني',T2?'اللابتوب الرئيسي':'اللابتوب الثاني'));return}
+    modal(`<h2>انباعت من جهاز ثاني</h2><p style="font-size:18px;line-height:1.9">القطعة <b>${sold.map(esc).join('، ')}</b> انباعت قبل شوي من الجهاز الآخر، وانشالت من هذي الفاتورة.</p><div class="row" style="margin-top:12px"><button class="btn gold" onclick="closeModal()">تمام</button></div>`);return}
   if(v==='v-count'){if(!FC){if(!busy())loadCount()}else{const at=await countAt();if(at&&FC){await fcSaveAll();if(FC)countElse(at,FC.id)}}return}
   if(busy())return;const L={'v-pieces':loadPieces,'v-inv':loadInvoices,'v-cust':()=>loadCustomers(),'v-res':loadRes,'v-shifts':()=>loadShifts(),'v-day':()=>loadDay()}[v];if(L)try{await L()}catch(e){}}
 let _tlB=false;function tlSee(v){if(!v){TLV='';return}if(!TLV){TLV=v;return}if(v===TLV||_tlB)return;TLV=v;_tlB=true;tlChanged().finally(()=>_tlB=false)}

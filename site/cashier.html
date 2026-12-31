@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#f6f0e2">
+<meta name="color-scheme" content="only light">
 <title>كاشير جمال المشرقي</title>
 <link rel="icon" href="/img/logo_day.png">
 <style>
@@ -12,7 +13,7 @@
 @font-face{font-family:Plx;src:url(/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:Plx;src:url(/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2) format("woff2");font-weight:400;unicode-range:U+0000-00FF;font-display:swap}
 @font-face{font-family:Plx;src:url(/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2) format("woff2");font-weight:700;unicode-range:U+0000-00FF;font-display:swap}
-:root{--bg:#f6f0e2;--card:#fffdf8;--ink:#2a2010;--mut:#75664b;--line:#e4d8bd;--gold:#8f6418;--gg:linear-gradient(135deg,#f3dc9b,#d9ae55 52%,#b98a30);--ggt:#3b2705;--bad:#a8321f;--ok:#2c6e3f}
+:root{color-scheme:only light;--bg:#f6f0e2;--card:#fffdf8;--ink:#2a2010;--mut:#75664b;--line:#e4d8bd;--gold:#8f6418;--gg:linear-gradient(135deg,#f3dc9b,#d9ae55 52%,#b98a30);--ggt:#3b2705;--bad:#a8321f;--ok:#2c6e3f}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--ink);font:400 17px/1.6 Plx,Tahoma,sans-serif;min-height:100vh}
@@ -285,7 +286,7 @@ function labels(C,t,H){var o=box((t?'<h2 class="good">'+esc(t)+'</h2>':'<h2>مل
   function say(x,r){e.textContent=x;e.className='note'+(r?' r':'')}
   function end(){if(bad.length)say(bad[0].why+(C.length>1?' ('+bad.length+' من '+C.length+' ما انطبعت)':''),true);else say(C.length>1?'انطبعت الملصقات كلها ('+C.length+')':'انطبع الملصق');ag.hidden=!bad.length;ag.textContent=C.length>1?'اطبع اللي ما انطبع':'اطبع الملصق'}
   function one(){if(!o.isConnected||!S)return;if(i>=C.length)return end();look('ljob',{code:C[i]}).then(function(j){
-    if(j.st==='new'||j.st==='sent'){if(j.live)say((C.length>1?'ملصق '+(i+1)+' من '+C.length+': ':'')+'ينطبع من طابعة المحل…');else{say('لابتوب المحل مو متصل. القطعة محفوظة، والملصق ينطبع لحاله لو رجع خلال 10 دقايق. بعدها اضغط «الملصق» من «آخر القطع».',true)}setTimeout(one,j.live?700:4000);return}
+    if(j.st==='new'||j.st==='sent'){if(j.live)say((C.length>1?'ملصق '+(i+1)+' من '+C.length+': ':'')+'ينطبع من طابعة المحل…');else{say('ما فيه لابتوب شغّال في المحل يطبع. القطعة محفوظة، والملصق ينطبع لحاله لو رجع خلال 10 دقايق. بعدها اضغط «الملصق» من «آخر القطع».',true)}setTimeout(one,j.live?700:4000);return}
     if(j.st!=='ok')bad.push({c:C[i],why:j.st==='err'?j.why:'ما انطبع لأن اللابتوب كان مقفول'});i++;one()}).catch(function(x){if(x.cut)setTimeout(one,3000);else{say(x.e||'صار خطأ',true)}})}
   function send(L){ag.hidden=true;bad=[];C=L;i=0;var k=0;(function nx(){if(k>=L.length)return one();look('label',{code:L[k++]}).then(nx).catch(function(x){fail(x);ag.hidden=false})})()}
   ag.onclick=function(){send(bad.map(function(x){return x.c}))};if(t)one();else send(C)}
@@ -393,11 +394,13 @@ function box(h){var o=document.createElement('div');o.className='ov';o.innerHTML
 function ask(t,l,v,f){var o=box('<h2>'+esc(t)+'</h2><label>'+esc(l)+'</label><input class="num" inputmode="decimal" value="'+esc(v)+'"><button class="b g" style="margin-top:16px">تم</button><button class="b" data-x>إلغاء</button>'),i=o.querySelector('input');i.focus();function g(){if(f(num(i.value)||0)!==false)o.remove()}o.querySelector('.g').onclick=g;i.onkeydown=function(e){if(e.key==='Enter')g()}}
 /* the shop has one printer, at the laptop: the paper comes out of it by itself (t: made just now), or when he presses. This device's own printing only when the laptop is away */
 function paper(n,t,debt){var o=box((t?'<h2 class="good">'+esc(t)+'</h2>':'')+'<p class="m num">'+esc(n)+'</p><p class="note" data-st hidden></p><div class="pg"><p class="empty">الفاتورة تجهز…</p></div><div class="row"><button class="b g" data-pr>'+(t?'اطبع مرة ثانية':'اطبع')+'</button>'+(/K[S]\d/.test(n)?'<button class="b" data-wa>واتساب</button>':'')+'</div>'+(debt?'<button class="b" style="margin-top:10px" data-db>سند الدين</button>':'')+'<button class="b" style="margin-top:10px" hidden data-lp>اطبع من هذا الجهاز</button><button class="b" data-x style="margin-top:10px">'+(t?'فاتورة جديدة':'إغلاق')+'</button>'),U=[];
-  function page(i){return fetch('/cashier/paper?n='+encodeURIComponent(n)+'&p='+i,{credentials:'same-origin',cache:'no-store'}).then(function(r){if(!r.ok)throw 0;var k=+(r.headers.get('X-Pages')||1);return r.blob().then(function(b){U.push(URL.createObjectURL(b));return i+1<k?page(i+1):0})})}
-  function load(){U=[];page(0).then(function(){o.querySelector('.pg').innerHTML=U.map(function(u){return'<img alt="الفاتورة" src="'+u+'">'}).join('');o.querySelector('[data-lp]').disabled=false}).catch(function(){var g=o.querySelector('.pg');if(!g)return;g.innerHTML='<p class="empty">الفاتورة محفوظة، بس صورتها ما وصلت.</p><button class="b">حاول مرة ثانية</button>';g.querySelector('button').onclick=load})}
+  /* in small pieces, each asked for again when the line is cut */
+  function piece(i,at,k){return fetch('/cashier/paper?n='+encodeURIComponent(n)+'&p='+i+'&o='+at,{credentials:'same-origin',cache:'no-store'}).then(function(r){if(!r.ok)throw{code:r.status};return r.arrayBuffer().then(function(b){return{b:b,size:+r.headers.get('X-Size'),pages:+(r.headers.get('X-Pages')||1)}})}).catch(function(e){if(e&&e.code||k>=4||!o.isConnected)throw e;return new Promise(function(z){setTimeout(z,800*(k+1))}).then(function(){return piece(i,at,k+1)})})}
+  function page(i){var B=[],at=0;return(function nx(){return piece(i,at,0).then(function(x){B.push(x.b);at+=x.b.byteLength;if(at<x.size&&x.b.byteLength)return nx();U.push(URL.createObjectURL(new Blob(B,{type:'image/png'})));return i+1<x.pages?page(i+1):0})})()}
+  function load(){U=[];page(0).then(function(){o.querySelector('.pg').innerHTML=U.map(function(u){return'<img alt="الفاتورة" src="'+u+'">'}).join('');o.querySelector('[data-lp]').disabled=false}).catch(function(e){var g=o.querySelector('.pg');if(!g)return;g.innerHTML='<p class="empty">الفاتورة محفوظة، بس صورتها ما وصلت'+(e&&e.code?' (رمز '+e.code+')':' لأن النت ينقطع')+'.</p><button class="b">حاول مرة ثانية</button>';g.querySelector('button').onclick=load})}
   function pr(){$('pp').innerHTML=U.map(function(u){return'<img src="'+u+'">'}).join('');Promise.all([].map.call($('pp').children,function(i){return i.complete?0:new Promise(function(k){i.onload=i.onerror=k})})).then(function(){print()})}
   function tell(j,asked){var e=o.querySelector('[data-st]'),w=j.st==='new'||j.st==='sent',x='',bad=false;if(!o.isConnected)return;
-    if(w&&j.live)x=j.st==='sent'?'تنطبع الحين من طابعة المحل…':'ترسل للطابعة…';else if(w){x='لابتوب المحل مو متصل. تنطبع لحالها لو رجع خلال 10 دقايق.';bad=true}else if(j.st==='ok')x='انطبعت من طابعة المحل';else if(j.st==='err'){x=j.why;bad=true}else if(j.st==='old'&&asked){x='ما انطبعت لأن اللابتوب كان مقفول. اضغط اطبع';bad=true}
+    if(w&&j.live)x=j.st==='sent'?'تنطبع الحين من طابعة المحل…':'ترسل للطابعة…';else if(w){x='ما فيه لابتوب شغّال في المحل يطبع. تنطبع لحالها لو اشتغل واحد خلال 10 دقايق.';bad=true}else if(j.st==='ok')x='انطبعت من طابعة المحل';else if(j.st==='err'){x=j.why;bad=true}else if(j.st==='old'&&asked){x='ما انطبعت لأن اللابتوب كان مقفول. اضغط اطبع';bad=true}
     e.hidden=!x;e.textContent=x;e.className='note'+(bad?' r':'');o.querySelector('[data-lp]').hidden=!bad;if(w)setTimeout(ask1,j.live?900:4000)}
   function ask1(){if(o.isConnected&&S)look('job',{number:n}).then(function(j){tell(j,true)}).catch(function(e){if(e.cut)setTimeout(ask1,3000)})}
   if(t)ask1();o.querySelector('[data-lp]').onclick=pr;o.querySelector('[data-pr]').onclick=function(){var b=this;b.disabled=true;setTimeout(function(){b.disabled=false},2500);b.textContent='اطبع مرة ثانية';look('print',{number:n}).then(function(j){tell(j,true)}).catch(fail)};var w=o.querySelector('[data-wa]');if(w)w.onclick=function(){var x=window.open('about:blank');look('share',{number:n}).then(function(u){if(x){x.opener=null;x.location=u}else location.href=u}).catch(function(e){if(x)x.close();fail(e)})};

@@ -1,4 +1,4 @@
-"""The shop has one printer, on the main laptop (31 Dec 2026). A paper made or asked for on the sellers' page comes out of it by itself:
+"""The shop's papers come out of the main laptop's printer (31 Dec 2026); while it is away, out of the second laptop's own, if it has one. A paper made or asked for on the sellers' page comes out of it by itself:
   the site      add (a line in desk_job) / wait (the laptop's question, held open until there is something: the order arrives within a second) / state (what the page shows)
                 «L:» and a piece's code: its label, from the label printer
   the laptop    Printer, a thread: asks, brings its book up to date, prints with this laptop's own margins and colours, says how it went
@@ -31,8 +31,9 @@ def add(s, no):
         _CV.notify_all()
 
 
-def live(s):
-    return time.time() - _SEEN.get(s.path, 0) < LIVE
+def live(s, main=False):
+    """A laptop is there to print. main: the main one."""
+    return time.time() - max(_SEEN.get(s.path, 0), 0 if main else _SEEN.get((s.path, 2), 0)) < LIVE
 
 
 def state(s, no):
@@ -41,11 +42,13 @@ def state(s, no):
     return {"st": st, "why": (r or {}).get("why") or "", "live": live(s)}
 
 
-def _take(s):
+def _take(s, who="1"):
+    """who: "1" the main laptop, "2" the second. An order given to one of them goes to the other only after a long silence: it may be printing it."""
     now = time.time()
-    rows = s.q("SELECT id, no FROM desk_job WHERE at>? AND (st='new' OR (st='sent' AND sent<?)) ORDER BY at, rowid LIMIT 5", (now - KEEP, now - AGAIN))
+    rows = s.q("SELECT id, no FROM desk_job WHERE at>? AND (st='new' OR (st='sent' AND sent<? AND (COALESCE(who,'1')=? OR sent<?))) ORDER BY at, rowid LIMIT 5",
+               (now - KEEP, now - AGAIN, who, now - 90))
     for r in rows:
-        s.db.execute("UPDATE desk_job SET st='sent', sent=? WHERE id=?", (now, r["id"]))
+        s.db.execute("UPDATE desk_job SET st='sent', sent=?, who=? WHERE id=?", (now, who, r["id"]))
     if rows:
         s.db.commit()
     return rows
@@ -54,6 +57,7 @@ def _take(s):
 def wait(app, data):
     import desk
     import pos_sync
+    import till_relay
     end = time.time() + max(0, min(HOLD, float(data.get("wait") or 0)))
     first = True
     while True:
@@ -61,13 +65,14 @@ def wait(app, data):
             s = app.store
             if first:
                 pos_sync._branch_for(s, data.get("key"))
+                sec = bool(till_relay.second_of(s, data.get("key")))
                 for d in (data.get("done") or [])[:50]:
                     if isinstance(d, dict):
                         s.db.execute("UPDATE desk_job SET st=?, why=? WHERE id=?", ("ok" if d.get("ok") else "err", str(d.get("why") or "")[:120], str(d.get("id") or "")))
                 s.db.commit()
                 first = False
-            _SEEN[s.path] = time.time()
-            jobs = _take(s) if desk.on(s) else []
+            _SEEN[(s.path, 2) if sec else s.path] = time.time()
+            jobs = _take(s, "2" if sec else "1") if desk.on(s) and not data.get("bye") and not (sec and live(s, main=True)) else []      # the main one first, whenever it is there
             if jobs or time.time() >= end:
                 return {"jobs": jobs}
         with _CV:
@@ -96,10 +101,39 @@ def opts(s, new=None):
         return {}
 
 
+def screen_opts(s):
+    """The second laptop: the shop's margins and colours as the main one's screen saved them. Its printers are found by themselves (till_off._print)."""
+    def of(k):
+        try:
+            d = json.loads((s.setting("ui_prefs", {}) or {}).get(k) or "{}")
+            return d if isinstance(d, dict) else {}
+        except ValueError:
+            return {}
+    a, b = of("gm_inv"), of("gm_label")
+    o = {"margin": 3, "scale": 100, "color": "1", "pr": b.get("doc") or ""}
+    o.update({k: a[k] for k in ("color", "dx", "dy", "margin", "scale", "ink") if k in a})
+    o["lab"] = {k: b[k] for k in ("pr", "dx", "dy", "r", "kind", "dpi", "ink", "en", "ls", "uq") if k in b}
+    return o
+
+
 class Printer(threading.Thread):
-    def __init__(self, app, force=False):
+    def __init__(self, app, force=False, second=None):
+        """second: the second laptop working alone prints through this (function name, arguments, the program's functions)."""
         super().__init__(daemon=True, name="desk-print")
         self.app, self.force, self.done, self.ack, self.off = app, force, {}, [], False
+        self.second, self.busy, self.held = second, threading.Lock(), []
+
+    def _do(self, m, *a):
+        return self.second(m, list(a), self._api()) if self.second else getattr(self._api(), m)(*a)
+
+    def _opts(self):
+        return screen_opts(self.app.store) if self.second else opts(self.app.store)
+
+    def stop(self):
+        """Ends; a paper on its way comes out first and is told to the site, so the main laptop never prints it again."""
+        self.off = True
+        if self.busy.acquire(timeout=60):
+            self.busy.release()
 
     def _ready(self):
         import desk
@@ -126,6 +160,8 @@ class Printer(threading.Thread):
                 time.sleep(min(15, 2 * bad))
 
     def round(self, hold=HOLD):
+        if self.second:
+            return self._round2(hold)
         ack = list(self.ack)
         r = self._api()._server_post("/api/pos/desk", {"op": "print", "wait": 0 if ack else hold, "done": ack}, timeout=hold + 20)
         self.ack = self.ack[len(ack):]
@@ -133,6 +169,23 @@ class Printer(threading.Thread):
             if j["id"] not in self.done:
                 self.done[j["id"]] = self.paper(str(j["no"]))
             self.ack.append(dict(self.done[j["id"]], id=j["id"]))
+
+    def _round2(self, hold):
+        """One paper at a time, told to the site at once: this laptop may stop being the one that prints at any moment."""
+        jobs = self._api()._server_post("/api/pos/desk", {"op": "print", "wait": hold, "done": []}, timeout=hold + 20).get("jobs") or []
+        for j in jobs:
+            with self.busy:
+                if self.off:
+                    return
+                if j["id"] not in self.done:
+                    self.done[j["id"]] = self.paper(str(j["no"]))
+                a = dict(self.done[j["id"]], id=j["id"])
+                for i in range(3):
+                    try:
+                        self._api()._server_post("/api/pos/desk", {"op": "print", "wait": 0, "bye": 1, "done": [a]}, timeout=15)
+                        break
+                    except GoldError:
+                        time.sleep(1 + i)
 
     def _api(self):
         import desk
@@ -152,12 +205,12 @@ class Printer(threading.Thread):
             desk.pull(self.app, rounds=3)
         else:
             return {"ok": False, "why": "القطعة ما وصلت اللابتوب. اطبع الملصق مرة ثانية"}
-        lab = opts(self.app.store).get("lab")
-        if not (lab or {}).get("pr"):                   # never the paper printer by mistake
+        lab = self._opts().get("lab")
+        if not self.second and not (lab or {}).get("pr"):                   # never the paper printer by mistake
             return {"ok": False, "why": "اختر طابعة الملصقات في اللابتوب: الإعدادات، الأجهزة والملصقات"}
-        a, r = self._api(), {}
+        r = {}
         for _ in range(25):
-            r = a.print_label(code, 1, lab)
+            r = self._do("print_label", code, 1, lab)
             if r.get("data") != "busy":
                 break
             time.sleep(1)
@@ -170,7 +223,7 @@ class Printer(threading.Thread):
         import desk
         if no.startswith("L:"):
             return self.label(no[2:])
-        a, r = self._api(), {}
+        r = {}
         for i in range(3):                         # the paper's own invoice comes down first
             desk.pull(self.app, rounds=3)
             with self.app.lock:
@@ -181,7 +234,7 @@ class Printer(threading.Thread):
         else:
             return {"ok": False, "why": "الفاتورة ما وصلت اللابتوب. اطبعها مرة ثانية"}
         for i in range(25):
-            r = a.print_invoice(no, opts(self.app.store))
+            r = self._do("print_invoice", no, self._opts())
             if r.get("data") != "busy":
                 break
             time.sleep(1)

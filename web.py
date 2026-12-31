@@ -529,9 +529,9 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         q = urllib.parse.parse_qs(u_q)
                         with app.lock:
                             me = desk.who(app.store, self.headers.get("Cookie"))
-                        ps = desk.paper(app, me, (q.get("n") or [""])[0])
-                        k = int((q.get("p") or ["0"])[0]) if (q.get("p") or ["0"])[0].isdigit() else 0
-                        return self._send(200, ps[min(k, len(ps) - 1)], "image/png", "no-store", {"X-Pages": str(len(ps))})
+                        k, o = (int(x) if x.isdigit() and len(x) < 9 else 0 for x in ((q.get("p") or ["0"])[0], (q.get("o") or ["0"])[0]))
+                        b, size, pages = desk.paper_piece(app, me, (q.get("n") or [""])[0], k, o)
+                        return self._send(200, b, "application/octet-stream", "no-store", {"X-Pages": str(pages), "X-Size": str(size)})
                     if path in ("/pos", "/pos/", "/pos/index.html"):
                         # the shop program's own screen: only for the computer it runs on
                         if self.client_address[0] not in ("127.0.0.1", "::1"):

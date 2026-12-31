@@ -71,7 +71,7 @@ async def main():
         n = S.q("SELECT number,total FROM invoices WHERE desk IS NOT NULL")
         check("13 back: sold once, and the paper opens", len(n) == 1 and n[0]["total"] == sum(x) - 1000 and "تمت الفاتورة" in await A.inner_text("#ovs"), n); await A.wait_for_timeout(1500); await shot(A, "paper")
         check("14 the picture of the invoice is there, ready to print", await A.evaluate("document.querySelector('.ov img').naturalWidth") > 1000)
-        check("15a no laptop is asking for papers: said plainly", "مو متصل" in await A.inner_text("[data-st]"), await A.inner_text(".ov"))
+        check("15a no laptop is asking for papers: said plainly", "ما فيه لابتوب" in await A.inner_text("[data-st]"), await A.inner_text(".ov"))
         await A.click("[data-lp]"); await A.wait_for_timeout(500); check("15 this device's own print window is there for that", await A.evaluate("__pr") == 1 and await A.locator("#pp img").count() >= 1)
         await A.click(".ov [data-x]"); check("16 an empty invoice is ready for the next", "الفاتورة فاضية" in await A.inner_text("#v"))
         # closed in the middle: reopened, the press is finished

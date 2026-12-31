@@ -60,6 +60,8 @@ def ensure(s):
     if "role" not in {r[1] for r in s.db.execute("PRAGMA table_info(desk_users)")}:
         s.db.execute("ALTER TABLE desk_users ADD COLUMN role TEXT NOT NULL DEFAULT 'seller'")
     s.db.execute(__import__("desk_print").SCHEMA)
+    if not any(c["name"] == "who" for c in s.q("PRAGMA table_info(desk_job)")):
+        s.db.execute("ALTER TABLE desk_job ADD COLUMN who TEXT")
     if "seq" not in {r[1] for r in s.db.execute("PRAGMA table_info(debts)")}:
         s.db.execute("ALTER TABLE debts ADD COLUMN seq INTEGER")
     s.db.execute("CREATE INDEX IF NOT EXISTS ix_inv_desk ON invoices(desk)")
@@ -461,6 +463,23 @@ def _own(s, u, number):
     if not r:
         raise GoldError("الفاتورة غير موجودة عندك")
     return r["number"]
+
+
+_PAPERS = {}
+PIECE = 24 * 1024            # the shop's line cuts longer answers (29 Dec 2026)
+
+
+def paper_piece(app, u, number, page, off):
+    """(a piece of one page's picture, its whole size, how many pages). Drawn once, when its first piece is asked for."""
+    k = (app.store.path, u["id"], str(number)[:40])
+    ps = _PAPERS.get(k)
+    if not ps or (page == 0 and off == 0) or time.time() - ps[0] > 600:
+        ps = (time.time(), paper(app, u, number))
+        if len(_PAPERS) >= 20:
+            _PAPERS.pop(min(_PAPERS, key=lambda x: _PAPERS[x][0]), None)
+        _PAPERS[k] = ps
+    b = ps[1][min(page, len(ps[1]) - 1)]
+    return b[off:off + PIECE], len(b), len(ps[1])
 
 
 def paper(app, u, number):

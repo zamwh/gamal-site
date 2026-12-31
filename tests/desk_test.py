@@ -146,7 +146,8 @@ check("39 the shop's own drawer doesn't move with it", api.shift_current()["data
 scan = S.invoice_scan_code(r["number"])
 check("40 the barcode on his paper is known on the laptop (exchange)", s.parse_invoice_scan(scan) == r["number"] and s.exchange_from_invoice(scan)["pieces"][0]["code"] == C[0])
 im = X.raw("GET", "/cashier/paper?n=" + r["number"])
-check("41 the invoice prints from his browser", im[:8] == b"\x89PNG\r\n\x1a\n" and X.h["Content-Type"] == "image/png", len(im)); print("     paper", len(im) // 1024, "KB")
+while len(im) < int(X.h["X-Size"]): im += X.raw("GET", "/cashier/paper?n=%s&o=%d" % (r["number"], len(im)))      # it comes in pieces
+check("41 the invoice prints from his browser", im[:8] == b"\x89PNG\r\n\x1a\n" and len(im) == int(X.h["X-Size"]), len(im)); print("     paper", len(im) // 1024, "KB")
 D.raw("GET", "/cashier/paper?n=" + r["number"])
 check("42 another seller can't open his invoice, and nobody can without signing in", D.st == 404 and (Dev().raw("GET", "/cashier/paper?n=" + r["number"]), 1)[1] and Dev().look("invoices")["st"] == 401)
 check("43 the WhatsApp message with the invoice's link", "almshrqigold.com%2Fi%2F" in X.look("share", number=r["number"]), X.look("share", number=r["number"]))

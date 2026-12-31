@@ -219,7 +219,7 @@ async def ui():
         TROUBLE.append("printer_unavailable"); await pg.click("#pl [data-l]"); await said(pg, "طافية", 20)
         await pg.click("[data-ag]"); await said(pg, "انطبع الملصق", 20); check("44 the printer was off: he is told, and prints it again from the list", True)
         await pg.click(".ov [data-x]")
-        PR.off = True; desk_print._SEEN.clear(); desk_print.LIVE = -1; await pg.click("#pl [data-l]"); await said(pg, "مو متصل", 20); check("45 the laptop is off: the piece is saved, and he is told what to do", True)
+        PR.off = True; desk_print._SEEN.clear(); desk_print.LIVE = -1; await pg.click("#pl [data-l]"); await said(pg, "ما فيه لابتوب", 20); check("45 the laptop is off: the piece is saved, and he is told what to do", True)
         if SH: await pg.screenshot(path=SH + "/piece_off.png")
         check("46 no error on the page", not errs, errs)
         await pg.click(".ov [data-x]"); await cx.close(); await b.close()

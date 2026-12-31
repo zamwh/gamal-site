@@ -459,7 +459,7 @@ class Off:
         self.dir = os.path.join(folder, "till_copy")
         self.lk = threading.RLock()
         self.on, self.app, self.api, self.v, self.sent = False, None, None, 0, 0
-        self.site, self.every, self.tl = None, 30, threading.local()
+        self.site, self.prn, self.every, self.tl = None, None, 30, threading.local()
         self.head = self._head()
         self.wdb = None
         self.got, self.cost = 0, 0
@@ -578,6 +578,8 @@ class Off:
     def wipe(self):
         if self.site:
             self.site.off = True
+        if self.prn:
+            self.prn.off = True
         with self.lk:
             self.on = False
             self._close()
@@ -597,6 +599,9 @@ class Off:
             self.api._off = self
 
     def _close(self):
+        if self.prn:                                # a paper on its way comes out first
+            self.prn.stop()
+            self.prn = None
         if self.app is not None:
             with self.app.lock:
                 self.app.store.db.close()
@@ -621,6 +626,11 @@ class Off:
             if (self.app.store.setting("sync", {}) or {}).get("key"):
                 self.site = self.app._sync = _Site(self.app, self.every)
                 threading.Timer(min(3, self.every), self.site.start).start()
+                import desk_print                    # the phones' papers come out here while the main laptop is away
+                if self.prn:
+                    self.prn.stop()
+                self.prn = desk_print.Printer(self.app, second=self._print)
+                self.prn.start()
             return True
 
     def call(self, m, a, u):
@@ -746,9 +756,10 @@ class Off:
     def _vno(self, pre):
         return "%s-9%03d" % (pre, self.head.get("idx", 0))
 
-    def _print(self, m, a):
-        """On the printer plugged into this laptop, if there is one."""
+    def _print(self, m, a, api=None):
+        """On the printer plugged into this laptop, if there is one. api: for the phones' papers, whoever is signed in here."""
         import devices
+        api = api or self.api
         a = list(a) + [None] * ((2 if m == "print_invoice" else 3) - len(a))
         real = [p for p in devices.printers() if not any(v in p["name"].lower() for v in devices.VIRTUAL)]
         names = [p["name"] for p in real]
@@ -760,14 +771,14 @@ class Off:
                 if not o["pr"]:
                     return {"ok": True, "data": "no_printer"}
             a[-1] = o
-            return getattr(self.api, m)(*a)
+            return getattr(api, m)(*a)
         if o.get("pr") not in names:
             pick = next((p["name"] for p in real if p["default"]), "")
             if os.name == "nt" and not pick:
                 return {"ok": True, "data": "no_printer"}
             o["pr"] = pick
         a[-1] = o
-        return getattr(self.api, m)(*a)
+        return getattr(api, m)(*a)
 
     # ---- the line is back
     def back(self, link):
