@@ -2004,6 +2004,8 @@ class Api:
                     raise GoldError("سبب الإلغاء مطلوب")
                 a = self._desk_ask("void", {"number": number, "reason": reason})
                 self._desk_pull()
+                with self._app.lock:
+                    self._void_told(number, reason)
                 return a
             return self._net(g)
 
@@ -2011,8 +2013,17 @@ class Api:
             import ops
             uid = self._need_login()
             ops.till_gate(self._s, uid)               # a void moves the drawer too
-            return self._s.void_invoice(uid, number, reason)
+            self._s.void_invoice(uid, number, reason)
+            self._void_told(number, reason)
         return self._run(f)
+
+    def _void_told(self, number, reason):
+        """The owner hears of every cancelled invoice on Telegram: a second trace, outside this computer."""
+        import ops
+        s = self._s
+        i = s.one("SELECT total, customer_name FROM invoices WHERE number=?", (str(number),)) or {}
+        ops.notify(s, "shift", "انلغت الفاتورة " + str(number), "ألغاها %s · المبلغ %s ر.ي · العميل %s\nالسبب: %s" % (
+            s.user(self._uid)["name"], "{:,.0f}".format(i.get("total") or 0), i.get("customer_name") or "", str(reason)[:200]))
 
     # ---- website orders waiting for the shop's word (orders.py on the server)
     def web_orders(self, night=False):
@@ -2064,8 +2075,8 @@ class Api:
         return self._run(lambda: (self._s.require(self._need_login(), "owner", "manager", "accountant"),
                                   reports.report(self._s, period, anchor, date_to))[1])
 
-    def audit(self):
-        return self._run(lambda: (self._s.require(self._need_login(), "owner", "manager"), self._s.audit_log())[1])
+    def audit(self, only=""):
+        return self._run(lambda: (self._s.require(self._need_login(), "owner", "manager"), self._s.audit_log(only=str(only or "")))[1])
 
     def handoff_done(self, hid):
         return self._run(lambda: (self._need_login(), self._s.db.execute(

@@ -1,5 +1,6 @@
 """The shop has one printer, on the main laptop (31 Dec 2026). A paper made or asked for on the sellers' page comes out of it by itself:
   the site      add (a line in desk_job) / wait (the laptop's question, held open until there is something: the order arrives within a second) / state (what the page shows)
+                «L:» and a piece's code: its label, from the label printer
   the laptop    Printer, a thread: asks, brings its book up to date, prints with this laptop's own margins and colours, says how it went
 A paper is printed once: the order keeps its name, the laptop remembers those it printed, and an order nobody took in ten minutes is dropped."""
 import json
@@ -42,7 +43,7 @@ def state(s, no):
 
 def _take(s):
     now = time.time()
-    rows = s.q("SELECT id, no FROM desk_job WHERE at>? AND (st='new' OR (st='sent' AND sent<?)) ORDER BY at LIMIT 5", (now - KEEP, now - AGAIN))
+    rows = s.q("SELECT id, no FROM desk_job WHERE at>? AND (st='new' OR (st='sent' AND sent<?)) ORDER BY at, rowid LIMIT 5", (now - KEEP, now - AGAIN))
     for r in rows:
         s.db.execute("UPDATE desk_job SET st='sent', sent=? WHERE id=?", (now, r["id"]))
     if rows:
@@ -82,6 +83,8 @@ def opts(s, new=None):
     """This laptop's printer, colours and margins, as chosen on its screen (kept there by the window): here for papers nobody presses for."""
     if new is not None:
         o = {k: new[k] for k in ("pr", "color", "dx", "dy", "margin", "scale", "ink") if isinstance(new.get(k), (str, int, float))}
+        if isinstance(new.get("lab"), dict):          # the label printer and its corrections
+            o["lab"] = {k: new["lab"][k] for k in ("pr", "dx", "dy", "r", "kind", "dpi", "ink", "en", "ls", "uq") if isinstance(new["lab"].get(k), (str, int, float))}
         with open(_file(s) + ".tmp", "w", encoding="utf-8") as f:
             json.dump(o, f, ensure_ascii=False)
         os.replace(_file(s) + ".tmp", _file(s))
@@ -137,8 +140,36 @@ class Printer(threading.Thread):
             owner = self.app.store.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1")["id"]
         return desk._api_here(self.app, owner)
 
+    def label(self, code):
+        """One piece's label. The piece is brought down first when this book hasn't heard of it."""
+        import desk
+        for i in range(4):
+            with self.app.lock:
+                if self.app.store.one("SELECT 1 FROM pieces WHERE code=?", (code,)):
+                    break
+            if i:
+                time.sleep(i)
+            desk.pull(self.app, rounds=3)
+        else:
+            return {"ok": False, "why": "القطعة ما وصلت اللابتوب. اطبع الملصق مرة ثانية"}
+        lab = opts(self.app.store).get("lab")
+        if not (lab or {}).get("pr"):                   # never the paper printer by mistake
+            return {"ok": False, "why": "اختر طابعة الملصقات في اللابتوب: الإعدادات، الأجهزة والملصقات"}
+        a, r = self._api(), {}
+        for _ in range(25):
+            r = a.print_label(code, 1, lab)
+            if r.get("data") != "busy":
+                break
+            time.sleep(1)
+        if r.get("ok") and r.get("data") is True:
+            return {"ok": True, "why": ""}
+        return {"ok": False, "why": {"no_printer": "ما فيه طابعة ملصقات مختارة في اللابتوب", "printer_unavailable": "طابعة الملصقات طافية أو مفصولة"}.get(r.get("data"))
+                or WHY.get(r.get("data")) or r.get("error") or "الملصق ما انطبع. تأكد من الطابعة والرول"}
+
     def paper(self, no):
         import desk
+        if no.startswith("L:"):
+            return self.label(no[2:])
         a, r = self._api(), {}
         for i in range(3):                         # the paper's own invoice comes down first
             desk.pull(self.app, rounds=3)

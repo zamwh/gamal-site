@@ -66,7 +66,7 @@ def _range(q):
 def get(app, u, path, q):
     s, an = app.store, app.analytics
     if path == "/api/admin/stock":
-        if u["role"] not in ("owner", "manager"):
+        if u["role"] not in core.BOSS:
             raise GoldError("غير مصرح")
         try:
             pi = an.piece_interest() if an else {}
@@ -108,7 +108,7 @@ def get(app, u, path, q):
     if path == "/api/admin/me":
         return {"name": u["name"], "role": u["role"], "mode": s.mode, "multi": len(s.branches()) > 1}
     if path == "/api/admin/analytics":
-        if u["role"] not in ("owner", "manager"):
+        if u["role"] not in core.BOSS:
             raise GoldError("غير مصرح")
         a, b = _range(q)
         sec = q.get("s", "overview")
@@ -154,21 +154,21 @@ def get(app, u, path, q):
                                        "quoted_price", "amount", "deposit", "created_at", "expires_at", "code", "type",
                                        "weight", "branch_name", "receipt", "pickup", "verdict", "night", "hold") if k in r.keys()} for r in rows]
     if path == "/api/admin/chats":
-        if u["role"] not in ("owner", "manager"):
+        if u["role"] not in core.BOSS:
             raise GoldError("غير مصرح")
         with app.lock:
             return {"chats": s.q("SELECT session, ts, role, content, skills, tokens_in, tokens_out, cost FROM chat_logs "
                                  "ORDER BY id DESC LIMIT 300"),
                     "handoffs": s.q("SELECT * FROM handoffs ORDER BY id DESC LIMIT 50")}
     if path == "/api/admin/trace":
-        if u["role"] not in ("owner", "manager"):
+        if u["role"] not in core.BOSS:
             raise GoldError("غير مصرح")
         sess = q.get("session") or ""
         with app.lock:
             return {"rows": s.q("SELECT * FROM ai_trace WHERE session=? ORDER BY id", (sess,)) if sess else
                     s.q("SELECT * FROM ai_trace ORDER BY id DESC LIMIT 200")}
     if path == "/api/admin/demand":
-        if u["role"] not in ("owner", "manager"):
+        if u["role"] not in core.BOSS:
             raise GoldError("غير مصرح")
         with app.lock:
             rows = s.q("SELECT * FROM demand_requests ORDER BY id DESC LIMIT 300")
@@ -312,7 +312,7 @@ def post(app, u, path, d):
             s.db.commit()
             return {"ok": True}
         if path == "/api/admin/agent":
-            if u["role"] not in ("owner", "manager"):
+            if u["role"] not in core.BOSS:
                 raise GoldError("للمالك والمدير")
             return {"text": app.staff.ask(f"web{u['id']}", str(d.get("message", ""))[:1500])}
         if path == "/api/admin/demand_resolve":

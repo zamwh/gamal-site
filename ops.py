@@ -352,7 +352,7 @@ def supplier_tx(s, uid, d):
     s.log(uid, "supplier_tx", "supplier", d["supplier_id"], {"kind": kind, "grams": grams, "amount": amount})
     s.db.commit()
     if kind in ("buy", "buyg"):
-        restock_done(s, uid) if s.user(uid)["role"] in ("owner", "manager") else None
+        restock_done(s, uid) if s.user(uid)["role"] in __import__("core").BOSS else None
     return tid
 
 
@@ -483,8 +483,8 @@ def _whose(sh):
 
 
 def bosses(s):
-    """Who counts and closes the day: with a drawer for each seller the accountant does it too (owner, 30 Dec 2026)."""
-    return ("owner", "manager") + (("accountant",) if s.setting("desks_on") else ())
+    """Who counts and closes the day: the accountant too (owner, 31 Dec 2026)."""
+    return ("owner", "manager", "accountant")
 
 
 def drawer(s, sh):

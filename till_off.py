@@ -75,6 +75,8 @@ def copy_of(store, pre, key=""):
         finally:
             src.close()
         out.execute("PRAGMA foreign_keys=OFF")
+        for (t,) in out.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall():      # the main book's log stays there; the copy guards its own from its first opening
+            out.execute('DROP TRIGGER "%s"' % t)
         sec = json.loads(out.execute("SELECT value FROM settings WHERE key='secret'").fetchone()[0])
         for (t,) in out.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
             if t not in TABLES:

@@ -222,7 +222,8 @@ b0 = api.shift_current()["data"]["expected_now"]
 r = api.void_invoice(r1["number"], "رجع العميل")
 check("63 the owner cancels a seller's invoice: it leaves that seller's drawer", r["ok"] and r["data"]["from"] == "وليد" and S.piece(C[1])["status"] == "available" == s.piece(C[1])["status"], r)
 check("64 the shop's drawer didn't pay it", api.shift_current()["data"]["expected_now"] == b0)
-check("65 neither the accountant nor a second time", not ACC.void_invoice(r2["number"], "x")["ok"] and not api.void_invoice(r1["number"], "x")["ok"])
+SEL_ = type(api)(app); SEL_.login("old", "123456")
+check("65 neither a seller nor a second time", not SEL_.void_invoice(r2["number"], "x")["ok"] and not api.void_invoice(r1["number"], "x")["ok"])
 same("66 after the cancelling")
 # ---------------------------------------------------------------- everyone at once, with the line cut in the middle
 class Cut(Exception): pass

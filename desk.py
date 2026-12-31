@@ -347,7 +347,7 @@ def _desks(s):
 def state(s, u):
     sh, pr, f = _mine(s, u["id"]), s.current_prices() or {}, core.features(s)
     c = s.setting("desk_count")
-    out = {"count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")) or _counting(s), "lock": "" if sh else _lock(s), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
+    out = {"add": _adds(s, (s.one("SELECT role FROM desk_users WHERE id=?", (u["id"],)) or {}).get("role")), "counting": _counting(s), "count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")) or _counting(s), "lock": "" if sh else _lock(s), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
            "price": {k: pr.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy")}, "shift": None, "in": [], "out": [], "to": [], "day": "" if sh else _wait_day(s)}
     if sh:
         n = s.one("SELECT COUNT(*) n FROM invoices WHERE desk=? AND kind='sale' AND status='ok'", (sh["id"],))["n"]
@@ -390,6 +390,18 @@ def look(s, u, m, d):
         no = _own(s, u, d.get("number"))
         desk_print.add(s, no)
         return desk_print.state(s, no)
+    if m in ("added", "label", "ljob") and not _adds(s, (s.one("SELECT role FROM desk_users WHERE id=?", (u["id"],)) or {}).get("role")):
+        raise GoldError("للمالك والمدير والمحاسب")
+    if m == "added":                                 # the last pieces entered, from here or from the laptop: to print a label again
+        return s.q("SELECT code, COALESCE(title,type) title, weight, karat, created_at at FROM pieces WHERE status IN ('available','reserved') AND category='new' ORDER BY created_at DESC, code DESC LIMIT 20")
+    if m in ("label", "ljob"):
+        import desk_print
+        code = ops.scan_code(d.get("code"))[:20]
+        if not s.one("SELECT 1 FROM pieces WHERE code=?", (code,)):
+            raise GoldError("ما فيه قطعة بهذا الرقم")
+        if m == "label":
+            desk_print.add(s, "L:" + code)
+        return desk_print.state(s, "L:" + code)
     if m == "customers":
         q = _txt(d.get("q"), 40)
         if len(q) < 2:
@@ -501,6 +513,9 @@ def _mend(s):
             d["res"] = inv
             _mark(s, r["seq"])
             res = _answer(s, inv["number"])
+        elif r["kind"] == "piece":
+            _piece_in(s, _uid(r["uid"]), d)
+            res = {"codes": d["codes"]}
         elif r["kind"] == "pay":
             res = {"number": d["vno"]["receipt"]}
             _mark(s, r["seq"])
@@ -586,7 +601,7 @@ def act(app, uid, m, d, u):
             return json.loads(r["res"])
         if not on(s):
             raise Out(OFF)
-        fn = {"open": _open, "sale": _sale, "buy": _buy, "pay": _pay, "give": _give, "take": _take, "hand": _hand}.get(m)
+        fn = {"open": _open, "sale": _sale, "buy": _buy, "pay": _pay, "give": _give, "take": _take, "hand": _hand, "piece": _piece}.get(m)
         if not fn:
             raise GoldError("أمر غير معروف")
         try:
@@ -668,7 +683,7 @@ def _sale(app, s, me, d, u):
     q["scan"] = s.scan_of(s.setting("secret"), q["no"])
     ts = _now(s)
     _start(s, u, me["id"], "sale", ts, q)
-    core._PAST.d = {"u": u, "ts": ts, "no": q["no"], "vno": q["vno"], "desk": sh["id"], "scan": q["scan"], "boss": me["role"] in ("owner", "manager")}
+    core._PAST.d = {"u": u, "ts": ts, "no": q["no"], "vno": q["vno"], "desk": sh["id"], "scan": q["scan"], "boss": me["role"] in core.BOSS}
     r = _api(app, _uid(me["id"])).create_sale(a)
     core._PAST.d = None
     if not r.get("ok"):
@@ -718,6 +733,69 @@ def _buy(app, s, me, d, u):
     res = _end(s, u, q, _answer(s, q["no"]))
     _paper_out(s, q["no"])
     return res
+
+
+PIECES = ("طقم", "عقد", "سلسلة", "حلق", "خاتم", "أسورة", "كف", "حزام", "جنيه", "سبيكة")
+
+
+def _adds(s, role):
+    """Who enters pieces from a phone: the owner, the manager and the accountant (31 Dec 2026)."""
+    return role in core.BOSS
+
+
+def _free_code(s):
+    while True:                                       # after a trial reset the series starts over among codes already in use
+        c = s._next_code(False)
+        if not s.one("SELECT 1 FROM pieces WHERE code=?", (c,)):
+            return c
+
+
+def _piece(app, s, me, d, u):
+    """A new piece from the phone: its code is the site's own, the laptops write the same one, its label comes out of the shop's label printer. No drawer needed."""
+    if not _adds(s, me["role"]):
+        raise GoldError("إضافة القطع للمالك والمدير والمحاسب")
+    if _counting(s):
+        raise GoldError("الجرد شغّال. أضف القطعة بعد ما ينتهي الجرد")
+    k = _txt(d.get("type"), 30)
+    if not k:
+        raise GoldError("اختر النوع")
+    karat, n = int(_num(d.get("karat") or 0, "العيار")), int(_num(1 if d.get("count") is None else d["count"], "العدد", 1, 50))
+    if karat not in ((24, 21) if "سبيك" in k else (21,)):
+        raise GoldError("اختر عيار السبيكة: 24 أو 21" if "سبيك" in k else "القطع عيار 21. عيار 24 للسبائك فقط")
+    _num(d.get("weight"), "الوزن", .001, 5000)
+    _num(d.get("mv"), "المصنعية")
+    org = str(d.get("origin") or "")
+    if org and org not in core.ORIGINS:
+        raise GoldError("اختر المصدر")
+    q = {"codes": [_free_code(s) for _ in range(n)], "type": k, "title": _txt(d.get("title"), 80), "karat": karat, "weight": round(float(d["weight"]), 3),
+         "mode": "fixed" if d.get("mode") == "fixed" else "gram", "mv": float(d["mv"]), "origin": org, "online": d.get("online") is not False}
+    if q["weight"] <= 0:
+        raise GoldError("الوزن غير صحيح")
+    ts = _now(s)
+    _start(s, u, me["id"], "piece", ts, q)
+    _piece_in(s, _uid(me["id"]), q)
+    res = _end(s, u, q, {"codes": q["codes"]})
+    for c in q["codes"]:
+        _paper_out(s, "L:" + c)
+    return res
+
+
+def _piece_in(s, uid, q, quiet=False):
+    """Every code once: safe to go over again (a server that stopped half way, a piece the ordinary round already brought down)."""
+    had = getattr(s, "_quiet", False)
+    twin = q["codes"][0] if len(q["codes"]) > 1 else None
+    try:
+        for c in q["codes"]:
+            s._quiet = had or quiet or c != q["codes"][0]          # one «photos needed» notice for the lot
+            p = s.one("SELECT id, type, weight FROM pieces WHERE code=?", (c,))
+            if p and (p["type"] != q["type"] or abs(p["weight"] - q["weight"]) > .0005):
+                raise GoldError("الرقم %s لقطعة ثانية في هذا الدفتر" % c)
+            if p:
+                s.db.execute("UPDATE pieces SET origin=COALESCE(origin,?), twin=COALESCE(twin,?) WHERE id=?", (q["origin"] or None, twin, p["id"]))
+            else:
+                s.add_piece(uid, q["type"], q["karat"], q["weight"], q["mode"], q["mv"], s.main_branch_id(), title=q["title"], show_online=q["online"], code=c, twin=twin, origin=q["origin"])
+    finally:
+        s._quiet = had
 
 
 def _pay(app, s, me, d, u):
@@ -1172,7 +1250,7 @@ def apply(s, r, sent, lock=None):
 
 
 KINDS = {"open": "فتح درج", "sale": "فاتورة بيع", "buy": "سند شراء", "pay": "سداد دين", "move": "تحويل بين الأدراج", "moved": "استلام تحويل", "hand": "تسليم درج", "ok": "اعتماد درج",
-         "void": "إلغاء فاتورة"}
+         "void": "إلغاء فاتورة", "piece": "إضافة قطعة"}
 
 
 def _stuck(s, e, q, why):
@@ -1202,6 +1280,8 @@ def _write_down(s, e, q, uid, lock):
         if not r.get("ok"):
             raise GoldError(r.get("error") or "")
         s.db.execute("UPDATE invoices SET cash_in=?, cash_out=?, user_id=? WHERE number=?", (q["res"].get("cash_in"), q["res"].get("cash_out"), uid or owner, q["res"]["number"]))
+    elif k == "piece":
+        _piece_in(s, uid if uid and s.one("SELECT 1 FROM users WHERE id=? AND active=1", (uid,)) else owner, q, quiet=True)      # the site already asked for its photos
     elif k == "open":
         s.db.execute("INSERT INTO shifts (id,user_id,branch_id,opened_at,opening_cash,desk) VALUES (?,?,?,?,?,?)", (q["id"], uid or owner, s.main_branch_id(), ts, q["cash"], str(e.get("uid") or "")))
     elif k == "pay":
@@ -1228,7 +1308,7 @@ def _write_down(s, e, q, uid, lock):
         inv = s.one("SELECT status FROM invoices WHERE number=?", (q["number"],))
         if inv and inv["status"] == "void":
             return
-        b = s.one("SELECT id FROM users WHERE id=? AND active=1 AND role IN ('owner','manager')", (q.get("uid") or "",))
+        b = s.one("SELECT id FROM users WHERE id=? AND active=1 AND role IN ('owner','manager','accountant')", (q.get("uid") or "",))
         s.void_invoice(b["id"] if b else owner, q["number"], q["reason"])
 
 

@@ -45,7 +45,7 @@
   var TABS = [['stock', 'المخزون والبيع'], ['overview', 'نظرة عامة'], ['journey', 'رحلة العميل'], ['products', 'تفاعل القطع'], ['ai', 'أداء المساعد والتكلفة'], ['requests', 'الطلبات والتحويلات'], ['chats', 'محادثات المساعد'], ['demand', 'طلبات غير متوفرة'], ['agent', 'الوكيل'], ['settings', 'الإعدادات']];
   function shell() {
     $('#app').innerHTML = '<div class="lay"><aside><img src="/img/logo_night.png" class="lg-night" alt=""><img src="/img/logo_day.png" class="lg-day" alt="" style="display:none">' +
-      TABS.filter(function (t) { return ME.role !== 'accountant' || t[0] === 'requests' }).map(function (t) { return '<button data-t="' + t[0] + '"' + (t[0] === TAB ? ' class="on"' : '') + '>' + t[1] + '</button>' }).join('') +
+      TABS.map(function (t) { return '<button data-t="' + t[0] + '"' + (t[0] === TAB ? ' class="on"' : '') + '>' + t[1] + '</button>' }).join('') +
       '<span class="sp"></span><div class="who">' + esc(ME.name) + (ME.mode === 'demo' ? ' · وضع التجربة' : '') + '</div><button id="out">تسجيل خروج</button></aside><div class="mainp" id="mp"></div></div>';
     $$('aside [data-t]').forEach(function (b) { b.onclick = function () { TAB = b.dataset.t; $$('aside [data-t]').forEach(function (x) { x.classList.toggle('on', x === b) }); load() } });
     $('#out').onclick = function () { api('/api/admin/logout', {}).then(loginView) };
@@ -93,7 +93,6 @@
   var STQ = '';
   var STN = { available: ['متاحة', 'ok'], reserved: ['محجوزة', 'w'], sold: ['مباعة', 'x'], inactive: ['موقوفة', 'x'], transfer: ['تحويل', 'w'] };
   function stock(mp) {
-    if (ME.role === 'accountant') { TAB = 'requests'; return load() }
     api('/api/admin/stock?q=' + encodeURIComponent(STQ)).then(function (rows) {
       // pieces still waiting for photos come first, so they get photographed from the phone
       var need = function (r) { return r.photos && (!r.photos.card || !r.photos.orig) && r.status !== 'sold' ? 0 : 1 };
@@ -431,6 +430,6 @@
     function acc(a) { return '<div class="acc2" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px"><input class="inp" data-n placeholder="البنك/المحفظة" value="' + esc(a.name || '') + '"><input class="inp" data-h2 placeholder="اسم صاحب الحساب" value="' + esc(a.holder || '') + '"><input class="inp num" data-a placeholder="رقم الحساب" value="' + esc(a.account || '') + '"></div>' }
   }
   function err(mp) { return function (e) { if (e && e.error) mp.innerHTML = '<div class="empty">' + esc(e.error) + '</div>' } }
-  function boot() { api('/api/admin/me').then(function (me) { ME = me; MULTI = !!me.multi; if (me.role === 'accountant') TAB = 'requests'; shell(); load() }).catch(function () { }) }
+  function boot() { api('/api/admin/me').then(function (me) { ME = me; MULTI = !!me.multi; shell(); load() }).catch(function () { }) }
   boot();
 })();

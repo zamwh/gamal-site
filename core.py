@@ -27,6 +27,7 @@ BASE_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"
 KARATS = (18, 21, 24)
 STATUSES = ("available", "reserved", "sold", "transfer", "inactive")
 ROLES = ("owner", "manager", "accountant", "seller")
+BOSS = ("owner", "manager", "accountant")      # the accountant may do all that a manager may (owner, 31 Dec 2026); what is the owner's alone stays his
 ORIGINS = ("وطني محلي", "خليجي مستورد", "دبي أصلي")      # where a piece comes from, for its label (the shop's words, 31 Dec 2026)
 
 SCHEMA = """
@@ -320,6 +321,9 @@ class Store:
             self.db.execute("UPDATE branches SET name='الفرع الثالث', address='السبل — داخل ون مول' WHERE address=?", ("خط السبل — مركز وان مول، الدور الأول، المحل رقم 3",))
             self.db.execute("UPDATE branches SET name='الفرع الثاني' WHERE address='بجوار البوابة الرئيسية لمركز جرعان'")
         self._one_shop()
+        # the log is only ever added to (owner, 31 Dec 2026): the database itself refuses to change or remove a line, whoever asks. The real shop's papers too: cancelled, never deleted
+        for t, what in (("audit", "DELETE"), ("audit", "UPDATE")) + ((("invoices", "DELETE"),) if self.mode == "live" else ()):
+            self.db.execute("CREATE TRIGGER IF NOT EXISTS keep_%s_%s BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'السجل ما ينمسح ولا يتعدل'); END" % (t, what.lower(), what, t))
         import cuts
         self.db.executescript(cuts.SCHEMA)
         import ops
@@ -518,10 +522,10 @@ class Store:
         return self.q("SELECT username,name,role FROM users WHERE active=1 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'accountant' THEN 2 ELSE 3 END, created_at")
 
     def check_manager_password(self, password):
-        """True when the password belongs to an active owner or manager (needed to close a shift)."""
+        """True when the password belongs to an active owner, manager or accountant (needed to close a shift)."""
         if past().get("late"):
             return True
-        for u in self.q("SELECT pw_hash,salt FROM users WHERE active=1 AND role IN ('owner','manager'%s)" % (",'accountant'" if self.setting("desks_on") else "")):      # a drawer for each seller: the accountant closes too
+        for u in self.q("SELECT pw_hash,salt FROM users WHERE active=1 AND role IN ('owner','manager','accountant')"):
             if hmac.compare_digest(u["pw_hash"], _hash_pw(password or "", u["salt"])):
                 return True
         return False
@@ -534,7 +538,7 @@ class Store:
 
     def require(self, uid, *roles):
         u = self.user(uid)
-        if u["role"] not in roles:
+        if u["role"] not in roles and not (u["role"] == "accountant" and "manager" in roles):      # see BOSS
             raise GoldError("ما عندك صلاحية لهذه العملية")
         return u
 
@@ -958,7 +962,7 @@ class Store:
         if p["status"] == "sold":
             raise GoldError("القطعة مباعة ومقفولة")
         self.db.execute("UPDATE pieces SET status=?, updated_at=? WHERE id=?", (status, now(), p["id"]))
-        self.log(uid, "piece_status", "piece", p["id"], {"from": p["status"], "to": status, "reason": reason})
+        self.log(uid, "piece_status", "piece", p["id"], {"code": p["code"], "from": p["status"], "to": status, "reason": reason})
         self.db.commit()
 
     def transfer_piece(self, uid, code, to_branch):
@@ -969,7 +973,7 @@ class Store:
         if p["branch_id"] == to_branch:
             raise GoldError("القطعة في نفس الفرع")
         self.db.execute("UPDATE pieces SET branch_id=?, updated_at=? WHERE id=?", (to_branch, now(), p["id"]))
-        self.log(uid, "piece_transfer", "piece", p["id"], {"from": p["branch_id"], "to": to_branch})
+        self.log(uid, "piece_transfer", "piece", p["id"], {"code": p["code"], "from": p["branch_id"], "to": to_branch})
         self.db.commit()
 
     # ---- invoices
@@ -1129,7 +1133,7 @@ class Store:
                     raise GoldError("المصنعية لا تزيد عن الأصلية ولا تقل عن صفر")
                 floor = float(self.setting("min_making_gram", 0) or 0)
                 per_g = mk if p["making_mode"] == "gram" else mk / max(p["weight"], 0.001)
-                if floor and per_g < floor and u["role"] not in ("owner", "manager") and not past().get("late") and not past().get("boss"):
+                if floor and per_g < floor and u["role"] not in BOSS and not past().get("late") and not past().get("boss"):
                     raise GoldError(f"مصنعية {p['code']} أقل من المسموح ({int(floor):,} للجرام). تحتاج موافقة المدير")
             price = self.piece_price(p, gp, mk)
             lines.append((p, base, price))
@@ -1152,7 +1156,7 @@ class Store:
                 if not num or num != x["old_number"]:
                     raise GoldError("الاستبدال بالفاتورة الأصلية بس: امسح الباركود اللي تحت رقم الفاتورة")
             exch.append(x)
-        if exch and not synced and u["role"] not in ("owner", "manager") and not exchange_ok:
+        if exch and not synced and u["role"] not in BOSS and not exchange_ok:
             raise GoldError("الاستبدال يحتاج كلمة سر المدير")
         if any(x["code"] in [str(i.get("code") or "").upper() for i in items] for x in exch):
             raise GoldError("ما ينفع تستبدل القطعة بنفسها")
@@ -1320,7 +1324,7 @@ class Store:
             if not synced:
                 if gp <= 0:
                     raise GoldError("سعر جرام ذهب العميل غير صحيح")
-                if abs(gp - base) > .5 and u["role"] not in ("owner", "manager"):
+                if abs(gp - base) > .5 and u["role"] not in BOSS:
                     raise GoldError("تغيير سعر ذهب العميل لصاحب المحل أو المدير")
                 if gp > self.gram_price(k, "sell"):
                     raise GoldError("سعر ذهب العميل ما يزيد عن سعر البيع اليوم")
@@ -1746,9 +1750,14 @@ class Store:
         return {"sales": sales, "grams_sold": grams["g"], "bought": bought, "stock": stock,
                 "by_branch": by_branch, "scrap": scrap}
 
-    def audit_log(self, limit=300):
+    WATCH = ("invoice_void", "invoice_adjust", "making_discount", "price_override", "exchange", "piece_status", "piece_transfer", "card_adjust", "card_blocked", "user_create",
+             "user_update", "user_delete", "settings_change", "till_removed")
+
+    def audit_log(self, limit=300, only=""):
+        """only="watch": what an owner looks for (cancellations, discounts, changed prices...), however long ago the sales pushed it down."""
+        w = "WHERE a.action IN (%s)" % ",".join("?" * len(self.WATCH)) if only == "watch" else ""
         return self.q("""SELECT a.*, u.name AS user_name FROM audit a LEFT JOIN users u ON u.id=a.user_id
-                         ORDER BY a.id DESC LIMIT ?""", (limit,))
+                         %s ORDER BY a.id DESC LIMIT ?""" % w, (self.WATCH if w else ()) + (limit,))
 
     # ---- backup
     def backup(self, dest_dir=None):
