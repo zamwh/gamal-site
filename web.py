@@ -530,7 +530,10 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         with app.lock:
                             me = desk.who(app.store, self.headers.get("Cookie"))
                         k, o = (int(x) if x.isdigit() and len(x) < 9 else 0 for x in ((q.get("p") or ["0"])[0], (q.get("o") or ["0"])[0]))
-                        b, size, pages = desk.paper_piece(app, me, (q.get("n") or [""])[0], k, o)
+                        try:
+                            b, size, pages = desk.paper_piece(app, me, (q.get("n") or [""])[0], k, o)
+                        except desk.NoPicture as e:
+                            return self._send(500, {"error": "no picture", "why": str(e)}, cache="no-store")
                         return self._send(200, b, "application/octet-stream", "no-store", {"X-Pages": str(pages), "X-Size": str(size)})
                     if path in ("/pos", "/pos/", "/pos/index.html"):
                         # the shop program's own screen: only for the computer it runs on
@@ -799,7 +802,7 @@ document.getElementById('wa').onclick=openWA;
                 limit = (MAX_SYNC if path == "/api/pos/sync" else
                          MAX_PIECE if path == "/api/pos/backup" else MAX_RELAY if path == "/api/pos/relay" else
                          MAX_UPLOAD if path in ("/api/request", "/api/admin/photo", "/api/cashier/photo") else
-                         MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name", "/api/pos/ai", "/api/cashier/voice") else MAX_BODY)
+                         MAX_VOICE if path in ("/api/voice/turn", "/api/pos/voice_name", "/api/pos/ai", "/api/cashier/voice", "/api/pos/desk") else MAX_BODY)
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                 except ValueError:

@@ -474,7 +474,18 @@ def paper_piece(app, u, number, page, off):
     k = (app.store.path, u["id"], str(number)[:40])
     ps = _PAPERS.get(k)
     if not ps or (page == 0 and off == 0) or time.time() - ps[0] > 600:
-        ps = (time.time(), paper(app, u, number))
+        try:
+            pages = paper(app, u, number)
+        except GoldError:
+            raise
+        except Exception as e:                                # the site can't draw: the picture the shop's laptop sent when it printed it
+            import traceback
+            traceback.print_exc()
+            with app.lock:
+                pages = _sent_picture(app.store, _own(app.store, u, number))
+            if not pages:
+                raise NoPicture(_reason(e))
+        ps = (time.time(), pages)
         if len(_PAPERS) >= 20:
             _PAPERS.pop(min(_PAPERS, key=lambda x: _PAPERS[x][0]), None)
         _PAPERS[k] = ps
@@ -482,9 +493,50 @@ def paper_piece(app, u, number, page, off):
     return b[off:off + PIECE], len(b), len(ps[1])
 
 
+class NoPicture(Exception):
+    """The paper is saved, but nobody could draw it yet. The text says why, short enough to be read from a photo of the screen."""
+
+
+def _reason(e):
+    import traceback
+    f = (traceback.extract_tb(e.__traceback__) or [None])[-1]
+    return ("%s %s:%s" % (type(e).__name__, os.path.basename(f.filename), f.lineno) if f else type(e).__name__)[:80]
+
+
+def _sent_picture(s, no):
+    """[the picture] a laptop sent of this very paper, or nothing (numbers start again after the trial is reset: an older file isn't it)."""
+    import invoice_link
+    made = (s.one("SELECT created_at t FROM invoices WHERE number=?", (no,)) or s.one("SELECT ts t FROM vouchers WHERE number=?", (no,)) or {}).get("t")
+    b = invoice_link.stored_pic(s, no)
+    try:
+        age = (dt.datetime.fromisoformat(core.now()[:19]) - dt.datetime.fromisoformat(made[:19])).total_seconds()
+        if b and time.time() - os.path.getmtime(invoice_link.pic_path(s, no)) <= age + 60:
+            return [b]
+    except (OSError, TypeError, ValueError):
+        pass
+    return None
+
+
+def _picture_in(s, d):
+    """The laptop that printed a seller's paper sends its picture: the page shows it when the site can't draw, and the customer's link opens on it."""
+    import base64
+    import invoice_link
+    no = str(d.get("no") or "").strip().upper()[:30]
+    if not (s.one("SELECT 1 FROM invoices WHERE number=? AND desk IS NOT NULL", (no,)) or s.one("SELECT 1 FROM debts WHERE voucher=? AND desk IS NOT NULL", (no,)) or
+            s.one("SELECT 1 FROM vouchers v JOIN invoices i ON i.number=v.invoice WHERE v.number=? AND i.desk IS NOT NULL", (no,))):
+        raise GoldError("الفاتورة غير موجودة")
+    for k in ("png", "pdf"):
+        if d.get(k):
+            try:
+                raw = base64.b64decode(str(d[k]), validate=True)
+            except ValueError:
+                raise GoldError("طلب غير صالح")
+            invoice_link.keep_pic(s, no, raw, k)
+    return {"ok": True}
+
+
 def paper(app, u, number):
     """The customer's copy as a picture (drawn outside the lock)."""
-    import io
     import invoice_render
     import ledger
     with app.lock:
@@ -494,12 +546,7 @@ def paper(app, u, number):
         inv = None if v else s.invoice(no)
     img = (invoice_render.render_voucher(v, 300, ("customer",)) if v else invoice_render.render_purchase(inv, 300, ("customer",), None) if inv["kind"] == "purchase"
            else invoice_render.render(inv, 300, ("customer",)))
-    out = []
-    for p in img:                                             # light for a small device and its line: 200 dots an inch, 64 colours
-        b = io.BytesIO()
-        p.convert("RGB").resize((1654, int(p.height * 1654 / p.width))).quantize(64).save(b, "PNG")
-        out.append(b.getvalue())
-    return out
+    return [invoice_render.small(p) for p in img]
 
 
 # ---------------------------------------------------------------- one press
@@ -1000,6 +1047,8 @@ def pos(app, data):
         _mend(s)
         if op == "live":
             return live(s)
+        if op == "pic":
+            return _picture_in(s, d)
         if not re.fullmatch(r"[0-9a-f]{32}", u):
             raise GoldError("طلب غير صالح")
         r = s.one("SELECT res FROM desk_ev WHERE u=? AND st='ok'", (u,))

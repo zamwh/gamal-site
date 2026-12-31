@@ -1424,9 +1424,13 @@ class Store:
                            WHERE t.invoice=? AND t.kind='spend'""", (number,))
         if paid and paid["a"]:
             inv["card_paid"], inv["card_number"] = paid["a"], paid["n"]       # paid (partly) from a gift card
-        dr = self.one("SELECT COALESCE(SUM(amount),0) a, MAX(voucher) v FROM debts WHERE invoice=? AND kind='sale'", (number,))
+        dr = self.one("SELECT COALESCE(SUM(amount),0) a, MAX(voucher) v, MAX(due) d FROM debts WHERE invoice=? AND kind='sale'", (number,))
         if dr and dr["a"]:
             inv["debt_rest"], inv["debt_voucher"] = dr["a"], dr["v"]           # sold on credit: this part was left as a debt
+            try:                                                               # the days he was given to pay it, as said at the sale
+                inv["debt_days"] = (dt.date.fromisoformat(dr["d"]) - dt.date.fromisoformat(inv["created_at"][:10])).days
+            except (TypeError, ValueError):
+                inv["debt_days"] = 0
         return inv
 
     def list_invoices(self, kind=None, limit=200, q="", day=""):

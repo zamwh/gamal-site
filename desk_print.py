@@ -122,6 +122,7 @@ class Printer(threading.Thread):
         super().__init__(daemon=True, name="desk-print")
         self.app, self.force, self.done, self.ack, self.off = app, force, {}, [], False
         self.second, self.busy, self.held = second, threading.Lock(), []
+        self.pics, self.told = [], set()                # papers whose picture is still to go to the site; those already sent
 
     def _do(self, m, *a):
         return self.second(m, list(a), self._api()) if self.second else getattr(self._api(), m)(*a)
@@ -163,8 +164,10 @@ class Printer(threading.Thread):
         if self.second:
             return self._round2(hold)
         ack = list(self.ack)
-        r = self._api()._server_post("/api/pos/desk", {"op": "print", "wait": 0 if ack else hold, "done": ack}, timeout=hold + 20)
+        r = self._api()._server_post("/api/pos/desk", {"op": "print", "wait": 0 if ack or self.pics else hold, "done": ack}, timeout=hold + 20)
         self.ack = self.ack[len(ack):]
+        if not r.get("jobs") and self.pics and not self.ack:
+            self.picture(self.pics.pop(0))
         for j in r.get("jobs") or []:
             if j["id"] not in self.done:
                 self.done[j["id"]] = self.paper(str(j["no"]))
@@ -186,6 +189,33 @@ class Printer(threading.Thread):
                         break
                     except GoldError:
                         time.sleep(1 + i)
+                while self.pics and not self.off:
+                    self.picture(self.pics.pop(0))
+
+    def picture(self, no):
+        """The paper's picture for the site, after it is printed: the seller's page shows it when the site can't draw one (31 Dec 2026), and the
+        customer's link opens on it. A failure here never touches the printing."""
+        import base64
+        import invoice_render
+        import ledger
+        import sync_client
+        try:
+            with self.app.lock:
+                s = self.app.store
+                v = ledger.voucher(s, no) if "-" in no else None
+                inv = None if v else s.invoice(no)
+            d = {"no": no}
+            if inv and inv.get("debt_voucher") and inv["debt_voucher"] not in self.told:
+                self.pics.append(inv["debt_voucher"])            # its debt paper too: the page offers it beside the invoice
+            if inv and inv["kind"] == "sale":
+                d["png"] = invoice_render.png_small(inv)
+                d["pdf"] = sync_client._archived_pdf(self.app.store, inv)
+            else:
+                d["png"] = invoice_render.small((invoice_render.render_voucher(v, 300, ("customer",)) if v else invoice_render.render_purchase(inv, 300, ("customer",), None))[0])
+            self._api()._server_post("/api/pos/desk", {"op": "pic", "d": {k: x if k == "no" else base64.b64encode(x).decode() for k, x in d.items()}}, timeout=60)
+            self.told.add(no)
+        except Exception as e:
+            print("desk picture:", repr(e), flush=True)
 
     def _api(self):
         import desk
@@ -233,6 +263,8 @@ class Printer(threading.Thread):
             time.sleep(1 + i)
         else:
             return {"ok": False, "why": "الفاتورة ما وصلت اللابتوب. اطبعها مرة ثانية"}
+        if no not in self.told and no not in self.pics:
+            self.pics.append(no)
         for i in range(25):
             r = self._do("print_invoice", no, self._opts())
             if r.get("data") != "busy":

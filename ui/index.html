@@ -155,6 +155,9 @@ main.fit{overflow:hidden}
 #toast{position:fixed;bottom:24px;left:24px;padding:14px 20px;border-radius:16px;display:none;z-index:99;max-width:440px;font-weight:600;border:2px solid var(--gold)}
 .modal-bg{position:fixed;inset:0;background:rgba(30,22,8,.25);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;z-index:50}
 .modal{width:min(720px,92vw);max-height:88vh;overflow:auto;padding:26px}
+.mx{float:left;position:sticky;top:0;z-index:6;width:44px;height:44px;margin:-8px 14px 6px -8px;padding:0;display:grid;place-items:center;border:1.5px solid var(--brd);border-radius:12px;background:var(--glass2);color:inherit;cursor:pointer;transition:.15s}
+.mx:hover{border-color:var(--gold);color:var(--gold)}.mx svg,.wo-x svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;fill:none}
+.wo-x{position:absolute;top:24px;left:24px;width:52px;height:52px;border-radius:14px;border:1.5px solid rgba(255,255,255,.6);background:rgba(0,0,0,.45);color:#fff;display:grid;place-items:center;cursor:pointer}
 .chat{height:420px;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:78%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;line-height:1.7}
 .msg.u{align-self:flex-start;background:rgba(214,168,78,.16)}.msg.a{align-self:flex-end;background:var(--glass2)}
@@ -1669,7 +1672,7 @@ function woCard(o,b){return `<div class="wo" id="wo-${o.number}"><div class="wo-
   ${woMay()?`<div class="row" style="margin-top:12px" data-n="${esc(o.number)}"><button class="btn gold" onclick="woAsk(this,'ok')">تأكيد، وصل المبلغ</button><button class="btn" onclick="woDo(this,'ig')">تجاهل</button><button class="btn red" onclick="woAsk(this,'bl')">حظر</button></div>`:''}</div>
   <button class="wo-r" title="تكبير الإيصال" onclick="woBig(this)"><img alt="" data-n="${esc(o.number)}"><span>جاري تحميل الإيصال…</span></button></div>`}
 async function woPics(box){for(const i of box.querySelectorAll('.wo-r img')){try{const u=await api('web_receipt',i.dataset.n);if(u){i.src=u;i.nextElementSibling.textContent=''}else i.nextElementSibling.textContent='ما فيه صورة'}catch(e){i.nextElementSibling.textContent='ما تحملت الصورة'}}}
-function woBig(b){const s=b.querySelector('img').src;if(!s)return;const d=document.createElement('div');d.className='wo-big';d.innerHTML='<img alt="">';d.firstChild.src=s;d.onclick=()=>d.remove();document.body.appendChild(d)}
+function woBig(b){const s=b.querySelector('img').src;if(!s)return;const d=document.createElement('div');d.className='wo-big';d.innerHTML='<img alt="">'+MX.replace('class="mx"','class="wo-x"').replace(' onclick="modalX()"','');d.firstChild.src=s;d.onclick=()=>d.remove();document.body.appendChild(d)}
 function woAsk(b,act){const r=b.closest('[data-n]');r.dataset.h=r.innerHTML;r.innerHTML=`<b style="flex:1 1 100%">${act==='ok'?'شفت المبلغ في الحساب نفسه، مو في الصورة؟':'ينلغي الطلب، وما يقدر يطلب من الموقع مرة ثانية. متأكد؟'}</b><button class="btn ${act==='ok'?'gold':'red'}" onclick="woDo(this,'${act}')">${act==='ok'?'نعم، وصل المبلغ':'نعم، احظره'}</button><button class="btn" onclick="const r=this.closest('[data-n]');r.innerHTML=r.dataset.h">رجوع</button>`}
 async function woDo(b,act){const r=b.closest('[data-n]'),n=r.dataset.n;r.querySelectorAll('button').forEach(x=>x.disabled=true);
   try{const x=await api('web_order_act',n,act);toast(x.msg);const c=$('wo-'+n);if(c){c.classList.add('gone');c.querySelector('.row[data-n]').innerHTML='<b>'+esc(x.msg)+'</b>'}if(_must)woLeft();else loadRes()}catch(e){r.querySelectorAll('button').forEach(x=>x.disabled=false)}}
@@ -1958,7 +1961,10 @@ async function backupSend(){await api('backup_send');toast('جاري إرسال 
 async function backup(){const p=await api('backup_now');toast('تم الحفظ: '+p)}
 async function resetDemoItems(){if(!confirm('إرجاع القطع التجريبية كما كانت (هنا وفي الموقع)؟ فواتير وحجوزات التجربة تُمسح. المستخدمون والأسعار والربط يبقون.'))return;await api('reset_demo_items');toast('رجعت الأغراض التجريبية، والموقع يتحدّث خلال دقيقة');loadPieces&&loadPieces();loadSettings()}
 async function resetDemo(){if(!confirm('مسح كل بيانات التجربة وإرجاعها لحالتها الأولى؟ البيانات الحقيقية لن تتأثر.'))return;await api('reset_demo');location.reload()}
-function modal(h){$('modal').innerHTML=h;$('mbg').style.display='flex'}
+const MX='<button class="mx" type="button" aria-label="إغلاق النافذة" onclick="modalX()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+function modal(h){$('modal').innerHTML=MX+h;$('modal').scrollTop=0;$('mbg').style.display='flex'}
+/* the square X of every window: the same as its own «إلغاء» or «إغلاق» when it has one (some have something to undo), else it just closes */
+function modalX(){window._payOpen=false;const b=[...$('modal').querySelectorAll('.btn:not(.sm)')].find(b=>['إلغاء','إغلاق','تراجع، خلّها'].concat(window._tlF?['رجوع']:[]).includes(b.textContent.trim()));if(b)b.click();else if(!_must||!woOpen())closeModal()}
 let _must=false;      // a screen that is answered, not brushed aside by a touch beside it
 function closeModal(){$('mbg').style.display='none';_must=false;$('modal').classList.remove('wide')}
 /* ===== AuraTech-style shell ===== */
@@ -2885,7 +2891,7 @@ function tlBoot(){if(T2){document.body.classList.add('till2');tlState()}else{tlP
 let TLMay=false;
 const tlWhich=(a,b)=>`<div class="grid g2" style="margin-top:16px"><button class="btn gold" id="tlMain" style="padding:26px 14px;white-space:normal;display:block;text-align:center" onclick="${a}"><b style="font-size:22px;display:block">اللابتوب الرئيسي</b><span style="font-size:15px;display:block;margin-top:6px">${b}</span></button>
   <button class="btn" id="tlSecond" style="padding:26px 14px;white-space:normal;display:block;text-align:center" onclick="tlJoin()"><b style="font-size:22px;display:block">لابتوب ثاني</b><span style="font-size:15px;display:block;margin-top:6px">يبيع من نفس نقطة البيع، ويحتاج رمز من الرئيسي</span></button></div>`;
-function tlFirst(){if(USER)return;window._tlF=true;modal(`<h2 style="text-align:center">أي لابتوب هذا؟</h2>${tlWhich('tlFirstMain()','عليه بيانات المحل والطابعات')}`);_must=true}
+function tlFirst(){if(USER)return;window._tlF=true;modal(`<h2 style="text-align:center">أي لابتوب هذا؟</h2>${tlWhich('tlFirstMain()','عليه بيانات المحل والطابعات')}`);$('modal').firstChild.remove();_must=true}      // this one has to be answered: no X
 async function tlFirstMain(){window._tlF=false;try{await PYA.till_first()}catch(e){}closeModal();$('lp').focus()}
 const _spT=showPane;showPane=function(p){_spT(p);if(p==='devices')tlList()};
 setInterval(()=>{if(!T2&&USER&&$('tlBox')&&$('tlBox').offsetParent!==null)tlList()},5000);

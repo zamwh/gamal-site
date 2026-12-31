@@ -26,6 +26,7 @@ INK = (24, 20, 14)
 AR, LAT = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf"
 DIGITS = "label-digits-700.ttf"           # the letter the design's own 1…8 are printed in
 PER_PAGE = 8
+SIGN_DOWN, THANKS_DOWN = 58, 50           # how far the signature box and the thanks come down (the design's own pixels)
 LABELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "labels")
 STAMP = os.path.join(BASE, "assets", "stamp_ring.png")
 STAMP_INK = (24, 48, 138)                # stamp-pad blue
@@ -223,6 +224,36 @@ class _Page:
         self.d.rectangle((474 * k, 1366 * k, 884 * k, 1636 * k), fill=(255, 255, 255))
         self._press(date, 284, 680, 1506)
 
+    def seller(self, name):
+        """«البائع: فلان» over the customer's signature, whose box comes down a little for it, itself unchanged (31 Dec 2026)."""
+        name = str(name or "").strip()
+        if not name:
+            return
+        k = self.k * 72 / 300.0
+        x0, y0, x1, y1 = (int(v * k) for v in (38, 1366, 474, 1636))
+        box = self.img.crop((x0, y0, x1, y1))
+        self.d.rectangle((x0, y0, x1, y1), fill=(255, 255, 255))
+        self.img.paste(box, (x0, y0 + int(SIGN_DOWN * k)))
+        self.fitted("البائع: " + name, 46, 1370, 466, 1426, 38)
+
+    def debt(self, paid, rest, days):
+        """A sale on credit: what he paid, what is left and the days he has, over the thanks, which come down a little for it."""
+        k = self.k * 72 / 300.0
+        x0, y0, x1, y1 = (int(v * k) for v in (886, 1420, 1722, 1570))
+        box = self.img.crop((x0, y0, x1, y1))
+        self.d.rectangle((x0, y0, x1, y1), fill=(255, 255, 255))
+        self.img.paste(box, (x0, y0 + int(THANKS_DOWN * k)))
+        d = int(days or 0)
+        t = "" if d <= 0 else " ، مهلة السداد: " + ("يوم واحد" if d == 1 else "يومين" if d == 2 else "%d %s" % (d, "أيام" if d <= 10 else "يوم"))
+        self.fitted("المدفوع: %s ، الباقي: %s%s" % (_money(paid), _money(rest), t), 912, 1386, 1700, 1448, 38)
+
+    def fitted(self, s, x0, y0, x1, y1, px):
+        """One centred line in a box given in the design's own pixels (300 dpi), smaller when it is long."""
+        f = 1240.0 / 2480
+        while px > 16 and label_print._line(s, AR, LAT, int(px * f * self.img.width / 1240.0)).width > (x1 - x0) * self.img.width / 2480.0:
+            px *= .95
+        self.put(s, x0 * f, y0 * f, x1 * f, y1 * f, px * f)
+
     def _press(self, date, size, cx, cy, paper=True):
         k = self.k * 72 / 300.0
         lay = stamp_image(date, int(size * k), paper)
@@ -314,6 +345,9 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
                 pg.seal(date)
             else:
                 pg.shop_seal(date)
+                pg.seller(inv.get("user_name"))
+            if last and float(inv.get("debt_rest") or 0) > 0:
+                pg.debt(float(inv.get("total") or 0) - float(inv["debt_rest"]), inv["debt_rest"], inv.get("debt_days"))
             if inv.get("status") == "void":
                 pg.stamp("ملغاة", (176, 20, 20))
             elif inv.get("demo"):
@@ -553,6 +587,13 @@ def pdf_e(inv, width=1600):
     buf = io.BytesIO()
     pages[0].save(buf, "PDF", resolution=width / (PAGE_MM[0] / 25.4), save_all=True, append_images=pages[1:],
                   title="فاتورة " + str(inv.get("number") or ""))
+    return buf.getvalue()
+
+
+def small(img, width=1654):
+    """A page for a phone and its line: 200 dots an inch, 64 colours (about 100 KB)."""
+    buf = io.BytesIO()
+    img.convert("RGB").resize((width, int(img.height * width / img.width))).quantize(64).save(buf, "PNG")
     return buf.getvalue()
 
 
