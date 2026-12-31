@@ -26,7 +26,7 @@ INK = (24, 20, 14)
 AR, LAT = "label-plex-ar-700.ttf", "label-plex-lat-700.ttf"
 DIGITS = "label-digits-700.ttf"           # the letter the design's own 1…8 are printed in
 PER_PAGE = 8
-SIGN_DOWN, THANKS_DOWN = 58, 50           # how far the signature box and the thanks come down (the design's own pixels)
+SIGN_DOWN, THANKS_DOWN = 58, 98           # how far the signature box and the thanks come down (the design's own pixels)
 LABELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "labels")
 STAMP = os.path.join(BASE, "assets", "stamp_ring.png")
 STAMP_INK = (24, 48, 138)                # stamp-pad blue
@@ -237,22 +237,35 @@ class _Page:
         self.fitted("البائع: " + name, 46, 1370, 466, 1426, 38)
 
     def debt(self, paid, rest, days):
-        """A sale on credit: what he paid, what is left and the days he has, over the thanks, which come down a little for it."""
+        """A sale on credit: what he paid, what is left and the days he has, each in its box over the thanks, which come down for them."""
         k = self.k * 72 / 300.0
         x0, y0, x1, y1 = (int(v * k) for v in (886, 1420, 1722, 1570))
         box = self.img.crop((x0, y0, x1, y1))
         self.d.rectangle((x0, y0, x1, y1), fill=(255, 255, 255))
         self.img.paste(box, (x0, y0 + int(THANKS_DOWN * k)))
-        d = int(days or 0)
-        t = "" if d <= 0 else " ، مهلة السداد: " + ("يوم واحد" if d == 1 else "يومين" if d == 2 else "%d %s" % (d, "أيام" if d <= 10 else "يوم"))
-        self.fitted("المدفوع: %s ، الباقي: %s%s" % (_money(paid), _money(rest), t), 912, 1386, 1700, 1448, 38)
+        d, line, gold = int(days or 0), (190, 146, 40), (140, 98, 19)
+        cells = [("المدفوع", _money(paid)), ("الباقي", _money(rest))]
+        if d > 0:
+            cells.append(("مهلة السداد", "يوم واحد" if d == 1 else "يومين" if d == 2 else "%d %s" % (d, "أيام" if d <= 10 else "يوم")))
+        left, right, top, head, end, gap = 896, 1704, 1374, 1420, 1494, 16
+        w = (right - left - gap * (len(cells) - 1)) / float(len(cells))
+        for i, (name, val) in enumerate(cells):                    # right to left
+            r = right - i * (w + gap)
+            o = [int(v * k) for v in (r - w, top, r, end)]
+            self.d.rounded_rectangle(o, int(18 * k), fill=(251, 245, 230))
+            self.d.rectangle([o[0], int(head * k), o[2], o[3] - int(20 * k)], fill=(255, 255, 255))
+            self.d.rounded_rectangle([o[0], o[3] - int(40 * k), o[2], o[3]], int(18 * k), fill=(255, 255, 255))
+            self.d.line([o[0], int(head * k), o[2], int(head * k)], fill=line, width=max(1, int(2 * k)))
+            self.d.rounded_rectangle(o, int(18 * k), outline=line, width=max(2, int(4 * k)))
+            self.fitted(name, r - w + 12, top + 3, r - 12, head, 30, gold)
+            self.fitted(val, r - w + 14, head + 2, r - 14, end - 3, 44)
 
-    def fitted(self, s, x0, y0, x1, y1, px):
+    def fitted(self, s, x0, y0, x1, y1, px, fill=INK):
         """One centred line in a box given in the design's own pixels (300 dpi), smaller when it is long."""
         f = 1240.0 / 2480
         while px > 16 and label_print._line(s, AR, LAT, int(px * f * self.img.width / 1240.0)).width > (x1 - x0) * self.img.width / 2480.0:
             px *= .95
-        self.put(s, x0 * f, y0 * f, x1 * f, y1 * f, px * f)
+        self.put(s, x0 * f, y0 * f, x1 * f, y1 * f, px * f, fill)
 
     def _press(self, date, size, cx, cy, paper=True):
         k = self.k * 72 / 300.0

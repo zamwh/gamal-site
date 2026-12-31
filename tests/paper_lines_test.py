@@ -31,15 +31,15 @@ check("1 the signature box is the same, dot for dot, a little lower", (box(new, 
 check("2 it stays inside the paper's frame", not dark(new, 40, 1694, 474, 1700).any() and (dark(new, 38, 1700, 474, 1754) == dark(old, 38, 1700, 474, 1754)).all())
 check("3 the seller's name is over it, in clear letters", dark(new, 46, 1370, 466, 1426).sum() > 1500)
 check("4 no credit: the thanks stay where they were", (dark(new, 886, 1366, 1722, 1700) == dark(old, 886, 1366, 1722, 1700)).all())
-check("5 credit: the thanks come down as they are, the line is over them", (dark(cr, 886, 1470, 1722, 1620) == dark(old, 886, 1420, 1722, 1570)).all() and dark(cr, 912, 1386, 1700, 1448).sum() > 3000)
+check("5 credit: the thanks come down as they are, three boxes are over them", (dark(cr, 886, 1420 + R.THANKS_DOWN, 1722, 1570 + R.THANKS_DOWN) == dark(old, 886, 1420, 1722, 1570)).all() and all(dark(cr, x, 1424, x + 230, 1484).sum() > 900 for x in (912, 1186, 1460)))
 big = one(user_name="عبدالرحمن محمد عبدالله الصالحي المرادي", debt_rest=123456789, total=987654321, debt_days=365)
-check("6 long names and large amounts stay between the stamp and the contact box", not dark(big, 1702, 1380, 1722, 1460).any() and not dark(big, 890, 1380, 908, 1460).any() and not dark(big, 20 + 12, 1370, 44, 1426).any())
+check("6 long names and large amounts stay between the stamp and the contact box", not dark(big, 1708, 1380, 1722, 1490).any() and not dark(big, 886, 1380, 893, 1490).any() and not dark(big, 20 + 12, 1370, 44, 1426).any())
 SAID = []
 put = R._Page.put
 R._Page.put = lambda self, s, *a, **k: (SAID.append(str(s)), put(self, s, *a, **k))[1]
-def said(**k): SAID.clear(); one(**k); return [x for x in SAID if "المدفوع" in x or "البائع" in x]
-check("7 the words", said(user_name="سامي", debt_rest=217500, debt_days=30) == ["البائع: سامي", "المدفوع: 100,000 ، الباقي: 217,500 ، مهلة السداد: 30 يوم"], SAID)
-check("8 no days given: they aren't mentioned; days in good Arabic", said(debt_rest=17500, debt_days=0) == ["المدفوع: 300,000 ، الباقي: 17,500"] and said(debt_rest=1, debt_days=7)[0].endswith("7 أيام") and said(debt_rest=1, debt_days=2)[0].endswith("يومين"), SAID)
+def said(**k): SAID.clear(); one(**k); return [x for i, x in enumerate(SAID) if x.startswith("البائع") or x in ("المدفوع", "الباقي", "مهلة السداد") or SAID[max(0, i - 1)] in ("المدفوع", "الباقي", "مهلة السداد")]
+check("7 the words", said(user_name="سامي", debt_rest=217500, debt_days=30) == ["البائع: سامي", "المدفوع", "100,000", "الباقي", "217,500", "مهلة السداد", "30 يوم"], SAID)
+check("8 no days given: they aren't mentioned; days in good Arabic", said(debt_rest=17500, debt_days=0) == ["المدفوع", "300,000", "الباقي", "17,500"] and said(debt_rest=1, debt_days=7)[-1] == "7 أيام" and said(debt_rest=1, debt_days=2)[-1] == "يومين" and said() == [], SAID)
 R._Page.put = put
 
 for k in ("desk", "desk_in", "api", "static"): LIMITS[k] = (10 ** 6, 60)
