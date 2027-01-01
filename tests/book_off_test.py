@@ -5,6 +5,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, "tests")]
 os.environ["HOME"] = tempfile.mkdtemp()
 import core, ops, pos_sync, sync_client, till_link as T, till_off as F, till_relay as RL, live_lock, invoice_link
 from pos_harness import make_app
+import holdings; holdings.is_open = lambda *a: True      # the safe's password is holdings_test.py's work
 from till_ui_help import free, gold
 from web import Server
 from PIL import Image

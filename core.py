@@ -1785,7 +1785,7 @@ class Store:
                              FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                              WHERE i.kind='purchase' AND i.created_at>=?""", (today,))
         stock = self.q("""SELECT karat, COUNT(*) n, ROUND(SUM(weight),2) g FROM pieces
-                          WHERE status='available' GROUP BY karat ORDER BY karat""")
+                          WHERE status='available' AND am IS NULL GROUP BY karat ORDER BY karat""")
         by_branch = self.q("""SELECT b.name, COUNT(i.id) n, COALESCE(SUM(i.total - i.outside),0) amount
                               FROM branches b LEFT JOIN invoices i ON i.branch_id=b.id AND i.kind='sale'
                               AND i.status='ok' AND i.created_at>=? GROUP BY b.id ORDER BY b.rowid""", (today,))

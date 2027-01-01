@@ -82,4 +82,22 @@ def doc(s, uid, kind, o):
         return dict(d, title="كشف حساب عميل", name="كشف %s %s" % (x["name"] or x["phone"], day), info=[("العميل", x["name"] or "—"), ("الجوال", x["phone"])], head=["التاريخ", "البيان", "السند", "عليه", "سدد", "الباقي عليه", "رصيده عندنا"],
                     w=[12, 36, 15, 16, 16, 17, 16], num={3: 0, 4: 0, 5: 0, 6: 0}, rows=rows, total=["", "المجموع", "", _t(rows, 3), _t(rows, 4), owe, mine],
                     sum=[("الباقي عليه", "{:,.0f} ر.ي".format(x["owed"]))] + [("رصيده عندنا " + _u(c), "{:,.2f}".format(v)) for c, v in x["bal"].items()] + ([("رصيده ذهب", book.gr(x["gold"]))] if x["gold"] > .004 else []))
+    import holdings
+    if k in holdings.REPS:
+        x = L(k)
+        return dict(d, **{z: x[z] for z in ("title", "head", "w", "num", "rows", "total")})
+    if k == "ledger":
+        x = L("ledger", {"side": o.get("side"), "who": o.get("who")})
+        z = lambda q: " ".join("%+.2f %s" % (v, _u(u)) if u[0] == "g" else "%s %s" % ("{:+,.0f}".format(v), _u(u)) for u, v in q.items())
+        rows = [[r["ts"][:16], r["say"] + (" (انرجعت)" if r["undone"] else ""), r["name"], r["what"], z(r["our"]), z(r["mon"]), r["who"]] for r in x["rows"]]
+        return dict(d, title="كشف الحركات", head=["الوقت", "الحركة", "الاسم", "التفاصيل", "لنا / علينا", "الفلوس", "الموظف"], w=[15, 15, 18, 36, 19, 19, 14], num={}, rows=rows)
+    if k == "worth":
+        x = book.look(s, uid, "worth", {})
+        rows = []
+        for side, t in (("money", "فلوس"), ("gold", "ذهب"), ("owed", "لنا عند الناس"), ("owe", "علينا"), ("kept", "أمانات، مو من ممتلكات المحل")):
+            m = -1 if side == "owe" else 1
+            rows += [[t, r["say"], r.get("g") and m * r["g"] or None] + [r.get(c) and m * r[c] or None for c in CUR] for r in x[side]]
+        n = x["net"]
+        return dict(d, title="ممتلكات المحل", info=[("التاريخ", core.now()[:16])], head=["القسم", "البيان", "ذهب (جم 21)", "ر.ي", "سعودي", "دولار"], w=[26, 30, 16, 20, 15, 14], num={2: 2, 3: 0, 4: 2, 5: 2}, rows=rows,
+                    total=["صافي المحل", "", n["g"], n["YER"], n["SAR"], n["USD"]], sum=[("القيمة بسعر اليوم", "{:,.0f} ر.ي".format(x["val"]))])
     raise core.GoldError("نوع التقرير غير معروف")

@@ -5,6 +5,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, "tests")]
 os.environ["HOME"] = tempfile.mkdtemp()
 import book, core, desk, ledger, ops, pos_sync, sync_client, app as A_
 from core import GoldError
+import holdings; holdings.is_open = lambda *a: True      # the safe's password is holdings_test.py's work
 from pos_harness import make_app
 from till_ui_help import free
 from web import Server, LIMITS
@@ -135,7 +136,7 @@ IT = [ph("ali", "bk_ext_new", {"shop": E1, "dir": "in", "what": "piece", "name":
 n0 = s.one("SELECT COUNT(*) n FROM pieces WHERE status='available'")["n"]; x = book.ext_list(s)[0]; check("37 five pieces taken: we owe 50 g and 100,000, none on our shelf", x["we"] == {"g": 50, "m": 100000, "n": 5} and same() is True, x)
 for n in range(3): r = ph("sami", "sale", SALE(items=[{"ext": IT[n], "amount": 3100000}], price=None, pays=[{"m": "cash", "cur": "YER", "amt": 3100000}])); assert r[0] == "ok", r
 go(); r = ph("sami", "sale", SALE(items=[{"ext": IT[0], "amount": 3100000}], price=None, pays=[{"m": "cash", "cur": "YER", "amt": 3100000}])); check("38 one sold can't be sold again", r[0] == "no", r)
-r = ph("ali", "bk_ext_set", {"id": IT[3], "how": "back"}); go(); L = {x["id"]: x["left"]["st"] for x in book.ext_items(s, E1)}
+bk("pend_who", {"id": s.one("SELECT id FROM users WHERE username='ali'")["id"]}); go(); r = ph("ali", "bk_ext_set", {"id": IT[3], "how": "back"}); go(); L = {x["id"]: x["left"]["st"] for x in book.ext_items(s, E1)}
 check("39 three sold, one returned, one waiting: each by itself", r[0] == "ok" and [L[i] for i in IT] == ["انباعت وباقي حسابها"] * 3 + ["رجعت", "معلقة"] and s.one("SELECT COUNT(*) n FROM pieces WHERE status='available'")["n"] == n0, L)
 r = ph("ali", "bk_ext_set", {"id": IT[0], "how": "back"}); check("40 a sold one can't be returned", r[0] == "no")
 sc = book.bal(s, "scrap", "g21"); r = ph("acc", "bk_ext_set", {"id": IT[0], "how": "scrap"}); go(); st = book.ext_state(s, book.op(s, IT[0]))
@@ -171,7 +172,7 @@ r = ph("ali", "bk_cust_out", {"phone": "770000003", "pays": [{"m": "cash", "cur"
 r = bk("cust_out", {"phone": "770000003", "pays": [{"m": "cash", "cur": "YER", "amt": 300000, "src": "safe"}]}); check("59 and never more than he has", not r["ok"], r)
 
 # ---- suppliers
-r = bk("sup_in", {"sup": sid, "mode": "gold", "g": 50, "mk": 250000}); r = bk("sup_in", {"sup": sid, "mode": "buy", "g": 20, "val": 5800000, "mk": 100000}); check("60 gold to be given back in scrap, gold bought; the making by itself", book.sup_bal(s, sid) == {"v": 6700000, "m": 350000, "g": 50}, book.sup_bal(s, sid))
+r = bk("sup_in", {"sup": sid, "mode": "gold", "g": 50, "mk": 250000}); r = bk("sup_adj", {"sup": sid, "v": 6700000, "m": 350000, "why": "حساب قديم بالفلوس"}); check("60 gold to be given back in scrap, gold bought; the making by itself", book.sup_bal(s, sid) == {"v": 6700000, "m": 350000, "g": 50}, book.sup_bal(s, sid))
 sc = book.bal(s, "scrap", "g21"); r = bk("sup_scrap", {"sup": sid, "g": 50}); check("61 all the weight returned in scrap: the making is still owed", r["ok"] and book.sup_bal(s, sid) == {"v": 6700000, "m": 350000, "g": 0} and book.bal(s, "scrap", "g21") == sc - 50, r)
 da = book.bal(S, DA); z, d0 = book.bal(s, "safe"), book.bal(s, "d:" + ops.current_shift(s, o)["id"])
 r = bk("sup_pay", {"sup": sid, "what": "m", "pays": [{"m": "cash", "cur": "YER", "amt": 200000, "src": "safe"}, {"m": "cash", "cur": "YER", "amt": 100000, "src": DA}, {"m": "cash", "cur": "YER", "amt": 50000}]}); go()

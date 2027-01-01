@@ -72,12 +72,12 @@ class StaffAgent:
                      ORDER BY ii.line_total DESC LIMIT ?""", (a, b, int(args.get("limit") or 10)))}
         if name == "stock_summary":
             return {"by_kind": s.q("""SELECT type kind, COUNT(*) pieces, ROUND(SUM(weight),2) grams FROM pieces
-                                      WHERE status='available' GROUP BY type ORDER BY pieces DESC"""),
+                                      WHERE status='available' AND am IS NULL GROUP BY type ORDER BY pieces DESC"""),
                     "by_branch": s.q("""SELECT b.name branch, COUNT(*) pieces, ROUND(SUM(p.weight),2) grams FROM pieces p
-                                        JOIN branches b ON b.id=p.branch_id WHERE p.status='available' GROUP BY b.name"""),
+                                        JOIN branches b ON b.id=p.branch_id WHERE p.status='available' AND p.am IS NULL GROUP BY b.name"""),
                     "reserved": s.one("SELECT COUNT(*) n FROM pieces WHERE status='reserved'")["n"],
                     "online": sum(1 for p in s.q("SELECT * FROM pieces WHERE status='available'") if __import__("core").online_ok(s, p)),
-                    "total_available": s.one("SELECT COUNT(*) n, ROUND(COALESCE(SUM(weight),0),2) g FROM pieces WHERE status='available'")}
+                    "total_available": s.one("SELECT COUNT(*) n, ROUND(COALESCE(SUM(weight),0),2) g FROM pieces WHERE status='available' AND am IS NULL")}
         if name == "reservations":
             st = args.get("status")
             sql = """SELECT r.number, p.code, COALESCE(p.title,p.type) piece, r.status, r.deposit, r.quoted_price, r.created_at, r.expires_at

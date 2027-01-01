@@ -16,6 +16,7 @@ _d.datetime, _d.date = _T, _D
 import collections, json, os, random, sqlite3, sys, tempfile, threading, time, uuid
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [ROOT, os.path.join(ROOT, "tests")]; os.environ["HOME"] = tempfile.mkdtemp()
 import book, core, desk, ledger, ops, pos_sync, sheet, sync_client
+import holdings; holdings.is_open = lambda *a: True      # the safe's password is holdings_test.py's work
 from core import GoldError
 from pos_harness import make_app
 from till_ui_help import free
@@ -186,7 +187,7 @@ def act(n):
         cu, a = R.choice(CUST), R.choice([100000, 350000, 1000000]); r = ph(n, "bk_cust_in", {"name": cu[0], "phone": cu[1], "pays": [{"m": "cash", "cur": "YER", "amt": a}]}); check("a deposit", r[0] == "ok", r); P.add(dr, "YER", a); P.bal[(cu[1], "YER")] += a; DONE["إيداع في رصيد عميل"] += 1
     elif k < .84:
         a = R.choice([2000, 5000, 15000])
-        if P.m[(dr, "YER")] >= a: r = ph(n, "bk_exp", {"cat": R.choice(book.CATS[:8]), "pays": [{"m": "cash", "cur": "YER", "amt": a}]}); check("an expense", r[0] == "ok", r); P.add(dr, "YER", -a); DONE["مصروف"] += 1; P.day["exp"] += a
+        if P.m[(dr, "YER")] >= a: r = ph(n, "bk_exp", {"cat": R.choice([c for c in book.CATS if "موظف" not in c and c != "أخرى"]), "pays": [{"m": "cash", "cur": "YER", "amt": a}]}); check("an expense", r[0] == "ok", r); P.add(dr, "YER", -a); DONE["مصروف"] += 1; P.day["exp"] += a
     elif k < .89:                                                       # weights
         L = [c for c in P.shelf if c not in P.out and P.shelf[c] > 5]; a, b = R.sample(L, 2); q = R.random()
         if q < .5: g = R.choice([.5, 1, 1.5]); r = ph(n, "bk_short", {"code": a, "cut": g, "w1": round(P.shelf[a] - g, 3)}); check("shorter", r[0] == "ok", r); P.shelf[a] = round(P.shelf[a] - g, 3); P.add("cuts", "g21", g); DONE["تقصير"] += 1
@@ -249,9 +250,11 @@ def office(day):
     dr = drawer("المحل")
     for _ in range(R.randint(1, 3)): sale("المحل", True)
     if day % 2 == 0:
-        g, mk = R.choice([20, 35]), R.choice([90000, 150000]); md = R.choice(["gold", "buy"]); v = round(g * 285000) if md == "buy" else 0; r = bk("sup_in", {"sup": SUP, "mode": md, "g": g, "mk": mk, "val": v}); check("goods from a supplier", r[0] == "ok", r); P.sup["m"] += mk; P.sup["v" if v else "g"] += v or g; DONE["استلام من مورد"] += 1
+        g, mk = R.choice([20, 35]), R.choice([90000, 150000]); md = "gold"; v = round(g * 285000) if md == "buy" else 0; r = bk("sup_in", {"sup": SUP, "mode": md, "g": g, "mk": mk, "val": v}); check("goods from a supplier", r[0] == "ok", r); P.sup["m"] += mk; P.sup["v" if v else "g"] += v or g; DONE["استلام من مورد"] += 1
         for _ in range(4): c, w = piece(); P.shelf[c] = w; DONE["إضافة قطعة"] += 1
     if day % 3 == 0 and P.sup["g"] > 0 and P.m[("scrap", "g21")] > 30: g = min(P.sup["g"], 25); r = bk("sup_scrap", {"sup": SUP, "g": g}); check("scrap to a supplier", r[0] == "ok", r); P.sup["g"] -= g; P.add("scrap", "g21", -g); DONE["كسر لمورد"] += 1
+    if P.sup["g"] > 5 and R.random() < .6 and P.m[("kur", "YER")] > 5e6:
+        r = bk("sup_pay", {"sup": SUP, "what": "g", "gp": 290000, "pays": [{"m": "kur", "cur": "YER", "amt": 1450000}]}); check("gold paid for by a transfer, at the day's price", r[0] == "ok", r); P.sup["g"] = round(P.sup["g"] - 5, 3); P.add("kur", "YER", -1450000)
     for w in ("m", "v"):
         a = min(P.sup[w], 4000000)
         if R.random() < .4 and a > 1000 and P.m[("safe", "YER")] > a + 2e6 and P.m[(dr, "YER")] > 2000 + 1000: r = bk("sup_pay", {"sup": SUP, "what": w, "pays": [{"m": "cash", "cur": "YER", "amt": a - 1000, "src": "safe"}, {"m": "cash", "cur": "YER", "amt": 1000}]}); check("a supplier is paid from two places", r[0] == "ok", r); P.sup[w] -= a; P.add("safe", "YER", 1000 - a); P.add(dr, "YER", -1000); DONE["دفع لمورد من مكانين"] += 1

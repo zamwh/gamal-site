@@ -675,7 +675,7 @@ def stocktake_start(s, uid, branch_id=None):
 
 
 def _expected(s, branch_id):
-    sql = "SELECT code, type, title, weight, branch_id, set_code, set_slot, set_title, photos FROM pieces WHERE status IN ('available','reserved') AND lent IS NULL"
+    sql = "SELECT code, type, title, weight, branch_id, set_code, set_slot, set_title, photos, am, am_who FROM pieces WHERE status IN ('available','reserved') AND lent IS NULL"
     args = ()
     if branch_id:
         sql += " AND branch_id=?"
@@ -704,7 +704,7 @@ def stocktake_get(s, tid):
     how, tal = tally.load(t)
     ks, num = tally.kinds(list(exp.values())), tally.by_number(how, tal)
     seen, by = set(scanned), {r["k"]: r for r in tally.compare(list(exp.values()), how, tal)}
-    missing = [{k: exp[c][k] for k in ("code", "type", "title", "weight", "branch_id")} for c in exp if c not in seen and ks[c] not in num]
+    missing = [{k: exp[c][k] for k in ("code", "type", "title", "weight", "branch_id", "am_who")} for c in exp if c not in seen and ks[c] not in num]
     n_num = sum(min(r["got"] or 0, r["exp"]) for r in by.values())                    # the kinds counted by number: as many as were counted
     g_num = sum(r["g"] if r["exp"] and (r["got"] or 0) >= r["exp"] else r["g"] * (r["got"] or 0) / (r["exp"] or 1) for r in by.values())
     found = [c for c in found if ks[c] not in num]
@@ -713,6 +713,8 @@ def stocktake_get(s, tid):
               "expected_g": round(sum(v["weight"] for v in exp.values()), 2),
               "found_g": round(sum(exp[c]["weight"] for c in found) + g_num, 2),
               "missing": missing, "extra": extra})
+    am = [c for c in exp if exp[c]["am"]]                           # the customers' own pieces: counted like the rest, never the shop's gold
+    t["am"] = {"n": len(am), "g": round(sum(exp[c]["weight"] for c in am), 2), "found": len([c for c in am if c in seen or ks[c] in num])}
     return t
 
 
@@ -852,7 +854,7 @@ def stocktake_close(s, uid, tid):
     t = stocktake_get(s, tid)
     if t["status"] != "open":
         raise GoldError("الجرد مغلق")
-    res = {k: t[k] for k in ("expected_n", "found_n", "expected_g", "found_g", "missing", "extra", "kinds", "short")}
+    res = {k: t[k] for k in ("expected_n", "found_n", "expected_g", "found_g", "missing", "extra", "kinds", "short", "am")}
     s.db.execute("UPDATE stocktakes SET status='closed', closed_at=?, result=? WHERE id=?", (now(), json.dumps(res, ensure_ascii=False), tid))
     s.log(uid, "stocktake_close", "stocktake", tid, {"missing": len(res["missing"]), "extra": len(res["extra"])})
     s.db.commit()
@@ -864,11 +866,13 @@ def stocktake_close(s, uid, tid):
         pass
     body = (f"المتوقع {res['expected_n']} قطعة ({res['expected_g']} جم) · الموجود {res['found_n']} · ناقص {len(res['missing']) + res['short']} · زائد {len(res['extra'])}"
             f"\nجرد: {u.get('name', '')} · المدة {mins} دقيقة")
+    if res["am"]["n"]:
+        body += f"\nمنها أمانات عملاء {res['am']['n']} قطعة ({res['am']['g']} جم)، الموجود منها {res['am']['found']}. ما تنحسب من ذهب المحل"
     if res["kinds"]:
         import tally
         body += "\n" + "\n".join(tally.words(r) for r in res["kinds"])
     if res["missing"]:
-        body += "\n⚠️ الناقص:\n" + "\n".join(f"• {m['code']} {m.get('title') or m.get('type') or ''} ({m['weight']} جم)" for m in res["missing"][:15])
+        body += "\n⚠️ الناقص:\n" + "\n".join(f"• {m['code']} {m.get('title') or m.get('type') or ''} ({m['weight']} جم)" + (f" · أمانة {m['am_who']}" if m.get("am_who") else "") for m in res["missing"][:15])
         if len(res["missing"]) > 15:
             body += f"\n… و{len(res['missing']) - 15} غيرها"
     if res["extra"]:

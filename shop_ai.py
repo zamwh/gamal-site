@@ -462,9 +462,9 @@ class ShopAssistant:
                 rows = [r for r in s.q("SELECT code, type, title, karat, weight, status, created_at FROM pieces ORDER BY created_at DESC LIMIT 2000")
                         if name_score(qq, (r["title"] or "") + " " + (r["type"] or "")) >= .7][:25]
             return {"count": len(rows), "pieces": rows}, {"type": "pieces", "rows": rows}
-        by = s.q("""SELECT type kind, COUNT(*) pieces, ROUND(SUM(weight),2) grams FROM pieces WHERE status='available'
+        by = s.q("""SELECT type kind, COUNT(*) pieces, ROUND(SUM(weight),2) grams FROM pieces WHERE status='available' AND am IS NULL
                     GROUP BY type ORDER BY pieces DESC""")
-        tot = s.one("SELECT COUNT(*) n, ROUND(COALESCE(SUM(weight),0),2) g FROM pieces WHERE status='available'")
+        tot = s.one("SELECT COUNT(*) n, ROUND(COALESCE(SUM(weight),0),2) g FROM pieces WHERE status='available' AND am IS NULL")
         res = s.one("SELECT COUNT(*) n FROM pieces WHERE status='reserved'")["n"]
         return ({"available_pieces": tot["n"], "available_grams": tot["g"], "reserved": res, "by_kind": by},
                 {"type": "stock", "by": by, "n": tot["n"], "g": tot["g"], "reserved": res})

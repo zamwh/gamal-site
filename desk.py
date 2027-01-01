@@ -403,7 +403,7 @@ def look(s, u, m, d):
         if p.get("lent"):
             raise GoldError("القطعة %s عند %s" % (p["code"], p["lent"]))
         x = s.piece_price(p)
-        return {"origin": p.get("origin") or "", "code": p["code"], "title": p.get("title") or p["type"], "karat": p["karat"], "weight": p["weight"], "total": x["total"], "making": x["making"],
+        return {"am": p.get("am_who") or "", "origin": p.get("origin") or "", "code": p["code"], "title": p.get("title") or p["type"], "karat": p["karat"], "weight": p["weight"], "total": x["total"], "making": x["making"],
                 "gram": x["gram_price"], "mode": p["making_mode"], "mv": p["making_value"]}
     if m == "job":                                   # is it out of the shop's printer yet?
         import desk_print
@@ -834,7 +834,7 @@ def _sale_bk(s, me, sh, d, u):
             clean.append({"code": str(it["code"]).strip().upper(), "resize": round(_num(it.get("rz") or 0, "التطويل أو التقصير", -5000, 5000), 3)})
         else:
             clean.append({k: it[k] for k in ("scrap", "ext", "added", "amount") if k in it})
-    x = {"items": clean, "price": d.get("price"), "sure": bool(d.get("sure"))}
+    x = {"items": clean, "price": d.get("price"), "sure": bool(d.get("sure")), "am_ok": [str(c) for c in (d.get("am_ok") or [])[:60]]}
     m = {"id": me["id"], "name": me["name"], "role": me["role"]}
     items = book.sale_items(s, m, x)
     tr = [{"karat": int(_num((t or {}).get("karat") or 21, "العيار")), "weight": _num(t.get("weight"), "وزن ذهب العميل", .01, 5000), "note": book.OWN if t.get("note") == book.OWN else ""} for t in (d.get("trade") or [])[:10]]
