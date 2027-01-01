@@ -673,6 +673,12 @@ class Off:
         fn = getattr(till_api_class(), m)
         if getattr(self.tl, "deep", False):                        # part of another press
             return fn(self.api, *a)
+        if m == "book_do" and a and a[0] == "golive" and self.on:    # outside the lock: a slow line never holds the program
+            import book
+            try:
+                book.ask_first(self.app, True)
+            except core.GoldError as e:
+                return {"ok": False, "error": str(e)}
         with self.lk:
             if not self.on:
                 return None

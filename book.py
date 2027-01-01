@@ -1552,18 +1552,69 @@ def before_live(s):
             "shift": [r["name"] for r in s.q("SELECT u.name FROM shifts h JOIN users u ON u.id=h.user_id WHERE h.closed_at IS NULL OR (h.desk IS NOT NULL AND h.ok_at IS NULL)")]}
 
 
+def ask_first(app, alone=False):
+    """Before the switch: has anyone else pressed it? The main laptop and a second one that can't see each other ask the site, so it is never written twice."""
+    import sync_client
+    c = sync_client._cfg(app.store)
+    if not (c.get("url") and c.get("key")):
+        return
+    hub = getattr(app, "_hub", None)
+    away = alone or bool(hub and any(not x["live"] for x in hub.status()["devices"]))
+    for _ in range(2):
+        try:
+            r = sync_client.run_once(app.store, timeout=10, lock=app.lock, wait=10)
+            bad = isinstance(r, dict) and r.get("skipped")
+        except Exception as e:
+            print("golive ask:", repr(e), flush=True)
+            bad = True
+        if bad and away:
+            raise GoldError("التشغيل الحين يحتاج النت، لأن اللابتوب الثاني ما هو متصل. شغّل اللابتوبين مع بعض، أو تأكد من النت")
+
+
+def _golive_price(s, uid, ref, buy):
+    p = s.current_prices() or {}
+    if p.get("k21_sell") != ref or p.get("k21_buy") != buy:
+        s.set_prices(uid, ref, buy, k24_sell=None, k24_buy=None)
+        import sync_client
+        sync_client.mark_price_changed(s)
+
+
+def _joined(s, me):
+    """The switch was pressed on the other laptop while this one was off or apart: what this one did meanwhile in the old way comes in too."""
+    for x in old_debts(s)[0]:
+        if not s.one("SELECT 1 FROM bl WHERE acct=?", ("deb:" + x["no"],)):
+            post(s, core.new_id(), "deb0", me, {"name": x["name"], "phone": x["phone"], "debt": x["debt"], "total": x["total"], "due": x["due"], "at": x["at"]},
+                 [["deb:" + x["no"], "YER", x["left"]]], party=x["phone"], ref=x["no"])
+    import ops
+    for h in s.q("SELECT id, user_id FROM shifts WHERE closed_at IS NULL AND desk IS NULL"):
+        if not op(s, "o" + h["id"]):
+            n = (ops.current_shift(s, h["user_id"]) or {}).get("expected_now") or 0
+            post(s, "o" + h["id"], "open", me, {"cash": {"YER": n}}, [["d:" + h["id"], "YER", n]], ref=h["id"])
+
+
 def golive(s, uid, d):
-    """Once, on the shop's main laptop, with every drawer closed: the opening balances, and the shop works by this book from here on."""
+    """Once, from any laptop, by the owner, the manager or the accountant, with every drawer closed: the opening balances, and the shop works by this book from here on."""
     me = person(s, uid)
     oid = core.new_id()
+    made = core.past().get("ops") or {}
+    if made:                                                          # it was pressed on the other laptop alone: written here exactly as it was there
+        s.backup()
+        _golive_price(s, uid, float(d["price"]), float(d.get("buy") or 0) or (s.current_prices() or {}).get("k21_buy"))
+        for r in made.values():
+            take(s, r, 0)
+        core.past().pop("ops")
+        _joined(s, me)
+        s.log(uid, "book_on", "settings", None, {"price": float(d["price"])})
+        s.db.commit()
+        return {"on": True}
     if op(s, oid):
         return {"on": True}
     if on(s):
         raise GoldError("النظام الجديد شغّال من قبل")
     if not boss(me):
-        raise GoldError("التشغيل للمالك أو المحاسب")
-    if site(s) or "code" in core.past():                                # the site, or the second laptop working alone
-        raise GoldError("التشغيل من اللابتوب الرئيسي")
+        raise GoldError("التشغيل للمالك أو المدير أو المحاسب")
+    if site(s):
+        raise GoldError("التشغيل من برنامج المحل على أي لابتوب")
     b = before_live(s)
     if b["shift"]:
         raise GoldError("لازم كل الأدراج مقفولة ومعتمدة أول: " + "، ".join(b["shift"]))
@@ -1579,11 +1630,7 @@ def golive(s, uid, d):
             raise GoldError("رصيد غير معروف")
         ls.append([a, u, num(v or 0, ACC[a])])
     s.backup()
-    p = s.current_prices() or {}
-    if p.get("k21_sell") != ref or p.get("k21_buy") != buy:
-        s.set_prices(uid, ref, buy, k24_sell=None, k24_buy=None)
-        import sync_client
-        sync_client.mark_price_changed(s)
+    _golive_price(s, uid, ref, buy)
     ds, rest = old_debts(s)
     for x in ds:
         post(s, core.new_id(), "deb0", me, {"name": x["name"], "phone": x["phone"], "debt": x["debt"], "total": x["total"], "due": x["due"], "at": x["at"]}, [["deb:" + x["no"], "YER", x["left"]]], party=x["phone"], ref=x["no"])

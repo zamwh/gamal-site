@@ -1734,6 +1734,10 @@ class Api:
     # ---- the money and weight book (book.py): one door to do, one to ask
     def book_do(self, m, d=None):
         import book
+        if m == "golive" and not core.past():
+            r = self._net(lambda: book.ask_first(self._app))
+            if not r.get("ok"):
+                return r
         r = self._run(lambda: book.do(self._s, self._need_login(), str(m), d))
         if r.get("ok"):
             try:
