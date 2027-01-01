@@ -78,8 +78,8 @@ def doc(s, uid, kind, o):
                 continue
             owe, mine = owe + a, mine + c
             due = " · موعده " + dd["due"] if dd.get("due") else ""
-            rows.append([(dd.get("at") or r["ts"])[:10], book.KIND[r["kind"]] + (" " + r["ref"] if r["ref"] and r["kind"] != "sale" else "") + due + "".join(" · " + z for z in o_), dd.get("vno") or dd.get("no") or "", a if a > 0 else None, -a if a < 0 else None, owe, mine])
+            rows.append([(dd.get("at") or r["ts"])[:10], book.name_of(r["kind"], dd) + (" " + r["ref"] if r["ref"] and r["kind"] != "sale" else "") + due + "".join(" · " + z for z in o_), dd.get("vno") or dd.get("no") or "", a if a > 0 else None, -a if a < 0 else None, owe, mine])
         return dict(d, title="كشف حساب عميل", name="كشف %s %s" % (x["name"] or x["phone"], day), info=[("العميل", x["name"] or "—"), ("الجوال", x["phone"])], head=["التاريخ", "البيان", "السند", "عليه", "سدد", "الباقي عليه", "رصيده عندنا"],
                     w=[12, 36, 15, 16, 16, 17, 16], num={3: 0, 4: 0, 5: 0, 6: 0}, rows=rows, total=["", "المجموع", "", _t(rows, 3), _t(rows, 4), owe, mine],
-                    sum=[("الباقي عليه", "{:,.0f} ر.ي".format(x["owed"]))] + [("رصيده عندنا " + _u(c), "{:,.2f}".format(v)) for c, v in x["bal"].items()])
+                    sum=[("الباقي عليه", "{:,.0f} ر.ي".format(x["owed"]))] + [("رصيده عندنا " + _u(c), "{:,.2f}".format(v)) for c, v in x["bal"].items()] + ([("رصيده ذهب", book.gr(x["gold"]))] if x["gold"] > .004 else []))
     raise core.GoldError("نوع التقرير غير معروف")

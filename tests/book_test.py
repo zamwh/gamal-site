@@ -209,6 +209,39 @@ r = api.create_sale({"items": [{"code": n}], "price": 24 * 320000, "pays": [{"m"
 check("76 sold on the laptop: its drawer, and the site has the same total", r["ok"] and x["SAR"] - d0["SAR"] == 10000 and x["YER"] - d0["YER"] == 3480000 and [y["total"] for y in i] == [7680000] and same() is True, (r, i, same()))
 check("77 no reference price anywhere: no report compares with it (1 Jan 2027)", "gap" not in dir(book))
 
+# ---- a customer's gold kept with us, and what was there before the book
+def gcust(t, p="770000777"): return book.customer(t, p)
+r = ph("ali", "bk_cust_in", {"name": "مسعود", "phone": "770000777", "pays": [{"m": "cash", "cur": "YER", "amt": 100000}], "g": 12.5, "what": "أسورة"}); go(); c = gcust(s)
+sc = book.bal(s, "scrap", "g21")
+check("G1 gold and money left together: each by itself, the gold in trust and not in the scrap", r[0] == "ok" and c["gold"] == 12.5 and c["bal"] == {"YER": 100000} and book.bal(s, "amn", "g21") == 12.5 and same() is True, (r, c, same()))
+v = book.paper_of(s, r[1]["number"]); check("G2 its paper says the grams", "12.5 جم" in v["big"] and "100,000" in v["big"] and v["title"] == "سند إيداع", v); import ledger as _l, invoice_render as _ir
+r = ph("ali", "bk_cust_in", {"name": "مسعود", "phone": "770000777", "pays": [], "g": 2}); go(); check("G3 gold alone", r[0] == "ok" and gcust(S)["gold"] == 14.5 and same() is True, r)
+r = ph("ali", "bk_cust_out", {"phone": "770000777", "pays": [], "g": 1}); check("G4 giving it back is the management's", r[0] == "no")
+r = bk("cust_out", {"phone": "770000777", "pays": [], "g": 15}); check("G5 never more than he has", not r["ok"] and "14.5" in r["error"], r)
+r = bk("cust_out", {"phone": "770000777", "pays": [], "g": 4.5}); go(); check("G6 4.5 g given back", r["ok"] and gcust(S)["gold"] == 10 and book.bal(s, "amn", "g21") == 10 and same() is True, (r, same())); GO_ = r["data"]["id"]
+check("G6b it isn't in the book of payments", not [x for x in book.outs(s, "2000", "2999")["rows"] if x["id"] == GO_])
+uid_ = s.one("SELECT id FROM users WHERE role='owner'")["id"]; br_ = s.branches()[0]["id"]; gp_ = [s.add_piece(uid_, "خاتم", 21, 8, "gram", 0, br_, title="خاتم ذهبه %d" % i, origin="خليجي")["code"] for i in range(3)]; go()
+bp = s.current_prices()["k21_buy"]; ref_ = s.current_prices()["k21_sell"]
+def gsale(w, code, who="مسعود", p="770000777", pay=None): return ph("ali", "sale", {"name": who, "phone": p, "items": [{"code": code}], "price": 8 * ref_, "trade": [{"karat": 21, "weight": w, "note": "من رصيده"}], "pays": [{"m": "cash", "cur": "YER", "amt": pay if pay is not None else 8 * ref_ - round(w * bp)}]})
+r = gsale(11, gp_[0], pay=1); check("G7 more than his gold: refused, nothing saved", r[0] == "no" and gcust(S)["gold"] == 10, r)
+r = gsale(2, gp_[0], "غيره", "770000778"); check("G8 another customer has none", r[0] == "no", r)
+sc = book.bal(s, "scrap", "g21"); r = gsale(8, gp_[0]); go(); j = s.invoice(r[1]["number"]) if r[0] == "ok" else {}
+check("G9 8 g of his pay for most of a ring: out of his balance and the trust, into our scrap, the rest in money", r[0] == "ok" and gcust(s)["gold"] == 2 and book.bal(s, "amn", "g21") == 2 and book.bal(s, "scrap", "g21") == sc + 8 and j["total"] == 8 * ref_ - 8 * bp and same() is True, (r, gcust(s)["gold"], same()))
+check("G9b his paper calls it his balance, on both books", [t["note"] for t in s.invoice(r[1]["number"])["trade_ins"]] == [t["note"] for t in S.invoice(r[1]["number"])["trade_ins"]] == ["من رصيده"] and len(_ir.render(s.invoice(r[1]["number"]))) >= 1)
+r2 = api.void_invoice(r[1]["number"], "رجع العميل"); go(); check("G10 cancelled: his grams are his again", r2["ok"] and gcust(s)["gold"] == 10 and book.bal(s, "amn", "g21") == 10 and book.bal(s, "scrap", "g21") == sc and same() is True, (r2, gcust(s)["gold"], same()))
+sf, dr = book.curs(s, "safe"), book.bal(s, "scrap", "g21"); r = ph("ali", "bk_old", {"name": "قديم", "phone": "770000779", "g": 30}); check("G11 what was before the book is the management's to write", r[0] == "no")
+r = bk("old", {"name": "قديم", "phone": "770000779", "g": 30, "money": {"YER": 700000, "USD": 200}, "owe": 900000, "days": 10}); go(); c = gcust(s, "770000779")
+check("G12 written as it was: gold, money, a debt; no safe, no drawer, no scrap moves", r["ok"] and c["gold"] == 30 and c["bal"] == {"YER": 700000, "USD": 200} and c["owed"] == 900000 and book.curs(s, "safe") == sf and book.bal(s, "scrap", "g21") == dr and same() is True, (r, c, same()))
+check("G13 the same debt in the customers' ledger of both books, once", ledger.owed(s, "770000779") == ledger.owed(S, "770000779") == 900000)
+NO_ = c["debts"][0]["no"]; r = ph("ali", "bk_debt_pay", {"no": NO_, "pays": [{"m": "cash", "cur": "YER", "amt": 400000}]}); go(); check("G14 paid like any other", r[0] == "ok" and gcust(s, "770000779")["owed"] == 500000 and ledger.owed(s, "770000779") == 500000, r)
+r = ph("ali", "bk_pledge", {"no": NO_, "what": "سلسلة", "g": 6}); go(); check("G15 and a pledge can stand on it", r[0] == "ok" and gcust(s, "770000779")["pledges"][0]["g"] == 6, r)
+O_ = book.look(s, uid_, "olds", {}); r = bk("rev", {"id": next(x["id"] for x in O_ if x["owe"]), "why": "غلط"}); check("G16 a debt something was paid on isn't turned round", not r["ok"] and "سداد" in r["error"], r)
+r = bk("rev", {"id": next(x["id"] for x in O_ if x["gold"]), "why": "مكتوب مرتين"}); go(); check("G17 a balance written by mistake is", r["ok"] and gcust(s, "770000779")["gold"] == 0 and not gcust(s, "770000779")["bal"] and same() is True, (r, same()))
+r = bk("old", {"name": "ثالث", "phone": "770000780", "owe": 50000}); go(); r3 = bk("rev", {"id": r["data"]["id"], "why": "غلط"}); go(); check("G18 a debt alone, put right, leaves nothing", r["ok"] and r3["ok"] and ledger.owed(s, "770000780") == ledger.owed(S, "770000780") == 0 and not gcust(s, "770000780")["debts"] and same() is True, (r, r3, same()))
+sc = book.bal(s, "scrap", "g21"); r = bk("ext_new", {"shop": E1, "dir": "in", "what": "scrap", "g": 9, "old": True}); go(); check("G19 an outside shop's scrap from before: owed, and not added to the scrap again", r["ok"] and book.bal(s, "scrap", "g21") == sc and same() is True, (r, same()))
+r = bk("match", {"rows": [{"a": "amn", "u": "g21", "got": book.bal(s, "amn", "g21")}]}); go(); check("G20 the gold in trust is weighed with the rest", r["ok"] and r["data"]["bad"] == 0, r)
+import book_sheet as _bs; x = _bs.doc(s, uid_, "bk_cust", {"id": "770000777"}); check("G21 his statement ends with his gold", x["rows"] and any("ذهب" in a[0] for a in x["sum"]), x.get("sum"))
+
 # ---- the closing
 T_ = book.types(S, sid=DS[2:]); i = S.q("SELECT ii.origin, ii.weight, ii.line_total, p.origin po FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id LEFT JOIN pieces p ON p.id=ii.piece_id WHERE i.desk=? AND i.status='ok' AND i.kind='sale' AND COALESCE(ii.outside,0)=0", (DS[2:],))
 g_ = sum(x["weight"] for x in i); v_ = sum(x["line_total"] for x in i); check("78 his sales by the gold's kind, with the average gram", T_["sale"][-1]["g"] == round(g_, 3) and T_["sale"][-1]["v"] == v_ and T_["sale"][-1]["avg"] == round(v_ / g_) and sum(x["g"] for x in T_["sale"][:-1]) == T_["sale"][-1]["g"] and book.types(s, sid=DS[2:]) == T_, (T_, book.types(s, sid=DS[2:])))

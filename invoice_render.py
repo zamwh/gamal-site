@@ -293,7 +293,7 @@ def render(inv, dpi=300, copies=("customer", "shop"), e=False):
     e=True is the electronic invoice (WhatsApp, link, share): no signature boxes, the shop's stamp with the sale's date instead."""
     items = list(inv.get("items") or [])
     for t in inv.get("trade_ins") or []:      # scrap the customer brought, taken off the bill: its weight in the «كسر» column, «خصم» on its value
-        items.append({"description": "كسر استلمناه من العميل عيار %s × %s للجرام" % (t.get("karat", 21), _money(t.get("gram_price"))),
+        items.append({"description": ("ذهب من رصيد العميل عيار %s × %s للجرام" if t.get("note") == "من رصيده" else "كسر استلمناه من العميل عيار %s × %s للجرام") % (t.get("karat", 21), _money(t.get("gram_price"))),
                       "weight": t.get("weight"), "karat": t.get("karat", 21), "line_total": -abs(float(t.get("line_total") or 0)), "code": "", "_trade": True})
     for x in inv.get("exchanges") or []:      # a piece brought back for this one: what it counts for, taken off (no price breakdown)
         items.append({"description": "استبدال قطعة %s%s · %s جم" % (x.get("code"), (" من فاتورة " + x["old_number"]) if x.get("old_number") else "",

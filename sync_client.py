@@ -295,8 +295,8 @@ def _snapshot(s, c):
                       "currency": inv.get("pay_currency") or "",
                       "foreign": inv.get("pay_foreign"),
                       "exchange": [r["code"] for r in s.q("SELECT p.code FROM exchanges e JOIN pieces p ON p.id=e.piece_id WHERE e.invoice_id=?", (inv["id"],))],
-                      "trade_in": [{"karat": t["karat"], "weight": t["weight"], "gram_price": t["gram_price"]}
-                                   for t in s.q("SELECT karat, weight, gram_price FROM trade_ins WHERE invoice_id=? ORDER BY rowid", (inv["id"],))]})
+                      "trade_in": [{"karat": t["karat"], "weight": t["weight"], "gram_price": t["gram_price"], "note": t["note"]}
+                                   for t in s.q("SELECT karat, weight, gram_price, note FROM trade_ins WHERE invoice_id=? ORDER BY rowid", (inv["id"],))]})
         if len(sales) <= 5:                  # the electronic invoice (with the stamp) goes along: the server shows this very picture
             try:
                 import base64, invoice_render

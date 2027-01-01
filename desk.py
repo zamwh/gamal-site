@@ -837,7 +837,7 @@ def _sale_bk(s, me, sh, d, u):
     x = {"items": clean, "price": d.get("price"), "sure": bool(d.get("sure"))}
     m = {"id": me["id"], "name": me["name"], "role": me["role"]}
     items = book.sale_items(s, m, x)
-    tr = [{"karat": int(_num((t or {}).get("karat") or 21, "العيار")), "weight": _num(t.get("weight"), "وزن ذهب العميل", .01, 5000)} for t in (d.get("trade") or [])[:10]]
+    tr = [{"karat": int(_num((t or {}).get("karat") or 21, "العيار")), "weight": _num(t.get("weight"), "وزن ذهب العميل", .01, 5000), "note": book.OWN if t.get("note") == book.OWN else ""} for t in (d.get("trade") or [])[:10]]
     if d.get("credit") and core.features(s).get("debts") is False:
         raise GoldError("البيع بالدين موقوف")
     return {"book": 1, "items": items, "customer_name": _txt(d.get("name"), 80), "customer_phone": _txt(d.get("phone"), 20), "phone": _txt(d.get("phone"), 20), "trade_in": tr or None, "pays": d.get("pays") or [],
@@ -848,7 +848,7 @@ def _sale_bk(s, me, sh, d, u):
 def _book(app, s, me, m, d, u):
     """A press on the book from a phone: one line, remembered by its name; the laptops hear the operation itself (book.round_)."""
     import book
-    if m in ("sup_in", "sup_pay", "sup_scrap", "sup_adj", "move", "match", "cfg", "rev", "ans", "cust_out") and me["role"] not in core.BOSS:
+    if m in ("sup_in", "sup_pay", "sup_scrap", "sup_adj", "move", "match", "cfg", "rev", "ans", "cust_out", "old") and me["role"] not in core.BOSS:
         raise GoldError("للمالك أو المحاسب")
     ts = _now(s)
     _start(s, u, me["id"], "book", ts, {"m": m})
