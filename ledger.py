@@ -95,6 +95,8 @@ def add_sale_debt(s, uid, inv, paid_now, due_days=None, card=0, commit=True):
                  (phone, name, now(), "sale", rest, inv["number"], f"فاتورة {inv['number']} (المدفوع {paid + float(card or 0):,.0f})", uid, due))
     num = _voucher(s, uid, "debt", phone, name, rest, inv["number"], f"المتبقي على الفاتورة {inv['number']}")
     s.db.execute("UPDATE debts SET voucher=? WHERE id=(SELECT MAX(id) FROM debts)", (num,))
+    if s.setting("book_on"):                                 # every invoice's debt stands by itself
+        s.db.execute("UPDATE vouchers SET balance_after=? WHERE number=?", (rest, num))
     s.log(uid, "debt_add", "invoice", inv["number"], {"phone": phone, "amount": rest})
     if commit:
         s.db.commit()

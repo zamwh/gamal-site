@@ -1081,7 +1081,7 @@ class Bot(threading.Thread):
             return self.send(token, chat, "اكتب رقم بس، مثل 51000. أو اضغط «إلغاء».")
         if w.get("step") == "buy":
             self.price_wait[chat] = {"step": "sell", "buy": v, "ts": time.time()}
-            return self.send(token, chat, "سعر الشراء: {:,.0f}\n2️⃣ اكتب الحين سعر البيع:".format(v),
+            return self.send(token, chat, ("سعر الشراء: {:,.0f}\n2️⃣ اكتب الحين " + ("السعر المرجعي للبيع، والمصنعية داخله:" if self.app.store.setting("book_on") else "سعر البيع:")).format(v),
                              markup={"inline_keyboard": [[{"text": "إلغاء", "callback_data": "c:prx"}]]})
         cancel = [{"text": "إلغاء", "callback_data": "c:prx"}]
         skip = [{"text": "⏭️ تخطّي (الجنيه = جرام × 8)", "callback_data": "c:prk"}]

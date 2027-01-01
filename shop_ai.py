@@ -261,6 +261,9 @@ class ShopAssistant:
 
     # ------------------------------------------------------------------ tools (read-only)
     def tool(self, name, args):
+        if name in ("open_shift", "close_shift", "close_day_flow") and self.s.setting("book_on"):      # each currency is counted by itself: on its own page
+            r, c = self.t_open_screen("sale" if name == "open_shift" else "day")
+            return dict(r, note="كل عملة تنعد لحالها في هذي الشاشة. قل له يكتب المعدود فيها"), c
         f = getattr(self, "t_" + name, None)
         if not f:
             return {"error": "أداة غير معروفة"}, None
@@ -485,9 +488,9 @@ class ShopAssistant:
         return out, {"type": "status", **out}
 
     def t_guide(self, topic):
-        hits = guide_search(topic, 3)
+        hits = guide_search(topic, 3, bool(self.s.setting("book_on")))
         if not hits:
-            return {"note": "ما لقيت هذا في الدليل", "topics": guide_index()}, None
+            return {"note": "ما لقيت هذا في الدليل", "topics": guide_index(bool(self.s.setting("book_on")))}, None
         return ({"sections": [{"title": h["title"], "steps": h["steps"], "notes": h.get("notes", [])} for h in hits]},
                 {"type": "guide", "rows": [{"title": h["title"], "steps": h["steps"], "notes": h.get("notes", []), "view": h.get("view", "")} for h in hits[:2]]})
 
@@ -622,7 +625,7 @@ class ShopAssistant:
     def system(self):
         t = dt.date.today()
         return (PROMPT + "\nتاريخ اليوم: %s (%s، %d %s %d). مواضيع الدليل: %s"
-                % (t.isoformat(), WEEKDAYS[t.weekday()], t.day, MONTHS[t.month - 1], t.year, "، ".join(guide_index())))
+                % (t.isoformat(), WEEKDAYS[t.weekday()], t.day, MONTHS[t.month - 1], t.year, "، ".join(guide_index(bool(self.s.setting("book_on"))))))
 
     def ask(self, message, context=None):
         message = str(message or "").strip()[:1500]

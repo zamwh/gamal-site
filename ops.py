@@ -216,7 +216,7 @@ def upsert_customer(s, name, phone, commit=True):
         if name and not c["name"]:
             s.db.execute("UPDATE customers SET name=? WHERE id=?", (name.strip()[:80], c["id"]))
         return c["id"]
-    cid = new_id()
+    cid = __import__("hashlib").sha256(("customer|" + ph).encode()).hexdigest()[:32]      # the same in every book, whichever heard of him first
     s.db.execute("INSERT INTO customers (id,name,phone,created_at) VALUES (?,?,?,?)", (cid, (name or "").strip()[:80], ph, now()))
     if commit:
         s.db.commit()
@@ -636,7 +636,7 @@ def close_shift(s, uid, counted_cash, note=""):
     got = None
     if book.on(s) and s.one("SELECT 1 FROM bk WHERE id=?", ("o" + sh["id"],)):       # each currency by itself; the manager's password closes it, so it is the safe's now
         got = book.shift_taken(s, sh["id"], book.person(s, uid), book.cash_of(counted_cash), note, "المحل")
-        counted_cash = got["got"]["YER"]
+        counted_cash, sh["expected_now"] = got["got"]["YER"], got["exp"]["YER"]
         s.db.execute("UPDATE shifts SET cur=? WHERE id=?", (json.dumps({"counted": got["got"], "expected": got["exp"], "got": got["got"], "why": note}, ensure_ascii=False), sh["id"]))
     s.db.execute("UPDATE shifts SET closed_at=?, counted_cash=?, expected_cash=?, note=?, branch_id=COALESCE(branch_id,?) WHERE id=?",
                  (now(), float(counted_cash or 0), sh["expected_now"], (note or "")[:200], sh.get("branch_id"), sh["id"]))
@@ -980,6 +980,8 @@ def close_day(s, uid):
     else:
         lines.append("الدرج: ما انعدّ اليوم" if not s.setting("desks_on") else "درج اللابتوب: ما انفتح اليوم")
     lines += desk.day_lines(s, day)
+    import book
+    lines += book.day_lines(s, day)
     ok = True
     try:
         s.backup()

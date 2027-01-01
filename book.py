@@ -195,10 +195,10 @@ def dump(s, ids):
     return out
 
 
-def _weigh(s, w, back=False):
+def _weigh(s, w, ts, back=False):
     """{code: [before, after]}: the difference is added, so two books that heard things in another order still agree."""
     for code, (a, b) in (w or {}).items():
-        s.db.execute("UPDATE pieces SET weight=ROUND(weight+?,3), updated_at=? WHERE code=?", ((a - b) if back else (b - a), core.now(), code))
+        s.db.execute("UPDATE pieces SET weight=ROUND(weight+?,3), updated_at=? WHERE code=?", ((a - b) if back else (b - a), ts, code))
 
 
 def _people(s, d):
@@ -224,7 +224,7 @@ def _follow(s, r):
         s.set_setting("book_on", {"ts": r["ts"], "by": r["who"]}, False)
         s.db.execute("UPDATE pieces SET old_making=making_value, making_value=0 WHERE making_value<>0 AND status IN ('available','reserved','inactive')")
     elif k in ("short", "long"):
-        _weigh(s, d.get("w"))
+        _weigh(s, d.get("w"), r["ts"])
     elif k == "ext_out" and d.get("code"):
         s.db.execute("UPDATE pieces SET lent=?, updated_at=? WHERE code=?", (d["shop"], r["ts"], d["code"]))
     elif k == "ext_set" and d.get("code"):
@@ -249,7 +249,7 @@ def _follow(s, r):
         s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,invoice,note,seq) VALUES (?,?,?,'adjust',?,?,?,0)", (d["phone"], d["name"], r["ts"], -d["debt"], r["ref"], "إلغاء الفاتورة " + r["ref"]))
     elif k == "rev":
         w = d.get("of") or {}
-        _weigh(s, w.get("w"), True)
+        _weigh(s, w.get("w"), r["ts"], True)
         if d["kind"] == "ext_out" and w.get("code"):
             s.db.execute("UPDATE pieces SET lent=NULL WHERE code=?", (w["code"],))
         if d["kind"] == "ext_set" and w.get("code"):
@@ -334,6 +334,10 @@ def cfg(s):
 
 
 def rate(s, cur):
+    for r in (core.past().get("ops") or {}).values() if cur != "YER" else ():      # written down after it happened: the rate it was done with
+        for p in list(r["d"].get("pays") or []) + list(r["d"].get("change") or []) + list(r["d"].get("bal") or []):
+            if p.get("cur") == cur and p.get("rate"):
+                return float(p["rate"])
     return 1.0 if cur == "YER" else float(cfg(s)["usd" if cur == "USD" else "sar"] or 0)
 
 
@@ -1035,7 +1039,13 @@ def paper_of(s, number):
     """What a paper of this book says, for invoice_render: its name, the amount, each way it was paid, and what is left."""
     r = s.one("SELECT id, kind, ref, d FROM bk WHERE kind IN ('debt_pay','cust_in','cust_out','sup_pay','exp','pledge','ext_set') AND json_extract(d,'$.vno')=?", (number,))
     if not r:
-        return None
+        v = s.one("SELECT amount, invoice, kind FROM vouchers WHERE number=?", (number,))
+        x = v and v["kind"] == "debt" and s.one("SELECT d FROM bk WHERE kind='sale' AND ref=?", (v["invoice"],))
+        if not x:
+            return None
+        d = json.loads(x["d"])
+        return {"title": "سند دين", "head": "t_debt", "who": "ala", "label": "المبلغ المسجل دين", "big": money(v["amount"]), "small": core.amount_in_words(round(v["amount"])), "line": "",
+                "boxes": [("الفاتورة", v["invoice"]), ("إجمالي الفاتورة", money(d["total"])), ("المدفوع منها", money(d["total"] - d["debt"]))] + ([("آخر موعد للسداد", d["due"])] if d.get("due") else [])}
     k, d = r["kind"], json.loads(r["d"])
     if k == "pledge":
         return {"title": "سند رهن", "head": "", "who": "min", "label": "الذهب المرهون عندنا", "big": "%s · %s" % (d["what"], gr(d["g"])), "small": "يرجع لصاحبه بعد سداد الفاتورة كاملة",
@@ -1292,6 +1302,9 @@ def cash_of(v):
 
 def shift_taken(s, sid, me, got, why="", whose=""):
     """The management counted what the drawer handed over: only now it is the safe's. What is missing or over is written by name."""
+    was = op(s, "c" + sid)                                            # heard of already, through the site
+    if was:
+        return {k: was["d"][k] for k in ("exp", "got", "diff")}
     have, ls, diff = curs(s, "d:" + sid), [], {}
     sh = s.one("SELECT desk, user_id FROM shifts WHERE id=?", (sid,)) or {}
     who = sh.get("desk") or sh.get("user_id") or ""
@@ -1624,6 +1637,31 @@ def moves(s, a="", b="", acct="", kind="", who="", n=300):
         if acct:
             x["l"] = [[u, v] for c, u, v in lines(s, r["id"]) if c == acct]
         out.append(x)
+    return out
+
+
+def day_lines(s, day):
+    """The closing report's words on the money and the gold."""
+    if not on(s):
+        return []
+    t, out, f = types(s, day, day), [], lambda x: "{:,.0f}".format(x)
+    for k, n in (("sale", "البيع بالنوع"), ("purchase", "الشراء بالنوع")):
+        L = [x for x in t[k][:-1] if x["n"]]
+        if L:
+            out += [n + ":"] + ["• %s: %.2f جم · %s ر.ي · متوسط الجرام %s" % (x["k"], x["g"], f(x["v"]), f(x["avg"])) for x in L]
+    o = outs(s, day, day)["tot"]
+    if any(o.values()):
+        out.append("دفتر الخارج: " + " + ".join(money(o[c], c) for c in CUR if o[c]))
+    b = curs(s, "safe")
+    out.append("الخزنة: " + " + ".join(money(b[c], c) for c in CUR if b[c] or c == "YER") + " · الكسر %.2f جم" % bal(s, "scrap", "g21"))
+    bad = shorts(s, day, day)
+    if bad:
+        out.append("الفروقات: " + "، ".join("%s %s %s" % (x["where"], "زيادة" if x["diff"] > 0 else "نقص", money(abs(x["diff"]), x["u"]) if x["u"] in CUR else gr(abs(x["diff"]))) for x in bad[:6]) + " ⚠️")
+    m, w = last_match(s), papers(s)
+    if not m or m["ts"][:10] != day:
+        out.append("مطابقة الخزنة والذهب: ما انعملت اليوم")
+    if w:
+        out.append("حركات على الورق ما انكتبت: %d ⚠️" % len(w))
     return out
 
 

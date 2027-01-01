@@ -93,7 +93,7 @@ r = api.assistant_do("shift_open", {}, {"cash": "25000"})
 check('27 opening the shift from the chat', r["ok"] and ops.current_shift(s, own)["opening_cash"] == 25000, r)
 r = api.assistant_do("restock_limit", {"grams": 350}, {})
 check('28 the restock limit changes', r["ok"] and ops.restock_state(s)["threshold_g"] == 350)
-seller = s.one("SELECT id FROM users WHERE role!='owner' AND active=1 LIMIT 1")
+seller = s.one("SELECT id FROM users WHERE role='seller' AND active=1 LIMIT 1")
 if seller:
     api._uid = seller["id"]
     r = api.assistant_do("restock_done", {}, {})
