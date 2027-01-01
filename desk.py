@@ -826,14 +826,14 @@ def _sale_bk(s, me, sh, d, u):
             clean.append({"code": str(it["code"]).strip().upper(), "resize": round(_num(it.get("rz") or 0, "التطويل أو التقصير", -5000, 5000), 3)})
         else:
             clean.append({k: it[k] for k in ("scrap", "ext", "added", "amount") if k in it})
-    x = {"items": clean, "price": d.get("price"), "ask": str(d.get("ask") or "")[:80], "pw": d.get("pw"), "sure": bool(d.get("sure"))}
+    x = {"items": clean, "price": d.get("price"), "sure": bool(d.get("sure"))}
     m = {"id": me["id"], "name": me["name"], "role": me["role"]}
     items = book.sale_items(s, m, x)
     tr = [{"karat": int(_num((t or {}).get("karat") or 21, "العيار")), "weight": _num(t.get("weight"), "وزن ذهب العميل", .01, 5000)} for t in (d.get("trade") or [])[:10]]
     if d.get("credit") and core.features(s).get("debts") is False:
         raise GoldError("البيع بالدين موقوف")
     return {"book": 1, "items": items, "customer_name": _txt(d.get("name"), 80), "customer_phone": _txt(d.get("phone"), 20), "phone": _txt(d.get("phone"), 20), "trade_in": tr or None, "pays": d.get("pays") or [],
-            "change": d.get("change") or [], "bal": d.get("bal") or [], "credit": bool(d.get("credit")), "days": int(_num(d.get("days") or 0, "المهلة", 0, 3650)) or None, "ask": x["ask"], "ok_by": x.get("ok_by") or "",
+            "change": d.get("change") or [], "bal": d.get("bal") or [], "credit": bool(d.get("credit")), "days": int(_num(d.get("days") or 0, "المهلة", 0, 3650)) or None,
             "seen": d.get("seen"), "seen24": d.get("seen24")}
 
 

@@ -116,7 +116,7 @@ def sale(n, laptop=False, **force):
     if len(L) < 8: return
     cs = R.sample(L, 1 if R.random() < .75 else 2); rz = {c: 0 for c in cs}; cu = ("عميل", "") if R.random() < .4 else R.choice(CUST)
     if R.random() < .15: c = cs[0]; rz[c] = R.choice([.5, 1, -.5, -1]); rz[c] = rz[c] if P.shelf[c] > 3 and P.m[("cuts", "g21")] > 2 else 0
-    w = sum(round(P.shelf[c] + rz[c], 3) for c in cs); gp = REF + R.randint(-14, 14) * 1000; price = round(w * gp); total = price; items = [{"code": c, "rz": rz[c]} for c in cs]; scrap = 0
+    w = sum(round(P.shelf[c] + rz[c], 3) for c in cs); gp = REF + R.randint(-60, 60) * 1000; price = round(w * gp); total = price; items = [{"code": c, "rz": rz[c]} for c in cs]; scrap = 0
     if R.random() < .12: g, a = R.choice([1, 2.5, 4]), 0; a = round(g * 288000); items.append({"scrap": {"name": "كسر", "weight": g, "amount": a, "origin": R.choice(core.ORIGINS)}}); total += a; scrap -= g
     tr = []
     if R.random() < .1: g = R.choice([1, 2, 3.5]); tr = [{"karat": 21, "weight": g}]; total -= round(g * BUY); scrap += g
@@ -146,7 +146,7 @@ def wrong(n):
     """What must be refused, and must leave nothing behind."""
     L = [c for c in P.shelf if c not in P.out]; c = R.choice(L); w = P.shelf[c]; k = R.randint(0, 7); D = {"name": "عميل", "phone": "", "items": [{"code": c}], "price": round(w * REF), "pays": [{"m": "cash", "cur": "YER", "amt": round(w * REF)}]}
     if k == 0: r, t = ph(n, "sale", dict(D, price=round(w * REF * 10), pays=[])), "صفر زايد"
-    elif k == 1: r, t = ph(n, "sale", dict(D, price=round(w * (REF - 30000)), pays=[{"m": "cash", "cur": "YER", "amt": round(w * (REF - 30000))}])), "سعر خارج النطاق بدون موافقة"
+    elif k == 1: r, t = ph(n, "sale", dict(D, price=round(w * REF / 10), pays=[{"m": "cash", "cur": "YER", "amt": round(w * REF / 10)}])), "مبلغ ناقص صفر"
     elif k == 2: r, t = ph(n, "sale", dict(D, pays=[{"m": "cash", "cur": "YER", "amt": round(w * REF * .8)}])), "المدفوع ناقص بدون آجل"
     elif k == 3 and P.sold: r, t = ph(n, "sale", dict(D, items=[{"code": R.choice(list(P.sold))}])), "قطعة مباعة"
     elif k == 4: r, t = ph(n, "buy", {"name": "بائع", "items": [{"weight": 900, "gram": BUY}], "pays": [{"m": "cash", "cur": "YER", "amt": 900 * BUY}]}), "شراء والدرج ما يكفي"

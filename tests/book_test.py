@@ -84,17 +84,11 @@ r = ph("sami", "sale", SALE(price=7 * 314000, pays=[{"m": "cash", "cur": "YER", 
 i = S.invoice(r[1]["number"]) if r[0] == "ok" else {}; go(); j = s.invoice(r[1]["number"])
 check("9 only the whole amount is typed: the gram's price comes out of it, no making anywhere", r[0] == "ok" and i["items"][0]["gram_price"] == 314000 and i["items"][0]["making"] == 0 and i["total"] == j["total"] == 2198000 and j["items"][0]["base_gram_price"] == REF, (r, i.get("items")))
 check("10 the money is in his drawer, in both books", book.bal(S, DS) == book.bal(s, DS) == 2398000 and same() is True, same())
-r = ph("sami", "sale", SALE(items=[{"code": P[3]}], price=8 * 316000, pays=[{"m": "cash", "cur": "YER", "amt": 8 * 316000}])); check("11 above the range: the management's word is needed", r[0] == "no" and "موافقة" in r[1], r)
-r = ph("sami", "sale", SALE(items=[{"code": P[3]}], price=8 * 284000, pays=[{"m": "cash", "cur": "YER", "amt": 8 * 284000}])); check("12 below it too", r[0] == "no" and "موافقة" in r[1], r)
-r = ph("sami", "sale", SALE(items=[{"code": P[3]}], price=8 * 3000000, pays=[])); check("13 an extra zero is stopped, whoever he is", r[0] == "no" and "صفر" in r[1], r)
-r = ph("sami", "sale", SALE(items=[{"code": P[3]}], price=8 * 315000, pays=[{"m": "cash", "cur": "YER", "amt": 8 * 315000}])); check("14 exactly at the edge is inside", r[0] == "ok", r)
-k = ph("sami", "bk_ask", {"what": "price", "total": 9 * 280000, "w": 9, "gp": 280000, "ref": REF, "items": P[4]})[1]["id"]; go()
-check("15 he asks from his phone, the owner sees it on the laptop", [x["id"] for x in book.asks(s)] == [k])
-r = ph("sami", "sale", SALE(items=[{"code": P[4]}], price=9 * 280000, pays=[{"m": "cash", "cur": "YER", "amt": 9 * 280000}], ask=k)); check("16 not before the answer", r[0] == "no")
-assert bk("ans", {"id": k, "ok": True})["ok"]; go()
-r = ph("sami", "sale", SALE(items=[{"code": P[4]}], price=9 * 279000, pays=[{"m": "cash", "cur": "YER", "amt": 9 * 279000}], ask=k)); check("17 the word is for that amount only", r[0] == "no", r)
-r = ph("sami", "sale", SALE(items=[{"code": P[4]}], price=9 * 280000, pays=[{"m": "cash", "cur": "YER", "amt": 9 * 280000}], ask=k)); check("18 allowed once", r[0] == "ok", r)
-r = ph("sami", "sale", SALE(items=[{"code": P[5]}], price=10 * 252000, pays=[], ask=k)); check("19 never again", r[0] == "no", r)
+r = ph("sami", "sale", SALE(items=[{"code": P[4]}], price=9 * 280000, pays=[{"m": "cash", "cur": "YER", "amt": 9 * 280000}])); check("11 far under the reference: sold at once, nobody's word (1 Jan 2027)", r[0] == "ok", r)
+check("12 there is no range left to set, nor a price to ask about", "range" not in book.cfg(s) and ph("sami", "bk_ask", {"what": "price", "total": 1, "w": 1, "gp": 1, "ref": 1})[0] == "no" and not book.asks(s))
+Z = lambda **k: SALE(items=[{"code": P[3]}], price=8 * 3000000, pays=[{"m": "cash", "cur": "YER", "amt": 8 * 3000000}], **k)
+r = ph("sami", "sale", Z()); check("13 an extra zero: he is told to look again", r[0] == "no" and "صفر" in r[1], r)
+r = ph("sami", "sale", SALE(items=[{"code": P[3]}], price=8 * 315000, pays=[{"m": "cash", "cur": "YER", "amt": 8 * 315000}])); check("14 above it too", r[0] == "ok", r)
 # currencies
 b0 = book.curs(S, DS)
 r = ph("sami", "sale", SALE(items=[{"code": P[5]}], price=10 * REF, pays=[{"m": "cash", "cur": "USD", "amt": 1900}], change=[{"m": "cash", "cur": "YER", "amt": 40000}]))
@@ -211,10 +205,9 @@ h = book.bal(s, "safe"); R = []; T = [threading.Thread(target=lambda: R.append(b
 
 # ---- the laptop's own drawer
 SH = "d:" + ops.current_shift(s, o)["id"]; d0 = book.curs(s, SH); n = [p_["code"] for p_ in s.q("SELECT code FROM pieces WHERE status='available' AND weight=24")][0]
-r = api.create_sale({"items": [{"code": n}], "price": 24 * 320000, "pays": [{"m": "cash", "cur": "YER", "amt": 24 * 320000}], "customer_name": "من اللابتوب"}); check("75 the owner too is asked before a price outside the range", not r["ok"] and "خارج" in r["error"], r)
-r = api.create_sale({"items": [{"code": n}], "price": 24 * 320000, "sure": True, "pays": [{"m": "cash", "cur": "SAR", "amt": 10000}, {"m": "cash", "cur": "YER", "amt": 3480000}], "customer_name": "من اللابتوب"}); go(); x = book.curs(s, SH); i = S.q("SELECT total FROM invoices WHERE customer_name='من اللابتوب'")
+r = api.create_sale({"items": [{"code": n}], "price": 24 * 320000, "pays": [{"m": "cash", "cur": "SAR", "amt": 10000}, {"m": "cash", "cur": "YER", "amt": 3480000}], "customer_name": "من اللابتوب"}); go(); x = book.curs(s, SH); i = S.q("SELECT total FROM invoices WHERE customer_name='من اللابتوب'")
 check("76 sold on the laptop: its drawer, and the site has the same total", r["ok"] and x["SAR"] - d0["SAR"] == 10000 and x["YER"] - d0["YER"] == 3480000 and [y["total"] for y in i] == [7680000] and same() is True, (r, i, same()))
-check("77 who allowed the price is written", [x["ok_by"] for x in book.gap(s, *[core.now()[:10]] * 2) if x["number"] == r["data"]["number"]] and any(x["ok_by"] for x in book.gap(s, *[core.now()[:10]] * 2)))
+check("77 how far from the reference is in the report, to look at only", [x["per"] for x in book.gap(s, *[core.now()[:10]] * 2) if x["number"] == r["data"]["number"]] == [20000])
 
 # ---- the closing
 T_ = book.types(S, sid=DS[2:]); i = S.q("SELECT ii.origin, ii.weight, ii.line_total, p.origin po FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id LEFT JOIN pieces p ON p.id=ii.piece_id WHERE i.desk=? AND i.status='ok' AND i.kind='sale' AND COALESCE(ii.outside,0)=0", (DS[2:],))
@@ -238,4 +231,8 @@ for t in ("bk", "bl", "invoices", "invoice_items", "vouchers", "debts", "shifts"
 s.db.rollback(); s.mode = "demo"; check("86 the database itself refuses to lose a line, whoever asks", not [x for x in bad if "invoices" != x.split()[-1]], bad)
 import sqlite3; f = s.backup(); c = sqlite3.connect(f); a = c.execute("SELECT COUNT(*), ROUND(SUM(amt),2) FROM bl").fetchone(); check("87 the backup holds the book whole", a == tuple(s.one("SELECT COUNT(*) n, ROUND(SUM(amt),2) a FROM bl").values()) and c.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
 L = s.q("SELECT b.id, b.kind FROM bk b WHERE kind IN ('move','mv','open','acc','match') AND ABS((SELECT COALESCE(SUM(amt),0) FROM bl WHERE op=b.id AND unit='YER' AND acct NOT LIKE 'adv:%'))>.01"); check("88 what moves between our own places adds up to nothing", not L, L)
+# ---- the closing book
+L_ = book.closes(s, *[core.now()[:10]] * 2); x = next(y for y in L_ if y["id"] == DS[2:])
+check("the closing book: a line for each drawer received, with what it had and who took it", x["name"] == "سامي" and x["got"]["YER"] == x["exp"]["YER"] + x["diff"].get("YER", 0) and x["by"] and x["sale"] == book.types(s, sid=DS[2:])["sale"][-1] and len(L_) == s.one("SELECT COUNT(*) n FROM bk WHERE kind='acc'")["n"], L_)
+import book_sheet; d_ = api._doc("bk_closes", {}); check("and on paper", d_["title"] == "دفتر الإغلاق" and len(d_["rows"]) >= len(L_), d_)
 print("SUMMARY %d / %d" % (OK, N)); os._exit(0 if OK == N else 1)

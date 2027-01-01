@@ -28,14 +28,21 @@ def doc(s, uid, kind, o):
         return dict(d, title="البيع والشراء بالنوع", head=["الموظف", "الحركة", "النوع", "القطع", "الوزن (جم)", "القيمة (ر.ي)", "متوسط الجرام"], w=[20, 10, 16, 9, 14, 20, 16], num={3: 0, 4: 2, 5: 0, 6: 0}, rows=rows)
     if k == "gap":
         R = L("gap")
-        rows = [[r["number"], r["created_at"][:16], r["who"], ((r["code"] or "") + " " + (r["title"] or "")).strip(), r["weight"], r["gp"], r["ref"], r["diff"], r["ok_by"]] for r in R]
-        return dict(d, title="الفرق عن السعر المرجعي", head=["الفاتورة", "الوقت", "البائع", "القطعة", "الوزن", "سعر الجرام", "المرجعي", "الفرق (ر.ي)", "وافق"], w=[13, 17, 15, 24, 9, 13, 13, 15, 13], num={4: 2, 5: 0, 6: 0, 7: 0}, rows=rows,
-                    total=["المجموع", "", "", "%d قطعة" % len(rows), _t(rows, 4), None, None, _t(rows, 7), ""])
+        rows = [[r["number"], r["created_at"][:16], r["who"], ((r["code"] or "") + " " + (r["title"] or "")).strip(), r["weight"], r["gp"], r["ref"], r["diff"]] for r in R]
+        return dict(d, title="الفرق عن السعر المرجعي", head=["الفاتورة", "الوقت", "البائع", "القطعة", "الوزن", "سعر الجرام", "المرجعي", "الفرق (ر.ي)"], w=[13, 17, 15, 26, 10, 14, 14, 16], num={4: 2, 5: 0, 6: 0, 7: 0}, rows=rows,
+                    total=["المجموع", "", "", "%d قطعة" % len(rows), _t(rows, 4), None, None, _t(rows, 7)])
     if k == "outs":
         x = L("outs")
         rows = [[r["ts"][:16], r["no"], " · ".join(y for y in (r["say"], r["to"], r["note"]) if y) + (" (انرجعت)" if r["undone"] else ""), p["srcn"], p["amt"], _u(p["cur"]), r["who"]] for r in x["rows"] for p in r["pays"]]
         return dict(d, title="دفتر الخارج", head=["الوقت", "السند", "على إيش", "من وين", "المبلغ", "العملة", "كتبها"], w=[16, 13, 32, 16, 16, 10, 15], num={4: 2 if any(r[4] % 1 for r in rows) else 0}, rows=rows,
                     sum=[(_u(c), "{:,.0f}".format(x["tot"][c])) for c in CUR if x["tot"][c]])
+    if k == "closes":
+        R, rows = L("closes"), []
+        for r in R:
+            for i, c in enumerate([c for c in CUR if c == "YER" or r["exp"][c] or r["got"][c]]):
+                rows.append(([r["ts"][:16], r["name"], r["sale"]["n"], r["sale"]["v"]] if not i else ["", "", None, None]) + [_u(c), r["cash"].get(c) or 0, r["exp"][c], r["got"][c], r["diff"].get(c) or 0, r["by"] if not i else "", r["why"] if not i else ""])
+        return dict(d, title="دفتر الإغلاق", info=d["info"] + [("الأدراج", str(len(R)))], head=["وقت الاستلام", "الدرج", "القطع", "المبيعات (ر.ي)", "العملة", "بدأ بـ", "المفروض", "المعدود", "الفرق", "استلمه", "السبب"],
+                    w=[15, 13, 8, 16, 10, 13, 15, 15, 12, 13, 18], num={2: 0, 3: 0, 5: 0, 6: 0, 7: 0, 8: 0}, rows=rows)
     if k == "shorts":
         rows = [[r["ts"][:16], r["where"], _u(r["u"]), r["exp"], r["got"], r["diff"], r["why"], r["who"], r["by"]] for r in L("shorts")]
         return dict(d, title="الفروقات", head=["الوقت", "المكان", "الوحدة", "المفروض", "الموجود", "الفرق", "السبب", "المسؤول", "كتبها"], w=[15, 14, 9, 15, 15, 13, 24, 14, 14], num={3: 2, 4: 2, 5: 2}, rows=rows)

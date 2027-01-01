@@ -24,7 +24,6 @@ CURN = {"YER": "ريال يمني", "SAR": "ريال سعودي", "USD": "دول
 ACC = {"safe": "الخزنة", "kur": "الكريمي", "srf": "الصراف", "scrap": "الكسر", "cuts": "القصات", "links": "الوصلات", "stock": "القطع", "scale": "فرق الميزان", "plg": "الرهونات"}
 GOLD = ("scrap", "cuts", "links")
 ORG = ("دبي أصلي", "خليجي", "بدون تدخل")
-RANGE = 15000
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bk (id TEXT PRIMARY KEY, ts TEXT NOT NULL, kind TEXT NOT NULL, uid TEXT, who TEXT, party TEXT, ref TEXT, rev TEXT, d TEXT NOT NULL,
   far INTEGER NOT NULL DEFAULT 0);
@@ -334,7 +333,7 @@ def again(s):
 
 # ================================================================ prices and currencies
 def cfg(s):
-    out = {"usd": 0, "sar": 0, "range": RANGE}
+    out = {"usd": 0, "sar": 0}
     for r in s.q("SELECT d FROM bk WHERE kind IN ('golive','cfg') AND ts<=? ORDER BY ts, rowid", (core.past().get("ts") or "9",)):
         out.update({k: v for k, v in (json.loads(r["d"]).get("cfg") or {}).items() if v not in (None, "")})
     return out
@@ -348,12 +347,9 @@ def rate(s, cur):
     return 1.0 if cur == "YER" else float(cfg(s)["usd" if cur == "USD" else "sar"] or 0)
 
 
-def price_why(s, gp, ref, rng=None):
-    """"" inside the range · "ask" outside it: the management's word is needed · "zero" so far that a figure is missing or extra."""
-    rng = float(rng if rng is not None else cfg(s)["range"])
-    if gp > ref * 1.6 or gp < ref * .6:
-        return "zero"
-    return "" if abs(gp - ref) <= rng + .5 else "ask"
+def price_why(s, gp, ref):
+    """The seller sells at the price he agrees on, no range and nobody's word (1 Jan 2027). "zero": so far that a figure is missing or extra, he is asked once."""
+    return "zero" if gp > ref * 1.6 or gp < ref * .6 else ""
 
 
 def shop_drawer(s, me):
@@ -509,27 +505,8 @@ def _price_ok(s, me, d, total, ws):
     k = total / sum(w * r for w, r in ws)
     worst = max(ws, key=lambda x: abs(x[1] * k - x[1]))
     gp, ref = worst[1] * k, worst[1]
-    why = price_why(s, gp, ref)
-    said = "سعر الجرام طلع %s والمرجعي %s" % ("{:,.0f}".format(gp), "{:,.0f}".format(ref))
-    if why == "zero":
-        raise GoldError("راجع المبلغ: " + said + ". يمكن فيه صفر زايد أو ناقص")
-    if not why:
-        return
-    if boss(me) and d.get("sure"):
-        d["ok_by"] = me["name"]
-        return
-    if d.get("pw") and s.check_manager_password(str(d["pw"])):
-        d["ok_by"] = "كلمة سر المدير"
-        return
-    a = op(s, d.get("ask")) if d.get("ask") else None
-    if a and a["kind"] == "ask" and a["d"].get("what") == "price" and a["uid"] == me["id"]:
-        y = answer(s, a["id"])
-        if y and y["ok"] and abs(float(a["d"]["total"]) - total) < 1 and abs(float(a["d"]["w"]) - sum(w for w, _ in ws)) < .006:
-            if s.one("SELECT 1 FROM bk WHERE kind='sale' AND d LIKE ?", ('%"ask": "' + a["id"] + '"%',)):
-                raise GoldError("هذي الموافقة انستخدمت من قبل")
-            d["ok_by"] = y["by"]
-            return
-    raise GoldError("السعر خارج النطاق: " + said + ". يحتاج موافقة المالك أو المحاسب")
+    if price_why(s, gp, ref) and not d.get("sure"):
+        raise GoldError("راجع المبلغ: سعر الجرام طلع %s والمرجعي %s. يمكن فيه صفر زايد أو ناقص" % ("{:,.0f}".format(gp), "{:,.0f}".format(ref)))
 
 
 def sale_pays(s, me, d, total):
@@ -591,8 +568,7 @@ def sale_done(s, me, v, d, pay, items):
         ls.append(["scrap", g(t["karat"]), t["weight"]])
     due = (s.one("SELECT due FROM debts WHERE invoice=? AND kind='sale'", (n,)) or {}).get("due")
     post(s, "s" + v["id"], "sale", me, {"no": n, "inv": v["id"], "desk": core.past().get("desk") or "", "name": v.get("customer_name") or "", "phone": pay["phone"], "total": v["total"], "pays": pay["pays"],
-         "change": pay["change"], "bal": pay["bal"], "debt": pay["debt"], "odd": pay["odd"], "due": due, "ext": ext, "ask": d.get("ask") or "", "ok_by": d.get("ok_by") or "",
-         "cfg": {"range": cfg(s)["range"]}}, ls, party=pay["phone"], ref=n)
+         "change": pay["change"], "bal": pay["bal"], "debt": pay["debt"], "odd": pay["odd"], "due": due, "ext": ext}, ls, party=pay["phone"], ref=n)
     for it in items:
         if it.get("kind") == "added":
             _long(s, me, dict(it["added"], inv=n), "z" + v["id"])
@@ -1247,13 +1223,10 @@ def do_ask(s, me, d, oid):
         cur = d.get("cur") if d.get("cur") in CUR else "YER"
         e = {"what": "adv", "amt": num(d.get("amt"), "المبلغ", 1), "cur": cur, "to": a, "note": txt(d.get("note"), 120)}
         say = "يطلب سلفة " + money(e["amt"], cur)
-    elif d.get("what") == "price":
-        e = {"what": "price", "total": num(d.get("total"), "المبلغ", 1), "w": num(d.get("w"), "الوزن", .01), "gp": num(d.get("gp"), "السعر"), "ref": num(d.get("ref"), "السعر"), "items": txt(d.get("items"), 200)}
-        say = "يطلب البيع بسعر %s للجرام (المرجعي %s)" % ("{:,.0f}".format(e["gp"]), "{:,.0f}".format(e["ref"]))
     else:
         raise GoldError("الطلب غير معروف")
     post(s, oid, "ask", me, e, [])
-    tell(s, me["name"] + " " + say, (e.get("items") or e.get("note") or "") + "\nوافق عليه من «الطلبات» في البرنامج أو صفحة الجوال")
+    tell(s, me["name"] + " " + say, (e.get("note") or "") + "\nوافق عليه من «الطلبات» في البرنامج أو صفحة الجوال")
     return {"id": oid}
 
 
@@ -1407,9 +1380,9 @@ def last_match(s):
 
 def do_cfg(s, me, d, oid):
     c = {}
-    for k, n, hi in (("usd", "صرف الدولار", 1e5), ("sar", "صرف السعودي", 1e5), ("range", "الهامش", 1e6)):
+    for k, n, hi in (("usd", "صرف الدولار", 1e5), ("sar", "صرف السعودي", 1e5)):
         if d.get(k) not in (None, ""):
-            c[k] = num(d[k], n, 0 if k == "range" else 1, hi)
+            c[k] = num(d[k], n, 1, hi)
     if not c:
         raise GoldError("ما فيه شي يتغير")
     post(s, oid, "cfg", me, {"cfg": c}, [])
@@ -1524,7 +1497,7 @@ def golive(s, uid, d):
     buy = num(d.get("buy") or b["buy"], "سعر الشراء", 1, 1e8)
     if buy > ref:
         raise GoldError("سعر الشراء أعلى من السعر المرجعي")
-    c = {"usd": num(d.get("usd"), "صرف الدولار", 1, 1e5), "sar": num(d.get("sar"), "صرف السعودي", 1, 1e5), "range": num(d.get("range") or RANGE, "الهامش", 0, 1e6)}
+    c = {"usd": num(d.get("usd"), "صرف الدولار", 1, 1e5), "sar": num(d.get("sar"), "صرف السعودي", 1, 1e5)}
     ls = []
     for k, v in (d.get("open") or {}).items():
         a, _, u = k.partition(":")
@@ -1586,7 +1559,7 @@ def _say(k, d):
     if k == "move":
         return "%s ← %s · %s" % (d["bn"], d["an"], money(d["amt"], d["cur"]))
     if k in ("ask", "ans"):
-        t = "سلفة " + money(d["amt"], d["cur"]) if d["what"] == "adv" else "سعر %s للجرام" % "{:,.0f}".format(d["gp"])
+        t = "سلفة " + money(d["amt"], d["cur"]) if d["what"] == "adv" else "سعر البيع"
         return t if k == "ask" else "%s · %s%s" % (d["name"], t, "" if d["ok"] else " · انرفضت")
     if k == "rev":
         return "%s · %s" % (d["say"], d["why"])
@@ -1603,7 +1576,7 @@ def _say(k, d):
         return " + ".join(money(v, c) for c, v in d["cash"].items() if v) or "0"
     if k == "cfg":
         c = d["cfg"]
-        return " · ".join("%s %s" % (n, "{:,.0f}".format(c[x])) for x, n in (("usd", "الدولار"), ("sar", "السعودي"), ("range", "الهامش")) if x in c)
+        return " · ".join("%s %s" % (n, "{:,.0f}".format(c[x])) for x, n in (("usd", "الدولار"), ("sar", "السعودي")) if x in c)
     if k == "paper":
         return d["note"]
     return d.get("name") or ""
@@ -1696,13 +1669,23 @@ def srcs(s, me):
 
 
 def gap(s, a, b):
-    """How far from the reference price each sale was: who sold, at what gram price, who allowed it when it was outside the range."""
+    """How far from the reference price each sale was: who sold, at what gram price. To look at, never to stop a sale."""
     out = []
     for r in s.q("""SELECT i.id, i.number, i.created_at, i.customer_name, u.name who, ii.weight, ii.gram_price gp, ii.base_gram_price ref, ii.line_total, p.code, COALESCE(p.title, ii.description) title
                     FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id JOIN users u ON u.id=i.user_id LEFT JOIN pieces p ON p.id=ii.piece_id
                     WHERE i.kind='sale' AND i.status='ok' AND COALESCE(ii.outside,0)=0 AND COALESCE(p.category,'')<>'weighed' AND substr(i.created_at,1,10) BETWEEN ? AND ? ORDER BY i.created_at DESC LIMIT 600""", (a, b)):
-        o = s.one("SELECT json_extract(d,'$.ok_by') k FROM bk WHERE id=?", ("s" + r["id"],)) or {}
-        out.append(dict(r, diff=round((r["gp"] - r["ref"]) * r["weight"]), per=round(r["gp"] - r["ref"]), ok_by=o.get("k") or ""))
+        out.append(dict(r, diff=round((r["gp"] - r["ref"]) * r["weight"]), per=round(r["gp"] - r["ref"])))
+    return out
+
+
+def closes(s, a, b):
+    """The closing book: every drawer that was counted and received, a line each: what it opened with, sold and bought, what should have been in it, what was, and who received it."""
+    out = []
+    for r in s.q("SELECT ts, who, ref, d FROM bk WHERE kind='acc' AND substr(ts,1,10) BETWEEN ? AND ? ORDER BY ts DESC, rowid DESC LIMIT 400", (a, b)):
+        d, sh, o = json.loads(r["d"]), s.one("SELECT desk, opened_at, closed_at FROM shifts WHERE id=?", (r["ref"],)) or {}, op(s, "o" + r["ref"])
+        t = types(s, sid=r["ref"])
+        out.append({"id": r["ref"], "ts": r["ts"], "by": r["who"], "name": (d.get("name") or "") if sh.get("desk") else "درج المحل", "opened": sh.get("opened_at") or "", "closed": sh.get("closed_at") or "",
+                    "cash": (o or {"d": {"cash": {}}})["d"]["cash"], "exp": d["exp"], "got": d["got"], "diff": d["diff"], "why": d.get("why") or "", "sale": t["sale"][-1], "buy": t["purchase"][-1]})
     return out
 
 
@@ -1790,6 +1773,8 @@ def look(s, uid, m, d):
                 s.q("SELECT DISTINCT i.user_id, u.name FROM invoices i JOIN users u ON u.id=i.user_id WHERE i.status='ok' AND substr(i.created_at,1,10) BETWEEN ? AND ? ORDER BY u.name", (a, b))]}
     if m == "gap":
         return gap(s, a, b)
+    if m == "closes":
+        return closes(s, a, b)
     if m == "shorts":
         return shorts(s, a, b)
     if m == "shift":

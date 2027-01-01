@@ -236,7 +236,7 @@ class Printer(threading.Thread):
         else:
             return {"ok": False, "why": "القطعة ما وصلت اللابتوب. اطبع الملصق مرة ثانية"}
         lab = self._opts().get("lab")
-        if not self.second and not (lab or {}).get("pr"):                   # never the paper printer by mistake
+        if not self.second and not (lab or {}).get("pr") and not (getattr(self.app, "_hub", None) and self.app._hub.prints("label")):                   # never the paper printer by mistake
             return {"ok": False, "why": "اختر طابعة الملصقات في اللابتوب: الإعدادات، الأجهزة والملصقات"}
         r = {}
         for _ in range(25):

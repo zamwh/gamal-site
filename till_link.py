@@ -37,6 +37,7 @@ import uuid
 import zlib
 
 import core
+import prints
 import till_off
 from core import GoldError
 
@@ -283,6 +284,7 @@ class Hub:
         self._pv = self._kw = ""
         self._jl = threading.Lock()
         self._jdb = None
+        self.pcan, self.pq, self.pcv = {}, [], threading.Condition()      # which linked laptop can print what; papers waiting for one (prints.py)
         self.lan, self.far, self._rl = {}, False, None      # when each was last heard on the shop's own network
         import sync_client
         sync_client.TILLS.append(self._tills)
@@ -497,8 +499,8 @@ class Hub:
                     who = (self.app.store.user(s.api._uid) or {}).get("name") or ""
                 except Exception:
                     pass
-            out.append({"id": d["id"], "name": d["name"], "at": d["at"], "live": live, "who": who})
-        return {"devices": out, "ok": bool(self.httpd) or not self.devices, "name": host_name()}
+            out.append({"id": d["id"], "name": d["name"], "at": d["at"], "live": live, "who": who, "can": self.pcan.get(d["id"], (0, {}))[1] if live else {}})
+        return {"can": prints.can(False), "devices": out, "ok": bool(self.httpd) or not self.devices, "name": host_name()}
 
     def live(self, did):
         s = self.sessions.get(did)
@@ -580,10 +582,47 @@ class Hub:
             return {"st": "gone"}, b""
         s.seen = time.time()
         if op == "ping":
-            return {"st": "ok", "v": self.pulse(), "k": self._kw}, b""
+            if isinstance(q.get("can"), dict):
+                self.pcan[dev["id"]] = (time.time(), q["can"])
+            with self.pcv:
+                n = sum(1 for x in self.pq if x["dev"] == dev["id"] and not x["at"])
+            return {"st": "ok", "v": self.pulse(), "k": self._kw, "p": n}, b""
+        if op == "prn":                               # its papers, each given once
+            with self.pcv:
+                x = next((x for x in self.pq if x["dev"] == dev["id"] and not x["at"]), None)
+                if not x:
+                    return {"st": "none"}, b""
+                x["at"] = time.time()
+                return {"st": "ok", "id": x["id"]}, json.dumps(x["p"]).encode()
+        if op == "prd":
+            with self.pcv:
+                for x in self.pq:
+                    if x["id"] == q.get("id") and x["dev"] == dev["id"]:
+                        x["res"] = q.get("res")
+                self.pcv.notify_all()
+            return {"st": "ok"}, b""
         if op == "call":
             return self._call(s, q), b""
         return {"st": "bad"}, b""
+
+    def prints(self, kind):
+        """A linked laptop that is on and has a working printer of this kind, or None."""
+        now = time.time()
+        L = [(t, d) for d, (t, c) in list(self.pcan.items()) if now - t < 12 and c.get(kind) and any(x["id"] == d for x in self.devices)]
+        return max(L)[1] if L else None
+
+    def print_there(self, p):
+        """A paper drawn here, printed there. One nobody took is taken back; one that was taken is never given to another: it may be printed."""
+        dev = self.prints(p["kind"])
+        if not dev:
+            return "no_printer"
+        x = {"id": secrets.token_hex(8), "dev": dev, "p": p, "at": 0, "res": None, "t": time.time()}
+        with self.pcv:
+            self.pq.append(x)
+            while x["res"] is None and time.time() - (x["at"] or x["t"]) < (prints.DONE if x["at"] else prints.TAKE):
+                self.pcv.wait(1)
+            self.pq.remove(x)
+        return x["res"] if x["res"] is not None else "timeout" if x["at"] else "printer_unavailable"
 
     def _call(self, s, q):
         n, m = int(q["n"]), str(q["m"])
@@ -863,7 +902,7 @@ class Link:
         self.k = ""
         self.n, self.open = 0, set()
         self.lk, self.ol = threading.Lock(), threading.Lock()
-        self.fails, self.stopped = 0, False
+        self.fails, self.stopped, self.printing = 0, False, False
         self.net, self.far, self._ask, self._asked = None, False, None, 0      # the way through the site; far: on it now
         self.off, self.who = None, None              # till_off.Off, and who is signed in here (in memory only)
         self._wake = threading.Event()
@@ -1061,7 +1100,7 @@ class Link:
                 if c and c.get("id") == self.cfg["main"]:
                     self.at, self.far = (c.get("ip") or self.at[0], c.get("port") or self.at[1]), False
             try:
-                h, _ = self._send({"op": "ping", "sid": self._open()}, 4)
+                h, _ = self._send({"op": "ping", "sid": self._open(), "can": prints.can(False)}, 4)
                 if h.get("st") == "gone":
                     self._open(self.sid)
                 elif h.get("st") == "ok":
@@ -1069,6 +1108,9 @@ class Link:
                         time.sleep(.3)
                         continue
                     self.k = h.get("k") or ""
+                    if h.get("p") and not self.printing:
+                        self.printing = True
+                        threading.Thread(target=self._papers, daemon=True, name="till-print").start()
                     self.v, self.fails, self.state = h["v"], 0, "up"
                     if self.cfg.get("ip") != self.at[0] or self.cfg.get("port") != self.at[1]:
                         self.cfg.update(ip=self.at[0], port=self.at[1])
@@ -1103,6 +1145,35 @@ class Link:
             except Exception as e:
                 print("till heart:", repr(e), flush=True)
             time.sleep(max(.3, 1 - (time.time() - t)))
+
+    def _papers(self):
+        """Papers the main laptop has no printer for: they come out of this one's."""
+        try:
+            while not self.stopped:
+                h, b = self._send({"op": "prn", "sid": self.sid}, 30)
+                if h.get("st") != "ok":
+                    return
+                r = prints.put(json.loads(b), prints.log_to(core.BASE_DIR))
+                for i in range(5):
+                    try:
+                        self._send({"op": "prd", "sid": self.sid, "id": h["id"], "res": r}, 8)
+                        break
+                    except Down:
+                        time.sleep(1 + i)
+        except Exception as e:
+            print("till print:", repr(e), flush=True)
+        finally:
+            self.printing = False
+
+    def print_here(self, m, a):
+        """A print button pressed on this laptop: on its own printer when it has one. None: the main laptop prints it."""
+        if (self.off and self.off.on) or not prints.can()[prints.KIND[m]]:
+            return None
+        r = self.call("get_print", [m, a])
+        if not r.get("ok") or not isinstance(r.get("data"), dict):           # the main laptop is one update behind, or the paper can't be drawn: its own words
+            return None
+        res = prints.put(r["data"], prints.log_to(core.BASE_DIR))
+        return None if res in prints.GONE else prints.said(r["data"], res)
 
     # ---- a button pressed here
     def call(self, m, a):
@@ -1220,7 +1291,8 @@ class SecondApi:
 
     def tl_call(self, m, a=None):
         self._app.last_activity = time.time()
-        r = self._l.call(str(m), list(a or []))
+        r = self._l.print_here(m, list(a or [])) if m in prints.KIND else None
+        r = r or self._l.call(str(m), list(a or []))
         if m == "login" and r.get("ok"):
             self._l.who = tuple(a[:2])
         elif m == "logout":

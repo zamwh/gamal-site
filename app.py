@@ -11,6 +11,7 @@ from agent import SalesAgent, DEFAULT_AI
 from analytics import Analytics
 import media
 import net_trust
+import prints
 from core import GoldError, Store
 
 BASE = os.environ.get("GAMAL_CODE_DIR") or getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -669,22 +670,23 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": "ما قدرت أحفظ الملف: " + str(e)}
 
+    @prints.anywhere
     def sheet_print(self, kind, o=None, opts=None):
         """Straight to the invoice printer, on the A5 paper already in it. True, or a reason like print_invoice's."""
         if not self._uid:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
-        if sys.platform != "win32":
+        if sys.platform != "win32" and not prints.sinking():
             return {"ok": True, "data": "not_windows"}
-        if not self._gate():
+        if not prints.sinking() and not self._gate():
             return {"ok": True, "data": "busy"}
         res, opts = "error", opts or {}
         try:
             import invoice_render, label_print, sheet
-            pr = str(opts.get("pr") or "").strip() or label_print.default_printer()
-            if not pr:
+            pr = str(opts.get("pr") or "").strip() or ("" if prints.sinking() else label_print.default_printer())
+            if not pr and not prints.sinking():
                 raise OSError("no_printer")
             ps = [invoice_render.ink(invoice_render.fit_page(p, *self._inv_fit(opts), dpi=sheet.DPI), opts.get("ink")) for p in sheet.pages(self._doc(kind, o or {}), 148.5)]
-            label_print.gdi_pages(pr, ps, 210.0, 148.5, paper=11, landscape=True, color=None, title="Gamal " + kind)
+            prints.send("gdi_pages", pr, ps, 210.0, 148.5, paper=11, landscape=True, color=None, title="Gamal " + kind)
             res = True
         except GoldError as e:
             return {"ok": False, "error": str(e)}
@@ -694,7 +696,8 @@ class Api:
         except Exception as e:
             self._print_log("sheet %s: %r" % (kind, e))
         finally:
-            Api._print_gate.release()
+            if not prints.sinking():
+                Api._print_gate.release()
         return {"ok": True, "data": res}
 
     def supplier_statement(self, sid):
@@ -1056,6 +1059,15 @@ class Api:
         except Exception:
             return []
 
+    def get_print(self, m, a=None):
+        """The paper a print button makes, for a linked laptop that has a printer of its own (prints.py)."""
+        def f():
+            self._need_login()
+            if m not in prints.KIND:
+                raise GoldError("أمر غير معروف")
+        r = self._run(f)
+        return r if not r.get("ok") else self._net(lambda: prints.parcel(self, m, list(a or [])))
+
     def list_printers(self):
         return self._run(lambda: (self._need_login(), self._printers())[1])
 
@@ -1138,14 +1150,15 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
 
+    @prints.anywhere
     def print_label(self, code, copies=1, opts=None):
         """Print `copies` tail labels of one piece. True, or a reason the screen says in Arabic (no_printer / busy /
         printer_unavailable / error / not_windows). One print at a time; the shop lock is held only to read the piece."""
         if not self._uid:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
-        if sys.platform != "win32":
+        if sys.platform != "win32" and not prints.sinking():
             return {"ok": True, "data": "not_windows"}
-        if not self._gate():
+        if not prints.sinking() and not self._gate():
             return {"ok": True, "data": "busy"}
         import time as _t
         t0, how, res = _t.time(), "", "error"
@@ -1154,7 +1167,7 @@ class Api:
             import label_print
             lab = self._label_data(code, bool(o.get("uq")))
             pr = str(o.get("pr") or "").strip()
-            how = label_print.print_tail(lab, pr, int(copies or 1), float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
+            how = prints.send("print_tail", lab, pr, int(copies or 1), float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")),
                                          str(o.get("kind") or "auto"), int(o.get("dpi") or 0), float(o.get("ink") or 0),
                                          bool(o.get("en")), str(o.get("ls") or "classic"))
             res = True
@@ -1166,7 +1179,8 @@ class Api:
         except Exception as e:
             self._print_log("label %s x%s on %r: %r" % (code, copies, o.get("pr") or "default", e))
         finally:
-            Api._print_gate.release()
+            if not prints.sinking():
+                Api._print_gate.release()
         self._print_log("label %s x%s on %r via %s -> %s in %.1fs" % (code, copies, o.get("pr") or "default", how or "-", res, _t.time() - t0))
         return {"ok": True, "data": res}
 
@@ -1184,6 +1198,7 @@ class Api:
             return "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()
         return self._run(f)
 
+    @prints.anywhere
     def print_trays(self, kind, a, b, opts=None):
         """The labels of trays a to b of one kind, each once. The data is how many came out, or a reason as print_label gives."""
         import tally
@@ -1199,15 +1214,15 @@ class Api:
             return r
         if not r["data"]:
             return {"ok": False, "error": "اكتب رقم الطبق"}
-        if sys.platform != "win32":
+        if sys.platform != "win32" and not prints.sinking():
             return {"ok": True, "data": "not_windows"}
-        if not self._gate():
+        if not prints.sinking() and not self._gate():
             return {"ok": True, "data": "busy"}
         o, n, res = opts or {}, 0, ""
         try:
             import label_print
             for lab in r["data"]:
-                label_print.print_tail(lab, str(o.get("pr") or "").strip(), 1, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")), str(o.get("kind") or "auto"),
+                prints.send("print_tail", lab, str(o.get("pr") or "").strip(), 1, float(o.get("dx") or 0), float(o.get("dy") or 0), bool(o.get("r")), str(o.get("kind") or "auto"),
                                        int(o.get("dpi") or 0), float(o.get("ink") or 0))
                 n += 1
         except OSError as e:
@@ -1216,7 +1231,8 @@ class Api:
             res = "error"
             self._print_log("trays %s: %r" % (kind, e))
         finally:
-            Api._print_gate.release()
+            if not prints.sinking():
+                Api._print_gate.release()
         self._print_log("trays %s %s-%s on %r -> %s printed %s" % (kind, a, b, o.get("pr") or "default", n, res))
         return {"ok": True, "data": n if n else res or "error"}
 
@@ -1961,14 +1977,15 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": "خطأ غير متوقع: " + str(e)}
 
+    @prints.anywhere
     def print_invoice(self, number, opts=None):
         """Print an invoice or a voucher on A5, straight to the printer (never through the screen's engine): the customer's copy alone. The
         shop's copy (with the seller's ID on a purchase) comes only when asked for by name, from the document's own window. True, or a reason (no_printer / busy / printer_unavailable / error / not_windows)."""
         if not self._uid:
             return {"ok": False, "error": "سجّل الدخول أولاً"}
-        if sys.platform != "win32":
+        if sys.platform != "win32" and not prints.sinking():
             return {"ok": True, "data": "not_windows"}
-        if not self._gate():
+        if not prints.sinking() and not self._gate():
             return {"ok": True, "data": "busy"}
         import time as _t
         t0, res, o, which = _t.time(), "error", opts or {}, ()
@@ -1976,15 +1993,15 @@ class Api:
             import invoice_render, label_print
             inv = {"kind": "voucher"} if self._is_voucher(number) else self._invoice_data(number)
             which = ("shop",) if o.get("copies") == "shop" else ("customer",)
-            pr = str(o.get("pr") or "").strip() or label_print.default_printer()
-            if not pr:
+            pr = str(o.get("pr") or "").strip() or ("" if prints.sinking() else label_print.default_printer())
+            if not pr and not prints.sinking():
                 raise OSError("no_printer")
             pages = (invoice_render.render_voucher(self._voucher_data(number), 300, which) if inv["kind"] == "voucher" else
                      invoice_render.render_purchase(inv, 300, which, self._seller_card(number)) if inv["kind"] == "purchase"
                      else invoice_render.render(inv, 300, which))
             pages = [invoice_render.ink(invoice_render.fit_page(p, *self._inv_fit(o)), o.get("ink")) for p in pages]
             color = o.get("color")
-            label_print.gdi_pages(pr, pages, 210.0, 148.5, paper=11, landscape=True,
+            prints.send("gdi_pages", pr, pages, 210.0, 148.5, paper=11, landscape=True,
                                   color=None if color in (None, "", "auto") else bool(int(color)) if str(color).isdigit() else bool(color),
                                   title="Gamal invoice " + str(number))
             res = True
@@ -1996,7 +2013,8 @@ class Api:
         except Exception as e:
             self._print_log("invoice %s on %r: %r" % (number, o.get("pr") or "default", e))
         finally:
-            Api._print_gate.release()
+            if not prints.sinking():
+                Api._print_gate.release()
         self._print_log("invoice %s (%s) on %r -> %s in %.1fs" % (number, "+".join(which), o.get("pr") or "default", res, _t.time() - t0))
         return {"ok": True, "data": res}
 
