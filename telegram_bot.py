@@ -492,12 +492,15 @@ class Bot(threading.Thread):
                                       control._back([[{"text": "نعم، أطلق المتجر", "callback_data": "c:soy"}, {"text": "لا", "callback_data": "c:so"}]]))
                 t, k = control.site_view(app, {"c:soy": True, "c:so0": False}.get(text))
                 return self._edit(token, chat, mid, t, k)
+            if text == "c:nd":
+                t, k = control.devices_view(app)
+                return self._edit(token, chat, mid, t, k)
             if text.startswith("c:dk"):                              # the sellers' devices (desk.py)
                 import desk
                 note, by = "", ""
                 try:
                     with app.lock:
-                        by = "تليجرام"
+                        by = str((cfg(app.store).get("staff") or {}).get(str(chat)) or "")[:40] + " (تليجرام)"
                         if text in ("c:dkon", "c:dkoff"):
                             if not self._is_owner(chat):
                                 raise desk.GoldError("تشغيل كاشير البائعين وإيقافه لصاحب المحل فقط.")
@@ -511,7 +514,7 @@ class Bot(threading.Thread):
                             note = ("✅ وافقت على جهاز %s (%s)." if text.startswith("c:dk1:") else "⛔ انوقف جهاز %s (%s).") % (d["who"] or "", d["name"])
                 except desk.GoldError as e:
                     note = "⚠️ " + str(e)
-                t, k = control.desk_view(app, note)
+                t, k = (control.devices_view if text.startswith("c:dk1:") or note.startswith("⛔") and any(control.new_devices(app)) else control.desk_view)(app, note)
                 return self._edit(token, chat, mid, t, k)
             if text == "c:ft" or text.startswith("c:f:"):
                 if text.startswith("c:f:"):
@@ -1081,7 +1084,7 @@ class Bot(threading.Thread):
             return self.send(token, chat, "اكتب رقم بس، مثل 51000. أو اضغط «إلغاء».")
         if w.get("step") == "buy":
             self.price_wait[chat] = {"step": "sell", "buy": v, "ts": time.time()}
-            return self.send(token, chat, ("سعر الشراء: {:,.0f}\n2️⃣ اكتب الحين " + ("السعر المرجعي للبيع، والمصنعية داخله:" if self.app.store.setting("book_on") else "سعر البيع:")).format(v),
+            return self.send(token, chat, ("سعر الشراء: {:,.0f}\n2️⃣ اكتب الحين " + ("سعر البيع، والمصنعية داخله:" if self.app.store.setting("book_on") else "سعر البيع:")).format(v),
                              markup={"inline_keyboard": [[{"text": "إلغاء", "callback_data": "c:prx"}]]})
         cancel = [{"text": "إلغاء", "callback_data": "c:prx"}]
         skip = [{"text": "⏭️ تخطّي (الجنيه = جرام × 8)", "callback_data": "c:prk"}]

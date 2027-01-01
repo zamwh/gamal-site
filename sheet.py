@@ -40,6 +40,7 @@ class _Sheet:
 
     def text(self, s, x0, x1, y0, y1, mm, align="right", fill=INK, ar=AR):
         s = str(s or "").strip().translate({40: 41, 41: 40}) if re.search("[\u0600-\u06ff]", str(s or "")) else str(s or "").strip()   # brackets turn round in a right-to-left line
+        s = re.sub(r"(?<![\w-])-(?=\d)", "\u2212", s)                    # the real minus: stays on the number's left in an Arabic line
         if not s:
             return
         k, px = self.k, max(8, int(mm * self.k))
@@ -61,6 +62,11 @@ class _Sheet:
         self.d.line((x0 * k, y * k, x1 * k, y * k), fill=fill, width=max(1, int(mm * k)))
 
 
+def _wide(s, mm):
+    """A text's width on paper, in mm."""
+    return label_print._line(s, AR, LAT, int(mm * DPI / 25.4)).width * 25.4 / DPI if str(s or "").strip() else 0
+
+
 def pages(doc, h_mm=297.0):
     """The pages as pictures: A4 (297) for the file, A5 on its side (148.5) for the shop's printer. Same width, same look."""
     L, R, rh = 12.0, W_MM - 12.0, 7.4
@@ -73,8 +79,25 @@ def pages(doc, h_mm=297.0):
         x = n
     num, dec = doc.get("num") or {}, 0
     out = []
+    # a cell wider than its column: the widths follow what is written, and the whole table takes one size, never one tiny name beside big ones
+    wide = [[show(h)] + [show(r[i], num.get(i, dec)) if i in num else show(r[i]) for r in doc["rows"] + [x for x in (doc.get("open"), doc.get("total")) if x]] for i, h in enumerate(doc["head"])]
+    far = [sorted(set(c[1:]), key=lambda x: -_wide(x, 3.3))[:3] for c in wide]
+    fit = lambda z: [max([_wide(c[0], min(3.0, z))] + [_wide(x, z) for x in f]) + 2.7 for c, f in zip(wide, far)]
+    need, size = fit(3.3), 3.3
+    if any(n > b - a_ for n, (a_, b) in zip(need, xs)):
+        while sum(need) > R - L and size > 2.5:
+            size = round(size - .05, 2)
+            need = fit(size)
+        if sum(need) > R - L:                     # still too much: a long note alone gets smaller, never the numbers
+            over, long = sum(need) - (R - L), max(range(len(need)), key=lambda i: need[i])
+            need[long] = max(need[long] - over, 20)
+        x, xs, more = R, [], max(0, R - L - sum(need)) / len(need)
+        for n in need:
+            n = (n + more) * min(1, (R - L) / sum(need))
+            xs.append((x - n, x))
+            x -= n
 
-    def cells(p, vals, y, size=3.3, fill=INK):
+    def cells(p, vals, y, size=size, fill=INK):
         for i, v in enumerate(vals):
             p.text(show(v, num.get(i, dec)) if i in num else show(v), xs[i][0] + 1.2, xs[i][1] - 1.2, y, y + rh, size, fill=fill)
 
@@ -106,7 +129,7 @@ def pages(doc, h_mm=297.0):
             y = 17.0
         p.box(L, y, R, y + 8.4, HEAD, 1.2)
         for i, h in enumerate(doc["head"]):
-            p.text(h, xs[i][0] + 1.2, xs[i][1] - 1.2, y, y + 8.4, 3, fill=(77, 58, 18))
+            p.text(h, xs[i][0] + 1.2, xs[i][1] - 1.2, y, y + 8.4, min(3, size), fill=(77, 58, 18))
         return p, y + 8.4
     p, y = begin()
     foot = 10.0

@@ -347,7 +347,7 @@ for D in range(1, DAYS + 1):
 
 # ================================================================ the month's end
 a, b = "2000-01-01", "2100-01-01"
-for k in ("bk_types", "bk_gap", "bk_outs", "bk_shorts", "bk_moves", "bk_plg"): r = api.sheet_view(k, {"a": a, "b": b}); check("the month's report: " + k, r["ok"] and r["data"]["n"] >= 1, r if not r["ok"] else "", True)
+for k in ("bk_types", "bk_closes", "bk_outs", "bk_shorts", "bk_moves", "bk_plg"): r = api.sheet_view(k, {"a": a, "b": b}); check("the month's report: " + k, r["ok"] and r["data"]["n"] >= 1, r if not r["ok"] else "", True)
 for k, i in (("bk_sup", SUP), ("bk_ext", EXT[0]), ("bk_cust", CUST[0][1])): r = api.sheet_view(k, {"id": i}); check("an account on paper: " + k, r["ok"], r if not r["ok"] else "", True)
 t = book.types(s, a, b); x = s.one("SELECT ROUND(SUM(ii.weight),2) g, SUM(ii.line_total) v FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id WHERE i.kind='sale' AND i.status='ok' AND COALESCE(ii.outside,0)=0"); check("the month's table by kind adds up to the invoices", abs(t["sale"][-1]["g"] - x["g"]) < .05 and abs(t["sale"][-1]["v"] - x["v"]) < 2, (t["sale"][-1], x), True)
 L = s.q("SELECT id, kind FROM bk WHERE kind IN ('short','long','open','acc','mv','move') AND ABS((SELECT COALESCE(SUM(amt),0) FROM bl WHERE op=bk.id AND (unit LIKE 'g%' OR unit='YER') AND acct NOT LIKE 'adv:%'))>.6"); check("nothing appeared or vanished in any transfer", not L, L[:3], True)

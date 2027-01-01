@@ -20,6 +20,7 @@ app, api = make_app(True); s = app.store; app._sync = None; sync_client.configur
 s.create_user("sami", "سامي", "seller", "123456", br); s.db.commit(); go = lambda: sync_client.run_once(s, lock=app.lock); go()
 # ---- Telegram
 S.set_setting("telegram", {"token": "t", "enabled": True, "staff": {"1": "المالك", "2": "المحاسب"}}); S.db.commit()
+import control
 bot = site.bot = Bot.__new__(Bot); bot.app = site; OUT = []; SENT = []
 bot._edit = lambda token, chat, mid, t, k=None: OUT.append((t, json.dumps(k, ensure_ascii=False)))
 bot.send = lambda token, chat, t, buttons=None, markup=None: SENT.append((chat, t, buttons))
@@ -30,8 +31,12 @@ check("2 only the owner turns it on", "لصاحب المحل فقط" in press("c
 check("3 with the address for the sellers", "/cashier" in press("c:dk")[0])
 r, ck = desk.login(site, {"username": "sami", "password": "123456"}, "", "1.1.1.1", "Android"); time.sleep(.4)
 b = SENT[-1][2]; check("4 the card reaches both, with the number and two buttons", {x[0] for x in SENT[-2:]} == {"1", "2"} and r["code"] in SENT[-1][1] and len(b) == 2, SENT[-2:])
+kb_ = json.dumps(control.kb(site), ensure_ascii=False); check("4b the control menu's first button says how many wait", "الأجهزة الجديدة (1 تنتظر)" in kb_ and "c:nd" in kb_.split("c:g:")[0], kb_[:200])
+t_, k_ = press("c:nd", "2"); check("4c its page: the name, the number, accept and refuse", "سامي" in t_ and r["code"] in t_ and b[0]["callback_data"] in k_ and "c:dk0:" in k_, (t_, k_))
+n_ = len(SENT); desk.login(site, {"username": "sami", "password": "123456"}, "gm_desk=" + ck["gm_desk"], "1.1.1.1", "Android"); time.sleep(.3); a_ = len(SENT); desk._ASKED.update({x: y - 61 for x, y in desk._ASKED.items()}); r2 = desk.login(site, {"username": "sami", "password": "123456"}, "gm_desk=" + ck["gm_desk"], "1.1.1.1", "Android")[0]; time.sleep(.4)
+check("4d he tries again after a minute: the card comes again, the same number; not before", a_ == n_ and len(SENT) == n_ + 2 and r2["code"] == r["code"] in SENT[-1][1], (n_, a_, len(SENT)))
 c = "gm_desk=" + ck["gm_desk"]
-check("5 the accountant approves from his phone", "وافقت" in press(b[0]["callback_data"], "2")[0] and desk.poll(site, c)[0]["st"] == "ok")
+check("5 the accountant approves from his phone", "وافقت" in press(b[0]["callback_data"], "2")[0] and "المحاسب" in S.one("SELECT by_name b FROM desk_dev")["b"] and "ما فيه جهاز ينتظر" in press("c:nd")[0] and desk.poll(site, c)[0]["st"] == "ok")
 check("6 pressed again by the owner: said, nothing breaks", "انحسم" in press(b[0]["callback_data"])[0])
 d = desk.login(site, {"username": "sami", "password": "123456"}, c)[1]; c2 = c + "; gm_dsess=" + d["gm_dsess"]
 check("7 in", desk.who(S, c2)["name"] == "سامي")

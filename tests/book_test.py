@@ -207,7 +207,7 @@ h = book.bal(s, "safe"); R = []; T = [threading.Thread(target=lambda: R.append(b
 SH = "d:" + ops.current_shift(s, o)["id"]; d0 = book.curs(s, SH); n = [p_["code"] for p_ in s.q("SELECT code FROM pieces WHERE status='available' AND weight=24")][0]
 r = api.create_sale({"items": [{"code": n}], "price": 24 * 320000, "pays": [{"m": "cash", "cur": "SAR", "amt": 10000}, {"m": "cash", "cur": "YER", "amt": 3480000}], "customer_name": "من اللابتوب"}); go(); x = book.curs(s, SH); i = S.q("SELECT total FROM invoices WHERE customer_name='من اللابتوب'")
 check("76 sold on the laptop: its drawer, and the site has the same total", r["ok"] and x["SAR"] - d0["SAR"] == 10000 and x["YER"] - d0["YER"] == 3480000 and [y["total"] for y in i] == [7680000] and same() is True, (r, i, same()))
-check("77 how far from the reference is in the report, to look at only", [x["per"] for x in book.gap(s, *[core.now()[:10]] * 2) if x["number"] == r["data"]["number"]] == [20000])
+check("77 no reference price anywhere: no report compares with it (1 Jan 2027)", "gap" not in dir(book))
 
 # ---- the closing
 T_ = book.types(S, sid=DS[2:]); i = S.q("SELECT ii.origin, ii.weight, ii.line_total, p.origin po FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id LEFT JOIN pieces p ON p.id=ii.piece_id WHERE i.desk=? AND i.status='ok' AND i.kind='sale' AND COALESCE(ii.outside,0)=0", (DS[2:],))
@@ -235,4 +235,13 @@ L = s.q("SELECT b.id, b.kind FROM bk b WHERE kind IN ('move','mv','open','acc','
 L_ = book.closes(s, *[core.now()[:10]] * 2); x = next(y for y in L_ if y["id"] == DS[2:])
 check("the closing book: a line for each drawer received, with what it had and who took it", x["name"] == "سامي" and x["got"]["YER"] == x["exp"]["YER"] + x["diff"].get("YER", 0) and x["by"] and x["sale"] == book.types(s, sid=DS[2:])["sale"][-1] and len(L_) == s.one("SELECT COUNT(*) n FROM bk WHERE kind='acc'")["n"], L_)
 import book_sheet; d_ = api._doc("bk_closes", {}); check("and on paper", d_["title"] == "دفتر الإغلاق" and len(d_["rows"]) >= len(L_), d_)
+import sheet; from PIL import ImageChops
+SZ = []; T0 = sheet._Sheet.text
+def spy(self, s_, x0, x1, y0, y1, mm, *a, **k):
+    if y1 - y0 < 7.5 and y1 - y0 > 7 and y0 > 45: SZ.append((round(mm, 2), sheet._wide(s_, mm) <= x1 - x0, str(s_)))
+    return T0(self, s_, x0, x1, y0, y1, mm, *a, **k)
+sheet._Sheet.text = spy; big = dict(d_, rows=[["22:20", "أبو سالم (صاحب المحل)", 12, 123456789, "ر.ي", 1000000, 88975000, 88970000, -5000, "عمار (المحاسب العام)", "ناقص على البائع"]] * 8); sheet.pages(big); sheet._Sheet.text = T0
+body = [z for z in SZ if z[2].strip() and " من " not in z[2]]; check("long names on paper: one size for the whole table, and every word fits its column", len({z[0] for z in body}) == 1 and all(z[1] for z in body) and body[0][0] >= 2.5, body[:12])
+import label_print; neg = label_print._line("\u22125,000", sheet.AR, sheet.LAT, 60); pos = label_print._line("5,000", sheet.AR, sheet.LAT, 60); w_ = neg.width - pos.width
+check("the minus stands on the number's left", w_ > 5 and not ImageChops.difference(neg.crop((neg.width - pos.width, neg.height - pos.height, neg.width, neg.height)).convert("L"), pos.convert("L")).point(lambda v: 255 if v > 90 else 0).getbbox(), (neg.size, pos.size))
 print("SUMMARY %d / %d" % (OK, N)); os._exit(0 if OK == N else 1)

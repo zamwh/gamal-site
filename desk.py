@@ -211,6 +211,8 @@ def login(app, data, cookie, ip="", ua=""):
             elif d["uid"] != u["id"]:
                 s.db.execute("UPDATE desk_dev SET uid=? WHERE id=?", (u["id"], d["id"]))
                 card = (d["id"], u["name"], d["code"], d["name"])
+            elif now - _ASKED.get(d["id"], 0) > 60:                # he signs in again while it waits: the card may have been missed
+                card = (d["id"], u["name"], d["code"], d["name"])
             s.db.commit()
     if lock:
         hook = getattr(getattr(app, "bot", None), "notify", None)
@@ -223,8 +225,14 @@ def login(app, data, cookie, ip="", ua=""):
     return {"wait": True, "code": d["code"], "name": u["name"]}, sets
 
 
+_ASKED = {}                                        # when each waiting device was last sent to Telegram
+
+
 def _ask(app, did, name, code, what):
     """A new device: the owner and the accountant see it on the laptop, and here on Telegram."""
+    for k in [k for k, t in _ASKED.items() if time.time() - t > CODE_TTL]:
+        _ASKED.pop(k, None)
+    _ASKED[did] = time.time()
     bot = getattr(app, "bot", None)
     if bot and hasattr(bot, "notify_card"):
         bot.notify_card("🧾 جهاز جديد يطلب الدخول للكاشير\nالبائع: %s\nالجهاز: %s\nالرقم على شاشته: %s\n\nوافق بس إذا الرقم اللي عند البائع نفس هذا الرقم." % (name, what, code),

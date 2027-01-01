@@ -26,11 +26,6 @@ def doc(s, uid, kind, o):
             for side, n in (("sale", "بيع"), ("purchase", "شراء")):
                 rows += [[who, n, r["k"], r["n"], r["g"], r["v"], r["avg"] or None] for r in t[side] if r["n"]]
         return dict(d, title="البيع والشراء بالنوع", head=["الموظف", "الحركة", "النوع", "القطع", "الوزن (جم)", "القيمة (ر.ي)", "متوسط الجرام"], w=[20, 10, 16, 9, 14, 20, 16], num={3: 0, 4: 2, 5: 0, 6: 0}, rows=rows)
-    if k == "gap":
-        R = L("gap")
-        rows = [[r["number"], r["created_at"][:16], r["who"], ((r["code"] or "") + " " + (r["title"] or "")).strip(), r["weight"], r["gp"], r["ref"], r["diff"]] for r in R]
-        return dict(d, title="الفرق عن السعر المرجعي", head=["الفاتورة", "الوقت", "البائع", "القطعة", "الوزن", "سعر الجرام", "المرجعي", "الفرق (ر.ي)"], w=[13, 17, 15, 26, 10, 14, 14, 16], num={4: 2, 5: 0, 6: 0, 7: 0}, rows=rows,
-                    total=["المجموع", "", "", "%d قطعة" % len(rows), _t(rows, 4), None, None, _t(rows, 7)])
     if k == "outs":
         x = L("outs")
         rows = [[r["ts"][:16], r["no"], " · ".join(y for y in (r["say"], r["to"], r["note"]) if y) + (" (انرجعت)" if r["undone"] else ""), p["srcn"], p["amt"], _u(p["cur"]), r["who"]] for r in x["rows"] for p in r["pays"]]
@@ -40,7 +35,7 @@ def doc(s, uid, kind, o):
         R, rows = L("closes"), []
         for r in R:
             for i, c in enumerate([c for c in CUR if c == "YER" or r["exp"][c] or r["got"][c]]):
-                rows.append(([r["ts"][:16], r["name"], r["sale"]["n"], r["sale"]["v"]] if not i else ["", "", None, None]) + [_u(c), r["cash"].get(c) or 0, r["exp"][c], r["got"][c], r["diff"].get(c) or 0, r["by"] if not i else "", r["why"] if not i else ""])
+                rows.append(([r["ts"][11:16] if a == b else r["ts"][:16], r["name"], r["sale"]["n"], r["sale"]["v"]] if not i else ["", "", None, None]) + [_u(c), r["cash"].get(c) or 0, r["exp"][c], r["got"][c], r["diff"].get(c) or 0, r["by"] if not i else "", r["why"] if not i else ""])
         return dict(d, title="دفتر الإغلاق", info=d["info"] + [("الأدراج", str(len(R)))], head=["وقت الاستلام", "الدرج", "القطع", "المبيعات (ر.ي)", "العملة", "بدأ بـ", "المفروض", "المعدود", "الفرق", "استلمه", "السبب"],
                     w=[15, 13, 8, 16, 10, 13, 15, 15, 12, 13, 18], num={2: 0, 3: 0, 5: 0, 6: 0, 7: 0, 8: 0}, rows=rows)
     if k == "shorts":

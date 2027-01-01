@@ -506,7 +506,7 @@ def _price_ok(s, me, d, total, ws):
     worst = max(ws, key=lambda x: abs(x[1] * k - x[1]))
     gp, ref = worst[1] * k, worst[1]
     if price_why(s, gp, ref) and not d.get("sure"):
-        raise GoldError("راجع المبلغ: سعر الجرام طلع %s والمرجعي %s. يمكن فيه صفر زايد أو ناقص" % ("{:,.0f}".format(gp), "{:,.0f}".format(ref)))
+        raise GoldError("راجع المبلغ: سعر الجرام طلع %s. يمكن فيه صفر زايد أو ناقص" % "{:,.0f}".format(gp))
 
 
 def sale_pays(s, me, d, total):
@@ -1493,10 +1493,10 @@ def golive(s, uid, d):
     b = before_live(s)
     if b["shift"]:
         raise GoldError("لازم كل الأدراج مقفولة ومعتمدة أول: " + "، ".join(b["shift"]))
-    ref = num(d.get("price"), "السعر المرجعي", 1, 1e8)
+    ref = num(d.get("price"), "سعر البيع", 1, 1e8)
     buy = num(d.get("buy") or b["buy"], "سعر الشراء", 1, 1e8)
     if buy > ref:
-        raise GoldError("سعر الشراء أعلى من السعر المرجعي")
+        raise GoldError("سعر الشراء أعلى من سعر البيع")
     c = {"usd": num(d.get("usd"), "صرف الدولار", 1, 1e5), "sar": num(d.get("sar"), "صرف السعودي", 1, 1e5)}
     ls = []
     for k, v in (d.get("open") or {}).items():
@@ -1668,16 +1668,6 @@ def srcs(s, me):
     return out
 
 
-def gap(s, a, b):
-    """How far from the reference price each sale was: who sold, at what gram price. To look at, never to stop a sale."""
-    out = []
-    for r in s.q("""SELECT i.id, i.number, i.created_at, i.customer_name, u.name who, ii.weight, ii.gram_price gp, ii.base_gram_price ref, ii.line_total, p.code, COALESCE(p.title, ii.description) title
-                    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id JOIN users u ON u.id=i.user_id LEFT JOIN pieces p ON p.id=ii.piece_id
-                    WHERE i.kind='sale' AND i.status='ok' AND COALESCE(ii.outside,0)=0 AND COALESCE(p.category,'')<>'weighed' AND substr(i.created_at,1,10) BETWEEN ? AND ? ORDER BY i.created_at DESC LIMIT 600""", (a, b)):
-        out.append(dict(r, diff=round((r["gp"] - r["ref"]) * r["weight"]), per=round(r["gp"] - r["ref"])))
-    return out
-
-
 def closes(s, a, b):
     """The closing book: every drawer that was counted and received, a line each: what it opened with, sold and bought, what should have been in it, what was, and who received it."""
     out = []
@@ -1771,8 +1761,6 @@ def look(s, uid, m, d):
         cr = s.one("SELECT COALESCE(SUM(json_extract(d,'$.debt')),0) a FROM bk WHERE kind='sale' AND substr(ts,1,10) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM bk v WHERE v.rev=bk.id)", (a, b))["a"]
         return {"credit": cr, "all": types(s, a, b), "by": [dict(types(s, a, b, uid=u["user_id"]), name=u["name"]) for u in
                 s.q("SELECT DISTINCT i.user_id, u.name FROM invoices i JOIN users u ON u.id=i.user_id WHERE i.status='ok' AND substr(i.created_at,1,10) BETWEEN ? AND ? ORDER BY u.name", (a, b))]}
-    if m == "gap":
-        return gap(s, a, b)
     if m == "closes":
         return closes(s, a, b)
     if m == "shorts":

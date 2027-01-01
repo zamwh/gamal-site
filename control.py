@@ -53,7 +53,42 @@ def _on(x):
 def kb(app):
     rows = [[(t, "c:g:" + k)] for k, t, _ in GROUPS if len(_) > 1 or k in ("sys", "ag", "pr", "im")]
     rows += [[(t, o[0][1])] for k, t, o in GROUPS if len(o) == 1]     # single-button groups open directly
+    n = len(new_devices(app)[0]) + len(new_devices(app)[1])
+    rows.insert(0, [("📱 الأجهزة الجديدة" + (" (%d تنتظر)" % n if n else ""), "c:nd")])
     return {"inline_keyboard": [[{"text": t, "callback_data": cb} for t, cb in row] for row in rows]}
+
+
+def new_devices(app):
+    """What waits for a yes: sellers' devices, and laptops that ask to be linked."""
+    import desk
+    import pos_sync
+    with app.lock:
+        s = app.store
+        w = desk.live(s)["wait"] if desk.on(s) else []
+        p = [(k, v) for k, v in pos_sync._pairs(s).items() if v.get("status") == "pending"] if s.mode != "live" else []
+    return w, p
+
+
+def devices_view(app, note=""):
+    """📱 The new devices: accepted or refused from Telegram, without going to the laptop."""
+    import pos_sync
+    w, p = new_devices(app)
+    t, rows = "📱 الأجهزة الجديدة\n", []
+    for x in w:
+        t += "\n🧾 %s · %s\nالرقم على شاشته: %s\n" % (x["who"] or "", x["name"], x["code"])
+        rows.append([{"text": "✅ اقبل %s · %s" % (x["who"] or "", x["code"]), "callback_data": "c:dk1:" + x["id"]}, {"text": "❌ ارفض", "callback_data": "c:dk0:" + x["id"]}])
+    for k, v in p:
+        t += "\n💻 برنامج جديد يطلب الربط: %s\n" % (v.get("name") or "بدون اسم")
+        with app.lock:
+            rows += pos_sync.pair_card(app.store, k, v)[1]
+    if w:
+        t += "\nاقبل بس إذا الرقم اللي عند البائع نفس هذا الرقم."
+    elif not p:
+        t += "\nما فيه جهاز ينتظر. أول ما يدخل بائع من جهاز جديد يوصلك طلبه هنا."
+        if not app.store.setting("desks_on"):
+            t += "\nكاشير البائعين موقوف الحين، شغّله من «أجهزة البائعين»."
+    rows.append([{"text": "🔄 حدّث", "callback_data": "c:nd"}, {"text": "🧾 أجهزة البائعين", "callback_data": "c:dk"}])
+    return (note + "\n\n" if note else "") + t, _back(rows)
 
 
 def group_view(key):
