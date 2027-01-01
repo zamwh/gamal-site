@@ -135,7 +135,7 @@ async def m():
         await pg.click('#nav a[data-v=pieces]'); await pg.wait_for_timeout(700)
         await pg.evaluate("openAddPiece()"); await pg.wait_for_timeout(300)
         check("30 the new-piece window has «العدد», starting at 1", await pg.is_visible('#ap_n') and await pg.input_value('#ap_n') == '1')
-        await pg.fill('#ap_ti', 'خاتم الهلال'); await pg.fill('#ap_w', '3.2'); await pg.fill('#ap_mv', '2500'); await pg.fill('#ap_n', '6'); await pg.click("#ap_or button:has-text('محلي')")
+        await pg.fill('#ap_ti', 'خاتم الهلال'); await pg.fill('#ap_w', '3.2'); await pg.fill('#ap_mv', '2500'); await pg.fill('#ap_n', '6'); await pg.click("#ap_or button:has-text('خليجي')")
         await pg.dispatch_event('#ap_n', 'input'); await pg.wait_for_timeout(100)
         check("31 the button says how many labels", '6 ملصقات' in await pg.inner_text('#apSave'), await pg.inner_text('#apSave'))
         if os.environ.get("SHOTS"): await pg.screenshot(path=os.path.join(os.environ["SHOTS"], "twins_add.png"))

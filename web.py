@@ -535,6 +535,9 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                         except desk.NoPicture as e:
                             return self._send(500, {"error": "no picture", "why": str(e)}, cache="no-store")
                         return self._send(200, b, "application/octet-stream", "no-store", {"X-Pages": str(pages), "X-Size": str(size)})
+                    if path in ("/pos/book.js", "/cashier/book.js"):      # the screens of the money and weight book, the same for both
+                        with open(os.path.join(BASE, "ui", "book.js"), "rb") as f:
+                            return self._send(200, f.read(), "text/javascript; charset=utf-8", "no-cache", {"X-Robots-Tag": "noindex, nofollow"})
                     if path in ("/pos", "/pos/", "/pos/index.html"):
                         # the shop program's own screen: only for the computer it runs on
                         if self.client_address[0] not in ("127.0.0.1", "::1"):

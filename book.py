@@ -418,6 +418,8 @@ def enough(s, ls):
             have = bal(s, a, u)
             if have + x < -.004:
                 h = money(max(0, have), u) if u in CUR else gr(max(0, have))
+                if site(s) and a.startswith("d:"):                       # a seller counts his drawer before he is told what is in it
+                    raise GoldError("الدرج ما يكفي. اطلب سلفة من الخزنة")
                 raise GoldError("%s فيه %s بس%s" % (where(s, a), h, ". اطلب سلفة من الخزنة" if a.startswith("d:") else ""))
 
 
@@ -920,7 +922,7 @@ def papers(s):
 
 # ================================================================ suppliers
 def sup_bal(s, i):
-    return {"v": -bal(s, "sup:%s:v" % i), "m": -bal(s, "sup:%s:m" % i), "g": -bal(s, "sup:%s:g" % i, "g21")}
+    return {"v": -bal(s, "sup:%s:v" % i) + 0.0, "m": -bal(s, "sup:%s:m" % i) + 0.0, "g": -bal(s, "sup:%s:g" % i, "g21") + 0.0}
 
 
 def _sup(s, d):
@@ -1000,7 +1002,7 @@ CATS = ("أجور عمال", "إيجار", "كهرباء وماء", "مشتري�
 
 
 def do_exp(s, me, d, oid):
-    cat = d.get("cat") if d.get("cat") in CATS else "أخرى"
+    cat = need(d.get("cat"), "نوع المصروف", 40)
     rows, ls, val = pays_of(s, me, d.get("pays"), out=True)
     if not rows:
         raise GoldError("اكتب المبلغ")
@@ -1027,6 +1029,27 @@ def do_move(s, me, d, oid):
     enough(s, ls)
     post(s, oid, "move", me, {"a": a, "b": b, "an": where(s, a), "bn": where(s, b), "cur": cur, "amt": amt, "note": txt(d.get("note"), 120)}, ls)
     return {"id": oid}
+
+
+def paper_of(s, number):
+    """What a paper of this book says, for invoice_render: its name, the amount, each way it was paid, and what is left."""
+    r = s.one("SELECT id, kind, ref, d FROM bk WHERE kind IN ('debt_pay','cust_in','cust_out','sup_pay','exp','pledge','ext_set') AND json_extract(d,'$.vno')=?", (number,))
+    if not r:
+        return None
+    k, d = r["kind"], json.loads(r["d"])
+    if k == "pledge":
+        return {"title": "سند رهن", "head": "", "who": "min", "label": "الذهب المرهون عندنا", "big": "%s · %s" % (d["what"], gr(d["g"])), "small": "يرجع لصاحبه بعد سداد الفاتورة كاملة",
+                "boxes": [("الفاتورة", r["ref"]), ("الدين عليها", money(d["debt"]))] + ([("موعد السداد", d["due"])] if d.get("due") else []), "line": ""}
+    out = k in ("cust_out", "sup_pay", "exp") or k == "ext_set" and d.get("out")
+    ps = d["pays"]
+    big = money(ps[0]["amt"], ps[0]["cur"]) if len({p["cur"] for p in ps}) == 1 and len(ps) == 1 else money(d["total"]) if k != "cust_in" else " + ".join(money(p["amt"], p["cur"]) for p in ps)
+    way = {"cash": "نقداً", "kur": "الكريمي", "srf": "الصراف", "bal": "من رصيده"}
+    bx = [(way[p["m"]], money(p["amt"], p["cur"])) for p in ps]
+    if k == "debt_pay":
+        bx = bx[:3] + [("الباقي على الفاتورة", money(d["left"]) if d["left"] > .4 else "تسددت كاملة")]
+    return {"title": {"cust_in": "سند إيداع"}.get(k, "سند صرف" if out else "سند قبض"), "head": "" if out or k == "cust_in" else "t_receipt", "who": "=صرفنا لـ:" if out else "min",
+            "label": "المبلغ المصروف" if out else "المبلغ المقبوض", "big": big, "small": core.amount_in_words(round(d["total"])) if len({p["cur"] for p in ps}) == 1 and ps[0]["cur"] == "YER" else
+            ("يعادل " + money(d["total"]) if k != "cust_in" else ""), "boxes": bx, "line": d.get("vnote") or ""}
 
 
 # ================================================================ customers
@@ -1618,7 +1641,7 @@ def safe_view(s):
 def srcs(s, me):
     """From where money may be paid: his own drawer first; the other drawers and the safe for the management."""
     a = shop_drawer(s, me)
-    out = [[a, "درجي" if site(s) else "درج المحل", curs(s, a)]] if a else []
+    out = [[a, "درجي" if site(s) else "درج المحل", curs(s, a) if boss(me) or not site(s) else {}]] if a else []      # a seller counts before he knows
     if boss(me):
         out.append(["safe", "الخزنة", curs(s, "safe")])
         for r in s.q("SELECT h.id, h.desk, u.name FROM shifts h JOIN users u ON u.id=h.user_id WHERE h.closed_at IS NULL ORDER BY h.opened_at"):

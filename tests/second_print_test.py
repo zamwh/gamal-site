@@ -120,7 +120,7 @@ A_.Api.print_invoice, A_.Api.print_label = inv_, lab_
 S.set_setting("desk_adders", {"day": desk._today(), "on": {uid["sami"]: "x"}, "ask": []})
 api.ui_pref_set("gm_inv", json.dumps({"margin": 5, "dx": 2})); api.ui_pref_set("gm_label", json.dumps({"dx": 1.5, "ls": "hero", "pr": "ZDesigner on the main one"}))
 act("sami", "open", cash=0); desk.pull(app); fresh()
-PC = dict(type="خاتم", title="خاتم خليجي", karat=21, weight=5, count=3, mode="gram", mv=6000, origin="خليجي مستورد")
+PC = dict(type="خاتم", title="خاتم خليجي", karat=21, weight=5, count=3, mode="gram", mv=6000, origin="خليجي")
 sale = lambda c, n="sami": act(n, "sale", items=[{"code": c}], pay="cash", name="علي أحمد")["number"]
 st1 = lambda no: desk_print.state(S, no)
 with Off_():

@@ -37,7 +37,7 @@ api.print_opts({"pr": "EPSON L3250", "margin": 4, "color": "1", "bad": {"x": 1}}
 check("1 this laptop's own printer choice is kept for papers nobody presses for", desk_print.opts(s) == {"pr": "EPSON L3250", "margin": 4, "color": "1"})
 PR = desk_print.Printer(app, force=True); PR.start()
 # ---- the label's word
-check("2 the word reaches the label, a wrong one doesn't, and it can be put right", s.label(P_[0])["origin"] == "دبي أصلي" and api.set_origin(P_[0], "وطني محلي")["data"]["origin"] == "وطني محلي" and not api.set_origin(P_[0], "سويسري")["ok"])
+check("2 the word reaches the label, a wrong one doesn't, and it can be put right", s.label(P_[0])["origin"] == "دبي أصلي" and api.set_origin(P_[0], "بدون تدخل")["data"]["origin"] == "" and not api.set_origin(P_[0], "سويسري")["ok"])
 import label_print as LP
 def reads(im):
     g = np.array(im.convert("L")); g = cv2.copyMakeBorder(cv2.resize(g, None, fx=3, fy=3, interpolation=0), 60, 60, 60, 60, cv2.BORDER_CONSTANT, value=255); return cv2.QRCodeDetector().detectAndDecode(g)[0]
@@ -136,7 +136,7 @@ async def main():
         import sheet; dd = reports.sheet_doc(s, "disc", core.today().isoformat(), core.today().isoformat(), True); reports.sheet_doc(s, "cuts", core.today().isoformat(), core.today().isoformat(), True); check("26 printed or in Excel too", dd["total"][5] == 36500 and len(dd["rows"]) == 3, dd)
         await L.evaluate("RP.kind='cuts';rpTabs();rpDet()"); await L.wait_for_timeout(500); await L.evaluate("go('pieces')"); await L.wait_for_timeout(500); await L.click("#cutsB"); await L.wait_for_timeout(600); await shot(L, "10_cuts"); t = await L.inner_text("#modal"); check("27 the cuttings' window", "45.00" in t and "تطويل" in t and "تقصير" in t and "وزن فعلي" in t, t); await L.fill("#cutG", "5"); await L.click("#modal .btn.gold"); await L.wait_for_timeout(600); check("28 added by hand", cuts.balance(s) == 50)
         await L.evaluate("openAddPiece()"); await L.wait_for_timeout(400); await shot(L, "11_add"); await L.fill("#ap_w", "5"); await L.click("#apSave"); await L.wait_for_timeout(400); check("29 a piece isn't saved before its origin is chosen", "اختر المصدر" in await L.inner_text("body") and await L.locator("#ap_or").count() == 1)
-        await L.click("#ap_or button:has-text('خليجي')"); await L.click("#apSave"); await L.wait_for_timeout(1200); check("30 saved with it", s.one("SELECT origin FROM pieces ORDER BY rowid DESC LIMIT 1")["origin"] == "خليجي مستورد"); await L.wait_for_timeout(500); await shot(L, "12_label")
+        await L.click("#ap_or button:has-text('خليجي')"); await L.click("#apSave"); await L.wait_for_timeout(1200); check("30 saved with it", s.one("SELECT origin FROM pieces ORDER BY rowid DESC LIMIT 1")["origin"] == "خليجي"); await L.wait_for_timeout(500); await shot(L, "12_label")
         # voided: the gold goes back
         r = await asyncio.to_thread(api.void_invoice, no, "تجربة"); check("31 voided: the cuttings and the pieces as they were, on both books", r["ok"] and cuts.balance(s) == 49 and cuts.balance(S) == 0 and s.piece(P_[0])["weight"] == S.piece(P_[0])["weight"] == 10, (r, cuts.balance(s), cuts.balance(S)))
         # the laptop away

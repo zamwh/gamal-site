@@ -144,7 +144,8 @@ def voucher(s, number):
         raise GoldError("السند غير موجود")
     u = s.one("SELECT name FROM users WHERE id=?", (v["user_id"],)) or {}
     dd = s.one("SELECT due FROM debts WHERE voucher=? AND kind='sale'", (v["number"],)) or {}
-    return dict(v, due=dd.get("due") or "", kind_label=KINDS.get(v["kind"], v["kind"]), user_name=u.get("name", ""), shop=s.setting("shop"),
+    import book
+    return dict(v, bk=book.paper_of(s, v["number"]) if book.on(s) else None, due=dd.get("due") or "", kind_label=KINDS.get(v["kind"]) or {"out": "سند صرف", "pledge": "سند رهن"}.get(v["kind"], v["kind"]), user_name=u.get("name", ""), shop=s.setting("shop"),
                 words=__import__("core").amount_in_words(v["amount"]), demo=s.mode == "demo")
 
 

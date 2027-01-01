@@ -713,6 +713,8 @@ class Store:
         try:
             weight = float(weight)
             making_value = float(making_value or 0)
+            if self.setting("book_on") and not past().get("late"):       # the reference price holds the making (1 Jan 2027)
+                making_value = 0.0
         except (TypeError, ValueError):
             raise GoldError("الوزن أو المصنعية رقم غير صحيح")
         if weight != weight or weight in (float("inf"), float("-inf")) or making_value != making_value or making_value < 0:

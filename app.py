@@ -609,6 +609,11 @@ class Api:
             if kind == "customer":                    # whoever takes the payment prints the customer's account
                 import ledger
                 return ledger.statement_doc(self._s, str(o.get("phone") or ""))
+            if str(kind)[:3] == "bk_":
+                import book_sheet
+                if kind != "bk_cust":
+                    self._s.require(uid, "owner", "manager", "accountant")
+                return book_sheet.doc(self._s, uid, kind, o)
             self._s.require(uid, "owner", "manager", "accountant")
             if kind == "supplier":
                 return ops.supplier_doc(self._s, str(o.get("id") or "") or None, str(o.get("a") or ""), str(o.get("b") or ""))
@@ -1927,7 +1932,7 @@ class Api:
 
     @staticmethod
     def _is_voucher(number):
-        return bool(re.fullmatch(r"(RC|DB)-\d{3,9}", str(number or "").strip().upper()))
+        return bool(re.fullmatch(r"(RC|DB|PY|RH)-\d{3,9}", str(number or "").strip().upper()))
 
     def _voucher_data(self, number):
         import ledger

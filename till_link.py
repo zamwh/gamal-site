@@ -637,6 +637,8 @@ class Hub:
         from web import CTYPES, media_dir
         if path == "/pos/index.html":
             f, ct = os.path.join(BASE, "ui", "index.html"), "text/html; charset=utf-8"
+        elif path == "/pos/book.js":
+            f, ct = os.path.join(BASE, "ui", "book.js"), "text/javascript; charset=utf-8"
         else:
             m = re.fullmatch(r"/assets/((?:fonts/)?[A-Za-z0-9_.-]+\.(png|woff2|jpg|webp))", path)
             f = os.path.join(BASE, "assets", m.group(1)) if m else None
@@ -1388,8 +1390,9 @@ def second_server(link, port=0):
             try:
                 if off and off.on:                   # alone: this laptop's own screens
                     if path.startswith("/pos"):
-                        with open(os.path.join(BASE, "ui", "index.html"), "rb") as f:
-                            h, blob = {"st": "ok", "ct": "text/html; charset=utf-8"}, f.read()
+                        js = path == "/pos/book.js"
+                        with open(os.path.join(BASE, "ui", "book.js" if js else "index.html"), "rb") as f:
+                            h, blob = {"st": "ok", "ct": "text/javascript; charset=utf-8" if js else "text/html; charset=utf-8"}, f.read()
                     else:
                         h, blob = {"st": "none"}, b""
                 else:
@@ -1397,12 +1400,16 @@ def second_server(link, port=0):
                     if off and pic and off.ready() and h.get("st") == "ok":
                         off.photo(pic.group(1), blob)
             except Down:
+                if path == "/pos/book.js":
+                    return self._out(502, b"")
                 if path.startswith("/pos"):          # not there now: the waiting page, which comes back by itself
                     with open(page, "rb") as f:
                         return self._out(200, f.read(), "text/html; charset=utf-8")
                 return self._out(502, b"")
             if h.get("st") != "ok":
                 return self._out(404, b"")
+            if path == "/pos/book.js":
+                return self._out(200, blob, h["ct"])
             if path.startswith("/pos"):
                 blob = blob.replace(b"<head>", b"<head><script>window.TILL2=" + json.dumps({"local": SecondApi._LOCAL}).encode() + b"</script>", 1)
                 return self._out(200, blob, h["ct"])

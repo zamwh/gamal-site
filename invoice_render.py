@@ -186,7 +186,11 @@ class _Page:
         x1 = 1096.0
         if who:                                          # «مباع للأخ/ت:», «استلمنا من:»… in the place of the design's own «مباع للأخ:»
             self.d.rectangle([1108 * S, 262 * S, 1220 * S, 298 * S], fill=(255, 255, 255))
-            x1 = min(x1, 1217 - self.word(who, 1217, 289, .95) - 16)
+            if who[0] == "=":                            # a word nobody drew: in the invoice's own font
+                self.put(who[1:], 1100, 264, 1217, 298, 20, (140, 98, 19), "right")
+                x1 = min(x1, 1092)
+            else:
+                x1 = min(x1, 1217 - self.word(who, 1217, 289, .95) - 16)
         name, px, room = str(name or "").strip(), 21.0, x1 - 546
         while name and px > 11 and label_print._line(name, AR, LAT, int(px * S)).width / S > room:
             px *= .95
@@ -493,8 +497,47 @@ class _MoneyPage(_BuyPage):
         self.put(label, x - k - 160, y - 4, x - k - 7, y + k + 4, 17, INK, "right")
 
 
+def _book_paper(v, dpi, copies):
+    """A paper of the money and weight book (book.py): money taken or paid, each way and currency apart, or gold left as a pledge."""
+    b, when, gold, out = v["bk"], str(v.get("ts") or ""), (150, 110, 30), []
+    h = int(when[11:13] or 0)
+    for which in copies:
+        pg = _MoneyPage(which, b.get("head") or "t_receipt")
+        S = pg.S
+        if not b.get("head"):                              # no lettering was drawn for this name: the same place, in the invoice's own font
+            pg.d.rectangle([500 * S, 199.5 * S, 742 * S, 239.5 * S], fill=(255, 255, 255))
+            pg.put(b["title"], 490, 197, 752, 241, 31, (26, 26, 26), "center")
+        pg.text(when[:10], 468, 542.5, 89.2, 102.2, 9.5, "right")
+        pg.text("%d:%s %s" % ((h % 12) or 12, when[14:16], "م" if h >= 12 else "ص"), 468, 542.5, 104.2, 117.2, 9.5, "right")
+        pg.party(v.get("name"), v.get("phone"), "", b.get("who"))
+        nx = pg.text(str(v["number"]), 40, 146, 96, 110, 10.5, "right")
+        pg.barcode(str(v["number"]), (nx[0] + nx[1]) / 2 if nx else 120, 110.2, 123.2, centre=True)
+        pg.shop_seal(when[:10])
+        pg.frame(24, 318, 1216, 462, w=3)
+        pg.put(b["label"], 300, 332, 1192, 362, 19, gold, "right")
+        pg.put(b["big"], 60, 362, 1192, 424, 42, (20, 20, 20), "right")
+        pg.put(b.get("small") or "", 60, 424, 1192, 454, 16.5, (90, 72, 40), "right")
+        L = b["boxes"][:4]
+        w = 1192 / float(len(L) or 1)
+        for i, (a, t) in enumerate(L):
+            x1 = 1216 - w * i
+            pg.frame(x1 - w + (8 if i < len(L) - 1 else 0), 480, x1, 578, w=1.8)
+            pg.put(a, x1 - w + 20, 489, x1 - 12, 517, 17.5, gold)
+            pg.put(t, x1 - w + 20, 519, x1 - 12, 568, 27, (20, 20, 20))
+        pg.put("  ·  ".join(x for x in (b.get("line"), ("الموظف: " + str(v["user_name"])) if v.get("user_name") else "") if x), 40, 594, 1200, 626, 17, (70, 58, 36), "right")
+        if v.get("demo"):
+            pg.stamp("نسخة تجريبية", (150, 110, 30))
+        img = pg.img
+        if abs(dpi - 300) > .5:
+            img = img.resize((int(round(PAGE_MM[0] / 25.4 * dpi)), int(round(PAGE_MM[1] / 25.4 * dpi))), Image.LANCZOS)
+        out.append(img)
+    return out
+
+
 def render_voucher(v, dpi=300, copies=("customer", "shop")):
     """[pictures] of a receipt (the customer paid some of his debt) or of a debt voucher, on the invoice's paper."""
+    if v.get("bk"):
+        return _book_paper(v, dpi, copies)
     rec = v.get("kind") == "receipt"
     when = str(v.get("ts") or "")
     date, time_ = when[:10], when[11:16]

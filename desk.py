@@ -436,10 +436,15 @@ def look(s, u, m, d):
         q = _txt(d.get("q"), 40)
         return [r for r in rows if not q or q in (r["name"] or "") or q in r["phone"]][:60]
     if m == "invoices":
+        import book
         sh = _mine(s, u["id"])
         a = (sh or {}).get("id") or (s.one("SELECT id FROM shifts WHERE desk=? ORDER BY opened_at DESC LIMIT 1", (u["id"],)) or {}).get("id") or ""
         rows = s.q("SELECT number, kind, total, status, created_at at, customer_name name FROM invoices WHERE desk=?", (a,))
         rows += s.q("SELECT number, 'receipt' kind, amount total, 'ok' status, ts at, name FROM vouchers WHERE number IN (SELECT voucher FROM debts WHERE desk=? AND kind='payment')", (a,))
+        if book.on(s):
+            at = (s.one("SELECT opened_at FROM shifts WHERE id=?", (a,)) or {}).get("opened_at") or "9"
+            rows += s.q("SELECT number, kind, amount total, 'ok' status, ts at, name FROM vouchers WHERE user_id=? AND ts>=? AND invoice IS NULL OR user_id=? AND ts>=? AND kind IN ('pledge','out','receipt')", (_uid(u["id"]), at) * 2)
+            rows = list({r["number"]: r for r in rows}.values())
         return sorted(rows, key=lambda r: r["at"], reverse=True)[:200]
     if m == "share":
         import invoice_link
@@ -529,7 +534,8 @@ def _picture_in(s, d):
     import invoice_link
     no = str(d.get("no") or "").strip().upper()[:30]
     if not (s.one("SELECT 1 FROM invoices WHERE number=? AND desk IS NOT NULL", (no,)) or s.one("SELECT 1 FROM debts WHERE voucher=? AND desk IS NOT NULL", (no,)) or
-            s.one("SELECT 1 FROM vouchers v JOIN invoices i ON i.number=v.invoice WHERE v.number=? AND i.desk IS NOT NULL", (no,))):
+            s.one("SELECT 1 FROM vouchers v JOIN invoices i ON i.number=v.invoice WHERE v.number=? AND i.desk IS NOT NULL", (no,)) or
+            re.match(r"(RC|PY|RH)-8", no) and s.one("SELECT 1 FROM vouchers WHERE number=?", (no,))):
         raise GoldError("الفاتورة غير موجودة")
     for k in ("png", "pdf"):
         if d.get(k):
@@ -691,9 +697,7 @@ def act(app, uid, m, d, u):
             return json.loads(r["res"])
         if not on(s):
             raise Out(OFF)
-        if m[:3] == "bk_":
-            return _book(app, s, s.one("SELECT id, name, role FROM desk_users WHERE id=?", (uid,)), m[3:], d, u)
-        fn = {"open": _open, "sale": _sale, "buy": _buy, "pay": _pay, "give": _give, "take": _take, "hand": _hand, "piece": _piece, "adder": _adder}.get(m)
+        fn = {"open": _open, "sale": _sale, "buy": _buy, "pay": _pay, "give": _give, "take": _take, "hand": _hand, "piece": _piece, "adder": _adder}.get(m) or (m[:3] == "bk_" and (lambda a, s_, me, d_, u_: _book(a, s_, me, m[3:], d_, u_)))
         if not fn:
             raise GoldError("أمر غير معروف")
         try:
@@ -1103,7 +1107,7 @@ def _close(s, uid, u, sh, counted, note, name, boss):
     q = {"shift": sh["id"], "counted": counted, "expected": bk["expected"]["YER"] if bk else n["expected_now"], "note": note, "boss": None if bk else boss, "bk": bk}
     _start(s, u, uid, "hand", ts, q)
     _hand_in(s, ts, q)
-    res = _end(s, u, q, {"ok": True, "bk": bk})
+    res = _end(s, u, q, {"ok": True, "bk": bk} if bk else {"ok": True})
     if bk:
         df = {c: round(bk["counted"][c] - bk["expected"][c], 2) for c in book.CUR}
         _tell(s, "🧾 درج %s: %s" % (name, "قفله " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم)\n%s\nينتظر العد والاعتماد في «الأدراج»" % (

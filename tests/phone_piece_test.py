@@ -184,7 +184,7 @@ async def ui():
         if SH: await pg.screenshot(path=SH + "/piece_empty.png")
         await pg.click("#ps"); check("39 it asks for what is missing", "النوع" in await pg.inner_text("#toast"))
         await pg.click('#pk [data-k="سبيكة"]'); check("40 a bar asks 24 or 21", await pg.is_visible("#pkr"))
-        await pg.click('#pk [data-k="حلق"]'); await pg.fill("#pt", "حلق هلال"); await pg.click('#po [data-v="خليجي مستورد"]'); await pg.fill("#pw", "٣٫٤٥"); await pg.fill("#pv", "4000"); await pg.fill("#pc", "2"); f_ = tempfile.mktemp(suffix=".jpg"); open(f_, "wb").write(base64.b64decode(jpg("#c9a24a", 3000).split(",")[1])); await pg.set_input_files('#pp0 [data-r=orig]', f_); await pg.wait_for_selector("#pp0 .has img")
+        await pg.click('#pk [data-k="حلق"]'); await pg.fill("#pt", "حلق هلال"); await pg.click('#po [data-v="خليجي"]'); await pg.fill("#pw", "٣٫٤٥"); await pg.fill("#pv", "4000"); await pg.fill("#pc", "2"); f_ = tempfile.mktemp(suffix=".jpg"); open(f_, "wb").write(base64.b64decode(jpg("#c9a24a", 3000).split(",")[1])); await pg.set_input_files('#pp0 [data-r=orig]', f_); await pg.wait_for_selector("#pp0 .has img")
         S.set_prices(S.one("SELECT id FROM users WHERE username='owner'")["id"], 60000, 58000); await pg.evaluate("refresh(true)"); await pg.wait_for_timeout(500)
         check("41 the price changed meanwhile: what he typed stays", await pg.input_value("#pw") == "٣٫٤٥" and await pg.input_value("#pt") == "حلق هلال")
         if SH: await pg.evaluate("document.querySelector('#toast').hidden=true"); await pg.screenshot(path=SH + "/piece_full.png")
