@@ -12,7 +12,66 @@ def _t(rows, i):
     return round(sum(float(r[i] or 0) for r in rows), 2)
 
 
+def _q(v, u):
+    return "%s %s" % ("{:,.2f}".format(v) if u[0] == "g" or v % 1 else "{:,.0f}".format(v), _u(u))
+
+
+def _bal(q):
+    """What stands between us and somebody, in words: on him, or his."""
+    q = {u: v for u, v in q.items() if abs(v) > (.004 if u[0] == "g" else .4)}
+    return " · ".join(("عليه " if v > 0 else "له ") + _q(abs(v), u) for u, v in q.items()) or "لا يوجد رصيد"
+
+
+_COL = dict(num={1: 2, 2: 0, 3: 2, 4: 2}, w=[46, 20, 24, 18, 16])
+_V = lambda x, m=1: [m * x[c] if x.get(c) else None for c in ("g",) + CUR]
+
+
+def summary_doc(d, x):
+    z = x["sum"]
+    rows = [["الموجود في المحل"] + _V(z["have"]), ["+ لنا لدى الغير"] + _V(z["ours"]), ["− علينا"] + _V(z["owe"], -1), ["− أمانات لا تخص المحل"] + _V(z["kept"], -1)]
+    return dict(d, title="خلاصة الخزنة", info=[("التاريخ", core.now()[:16])], head=["البيان", "ذهب (جم 21)", "ر.ي", "سعودي", "دولار"], rows=rows, total=["= ممتلكات المحل"] + [z["net"][c] for c in ("g",) + CUR],
+                sum=[("القيمة بسعر اليوم", "{:,.0f} ر.ي".format(x["val"]))], **_COL)
+
+
+def sides_doc(d, x):
+    rows = []
+    for k, t, m in (("ours", "لنا", 1), ("owe", "علينا", -1), ("kept", "أمانة", 1)):
+        for g in x[k]:
+            rows += [["%s · %s: %s%s" % (t, g["say"], r["name"], " (%s)" % r["sub"] if r.get("sub") else "")] + _V(r, m) for r in g["rows"]]
+    return dict(d, title="لنا وعلينا", info=[("التاريخ", core.now()[:16])], head=["البيان", "ذهب (جم 21)", "ر.ي", "سعودي", "دولار"], rows=rows, total=None, **_COL)
+
+
+def closing_pdf(s):
+    """After the day is closed: the summary of the safe and the two sides in one file, for the owner's Telegram."""
+    import holdings
+    import io
+    import sheet
+    day = core.now()[:10]
+    d = {"sub": "تاريخ الطباعة " + day, "info": [], "total": None, "name": "إقفال اليوم " + day}
+    x = holdings.summary(s)
+    ps = sheet.pages(summary_doc(d, x)) + sheet.pages(sides_doc(d, holdings.sides(s)))
+    b = io.BytesIO()
+    ps[0].save(b, "PDF", resolution=float(sheet.DPI), save_all=True, append_images=ps[1:])
+    return b.getvalue()
+
+
 def doc(s, uid, kind, o):
+    """The paper, always with a file's name (2 Jan 2027: a report without one couldn't be saved as PDF or Excel)."""
+    r = _doc(s, uid, kind, o)
+    if not r.get("name"):
+        day = core.now()[:10]
+        a, b = str(o.get("a") or day)[:10], str(o.get("b") or o.get("a") or day)[:10]
+        r["name"] = "%s %s" % (r["title"], a if a == b else a + " - " + b)
+    return r
+
+
+def file(s, uid, kind, o, ext):
+    import sheet
+    d = doc(s, uid, kind, o)
+    return d["name"] + "." + ext, sheet.xlsx(d) if ext == "xlsx" else sheet.pdf(d)
+
+
+def _doc(s, uid, kind, o):
     import book
     day = core.now()[:10]
     a, b = str(o.get("a") or day)[:10], str(o.get("b") or o.get("a") or day)[:10]
@@ -91,13 +150,15 @@ def doc(s, uid, kind, o):
         z = lambda q: " ".join("%+.2f %s" % (v, _u(u)) if u[0] == "g" else "%s %s" % ("{:+,.0f}".format(v), _u(u)) for u, v in q.items())
         rows = [[r["ts"][:16], r["say"] + (" (انرجعت)" if r["undone"] else ""), r["name"], r["what"], z(r["our"]), z(r["mon"]), r["who"]] for r in x["rows"]]
         return dict(d, title="كشف الحركات", head=["الوقت", "الحركة", "الاسم", "التفاصيل", "لنا / علينا", "الفلوس", "الموظف"], w=[15, 15, 18, 36, 19, 19, 14], num={}, rows=rows)
-    if k == "worth":
-        x = book.look(s, uid, "worth", {})
-        rows = []
-        for side, t in (("money", "فلوس"), ("gold", "ذهب"), ("owed", "لنا عند الناس"), ("owe", "علينا"), ("kept", "أمانات، مو من ممتلكات المحل")):
-            m = -1 if side == "owe" else 1
-            rows += [[t, r["say"], r.get("g") and m * r["g"] or None] + [r.get(c) and m * r[c] or None for c in CUR] for r in x[side]]
-        n = x["net"]
-        return dict(d, title="ممتلكات المحل", info=[("التاريخ", core.now()[:16])], head=["القسم", "البيان", "ذهب (جم 21)", "ر.ي", "سعودي", "دولار"], w=[26, 30, 16, 20, 15, 14], num={2: 2, 3: 0, 4: 2, 5: 2}, rows=rows,
-                    total=["صافي المحل", "", n["g"], n["YER"], n["SAR"], n["USD"]], sum=[("القيمة بسعر اليوم", "{:,.0f} ر.ي".format(x["val"]))])
+    if k in ("worth", "summary"):
+        return summary_doc(d, book.look(s, uid, "summary", {}))
+    if k == "sides":
+        return sides_doc(d, book.look(s, uid, "sides", {}))
+    if k == "acct":
+        x = book.look(s, uid, "acct", {"t": o.get("t"), "id": o.get("id")})
+        R = [r for r in x["rows"] if not o.get("a") or a <= r["ts"][:10] <= b]
+        side = lambda q, n: " + ".join(_q(abs(v), u) for u, v in q.items() if v * n > 0)
+        rows = [[r["ts"][:10], r["say"] + (" (مصحَّحة)" if r["undone"] else ""), r["no"], r["what"], side(r["ch"], 1), side(r["ch"], -1), _bal(r["run"])] for r in R]
+        return dict(d, title="كشف حساب", name="كشف حساب %s %s" % (x["name"], day), info=[("الاسم", x["name"]), ("الجوال", x["phone"] or "—")] + (d["info"] if o.get("a") else []),
+                    head=["التاريخ", "البيان", "السند", "التفاصيل", "عليه", "له", "الرصيد"], w=[13, 17, 13, 36, 18, 18, 24], num={}, rows=rows, sum=[("الرصيد", _bal(x["bal"]))])
     raise core.GoldError("نوع التقرير غير معروف")

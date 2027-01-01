@@ -920,14 +920,14 @@ def ext_list(s):
     return sorted(out.values(), key=lambda x: -(x["we"]["n"] + x["he"]["n"]))
 
 
-def ext_items(s, sid="", only_open=False, way=""):
+def ext_items(s, sid="", only_open=False, way="", n=400):
     out = []
-    for r in s.q("SELECT id FROM bk WHERE kind IN ('ext_in','ext_out')" + (" AND party=?" if sid else "") + " ORDER BY ts DESC, rowid DESC LIMIT 400", (sid,) if sid else ()):
+    for r in s.q("SELECT id FROM bk WHERE kind IN ('ext_in','ext_out')" + (" AND party=?" if sid else "") + " ORDER BY ts DESC, rowid DESC LIMIT %d" % n, (sid,) if sid else ()):
         o = op(s, r["id"])
         st = ext_state(s, o)
         if only_open and not st["open"] or way and o["kind"] != "ext_" + way:
             continue
-        out.append(dict(o["d"], id=o["id"], ts=o["ts"], who=o["who"], dir=o["kind"][4:], left=st))
+        out.append(dict(o["d"], party=o["party"], id=o["id"], ts=o["ts"], who=o["who"], dir=o["kind"][4:], left=st))
     return out
 
 
@@ -1939,10 +1939,18 @@ def look(s, uid, m, d):
         return [x for k in ("short", "long") for x in moves(s, a, b, kind=k)]
     if not boss(me):
         raise GoldError("للمالك أو المحاسب")
-    if m in ("safe", "worth", "opening") or m == "moves" and str(d.get("acct") or ""):
+    if m in ("safe", "worth", "opening", "summary", "sides") or m == "moves" and str(d.get("acct") or ""):
         holdings.guard(s, uid, me)
     if m == "worth":
         return holdings.worth(s)
+    if m == "summary":
+        return holdings.summary(s)
+    if m == "sides":
+        return dict(holdings.sides(s), sum=holdings.summary(s)["sum"])
+    if m == "accts":
+        return holdings.accounts(s, str(d.get("t") or "cust"))
+    if m == "acct":
+        return holdings.account(s, str(d.get("t") or ""), d.get("id"))
     if m == "opening":
         return holdings.opening(s)
     if m == "ledger":

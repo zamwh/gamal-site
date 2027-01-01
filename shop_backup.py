@@ -119,7 +119,8 @@ class Sender(threading.Thread):
                 c = sync_client._cfg(s)
                 if not state(s).get("since"):
                     _save(s, since=time.time())
-                if not due(s):
+                paper = _paper(s)
+                if not due(s) and not paper:
                     return "not_due"
                 if not (c.get("url") and c.get("key")):
                     if state(s).get("err") != UNLINKED:
@@ -127,6 +128,14 @@ class Sender(threading.Thread):
                     return "not_linked"
                 asked = state(s).get("wait")
             try:
+                if paper:                                  # the day's closing first: small, and he waits for it
+                    with open(paper, "rb") as f:
+                        raw = f.read()
+                    self._ship(c, {"raw": raw, "id": hashlib.sha256(raw).hexdigest()}, kind="closing", day=os.path.basename(paper)[8:18])
+                    os.remove(paper)
+                    if not due(s):
+                        self._fails, self._next = 0, 0
+                        return "sent"
                 self._send(s, c, asked)
             except Exception as e:
                 self._fails += 1
@@ -151,14 +160,32 @@ class Sender(threading.Thread):
             if len(raw) > MAX:
                 raise GoldError("نسخة الجهاز كبرت عن حد تليجرام، كلم المطور")
             r = self._ready = {"for": (id(s), asked), "ts": time.time(), "raw": raw, "id": hashlib.sha256(raw).hexdigest()}
+        self._ship(c, r)
+
+    def _ship(self, c, r, **more):
         raw, off = r["raw"], 0
-        base = {"key": c["key"], "id": r["id"], "total": len(raw), "name": socket.gethostname()[:40]}
+        base = {"key": c["key"], "id": r["id"], "total": len(raw), "name": socket.gethostname()[:40], **more}
         for _ in range(2 * (len(raw) // CHUNK + 2)):
             a = self.post(c["url"].rstrip("/") + "/api/pos/backup", dict(base, off=off, data=base64.b64encode(raw[off:off + CHUNK]).decode()))
             if a.get("sent"):
                 return
             off = max(0, min(int(a.get("have") or 0), len(raw)))
         raise GoldError("ما اكتمل إرسال النسخة")
+
+
+def _paper(s):
+    d = os.path.join(s.base_dir, "closing")
+    L = sorted(f for f in os.listdir(d) if re.fullmatch(r"closing-\d{4}-\d\d-\d\d\.pdf", f)) if os.path.isdir(d) else []
+    return os.path.join(d, L[0]) if L else ""
+
+
+def paper(s, raw, day):
+    """The closing of a day as a PDF: kept here until it has reached the owner's Telegram."""
+    d = os.path.join(s.base_dir, "closing")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "new.tmp"), "wb") as f:
+        f.write(raw)
+    os.replace(os.path.join(d, "new.tmp"), os.path.join(d, "closing-%s.pdf" % day))
 
 
 # ================================================================ on the server
@@ -211,10 +238,18 @@ def receive(app, d):
         if bot is None or not tg.get("token") or not chats:
             raise GoldError("تليجرام المالك مو مربوط بالموقع")
         import guard
-        out = os.path.join(folder, "gamal-shop-%s-%s.zip" % ("real" if mode == "live" else "trial", guard.local().strftime("%Y%m%d-%H%M")))
+        pdf = d.get("kind") == "closing"
+        if pdf:
+            with open(p, "rb") as f:
+                pdf = f.read(5) == b"%PDF-"
+            if not pdf:
+                os.remove(p)
+                raise GoldError("ملف الإقفال غير صحيح")
+        day = re.sub(r"[^0-9-]", "", str(d.get("day") or ""))[:10]
+        out = os.path.join(folder, "closing-%s.pdf" % (day or "day")) if pdf else os.path.join(folder, "gamal-shop-%s-%s.zip" % ("real" if mode == "live" else "trial", guard.local().strftime("%Y%m%d-%H%M")))
         os.replace(p, out)
         try:
-            bot.upload(tg["token"], "sendDocument", {"chat_id": str(chats[0]), "caption": "💾 نسخة جهاز المحل%s (%s)\nفيها كل السندات والديون والموردين والدرج. احفظها عندك، ولا ترسلها لأحد."
+            bot.upload(tg["token"], "sendDocument", {"chat_id": str(chats[0]), "caption": ("📄 إقفال يوم %s: خلاصة الخزنة ولنا وعلينا%s" % (day, "" if mode == "live" else " · تجربة")) if pdf else "💾 نسخة جهاز المحل%s (%s)\nفيها كل السندات والديون والموردين والدرج. احفظها عندك، ولا ترسلها لأحد."
                        % ("" if mode == "live" else " · تجربة", str(d.get("name") or "")[:40])}, {"document": out})
         except Exception as e:
             os.replace(out, p)                                         # kept: the next try only sends it

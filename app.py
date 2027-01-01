@@ -1012,7 +1012,21 @@ class Api:
         r = self._opsu("close_day")
         if r.get("ok") and desk.on(self._s) and hasattr(self._app._sync, "poke"):
             self._app._sync.poke()                    # the site hears that the day is closed: the sellers may open tomorrow's drawers
+        if r.get("ok"):
+            self._closing_paper()
         return r
+
+    def _closing_paper(self):
+        """The safe's summary and the two sides as one PDF, on its way to the owner's Telegram. Never stops the closing."""
+        bak = getattr(self._app, "_bak", None)
+        try:
+            import book
+            if bak and book.on(self._s):
+                import book_sheet, shop_backup
+                shop_backup.paper(self._s, book_sheet.closing_pdf(self._s), core.now()[:10])
+                bak.poke()
+        except Exception as e:
+            self._print_log("closing paper: %r" % (e,))
 
     def upload_logo(self, data_url):
         """Shop logo for invoices and the program's top bar (PNG with a clear background works best)."""

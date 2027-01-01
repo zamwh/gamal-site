@@ -378,6 +378,32 @@ def state(s, u):
     return out
 
 
+_SHEETS = {}      # {name: (made at, who, file name, bytes)}: kept a few minutes while the phone takes it
+
+
+def _sheet_piece(s, u, d):
+    import base64
+    import time
+    import book_sheet
+    for k in [k for k, v in _SHEETS.items() if time.time() - v[0] > 300]:
+        del _SHEETS[k]
+    i = str(d.get("i") or "")
+    if not i:
+        kind, ext = str(d.get("kind") or ""), "xlsx" if d.get("ext") == "xlsx" else "pdf"
+        if kind[:3] != "bk_" or not _boss_(s, u["id"]) and kind != "bk_cust":
+            raise GoldError("التقارير للمالك أو المحاسب")
+        nm, raw = book_sheet.file(s, _uid(u["id"]), kind, d.get("o") if isinstance(d.get("o"), dict) else {}, ext)
+        if len(_SHEETS) > 20:
+            _SHEETS.clear()
+        i = core.new_id()
+        _SHEETS[i] = (time.time(), u["id"], nm, raw)
+    x = _SHEETS.get(i)
+    if not x or x[1] != u["id"]:
+        raise GoldError("انتهت مهلة الملف. اطلبه مرة أخرى")
+    at = max(0, int(d.get("at") or 0))
+    return {"i": i, "name": x[2], "n": len(x[3]), "data": base64.b64encode(x[3][at:at + 24000]).decode()}
+
+
 def look(s, u, m, d):
     """What the page asks without changing anything."""
     import ledger
@@ -386,6 +412,8 @@ def look(s, u, m, d):
         return state(s, u)
     if m == "count":
         return count_put(s, u, d)
+    if m == "sheet":                                 # a report or a statement as a file, piece by piece (the shop's line cuts long answers)
+        return _sheet_piece(s, u, d)
     if m[:3] == "bk_":                               # the book's own questions
         import book
         return book.look(s, _uid(u["id"]), m[3:], d)

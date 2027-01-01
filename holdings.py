@@ -137,6 +137,121 @@ def worth(s):
             "first": dict(json.loads(o["d"]), ts=o["ts"], who=o["who"]) if o else None}
 
 
+def _names(s):
+    n = {r["phone"]: r["name"] for r in s.q("SELECT phone, name FROM customers")}
+    for r in s.q("SELECT party, json_extract(d,'$.name') n FROM bk WHERE party<>'' AND kind IN ('deb0','cust_in','sale','am_in')"):
+        n.setdefault(r["party"], r["n"] or "")
+    return n
+
+
+def sides(s):
+    """What is owed to us, what we owe, and what we keep for others: group by group, a line for each name. Their sums are worth()'s own."""
+    nm = _names(s)
+    G = lambda k, say, rows: {"k": k, "say": say, "rows": [{u: (round(v, 3) + 0.0 if u in ("g",) + B.CUR else v) for u, v in r.items()} for r in rows]}
+    place = lambda a: [dict({"t": "", "id": a, "name": B.ACC[a], "sub": ""}, **B.curs(s, a))] if any(B.curs(s, a).values()) else []
+    plus, back, mon, gold = {}, {}, {}, {}
+    for r in s.q("""SELECT b.party p, l.acct, SUM(l.amt) a FROM bl l JOIN bk b ON b.id=l.op WHERE l.acct LIKE 'deb:%' AND l.unit='YER' GROUP BY l.acct HAVING ABS(SUM(l.amt))>.4"""):
+        t = plus if r["a"] > 0 else back
+        t[r["p"]] = t.get(r["p"], 0) + abs(r["a"])
+    for r in s.q("SELECT acct, unit, SUM(amt) a FROM bl WHERE acct LIKE 'cust:%' GROUP BY acct, unit HAVING ABS(SUM(amt))>.004"):
+        if r["unit"] == "g21":
+            gold[r["acct"][5:]] = r["a"]
+        else:
+            mon.setdefault(r["acct"][5:], {})[r["unit"]] = r["a"]
+    for p, v in back.items():
+        mon.setdefault(p, {})["YER"] = mon.get(p, {}).get("YER", 0) + v
+    cust = lambda p: {"t": "cust", "id": p, "name": nm.get(p) or p, "sub": p}
+    late = {x["phone"] for x in B.debts_of(s) if x["late"]}
+    he, we, here = {}, {}, {}
+    shops = B.parties(s, "ext")
+    for x in B.ext_items(s, n=100000):
+        l = x["left"]
+        if l["g"] < .005 and l["m"] < .5:
+            continue
+        t = he if x["dir"] == "out" else here if x["what"] == "piece" and not l["sold"] else we
+        r = t.setdefault(x["party"], {"t": "ext", "id": x["party"], "name": x["shop"], "n": 0, "g": 0.0, "YER": 0.0})
+        r["n"] += 1; r["g"] += l["g"]; r["YER"] += l["m"] if t is not here else 0
+    shop = lambda t: [dict(r, name=(shops.get(i) or r)["name"], sub="عدد المعلقات: %d" % r["n"]) for i, r in t.items()]
+    E = [u for u in emps(s, "9999", "9999")["staff"] if abs(u["left"]) > .4]
+    sup = [(i, x, B.sup_bal(s, i)) for i, x in B.parties(s, "sup").items()]
+    A = ams(s)
+    ours = [G("srf", "الصراف", place("srf")), G("kur", "الكريمي", place("kur")), G("deb", "ديون العملاء", [dict(cust(p), YER=v, late=p in late) for p, v in sorted(plus.items(), key=lambda x: -x[1])]),
+            G("he", "المعلقات لدى المحلات", shop(he)), G("emp", "سلف الموظفين", [{"t": "emp", "id": u["id"], "name": u["name"], "sub": "", "YER": u["left"]} for u in E])]
+    owe = [G("sup", "الموردون", [{"t": "sup", "id": i, "name": x["name"], "sub": x["phone"], "g": b["g"], "YER": b["m"] + b["v"]} for i, x, b in sup if abs(b["g"]) > .004 or abs(b["m"] + b["v"]) > .4]),
+           G("cust", "أرصدة العملاء النقدية", [dict(cust(p), **v) for p, v in mon.items()]), G("we", "المعلقات المستحقة للمحلات", shop(we)),
+           G("amd", "بدل أمانات مباعة", [{"t": "am", "id": x["id"], "name": x["name"], "sub": "%s · فاتورة %s" % (x["title"], x["no"]), "g": x["due"]} for x in A if x["st"] == "sold"])]
+    kept = [G("am", "قطع العملاء", [{"t": "am", "id": x["id"], "name": x["name"], "sub": "%s · %s" % (x["title"], x["code"]), "g": x["g"]} for x in A if x["st"] == "here"]),
+            G("amn", "ذهب العملاء بالوزن", [dict(cust(p), g=v) for p, v in gold.items()]),
+            G("plg", "الرهونات", [dict(cust(x["phone"]), sub="%s · فاتورة %s" % (x["what"], x["no"]), g=x["g"]) for x in B.pledges(s) if x["st"] != "out"]), G("here", "قطع المحلات غير المباعة", shop(here))]
+    return {"ours": ours, "owe": owe, "kept": kept}
+
+
+def _sum(L):
+    return {u: round(sum(float(x.get(u) or 0) for x in L), 3 if u == "g" else 2) + 0.0 for u in ("g",) + B.CUR}
+
+
+def summary(s):
+    """One line for the whole safe: what is here + what is owed to us - what we owe - what we keep for others = what the shop owns."""
+    w = worth(s)
+    far = [x for x in w["money"] if x["k"] in ("kur", "srf")]
+    have = _sum([x for x in w["money"] if x["k"] not in ("kur", "srf")] + w["gold"] + w["kept"])
+    day, P = B.clock(s)[:10], []
+    for a, u, say in (("cash", "YER", "النقد (ر.ي)"), ("cash", "SAR", "النقد (سعودي)"), ("cash", "USD", "النقد (دولار)"), ("kur", "YER", "الكريمي (ر.ي)"), ("kur", "SAR", "الكريمي (سعودي)"), ("kur", "USD", "الكريمي (دولار)"),
+                      ("srf", "YER", "الصراف (ر.ي)"), ("srf", "SAR", "الصراف (سعودي)"), ("srf", "USD", "الصراف (دولار)"), ("scrap", "g21", "الكسر (جم)"), ("cuts", "g21", "القصات (جم)")):
+        ac = "(l.acct='safe' OR l.acct LIKE 'd:%')" if a == "cash" else "l.acct='%s'" % a
+        r = s.one("""SELECT COALESCE(SUM(l.a),0) now, COALESCE(SUM(CASE WHEN l.day<? THEN l.a END),0) was, COALESCE(SUM(CASE WHEN l.day>=? AND l.a>0 THEN l.a END),0) i, COALESCE(SUM(CASE WHEN l.day>=? AND l.a<0 THEN -l.a END),0) o
+                     FROM (SELECT substr(b.ts,1,10) day, SUM(l.amt) a FROM bl l JOIN bk b ON b.id=l.op WHERE %s AND l.unit=? GROUP BY b.id) l""" % ac, (day, day, day, u))
+        if u == "YER" or a == "scrap" or any(abs(r[x]) > .004 for x in ("now", "was", "i", "o")):
+            P.append({"say": say, "u": "g" if u == "g21" else u, **{k: round(r[k], 3) + 0.0 for k in ("was", "i", "o", "now")}})
+    late = [x for x in B.debts_of(s, left_only=True) if x["late"]]
+    hang = [x for x in pend(s)["items"] if x["late"]]
+    sold = [x for x in ams(s) if x["st"] == "sold"]
+    notes = [{"go": g, "n": len(L), "say": t} for g, L, t in (("ours", late, "ديون تجاوزت موعد السداد"), ("pend", hang, "معلقات تجاوزت موعدها"), ("ams", sold, "أمانات مباعة بانتظار البدل"), ("pend", B.papers(s), "حركات ورقية لم تُسجَّل")) if L]
+    return dict(w, sum={"have": have, "ours": _sum(far + w["owed"]), "owe": _sum(w["owe"]), "kept": _sum(w["kept"]), "net": w["net"]}, today=P, notes=notes, open=unopened_(s))
+
+
+def unopened_(s):
+    return not s.one("SELECT 1 FROM bk WHERE kind='open_ok' LIMIT 1")
+
+
+# ================================================================ the accounts' book: each one's statement by itself
+def accounts(s, t):
+    """Everybody of one kind who ever had a movement, with what stands between us: + he owes us, - we owe him."""
+    nm = _names(s) if t == "cust" else {i: x["name"] for i, x in B.parties(s, t).items()} if t in ("sup", "ext") else {u["id"]: u["name"] for u in staff(s)}
+    like = {"cust": ("deb:%", "cust:%", "amd:%"), "sup": ("sup:%",), "ext": ("ei:%",), "emp": ("emp:%",)}.get(t)
+    if not like:
+        raise GoldError("نوع الحساب غير معروف")
+    R = {i: {} for i in nm} if t != "cust" else {}
+    for r in s.q("SELECT b.party p, l.acct, l.unit, SUM(l.amt) a, MAX(b.ts) ts FROM bl l JOIN bk b ON b.id=l.op WHERE b.party<>'' AND l.unit<>'n' AND (%s) GROUP BY b.party, l.acct, l.unit" % " OR ".join(["l.acct LIKE ?"] * len(like)), like):
+        x = R.setdefault(r["p"], {})
+        x[r["unit"]] = x.get(r["unit"], 0) + OURS[r["acct"].split(":")[0]] * r["a"]
+        x["ts"] = max(x.get("ts", ""), r["ts"])
+    out = [{"id": i, "name": nm.get(i) or i, "ts": x.pop("ts", ""), "bal": {u: round(v, 3) for u, v in x.items() if abs(v) > (.004 if u[0] == "g" else .4)}} for i, x in R.items()]
+    w = lambda x: sum(abs(v) * (290000 if u[0] == "g" else B.rate(s, u) or 1) for u, v in x["bal"].items())
+    return sorted(out, key=lambda x: (-w(x), x["name"]))[:600]
+
+
+def account(s, t, i):
+    i = str(i or "")
+    rows, run, heads = [], {}, {"cust": ("deb", "cust", "amd"), "sup": ("sup",), "ext": ("ei",), "emp": ("emp",)}.get(t) or ()
+    for r in s.q("SELECT * FROM bk WHERE party=? ORDER BY ts, rowid", (i,)):
+        d, ch = json.loads(r["d"]), {}
+        for a, u, v in B.lines(s, r["id"]):
+            h = a.split(":")[0]
+            if h in heads and u != "n":
+                ch[u] = round(ch.get(u, 0) + OURS[h] * v, 3)
+        ch = {u: v for u, v in ch.items() if abs(v) > .004}
+        if not ch:
+            continue
+        for u, v in ch.items():
+            run[u] = round(run.get(u, 0) + v, 3) + 0.0
+        rows.append({"id": r["id"], "ts": (d.get("at") or r["ts"]), "who": r["who"], "say": "رصيد سابق" if r["kind"] == "party" else B.name_of(r["kind"], d), "what": "" if r["kind"] == "party" else B._say(r["kind"], d),
+                     "no": d.get("vno") or (r["ref"] if r["kind"] in ("sale", "void") else ""), "ch": ch, "run": dict(run), "undone": B.undone(s, r["id"]), "can": r["kind"] in B.TURN and not (r["kind"] == "deb0" and not d.get("old"))})
+    p = B.parties(s, t).get(i, {}) if t in ("sup", "ext") else {}
+    name = p.get("name") or (_names(s).get(i) if t == "cust" else (s.one("SELECT name FROM %s WHERE id=?" % _users(s), (i,)) or {}).get("name") if t == "emp" else "") or i
+    return {"t": t, "id": i, "name": name, "phone": i if t == "cust" else p.get("phone") or "", "bal": {u: v for u, v in run.items() if abs(v) > (.004 if u[0] == "g" else .4)}, "rows": rows}
+
+
 def opening(s):
     """Where the first day's writing has got to, one thing after another."""
     g = s.one("SELECT ts, who FROM bk WHERE kind='golive' LIMIT 1")
