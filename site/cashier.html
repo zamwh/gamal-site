@@ -74,7 +74,7 @@ nav i{position:absolute;top:8px;left:18%;width:11px;height:11px;border-radius:50
 .ov img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;display:block;margin:12px 0}
 @media (min-width:860px){.two{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}nav button{font-size:18px}}
 /* the count with the phone */
-#cam{position:fixed;z-index:15;inset:0;background:#000;display:flex;flex-direction:column}
+#cam{position:fixed;z-index:950;inset:0;background:#000;display:flex;flex-direction:column}
 #cb{position:relative;flex:1;overflow:hidden}
 #cv,#co{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #cf{position:absolute;inset:0;pointer-events:none}
@@ -363,19 +363,19 @@ var Cn=(function(){var LK=null,D=null,FT=0,BUSYN=false,TM=0,SHOWN='',LIB=null,W=
     undo:function(k){var m=live().filter(function(e){return e.k===k}),l=m[m.length-1];if(l)put({x:l.id})},
     done:function(){D.done=!D.done;keep();paint();send();if(D.done)toast('وصلت للمالك. يعطيك العافية')}}})();
 /* ---- the camera for the bill: each label he passes over goes into it, its name and price on the screen */
-var Sc=(function(){var W=null,LK=null,N=0,FT=0;
+var Sc=(function(){var ONE=null,W=null,LK=null,N=0,FT=0;
   function ready(){var b=$('sm');if(!b||!navigator.mediaDevices)return;if(TOUCH){b.hidden=false;return}navigator.mediaDevices.enumerateDevices().then(function(L){b.hidden=!L.some(function(d){return d.kind==='videoinput'})}).catch(function(){})}
   function say(k,t,s){if(!W)return;Tone.play(k);$('cam').className=k;$('cs').innerHTML='<div>'+esc(t)+(s?'<small>'+s+'</small>':'')+'</div>';clearTimeout(FT);FT=setTimeout(function(){if(W)$('cam').className=''},k==='new'?800:1500);foot()}
   function foot(){if(W&&S.book){$('cn0').textContent=BK.count();$('cq0').innerHTML='';return}if(W){$('cn0').textContent=CART.length;$('cq0').innerHTML='المطلوب '+M(sum())}}
-  function read(raw){var c=codeOf(lat(raw)).toUpperCase(),r=LK.see(c,Date.now());if(r==='ok'||r==='dup')return r;if(!/^[A-Z]{1,4}\d{6}$/.test(c)){say('stop','ملصق مو من ملصقات المحل');return'stop'}
+  function read(raw){var c=codeOf(lat(raw)).toUpperCase();if(ONE){if(!/^[A-Z]{1,4}\d{6}$/.test(c)){say('stop','ملصق مو من ملصقات المحل');return'stop'}var f1=ONE;Tone.play('new');close();f1(c);return'ok'}var r=LK.see(c,Date.now());if(r==='ok'||r==='dup')return r;if(!/^[A-Z]{1,4}\d{6}$/.test(c)){say('stop','ملصق مو من ملصقات المحل');return'stop'}
     if(S.book){BK.scan(c).then(function(p){if(p==='dup')say('dup','موجودة في الفاتورة من قبل',esc(c));else if(p)say('new',p.title,(+p.weight).toFixed(2)+' جم')},function(e){if(e&&e.e)say('stop',e.e);else{LK.all.delete(c);say('stop','ما فيه نت. امسحها مرة ثانية')}});return'new'}
     if(CART.some(function(x){return x.code===c})){say('dup','موجودة في الفاتورة من قبل',esc(c));return'dup'}
     look('piece',{code:c}).then(function(p){if(!S)return;if(put(p)){cartDraw();say('new',p.title,(+p.weight).toFixed(2)+' جم · '+M(parts(p).total)+' ر.ي')}}).catch(function(e){if(e.e)say('stop',e.e);else{LK.all.delete(c);say('stop','ما فيه نت. امسحها مرة ثانية')}});return'new'}
-  function open(){Tone.wake();if(W)return;LK=Looks();W=document.createElement('div');W.id='cam';W.innerHTML='<div id="cb"><video id="cv" playsinline muted autoplay></video><canvas id="co"></canvas><div id="cf"></div><div id="ct"><button id="cz" hidden>تقريب</button><button id="cl" hidden>إضاءة</button><button id="cx" hidden>عدسة ثانية</button></div><label id="cp0" class="b g" hidden>صوّر الملصق بكاميرا الجوال<input type="file" accept="image/*" capture="environment" hidden></label><div id="cs">الكاميرا تفتح…</div></div><div id="cd0"><div><b id="cn0" class="num"></b> <span class="m">في الفاتورة</span><br><span class="m" id="cq0"></span></div><button class="b g" id="ce">تم</button></div>';document.body.appendChild(W);foot();
+  function open(one){Tone.wake();if(W)return;ONE=typeof one==='function'?one:null;LK=Looks();W=document.createElement('div');W.id='cam';W.innerHTML='<div id="cb"><video id="cv" playsinline muted autoplay></video><canvas id="co"></canvas><div id="cf"></div><div id="ct"><button id="cz" hidden>تقريب</button><button id="cl" hidden>إضاءة</button><button id="cx" hidden>عدسة ثانية</button></div><label id="cp0" class="b g" hidden>صوّر الملصق بكاميرا الجوال<input type="file" accept="image/*" capture="environment" hidden></label><div id="cs">الكاميرا تفتح…</div></div><div id="cd0"><div><b id="cn0" class="num"></b> <span class="m">في الفاتورة</span><br><span class="m" id="cq0"></span></div><button class="b g" id="ce">تم</button></div>';document.body.appendChild(W);foot();
     $('ce').onclick=close;$('cz').onclick=function(){this.className=Cam.near()?'on':''};$('cl').onclick=function(){var y=this.className!=='on';this.className=y?'on':'';Cam.torch(y)};$('cx').onclick=function(){Cam.swap()};$('cb').onclick=function(e){if(/VIDEO|CANVAS/.test(e.target.tagName))Cam.tap(e)};
     $('cp0').querySelector('input').onchange=function(){var f=this.files[0];this.value='';if(!f)return;$('cs').textContent='أقرأ الصورة…';Cam.photo(f).then(function(L){if(!W)return;if(!L.length)$('cs').textContent='ما انقرأ شي في الصورة. قرّب وصوّر مرة ثانية';L.forEach(read)}).catch(function(){if(W)$('cs').textContent='ما انقرت الصورة'})};
     Cn.lib().then(function(){return Cam.open($('cv'),$('co'),$('cb'),{read:function(t){LAST=Date.now();return read(t)},help:function(){if(W){$('cp0').hidden=false;$('cs').textContent='ما انقرأ شي. ابعد الجوال شوي، أو صوّر الملصق'}},tools:function(c){if(!W)return;$('cz').hidden=!c.zoom;$('cz').className=c.near?'on':'';$('cl').hidden=!c.torch;$('cl').className='';$('cx').hidden=!c.lens}})}).then(function(){if(!W)return Cam.close();$('cs').textContent='حط ملصق القطعة قدام الكاميرا'}).catch(function(e){close();toast(typeof e==='string'?e:e&&e.t||'ما انفتحت الكاميرا. اسمح للصفحة تستخدمها',true)})}
-  function close(){if(!W)return;Cam.close();W.remove();W=null;if(S&&TAB==='sale')cartDraw()}
+  function close(){if(!W)return;ONE=null;Cam.close();W.remove();W=null;if(S&&TAB==='sale')cartDraw()}
   return{ready:ready,open:open,close:close}})();
 /* ---- the customer's name said aloud: recorded here, written by the shop's site */
 var MI='cn',MB='mb';function micCn(){MI='cn';MB='mb';Mic.go()}
@@ -415,7 +415,7 @@ function paper(n,t,debt){var o=box((t?'<h2 class="good">'+esc(t)+'</h2>':'')+'<p
 BK.init({touch:TOUCH,look:function(m,d,q){return look('bk_'+m,d).catch(function(e){if(!q)fail(e);throw e})},act:function(m,d){return act('bk_'+m,d).then(function(r){refresh(true);return r},function(e){fail(e);throw e})},
   sale:function(d){return act('sale',{items:d.items,price:d.price,pays:d.pays,change:d.change,bal:d.bal,credit:d.credit,days:d.days,name:d.name,phone:d.phone,trade:d.trade,ask:d.ask,sure:d.sure,seen:S.price.k21_sell,seen24:S.price.k24_sell}).then(function(r){refresh(true);return r},function(e){fail(e);throw e})},
   buy:function(d){return act('buy',{items:d.items,pays:d.pays,name:d.name,phone:d.phone,idno:d.idno}).then(function(r){refresh(true);return r},function(e){fail(e);throw e})},
-  piece:function(c){return look('piece',{code:c}).catch(function(e){if(!$('cam'))fail(e);throw e})},cust:function(q){return look('customers',{q:q})},cam:navigator.mediaDevices?function(){Sc.open()}:null,camOn:function(){return!!$('cam')},
+  piece:function(c){return look('piece',{code:c}).catch(function(e){if(!$('cam'))fail(e);throw e})},cust:function(q){return look('customers',{q:q})},cam:navigator.mediaDevices?function(){Sc.open()}:null,camOne:navigator.mediaDevices?function(f){Sc.open(f)}:null,camOn:function(){return!!$('cam')},
   mic:Mic.can()?function(b,i){MI=i.id;MB=b.id;Mic.go()}:null,toast:toast,feat:function(k){return k!=='debts'||S.debts},stop:function(){return!!S.stop},go:function(v){TAB=v;draw()},done:function(n,t,r){if(n)paper(n,t,r&&r.debt);else toast(t)}});
 function bkAsks(){var e=$('bka'),j=S&&S.book?JSON.stringify(S.book.asks.map(function(x){return x.id})):'';if(!e||e._j===j)return;e._j=j;BK.start().then(function(){if($('bka')===e)BK.asks(e,S.book.asks,function(){refresh(true)})}).catch(function(){})}
 setInterval(function(){if(S&&S.book)bkAsks()},3000);

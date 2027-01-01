@@ -68,6 +68,13 @@ def on(s):
     return bool(s.setting("book_on"))
 
 
+def clock(s):
+    """The shop's time in every book: the site's server may live in another country's clock."""
+    if core.past().get("ts") or not site(s):
+        return core.now()
+    return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=3)).replace(tzinfo=None, microsecond=0).isoformat(sep=" ")
+
+
 def site(s):
     """The website's own book (the shop's laptops hold no such keys)."""
     return bool(s.setting("pos_keys"))
@@ -168,7 +175,7 @@ def post(s, oid, kind, me, d, ls, party="", ref="", rev=""):
     if made:
         return take(s, made, 0)
     ls = [[a, u, round(float(x), 3)] for a, u, x in ls if abs(float(x)) > .0004]
-    r = {"id": oid, "ts": core.now(), "kind": kind, "uid": me.get("id") or "", "who": me.get("name") or "", "party": party or "", "ref": ref or "", "rev": rev or "", "d": d, "l": ls}
+    r = {"id": oid, "ts": clock(s), "kind": kind, "uid": me.get("id") or "", "who": me.get("name") or "", "party": party or "", "ref": ref or "", "rev": rev or "", "d": d, "l": ls}
     if not take(s, r, 0):
         return False
     core.past().setdefault("made", []).append(oid) if core.past() else None
@@ -328,7 +335,7 @@ def again(s):
 # ================================================================ prices and currencies
 def cfg(s):
     out = {"usd": 0, "sar": 0, "range": RANGE}
-    for r in s.q("SELECT d FROM bk WHERE kind IN ('golive','cfg') AND ts<=? ORDER BY ts, rowid", (core.now(),)):
+    for r in s.q("SELECT d FROM bk WHERE kind IN ('golive','cfg') AND ts<=? ORDER BY ts, rowid", (core.past().get("ts") or "9",)):
         out.update({k: v for k, v in (json.loads(r["d"]).get("cfg") or {}).items() if v not in (None, "")})
     return out
 
@@ -800,9 +807,9 @@ def _ext_new(s, me, d, oid):
         raise GoldError("اكتب الوزن")
     if what == "piece" and len(name) < 2:
         raise GoldError("اكتب اسم القطعة")
-    day = str(d.get("day") or core.now()[:10])[:10]
+    day = str(d.get("day") or clock(s)[:10])[:10]
     try:
-        if dt.date.fromisoformat(day) > core.today() + dt.timedelta(days=1):
+        if dt.date.fromisoformat(day) > dt.date.fromisoformat(clock(s)[:10]) + dt.timedelta(days=1):
             raise ValueError
     except ValueError:
         raise GoldError("تاريخ الحركة غير صحيح")
@@ -1075,7 +1082,7 @@ def debts_of(s, phone="", left_only=False):
         was = float(d["debt"])
         out.append({"no": r["ref"], "ts": d.get("at") or r["ts"], "phone": r["party"], "name": d.get("name") or "", "total": d.get("total") or was, "debt": was, "left": left,
                     "paid": round(float(d.get("total") or was) - max(0, left), 2) if not void_ else round(-left, 2), "due": d.get("due") or "", "void": void_,
-                    "late": bool(d.get("due") and d["due"] < core.now()[:10] and left > .4)})
+                    "late": bool(d.get("due") and d["due"] < clock(s)[:10] and left > .4)})
     return out
 
 
@@ -1194,7 +1201,7 @@ def do_pledge(s, me, d, oid):
         raise GoldError("الرهن يرتبط بفاتورة عليها دين")
     what, gg = need(d.get("what"), "وصف الذهب المرهون", 160), num(d.get("g"), "وزن الذهب المرهون", .01, 9000)
     days = int(num(d.get("days") or 0, "المهلة", 0, 3650))
-    due = (core.today() + dt.timedelta(days=days)).isoformat() if days else x["due"]
+    due = (dt.date.fromisoformat(clock(s)[:10]) + dt.timedelta(days=days)).isoformat() if days else x["due"]
     e = {"phone": x["phone"], "name": x["name"], "what": what, "g": gg, "debt": x["left"], "due": due, "vno": vno(s, "RH"), "total": x["left"], "vnote": "رهن: %s · %s" % (what, gr(gg))}
     post(s, oid, "pledge", me, e, [["plg", "g21", gg]], party=x["phone"], ref=no)
     return {"id": oid, "number": e["vno"]}
@@ -1225,7 +1232,7 @@ def pledges(s, phone="", a="", b=""):
                 s.q("SELECT id, ts, who, d FROM bk WHERE kind='debt_pay' AND ref=? AND ts>=? ORDER BY ts", (r["ref"], r["ts"])) if not undone(s, x["id"])]
         st = "out" if o else "paid" if left <= .4 else "open"
         x = {"id": r["id"], "ts": r["ts"], "who": r["who"], "phone": r["party"], "name": d["name"], "no": r["ref"], "what": d["what"], "g": d["g"], "debt": d["debt"], "due": d.get("due") or "", "left": left,
-             "st": st, "stn": PST[st], "late": bool(st == "open" and d.get("due") and d["due"] < core.now()[:10]), "pays": pays, "paid_at": pays[-1]["ts"] if pays and st != "open" else "",
+             "st": st, "stn": PST[st], "late": bool(st == "open" and d.get("due") and d["due"] < clock(s)[:10]), "pays": pays, "paid_at": pays[-1]["ts"] if pays and st != "open" else "",
              "out": dict(o) if o else None, "vno": d.get("vno")}
         out.append(x)
     return out
@@ -1280,7 +1287,7 @@ def do_ans(s, me, d, oid):
 
 
 def asks(s):
-    day = (core.today() - dt.timedelta(days=1)).isoformat()
+    day = (dt.date.fromisoformat(clock(s)[:10]) - dt.timedelta(days=1)).isoformat()
     return [dict(json.loads(r["d"]), id=r["id"], who=r["who"], ts=r["ts"]) for r in s.q("SELECT id, who, ts, d FROM bk WHERE kind='ask' AND ts>=? ORDER BY ts", (day,)) if not answer(s, r["id"])]
 
 
@@ -1723,7 +1730,7 @@ def look(s, uid, m, d):
         return before_live(s)
     if not on(s):
         raise GoldError("النظام الجديد ما اشتغل للحين")
-    day = core.now()[:10]
+    day = clock(s)[:10]
     a, b = str(d.get("a") or day)[:10], str(d.get("b") or d.get("a") or day)[:10]
     if m == "start":
         p = s.current_prices() or {}
@@ -1778,7 +1785,8 @@ def look(s, uid, m, d):
     if m == "moves":
         return moves(s, a, b, str(d.get("acct") or ""), str(d.get("kind") or ""))
     if m == "types":
-        return {"all": types(s, a, b), "by": [dict(types(s, a, b, uid=u["user_id"]), name=u["name"]) for u in
+        cr = s.one("SELECT COALESCE(SUM(json_extract(d,'$.debt')),0) a FROM bk WHERE kind='sale' AND substr(ts,1,10) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM bk v WHERE v.rev=bk.id)", (a, b))["a"]
+        return {"credit": cr, "all": types(s, a, b), "by": [dict(types(s, a, b, uid=u["user_id"]), name=u["name"]) for u in
                 s.q("SELECT DISTINCT i.user_id, u.name FROM invoices i JOIN users u ON u.id=i.user_id WHERE i.status='ok' AND substr(i.created_at,1,10) BETWEEN ? AND ? ORDER BY u.name", (a, b))]}
     if m == "gap":
         return gap(s, a, b)

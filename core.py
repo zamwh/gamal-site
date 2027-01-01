@@ -1079,7 +1079,7 @@ class Store:
                                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                                 (pid, code, (w.get("type") or "قطعة").strip(), int(w.get("karat") or 21), round(weight, 3),
                                  mode, float(w.get("making_value") or 0), "outside" if w.get("_outside") else "weighed", None, br, "available", 0,
-                                 "من محل آخر" if w.get("_outside") else ("بيع بالوزن " + (w.get("note") or "")).strip(), uid, ts0, ts0))
+                                 "من محل آخر" if w.get("_outside") else "كسر من المخزون" if i.get("kind") == "scrap" else "ذهب تطويل" if i.get("kind") == "added" else ("بيع بالوزن " + (w.get("note") or "")).strip(), uid, ts0, ts0))
                 if (w.get("note") or "").strip():
                     self.db.execute("UPDATE pieces SET title=? WHERE id=?", (w["note"].strip(), pid))
                 if w.get("origin"):
@@ -1496,7 +1496,7 @@ class Store:
                 self.db.execute("UPDATE pieces SET status='inactive', updated_at=? WHERE id=?", (now(), p["id"]))
         for it in inv["items"]:
             if it["piece_id"]:              # another shop's gold goes back to that shop, never onto this shop's shelf
-                self.db.execute("UPDATE pieces SET status=CASE WHEN category='outside' THEN 'inactive' ELSE 'available' END, updated_at=? WHERE id=?",
+                self.db.execute("UPDATE pieces SET status=CASE WHEN category='outside' OR notes IN ('كسر من المخزون','ذهب تطويل') THEN 'inactive' ELSE 'available' END, updated_at=? WHERE id=?",
                                 (now(), it["piece_id"]))
                 if it.get("resize"):          # lengthened/shortened for this sale: the piece goes back as it was
                     self.db.execute("UPDATE pieces SET weight=ROUND(weight-?,3) WHERE id=?", (it["resize"], it["piece_id"]))

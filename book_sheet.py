@@ -63,8 +63,21 @@ def doc(s, uid, kind, o):
                     sum=[("قيمة الذهب", "{:,.0f} ر.ي".format(z["v"])), ("وزن ذهب", "%.2f جم" % z["g"]), ("المصنعية", "{:,.0f} ر.ي".format(z["m"]))])
     if k == "cust":
         x = book.customer(s, o.get("id"))
-        rows = [[(r.get("at") or r.get("ts") or "")[:10], r["no"], r["total"], r["total"] - r["left"], r["left"], r.get("due") or "", "متأخر" if r.get("late") else "باقي" if r["left"] > .4 else "تسددت"] for r in (x["done"] + x["debts"])]
-        return dict(d, title="كشف حساب عميل", name="كشف %s %s" % (x["name"] or x["phone"], day), info=[("العميل", x["name"] or "—"), ("الجوال", x["phone"])], head=["التاريخ", "الفاتورة", "المبلغ", "سدد", "الباقي", "الموعد", "الحالة"],
-                    w=[14, 16, 18, 18, 18, 14, 12], num={2: 0, 3: 0, 4: 0}, rows=rows, total=["", "المجموع", _t(rows, 2), _t(rows, 3), _t(rows, 4), "", ""],
+        rows, owe, mine = [], 0.0, 0.0
+        for r in s.q("SELECT id, ts, kind, ref, d FROM bk WHERE party=? AND kind IN ('sale','deb0','debt_pay','cust_in','cust_out','deb_back','void','rev') ORDER BY ts, rowid", (x["phone"],)):
+            dd, a, c, o_ = __import__("json").loads(r["d"]), 0.0, 0.0, []
+            for ac, u, v in book.lines(s, r["id"]):
+                if ac.startswith("deb:"):
+                    a += v
+                elif ac == "cust:" + x["phone"]:
+                    c += v if u == "YER" else 0
+                    o_ += [] if u == "YER" else ["رصيد %+.2f %s" % (v, _u(u))]
+            if not a and not c and not o_:
+                continue
+            owe, mine = owe + a, mine + c
+            due = " · موعده " + dd["due"] if dd.get("due") else ""
+            rows.append([(dd.get("at") or r["ts"])[:10], book.KIND[r["kind"]] + (" " + r["ref"] if r["ref"] and r["kind"] != "sale" else "") + due + "".join(" · " + z for z in o_), dd.get("vno") or dd.get("no") or "", a if a > 0 else None, -a if a < 0 else None, owe, mine])
+        return dict(d, title="كشف حساب عميل", name="كشف %s %s" % (x["name"] or x["phone"], day), info=[("العميل", x["name"] or "—"), ("الجوال", x["phone"])], head=["التاريخ", "البيان", "السند", "عليه", "سدد", "الباقي عليه", "رصيده عندنا"],
+                    w=[12, 36, 15, 16, 16, 17, 16], num={3: 0, 4: 0, 5: 0, 6: 0}, rows=rows, total=["", "المجموع", "", _t(rows, 3), _t(rows, 4), owe, mine],
                     sum=[("الباقي عليه", "{:,.0f} ر.ي".format(x["owed"]))] + [("رصيده عندنا " + _u(c), "{:,.2f}".format(v)) for c, v in x["bal"].items()])
     raise core.GoldError("نوع التقرير غير معروف")

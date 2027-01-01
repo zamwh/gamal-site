@@ -19,7 +19,7 @@ import core
 MODE_FILE = "server_mode.json"
 
 # the trial's working state, never carried into the real book (everything else in the settings is carried)
-SKIP = {"secret", "pos_keys", "till_keys", "pos_pairs", "pos_prefixes_used", "pos_last_sync", "pos_branches", "pos_update", "pos_ai_spend",
+SKIP = {"book_on", "book_up", "book_dn", "book_join", "secret", "pos_keys", "till_keys", "pos_pairs", "pos_prefixes_used", "pos_last_sync", "pos_branches", "pos_update", "pos_ai_spend",
         "pair", "sync", "invoice_seq", "piece_seq", "res_seq", "web_holds", "restock", "piece_interest", "notice_outbox",
         "notice_sha", "notice_seen", "closed_day", "owner_report_due", "owner_report_day", "last_backup_date", "demo_reset_n",
         "demo_clean_v1", "wa_invoice_pending", "wa_invoice_queue", "wa_alarms", "wa_hold", "wa_last_hook", "wa_cap_noted",
