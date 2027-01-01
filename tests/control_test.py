@@ -34,9 +34,9 @@ last = lambda: [x for m, x in calls if m in ("sendMessage", "editMessageText")][
 cbs = lambda m: {b["callback_data"] for r in (m.get("reply_markup") or {}).get("inline_keyboard", []) for b in r}
 
 bot.handle("T", msg(111, "⚙️ التحكم"))
-check("1 the control section opens with its groups", cbs(last()) >= {"c:g:sys", "c:g:ag", "c:g:pr", "c:g:im", "c:ft", "c:help"}, last())
+check("1 the control section opens with its groups", cbs(last()) >= {"c:nd", "c:g:site", "c:g:ag", "c:g:of", "c:g:sys"} and len(cbs(last())) == 5, last())
 allb = set()
-for g in ("sys", "ag", "pr", "im"):
+for g in ("sys", "adv", "ag", "pr", "im"):
     bot.handle("T", cbq(111, "c:g:" + g)); allb |= cbs(last())
 check("1b the groups hold every old button except the voice (it moved to the features)", allb >= {"c:st", "c:gd", "c:ai", "c:ph", "c:wa", "c:pr", "c:vip", "c:call", "c:bk", "c:rs", "c:dm", "c:hero", "c:cats"} and "c:vo" not in allb, allb)
 bot.handle("T", cbq(111, "c:ft")); check("1c the voice is inside the features", "c:vo" in cbs(last()), last())

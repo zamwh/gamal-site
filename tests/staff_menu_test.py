@@ -51,14 +51,21 @@ edits = lambda: [x for m, x in calls if m == "editMessageText"]
 bot.handle("T", msg(111, "/start"))
 kb = (sent(111)[-1].get("reply_markup") or {}).get("keyboard") if sent(111) else None
 check("7 staff /start: the section buttons stay under the chat (with «🧾 الفواتير»)",
-      kb and [b["text"] for r in kb for b in r] == ["📊 التقارير", "🔔 التنبيهات", "💎 القطع والصور", "📢 قناة المحل", "❤️ اهتمامات العملاء",
-                                                   "👥 المسؤولين", "🧾 الفواتير", "⚙️ التحكم"], kb)
+      kb and [b["text"] for r in kb for b in r] == ["📊 التقارير والفواتير", "💎 القطع والقناة", "💰 سعر الذهب", "📱 الأجهزة الجديدة", "⚙️ التحكم"], kb)
 bot.handle("T", msg(111, "❤️ اهتمامات العملاء"))
 ik2 = (sent(111)[-1].get("reply_markup") or {}).get("inline_keyboard") or []
 check("7b the button with its emoji opens customer interests, with its own options",
       {b["callback_data"] for r in ik2 for b in r} >= {"i:want", "i:react", "r:int", "i:kind", "r:dem"}, ik2)
 bot.handle("T", msg(111, "التقارير"))
 ik = (sent(111)[-1].get("reply_markup") or {}).get("inline_keyboard") or []
+cb_ = lambda x: {b["callback_data"] for r in (x.get("reply_markup") or {}).get("inline_keyboard") or [] for b in r}
+bot.handle("T", msg(111, "📊 التقارير والفواتير")); check("8a today's words open the same section, with the invoice search in it", {"r:today", "v:menu"} <= cb_(sent(111)[-1]), sent(111)[-1])
+bot.handle("T", msg(111, "💎 القطع والقناة")); check("8c the channel and the customers' interests are inside the pieces", {"p:none", "s:ch", "s:in"} <= cb_(sent(111)[-1]), sent(111)[-1])
+bot.handle("T", cbq(111, "s:in")); check("8d opened from there, with a way back", {"i:want", "s:pc"} <= cb_(edits()[-1]), edits()[-1])
+bot.handle("T", cbq(111, "s:al")); check("8e the alerts are there, and can be switched", {"n:list", "n:off", "c:g:of"} <= cb_(edits()[-1]), edits()[-1])
+bot.handle("T", cbq(111, "s:of")); check("8f the officials", {"o:add", "o:list"} <= cb_(edits()[-1]), edits()[-1])
+bot.handle("T", msg(111, "💰 سعر الذهب")); check("8g the gold price has a button of its own", {"c:pr", "c:prp", "r:price"} <= cb_(sent(111)[-1]), sent(111)[-1])
+bot.handle("T", cbq(111, "r:price")); check("8h and its report answers", "60,000" in sent(111)[-1]["text"], sent(111)[-1])
 check("8 the reports section opens its options inside the chat", any(b["callback_data"] == "r:today" for r in ik for b in r), ik)
 bot.handle("T", cbq(111, "r:today"))
 e = edits()[-1] if edits() else {}

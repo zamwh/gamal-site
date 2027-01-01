@@ -9,14 +9,14 @@ from collections import Counter
 import ops
 
 # the keyboard under the chat: one button per section; each opens its own options inside the chat
-SECTIONS = [["📊 التقارير", "🔔 التنبيهات"], ["💎 القطع والصور", "📢 قناة المحل"], ["❤️ اهتمامات العملاء", "👥 المسؤولين"], ["🧾 الفواتير", "⚙️ التحكم"]]
+SECTIONS = [["📊 التقارير والفواتير", "💎 القطع والقناة"], ["💰 سعر الذهب", "📱 الأجهزة الجديدة"], ["⚙️ التحكم"]]
 # section -> options (label, callback). Pressing an option rewrites the section's message in place.
 OPTIONS = {
     "التقارير": [("📅 مبيعات اليوم", "r:today"), ("⏮️ مبيعات أمس", "r:yday"), ("🗓️ آخر 7 أيام", "r:week"), ("📆 هذا الشهر", "r:month"),
-                 ("📦 المخزون الحالي", "r:stock"), ("🧾 آخر الفواتير", "r:inv"), ("🌐 زوار الموقع اليوم", "r:web"),
-                 ("💰 سعر الذهب اليوم", "r:price"), ("🧪 جودة الوكيل", "r:qa")],
-    "التنبيهات": [("🔔 آخر التنبيهات", "n:list"), ("🛒 تنبيه الشراء", "r:restock"), ("📌 الحجوزات المفتوحة", "r:res")],
-    "القطع والصور": [("📷 قطع بدون صور", "p:none"), ("✨ ناقصها مخمل أو قريبة", "p:part"), ("🆕 آخر القطع المضافة", "p:latest")],
+                 ("📦 المخزون الحالي", "r:stock"), ("🧾 آخر الفواتير", "r:inv"), ("🔎 فاتورة برقمها أو يومها", "v:menu"), ("🛒 تنبيه الشراء", "r:restock")],
+    "التنبيهات": [("🔔 آخر التنبيهات", "n:list"), ("📌 الحجوزات المفتوحة", "r:res")],
+    "القطع والصور": [("📷 قطع بدون صور", "p:none"), ("✨ ناقصها مخمل أو قريبة", "p:part"), ("🆕 آخر القطع المضافة", "p:latest"),
+                      ("📢 قناة المحل", "s:ch"), ("❤️ اهتمامات العملاء", "s:in")],
     "اهتمامات العملاء": [("❤️ طلبوا مثلها", "i:want"), ("👍 تفاعل القناة", "i:react"), ("👀 مشاهدات الموقع", "r:int"),
                           ("🏷️ الاهتمام حسب النوع", "i:kind"), ("🔎 طلبات ما توفرت", "r:dem"),
                           ("🔍 بحثوا وما لقوا", "i:unmet")],
@@ -28,20 +28,26 @@ INTRO = {"التقارير": "📊 التقارير: اختر من تحت، وي
          "اهتمامات العملاء": "❤️ اهتمامات العملاء: وش يعجب الزبائن ووش يطلبونه، عشان تقرر وش تنزّل من بضاعة.",
          "المسؤولين": "👥 المسؤولين: كل مسؤول يوصله البيع والتنبيهات وصور القطع والتقارير والوكيل الداخلي. "
                       "تضيف مسؤول برابط دعوة يشتغل مرة وحدة."}
+# a section opened by a button inside another one: key -> section; and where its «رجوع» goes
+INNER = {"s:re": "التقارير", "s:pc": "القطع والصور", "s:in": "اهتمامات العملاء", "s:al": "التنبيهات", "s:of": "المسؤولين"}
+PARENT = {"اهتمامات العملاء": "s:pc", "التنبيهات": "c:g:of", "المسؤولين": "c:g:of"}
+# the words on today's keyboard -> the section behind them (older keyboards' words still work)
+NOW = {"التقارير والفواتير": "التقارير", "القطع والقناة": "القطع والصور"}
+ALONE = {"r:web", "r:price", "r:qa"}        # reports that live among the control buttons
 SECTION_OF = {cb: name for name, opts in OPTIONS.items() for _, cb in opts}
 REPORT_CB = {"r:today": "مبيعات اليوم", "r:yday": "مبيعات أمس", "r:week": "مبيعات آخر 7 أيام", "r:month": "مبيعات هذا الشهر",
              "r:stock": "المخزون الحالي", "r:inv": "آخر الفواتير", "r:int": "الأكثر اهتماماً", "r:web": "زوار الموقع اليوم",
              "r:dem": "طلبات ما توفرت", "r:price": "سعر الذهب اليوم", "r:restock": "تنبيه الشراء", "r:res": "الحجوزات"}
 BUTTONS = set(REPORT_CB.values())       # typing a report's name still works
-VERSION = 6          # bump when the buttons change: linked staff get the new keyboard once
+VERSION = 7          # bump when the buttons change: linked staff get the new keyboard once
 
 
 def section_name(text):
     """A section button's text, with or without its emoji (older keyboards had none)."""
     t = (text or "").strip()
-    for name in list(OPTIONS) + ["قناة المحل", "التحكم", "الفواتير"]:
+    for name in list(OPTIONS) + list(NOW) + ["قناة المحل", "التحكم", "الفواتير", "سعر الذهب", "الأجهزة الجديدة"]:
         if t == name or t.endswith(" " + name):
-            return name
+            return NOW.get(name, name)
     return None
 
 
@@ -61,6 +67,8 @@ def section_kb(name, muted=None):
     if name == "التنبيهات" and muted is not None:
         opts.append(("🔊 شغّل التنبيهات عندي", "n:on") if muted else ("🔕 وقّف التنبيهات عندي", "n:off"))
     rows = [opts[i:i + 2] for i in range(0, len(opts), 2)]
+    if name in PARENT:
+        rows.append([("↩️ رجوع", PARENT[name])])
     return {"inline_keyboard": [[{"text": t, "callback_data": cb} for t, cb in row] for row in rows]}
 
 

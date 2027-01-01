@@ -1118,7 +1118,7 @@ def _close(s, uid, u, sh, counted, note, name, boss):
     res = _end(s, u, q, {"ok": True, "bk": bk} if bk else {"ok": True})
     if bk:
         df = {c: round(bk["counted"][c] - bk["expected"][c], 2) for c in book.CUR}
-        _tell(s, "🧾 درج %s: %s" % (name, "قفله " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم)\n%s\nينتظر العد والاعتماد في «الأدراج»" % (
+        _tell(s, "🧾 درج %s: %s" % (name, "قفله " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم)\n%s\nينتظر العد والاستلام في «إقفال اليوم»" % (
             _money(n["sales_amount"]), n["sales_n"], n["grams"], "\n".join("%s: المتوقع %s · المعدود %s · %s" % (book.CURN[c], _money(bk["expected"][c]), _money(bk["counted"][c]), _diff(df[c]))
                                                                             for c in book.CUR if c == "YER" or bk["expected"][c] or bk["counted"][c])))
         return res
@@ -1665,9 +1665,9 @@ def day_check(s):
     if op:
         raise GoldError("لازم تتسلّم الأدراج أول: " + "، ".join(op))
     if wt:
-        raise GoldError("أدراج تنتظر موافقتك في «الأدراج»: " + "، ".join(wt))
+        raise GoldError("أدراج تنتظر موافقتك في «أدراج البائعين»: " + "، ".join(wt))
     if s.one("SELECT 1 FROM desk_moves WHERE state='wait'"):
-        raise GoldError("فيه مبلغ محوّل ما انحسم. راجعه في «الأدراج»")
+        raise GoldError("فيه مبلغ محوّل ما انحسم. راجعه في «أدراج البائعين»")
 
 
 def day_lines(s, day):

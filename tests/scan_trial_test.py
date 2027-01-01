@@ -17,6 +17,11 @@ def head(p):
     r = urllib.request.urlopen(URL + p); return r.headers, r.read()
 h, b = head("/cashier/scan"); check("1 the page may open the camera, the shop's site may not", "camera=(self)" in h["Permissions-Policy"] and "camera=()" in head("/admin")[0]["Permissions-Policy"])
 check("2 not for search engines, and it asks the shop's data nothing", "noindex" in h["X-Robots-Tag"] and b"/api/" not in b)
+class NoGo(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+try: urllib.request.build_opener(NoGo).open(urllib.request.Request(URL + "/cashier/scan", headers={"Cf-Connecting-Ip": "1.2.3.4"})); loc = ""
+except urllib.error.HTTPError as e: loc = e.headers.get("Location")
+check("2b from outside the trial is over: its address goes to the sellers' page", loc == "/cashier", loc)
 h, b = head("/cashier/scan/reader.wasm"); check("3 the reader is served from the shop's own address", h["Content-Type"] == "application/wasm" and b[:4] == b"\0asm")
 import pos_release
 check("4 and is not sent to the shop's laptops", "x.wasm".endswith(pos_release.SKIP_EXT))

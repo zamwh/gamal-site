@@ -1691,12 +1691,19 @@ def shorts(s, a, b):
     return out
 
 
+def _pages(s):
+    """The pages the program shows only while there is something in them: reservations, gift cards."""
+    from core import site_open
+    return {"res": bool(site_open(s) or s.one("SELECT 1 FROM reservations WHERE status IN ('pending','active') LIMIT 1")),
+            "gift": bool(s.one("SELECT 1 FROM cards WHERE kind='gift' AND status='active' LIMIT 1"))}
+
+
 def look(s, uid, m, d):
     """What a screen asks, changing nothing."""
     d = d if isinstance(d, dict) else {}
     me = person(s, uid)
     if m == "on":
-        return {"on": on(s)}
+        return dict(_pages(s), on=on(s))
     if m == "before":
         if not boss(me):
             raise GoldError("للمالك أو المحاسب")
@@ -1708,7 +1715,7 @@ def look(s, uid, m, d):
     if m == "start":
         p = s.current_prices() or {}
         return {"cfg": cfg(s), "srcs": srcs(s, me), "boss": boss(me), "ref": p.get("k21_sell"), "ref24": p.get("k24_sell"), "buy": p.get("k21_buy"), "asks": asks(s) if boss(me) else [], "cats": CATS, "org": ORG, "today": day,
-                "papers": papers(s)}
+                "papers": papers(s), **_pages(s)}
     if m == "ask":
         return {"ans": answer(s, str(d.get("id") or ""))}
     if m == "piece":

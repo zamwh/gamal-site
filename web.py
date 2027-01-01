@@ -518,6 +518,8 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;b
                             return self._send(200, f.read(), "text/html; charset=utf-8", "no-cache", {"X-Robots-Tag": "noindex, nofollow"})
                     m = {"/cashier/scan": ("index.html", "text/html; charset=utf-8"), "/cashier/scan/zxing.js": ("zxing.js", "text/javascript; charset=utf-8"),
                          "/cashier/scan/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/cashier/scan/reader.wasm": ("zxing_reader.wasm", "application/wasm")}.get(path.rstrip("/"))
+                    if m and m[0] == "index.html" and self.headers.get("Cf-Connecting-Ip"):      # the trial is over (1 Jan 2027): the same camera is inside the sellers' page
+                        return self._send(302, b"", "text/plain; charset=utf-8", "no-store", {"Location": "/cashier"})
                     if m:                                      # the trial of counting with a phone's camera: reads labels in the browser, asks the shop's data nothing
                         self._camera = True
                         with open(os.path.join(SITE_DIR, "scan", m[0]), "rb") as f:

@@ -311,7 +311,21 @@ class Bot(threading.Thread):
             import control
             self.send(token, chat, control.INTRO, markup=control.kb(app))
             return True
-        if sec == "قناة المحل":
+        if sec == "سعر الذهب":
+            import control
+            t, k = control.group_view("pr")
+            self.send(token, chat, t, markup=k)
+            return True
+        if sec == "الأجهزة الجديدة":
+            self._control(token, chat, uid, "c:nd")
+            return True
+        if text in staff_menu.INNER:                                 # a section opened from inside another one
+            sec = staff_menu.INNER[text]
+            with app.lock:
+                muted = uid in (cfg(app.store).get("muted") or [])
+            self._edit(token, chat, mid, staff_menu.INTRO[sec], staff_menu.section_kb(sec, muted if sec == "التنبيهات" else None))
+            return True
+        if sec == "قناة المحل" or text == "s:ch":
             self._channel_cmd(token, chat, uid, "/channel")
             return True
         if sec:                                                      # a section button
@@ -331,7 +345,7 @@ class Bot(threading.Thread):
             self._edit(token, chat, mid, "وقفت التنبيهات عندك. تقدر تشغلها من نفس الزر." if text == "n:off" else "رجعت التنبيهات عندك: يوصلك كل بيع وكل حجز.",
                        staff_menu.section_kb("التنبيهات", text == "n:off"))
             return True
-        if text in staff_menu.SECTION_OF or text in staff_menu.BUTTONS:
+        if text in staff_menu.SECTION_OF or text in staff_menu.BUTTONS or text in staff_menu.ALONE:
             name = staff_menu.SECTION_OF.get(text)
             muted = False
             try:
@@ -1811,7 +1825,7 @@ class Bot(threading.Thread):
             self.app.store.set_setting("telegram", c)
             chats = list((c.get("staff") or {}).keys())
         for chat in chats:
-            self.send(token, chat, "✨ رتبت الأزرار تحت: التقارير، التنبيهات، القطع والصور، قناة المحل، واهتمامات العملاء. وكل قسم يفتح خياراته هنا في المحادثة.",
+            self.send(token, chat, "✨ صارت الأزرار تحت خمسة بس: التقارير والفواتير، القطع والقناة، سعر الذهب، الأجهزة الجديدة، والتحكم. التنبيهات والمسؤولين داخل «⚙️ التحكم»، والقناة واهتمامات العملاء داخل «💎 القطع والقناة».",
                       markup=staff_menu.keyboard())
 
     # ---------- loop

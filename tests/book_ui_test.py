@@ -55,7 +55,7 @@ async def main():
         await L.click("#iG"); await L.wait_for_timeout(200); await shot(L, "02_sure"); await L.click("#bkY"); await L.wait_for_timeout(1200)
         check("3 it is on", book.on(s) and book.bal(s, "safe") == 20e6); await sync()
         await L.evaluate("dispatchEvent(new Event('pywebviewready'))"); await L.wait_for_timeout(500); await L.fill("#lu", "owner"); await L.fill("#lp", "123456"); await L.press("#lp", "Enter"); await L.wait_for_timeout(1500)
-        m = await L.evaluate("[...document.querySelectorAll('#nav a')].map(a=>a.innerText.trim())"); check("4 the menu is six sections", m == ["البيع والشراء", "القطع والأوزان", "الحسابات", "الخزنة والإغلاق", "التقارير", "الإعدادات"], m)
+        m = await L.evaluate("[...document.querySelectorAll('#nav a')].map(a=>a.innerText.trim())"); check("4 the menu is six sections", m == ["البيع والشراء", "القطع", "الحسابات", "الخزنة", "التقارير", "الإعدادات"], m)
         check("5 the shop's drawer opens from the selling page, each currency", await L.locator("#blOYER").count() == 1, await L.inner_text("#v-bk")); await shot(L, "03_open"); await L.fill("#blOYER", "500000"); await L.click("#blY"); await L.wait_for_selector("#sC"); await shot(L, "04_sale_empty"); await sync()
         # ---- the phone
         async def dev(u, pw, w=390, h=800):
@@ -118,7 +118,36 @@ async def main():
         await L.fill("#sM", "7000000"); await L.wait_for_timeout(100); await shot(L, "81_pos_sale"); await L.click("#sG"); await L.wait_for_timeout(1500); check("49 the laptop too sells at once, far above the reference", s.one("SELECT total t FROM invoices WHERE kind='sale' ORDER BY rowid DESC LIMIT 1")["t"] == 7000000); await shot(L, "82_invoice"); await L.evaluate("closeModal()")
         await L.click("[data-t=byw]"); await L.fill("#aN", "دبلة"); await L.fill("#aW", "4"); await L.click("#aO [data-v='خليجي']"); await L.click("#aY"); await L.fill("#sM", "1200000"); await L.fill("#sqN", "زبون"); await L.click("#sG"); await L.wait_for_timeout(1500); await L.evaluate("closeModal()"); await sync(); x = [q.one("SELECT total t FROM invoices WHERE customer_name='زبون'") for q in (s, S)]; check("50 a piece without a label, on both books", x[0] and x[1] and x[0]["t"] == x[1]["t"] == 1200000, x)
         # the day's end, dark mode
-        await L.evaluate("setTheme('dark')"); await L.evaluate("go('bsafe')"); await L.wait_for_selector("#fE"); await L.wait_for_timeout(300); await shot(L, "90_dark"); await L.evaluate("setTheme('light')"); await L.evaluate("go('shifts')"); await L.wait_for_selector("#bdCYER"); e = book.curs(s, "d:" + ops.current_shift(s, o)["id"]); await L.fill("#bdCYER", str(int(e["YER"]))); await L.click("#bdY"); await L.wait_for_timeout(300); await shot(L, "91_shift"); await L.fill("#bdP", "123456"); await L.click("#bdY"); await L.wait_for_timeout(900); check("51 the shop's own drawer is counted and closed", not ops.current_shift(s, o), await L.inner_text("body"))
+        await L.evaluate("setTheme('dark')"); await L.evaluate("go('bsafe')"); await L.wait_for_selector("#fE"); await L.wait_for_timeout(300); await shot(L, "90_dark"); await L.evaluate("setTheme('light')"); await L.evaluate("go('shifts')"); await L.wait_for_selector("#dsNow"); await shot(L, "90_day", True); await L.click("#dsNow"); await L.wait_for_selector("#bdCYER"); e = book.curs(s, "d:" + ops.current_shift(s, o)["id"]); await L.fill("#bdCYER", str(int(e["YER"]))); await L.click("#bdY"); await L.wait_for_timeout(300); await shot(L, "91_shift"); await L.fill("#bdP", "123456"); await L.click("#bdY"); await L.wait_for_timeout(900); check("51 the shop's own drawer is counted and closed", not ops.current_shift(s, o), await L.inner_text("body"))
+        # everything of the day's end in that one page
+        t = await L.inner_text("#dayBox"); check("51b the steps in order, the sellers' drawers among them", 0 <= t.find("الجرد") < t.find("أدراج البائعين") < t.find("درج المحل") < t.find("إقفال اليوم وإرسال التقرير") and await L.locator("#dayBox #dkBox tr.dk").count() > 0, t)
+        check("51c the close waits for what is before it", await L.locator("#cdGo").count() == 0)
+        await asyncio.to_thread(ops.stocktake_start, s, o, br) if "br" in globals() else await asyncio.to_thread(ops.stocktake_start, s, o, s.branches()[0]["id"])
+        cid = s.one("SELECT id FROM stocktakes ORDER BY started_at DESC LIMIT 1")["id"]; await asyncio.to_thread(ops.stocktake_close, s, o, cid); await sync()
+        for q in s.q("SELECT id FROM shifts WHERE desk IS NOT NULL AND closed_at IS NULL"): await asyncio.to_thread(api.desk_do, "close", {"id": q["id"], "cash": book.curs(s, "d:" + q["id"])})
+        await sync(); await L.evaluate("loadDay()"); await L.wait_for_timeout(1500)
+        for _ in range(4):
+            if not await L.locator("#dkBox button:has-text('عدّه واستلمه')").count(): break
+            await L.click("#dkBox button:has-text('عدّه واستلمه')"); await L.wait_for_selector("#oY"); await L.evaluate("(async()=>{const d=(await api('list_book','shift',{id:DK.desks.find(x=>x.closed&&!x.ok_by).id})).cur;for(const c of ['YER','SAR','USD'])$('oC'+c).value=d[c]})()"); await L.wait_for_timeout(300); await L.click("#oY"); await L.wait_for_timeout(300); await L.click("#oY"); await L.wait_for_timeout(900); await sync(); await L.evaluate("loadDay()"); await L.wait_for_timeout(900)
+        await shot(L, "90_day_last", True); check("51d all before it done: the last step opens", await L.locator("#cdGo").count() == 1, await L.inner_text("#dayBox"))
+        for p_ in await asyncio.to_thread(lambda: book.papers(s)): await asyncio.to_thread(api.book_do, "paper_ok", {"id": p_["id"], "why": "انكتبت"})
+        await L.click("#cdGo"); await L.wait_for_timeout(1800); t = await L.inner_text("#dayBox"); await shot(L, "90_day_closed", True); check("51e closed, with the report in front of him", "انقفل اليوم" in t and "النسخة الاحتياطية" in t, t)
+        # the menus
+        check("51f six sections", (await L.inner_text("#nav")).split() == "البيع والشراء القطع الحسابات الخزنة التقارير الإعدادات".split(), await L.inner_text("#nav"))
+        tabs = {}
+        for g in ("sale", "pieces", "cust", "shifts", "dash"): await L.click("#nav a[data-v=%s]" % g); await L.wait_for_timeout(300); tabs[g] = (await L.inner_text("#subn")).split("\n")
+        check("51g the customers, the suppliers and the shops each by itself; nothing empty is shown", tabs == {"sale": ["البيع", "الشراء"], "pieces": ["القطع", "الجرد"], "cust": ["العملاء", "الموردين", "المحلات الخارجية"], "shifts": ["الخزنة", "إقفال اليوم"], "dash": ["الفواتير والسندات", "التقارير", "سجل العمليات"]}, tabs)
+        for v, p_ in (("bsize", "القطع"), ("prices", "الخزنة"), ("dash", "التقارير")): await L.evaluate("go('%s')" % v); await L.wait_for_timeout(300); check("51h «%s» opens, its parent stays lit" % v, await L.inner_text("#subn .on") == p_)
+        await L.evaluate("go('bcust')"); await L.wait_for_selector("#uG"); await L.click("#uG"); await L.wait_for_selector("#gK .kb"); await L.click("#xZ"); await L.wait_for_selector("#uQ"); check("51i the pledges are inside the customers, with a way back", True)
+        await L.evaluate("openSettings('shop')"); await L.wait_for_timeout(500); await shot(L, "95_settings"); n_ = await L.locator("#snav a").count(); seen = []
+        for i in range(n_):
+            await L.locator("#snav a").nth(i).click(); await L.wait_for_timeout(200); m_ = await L.locator("#stabs button:visible").count()
+            for j in range(max(m_, 1)):
+                if m_: await L.locator("#stabs button").nth(j).click(); await L.wait_for_timeout(250)
+                seen.append(await L.evaluate("[...document.querySelectorAll('.sp-p.on')].map(x=>x.dataset.p).join()"))
+        check("51j five pages of settings, and everything is in one of them", n_ == 5 and sorted(seen) == sorted("shop invoice counting sale devices users desks site link alerts backup look ai about".split()), seen)
+        await L.evaluate("showPane('desks')"); await L.wait_for_timeout(900); await shot(L, "95_devices"); check("51k the sellers' devices are beside the employees", "/cashier" in await L.inner_text("#dkDev"))
+        s.db.execute("INSERT INTO cards(id,uid,number,kind,created_at) VALUES('g1','u1','G1','gift','2027-01-01')"); s.db.commit(); await L.evaluate("bkAsks()"); await L.wait_for_timeout(700); await L.evaluate("go('bcust')"); await L.wait_for_timeout(300); check("51l a gift card in somebody's hand: its page comes back", "بطاقات الهدايا" in await L.inner_text("#subn"))
         C2 = C; await C2.click("#n [data-t=more]"); await C2.click("[data-m=safe]"); await C2.wait_for_selector("#fE"); await C2.wait_for_timeout(300); await shot(C2, "92_acc_safe", True); check("52 the safe fits the accountant's phone", not await over(C2), await over(C2)); await C2.click("#n [data-t=more]"); await C2.click("[data-m=rep]"); await C2.wait_for_selector("#rB table"); await shot(C2, "93_acc_rep", True)
         check("53 no error on any screen", not (perr + A.errs + C.errs), perr + A.errs + C.errs)
         print("SUMMARY %d / %d" % (OK, N)); sys.stdout.flush(); os._exit(0 if OK == N else 1)

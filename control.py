@@ -14,16 +14,17 @@ START = time.time()
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # the control menu is grouped by speciality: the main screen shows the groups, each opens its own buttons
-GROUPS = [("sys", "🩺 الدعم الفني والنظام", [("📊 حالة النظام", "c:st"), ("🩺 الدعم الفني", "c:gd"), ("🧰 الفني الذكي", "c:tk"), ("📦 تحديثات البرنامج", "c:up"), ("🔑 كلمة سر لوحة التحكم", "c:pw"), ("💾 نسخة احتياطية", "c:bk"),
-                                              ("🔄 إعادة تشغيل", "c:rs"), ("🌐 الدومين", "c:dm"), ("🟢 الوضع الحقيقي / التجربة", "c:lv"), ("💻 الجهاز الحقيقي", "c:lc")]),
-          ("ag", "🤖 الوكيل والتواصل", [("🤖 وكيل الزبائن", "c:ai"), ("📞 المكالمات", "c:ph"), ("💬 الواتساب", "c:wa")]),
-          ("pr", "💰 الأسعار والعملاء", [("💰 تحديث سعر الذهب", "c:pr"), ("📣 نشر السعر في القناة", "c:prp"), ("⭐ العملاء المميزين", "c:vip"), ("📣 اتصل بالمميزين", "c:call"), ("🚫 المحظورين من الموقع", "c:bl")]),
-          ("im", "🖼️ الموقع والصور", [("🖼️ صور الواجهة", "c:hero"), ("🗂️ صور الأقسام", "c:cats"), ("🖨️ ظهر الفاتورة للمطبعة", "c:ib")]),
-          ("ft", "🧩 الميزات", [("🧩 الميزات والصوت", "c:ft")]),
-          ("tr", "🧪 التجربة", [("🧪 إعادة القطع التجريبية", "c:rd")]),
-          ("hp", "📘 الأوامر", [("📘 الأوامر", "c:help")])]
+GROUPS = [("site", "🌐 الموقع والعملاء", [("🖼️ صور الواجهة", "c:hero"), ("🗂️ صور الأقسام", "c:cats"), ("🌐 زوار الموقع اليوم", "r:web"), ("⭐ العملاء المميزين", "c:vip"), ("🚫 المحظورين من الموقع", "c:bl"), ("🖨️ ظهر الفاتورة للمطبعة", "c:ib")]),
+          ("ag", "🤖 الوكيل والمكالمات", [("🤖 وكيل الزبائن", "c:ai"), ("💬 الواتساب", "c:wa"), ("📞 المكالمات", "c:ph"), ("📣 اتصل بالمميزين", "c:call"), ("🧪 جودة الوكيل", "r:qa")]),
+          ("of", "👥 المسؤولين والتنبيهات", [("👥 المسؤولين", "s:of"), ("🔔 التنبيهات", "s:al")]),
+          ("sys", "🩺 النظام والنسخ", [("📊 حالة النظام", "c:st"), ("💾 نسخة احتياطية", "c:bk"), ("🩺 الدعم الفني", "c:gd"), ("📦 تحديثات البرنامج", "c:up"), ("🧩 الميزات والصوت", "c:ft"), ("🔧 أدوات نادرة", "c:g:adv")]),
+          # not on the control screen: opened from another button
+          ("pr", "💰 سعر الذهب", [("💰 تحديث سعر الذهب", "c:pr"), ("📣 نشر السعر في القناة", "c:prp"), ("👁️ السعر الحالي", "r:price")]),
+          ("adv", "🔧 أدوات نادرة", [("🔄 إعادة تشغيل", "c:rs"), ("🧰 الفني الذكي", "c:tk"), ("🔑 كلمة سر لوحة التحكم", "c:pw"), ("🌐 الدومين", "c:dm"), ("🟢 الوضع الحقيقي / التجربة", "c:lv"), ("💻 الجهاز الحقيقي", "c:lc")])]
+MAIN = ("site", "ag", "of", "sys")
+OLD = {"im": "site", "ft": "sys", "tr": "adv", "hp": "sys"}      # groups of older messages still in the chats
 OPTIONS = [o for _, _, opts in GROUPS for o in opts]       # flat list (tests and the old callers)
-INTRO = "⚙️ التحكم: كل شي في النظام من هنا. اختر من تحت."
+INTRO = "⚙️ التحكم: اختر من تحت."
 HELP = ("كل شي بالأزرار. وللي يحب الكتابة، هذي أوامر اختيارية:\n"
         "/price 52000 51000  تحديث سعر جرام 21 (البيع ثم الشراء)\n"
         "/vip add الاسم 77xxxxxxx  إضافة عميل مميز\n"
@@ -51,8 +52,7 @@ def _on(x):
 
 
 def kb(app):
-    rows = [[(t, "c:g:" + k)] for k, t, _ in GROUPS if len(_) > 1 or k in ("sys", "ag", "pr", "im")]
-    rows += [[(t, o[0][1])] for k, t, o in GROUPS if len(o) == 1]     # single-button groups open directly
+    rows = [[(t, "c:g:" + k)] for k, t, _ in GROUPS if k in MAIN]
     n = len(new_devices(app)[0]) + len(new_devices(app)[1])
     rows.insert(0, [("📱 الأجهزة الجديدة" + (" (%d تنتظر)" % n if n else ""), "c:nd")])
     return {"inline_keyboard": [[{"text": t, "callback_data": cb} for t, cb in row] for row in rows]}
@@ -92,10 +92,13 @@ def devices_view(app, note=""):
 
 
 def group_view(key):
+    key = OLD.get(key, key)
     for k, t, opts in GROUPS:
         if k == key:
             rows = [opts[i:i + 2] for i in range(0, len(opts), 2)]
             kbd = [[{"text": a, "callback_data": b} for a, b in row] for row in rows]
+            if key == "adv":
+                kbd.append([{"text": "↩️ رجوع", "callback_data": "c:g:sys"}])
             return t, _back(kbd)
     return INTRO, _back()
 

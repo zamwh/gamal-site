@@ -9,7 +9,7 @@ restarts, uploads = [], []
 control.restart_later = lambda: restarts.append(1)
 k.bot.upload = lambda token, method, fields, files: uploads.append((method, fields, files)) or {"ok": True}
 
-t, codes = k.press("c:g:sys")
+t, codes = k.press("c:g:adv")
 check("1 the button is in «🩺 الدعم الفني والنظام»", "c:lv" in codes, codes)
 t, codes = k.press("c:lv")
 check("2 it says the system is on the trial and what going live does", "التجربة" in t and "نسخة احتياطية" in t and "c:lv1" in codes, t)

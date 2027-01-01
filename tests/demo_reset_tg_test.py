@@ -18,7 +18,7 @@ def press(data):
     calls.clear(); bot.handle('T', cbq(data)); return list(calls)
 def txt(c): return ' '.join((x.get('text') or '') for m, x in c)
 def btns(c): return [b['callback_data'] for m, x in c for r in (x.get('reply_markup') or {}).get('inline_keyboard', []) for b in r if b.get('callback_data')]
-check('1 the control menu has the button', 'c:rd' in [b for _, b in control.OPTIONS])
+check('1 the trial button is off the menus, and still answers from an older message', 'c:rd' not in [b for _, b in control.OPTIONS] and 'c:rdy' in btns(press('c:rd')))
 before = sorted(r['code'] for r in s.q("SELECT code FROM pieces WHERE category!='clean_scrap'"))
 pc = s.list_pieces('available')
 s.create_sale(owner, [{'code': pc[0]['code']}], 'زبون', '777000111'); s.db.commit()

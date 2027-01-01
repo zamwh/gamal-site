@@ -110,7 +110,7 @@ r = (lap.app.store.set_setting("sync", {"url": "http://127.0.0.1:1"}), lap.ask()
 check("26 but not for another computer", not r["ok"] and lap.app.store.mode == "demo", r)
 
 # ---- «السماح بجهاز حقيقي جديد»
-t, cb = k.press("c:g:sys"); check("27 the button is in 🩺", "c:lc" in cb)
+t, cb = k.press("c:g:adv"); check("27 the button is in 🩺", "c:lc" in cb)
 t, cb = k.press("c:lc"); check("27b it names the live computer", "SHOP-PC" in t and "c:lca" in cb and any(x.startswith("c:lcr:") for x in cb), t)
 k._n += 1; k.bot.handle("T", {"update_id": 5000, "callback_query": {"id": "q", "from": {"id": 222}, "data": "c:lcy", "message": {"chat": {"id": 222}, "message_id": 9}}}); time.sleep(.2)
 check("28 a staff member who isn't the owner can't open it", not live_lock.window(live))
