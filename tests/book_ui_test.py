@@ -47,7 +47,7 @@ async def main():
         async def sync(): await asyncio.to_thread(go, 3)
         async def over(g, sel=".bk"): return await g.evaluate("(()=>{const w=innerWidth;return [...document.querySelectorAll('.bk *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&!e.closest('.tb')&&!e.closest('[hidden]')&&(r.right>w+1||r.left<-1)}).slice(0,4).map(e=>e.className+'|'+e.textContent.slice(0,30))})()")
         # ---- the first day
-        await L.evaluate("openSettings('book')"); await L.wait_for_selector("#iP"); await shot(L, "01_first")
+        await L.evaluate("openSettings('book')"); await L.wait_for_selector("#iP"); await L.wait_for_timeout(900); await shot(L, "01_first")
         check("1 the first day's page shows what moves over by itself", "ينتقل لحاله" in await L.inner_text("#bkFirst") and await L.evaluate("NAV2.length") == 8)
         await L.type("#iP", "300000"); check("2 thousands show as he types", await L.input_value("#iP") == "300,000", await L.input_value("#iP"))
         await L.fill("#iB", "290000"); await L.fill("#iU", "1600"); await L.fill("#iS", "420")
@@ -109,7 +109,7 @@ async def main():
         e = book.curs(S, d); await A.click("#n [data-t=drawer]"); await A.wait_for_selector("#hcYER"); t = await A.inner_text("#v"); check("43 he isn't told what should be there", "المفروض" not in t and core.__name__ and "{:,.0f}".format(e["YER"]) not in t, t); await shot(A, "60_drawer", True); await A.fill("#hcYER", str(int(e["YER"]) - 3000)); await A.fill("#hcUSD", str(int(e["USD"]))); await A.click("#v .bt.xl"); await A.click("#hy"); await A.wait_for_timeout(1000); t = await A.inner_text(".ov"); check("44 after he counted: the difference, each currency", "3,000" in t and "مطابق" in t, t); await shot(A, "61_handed"); await A.click(".ov [data-x]")
         await sync(); await L.evaluate("go('desks')"); await L.wait_for_selector("#dkBox .dk"); await shot(L, "62_desks"); await L.click("#dkBox button:has-text('عدّه واستلمه')"); await L.wait_for_selector("#oCYER"); await L.fill("#oCYER", str(int(e["YER"]) - 3000)); await L.fill("#oCUSD", str(int(e["USD"]))); await L.click("#oY"); await L.wait_for_timeout(300); await shot(L, "63_approve"); z = book.bal(s, "safe"); await L.fill("#oWy", "ناقص على البائع"); await L.click("#oY"); await L.wait_for_timeout(1200); check("45 counted by the management, then it is the safe's", book.bal(s, "safe") == z + e["YER"] - 3000 and not any(book.curs(s, d).values()), (z, book.bal(s, "safe"), e))
         # reports
-        await L.evaluate("go('brep')"); await L.wait_for_selector("#rB table"); await shot(L, "70_types")
+        await L.evaluate("go('brep')"); await L.wait_for_selector("#rB table"); await L.wait_for_timeout(700); await shot(L, "70_types")
         for i, k in enumerate(["gap", "outs", "shorts", "moves"]): await L.click("#rK [data-k=%s]" % k); await L.wait_for_timeout(500); await shot(L, "71_" + k); check("46.%d «%s» has lines" % (i, k), await L.locator("#rB .db").count() > 0)
         for k, q in (("bk_types", {}), ("bk_gap", {}), ("bk_outs", {}), ("bk_shorts", {}), ("bk_moves", {}), ("bk_plg", {}), ("bk_sup", {"id": sid}), ("bk_cust", {"id": "771000001"}), ("bk_ext", {"id": next(iter(book.parties(s, "ext")))})):
             r = await asyncio.to_thread(api.sheet_view, k, q); import sheet; x = await asyncio.to_thread(lambda: sheet.xlsx(api._doc(k, q))); check("47 on paper and in Excel: " + k, r["ok"] and r["data"]["n"] >= 1 and len(x) > 2000, r if not r["ok"] else "")
