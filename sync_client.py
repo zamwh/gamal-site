@@ -371,7 +371,7 @@ def _round(s, c, snap, timeout, L):
             import desk
             try:
                 desk.apply(s, res["desk"], body.get("desk"), None if lock_is_none(L) else L)
-                more = bool(res["desk"].get("more"))
+                more = bool(res["desk"].get("more") or res["desk"].get("_bk"))
             except Exception as e:
                 s.db.rollback()
                 more = True
@@ -417,7 +417,7 @@ def _pull_new_pieces(s, c, stock):
                 continue
             live_sale = [r["id"] for r in s.q("""SELECT i.id FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                                                   WHERE ii.piece_id=? AND i.kind='sale' AND COALESCE(i.status,'')!='void'""", (have["id"],))]
-            if (s.mode == "demo" and have["status"] in ("sold", "inactive", "transfer") and x.get("status") in ("available", "reserved")
+            if (s.mode == "demo" and not (have["status"] == "inactive" and s.setting("book_on")) and have["status"] in ("sold", "inactive", "transfer") and x.get("status") in ("available", "reserved")
                     and all(i in trial for i in live_sale)):
                 s.db.execute("UPDATE pieces SET status=? WHERE id=?", (x["status"], have["id"]))
                 done.append(code)

@@ -38,14 +38,14 @@ NAMES = {"shift_open": "فتح وردية", "shift_close": "إقفال الور�
          "stocktake_add": "مسحات الجرد", "set_prices": "سعر الذهب", "debt_pay": "سداد دين", "void_invoice": "إلغاء فاتورة", "add_piece": "إضافة قطعة",
          "create_set": "إضافة طقم", "supplier_tx": "حركة مورد", "save_supplier": "بيانات مورد", "save_customer": "بيانات عميل", "card_issue": "بطاقة جديدة",
          "card_topup": "شحن بطاقة", "card_adjust": "تعديل بطاقة", "card_status": "حالة بطاقة", "users": "الحسابات", "save_settings": "الإعدادات",
-         "confirm_reservation": "تأكيد حجز", "close_reservation": "إنهاء حجز"}
+         "confirm_reservation": "تأكيد حجز", "book_do": "حركة في الدفتر", "close_reservation": "إنهاء حجز"}
 NUMBERS = 1000                 # so many invoice barcodes are made ready ahead
 KEEP = {"shop", "shop_name", "links", "payments", "purchase", "reservation", "pound_weight", "min_scrap_margin", "min_making_gram", "single_branch",
         "multi_branch", "features_off", "restock", "closed_day", "web_holds", "policy", "credit_limit", "buy_price_range", "label_base", "public_url",
         "site_domains", "open_hours", "till_first", "till_alias", "devices", "piece_seq", "invoice_seq", "res_seq", "showcase", "ui_prefs",
-        "desks_on", "desk_seq", "desk_ep", "count_how", "single_shop_v1", "tg_link_v1", "one_shop_home_v1", "demo_clean_v1", "demo_reset_n"}
+        "desks_on", "desk_seq", "desk_ep", "count_how", "single_shop_v1", "book_on", "book_up", "book_dn", "tg_link_v1", "one_shop_home_v1", "demo_clean_v1", "demo_reset_n"}
 TABLES = {"branches", "users", "prices", "pieces", "invoices", "invoice_items", "exchanges", "trade_ins", "scrap_lots", "cuts", "reservations", "customers",
-          "shifts", "stocktakes", "cards", "card_tx", "debts", "vouchers", "desk_moves", "presses", "settings", "suppliers", "supplier_tx", "notifications"}
+          "shifts", "stocktakes", "cards", "card_tx", "debts", "vouchers", "desk_moves", "presses", "settings", "suppliers", "supplier_tx", "notifications", "bk", "bl"}
 
 
 # ================================================================ on the main laptop
@@ -184,7 +184,7 @@ def replay(hub, dev, q):
                     s.db.execute("DELETE FROM pieces WHERE id=?", (p["id"],))
             had = sync_client._cfg(s).get("price_pending")
             core._PAST.d = {"u": u, "late": True, "ts": q["ts"], "prices": q.get("prices"), "code": {"pre": code["pre"], "from": code["from"]} if code else None,
-                            "vno": q.get("vno"), "card": q.get("card")}
+                            "vno": q.get("vno"), "card": q.get("card"), "ops": {x["id"]: x for x in q.get("ops") or []}}
             s.db.execute("INSERT OR IGNORE INTO presses VALUES (?,?)", (u, q["ts"]))      # saved with the first thing it saves
             try:
                 f = {"create_sale": _sale, "create_purchase": _purchase, "shift_open": _shift, "set_prices": _prices, "users": _users}.get(m)
@@ -275,7 +275,7 @@ def _sale(hub, dev, api, s, q):
         d.pop(k, None)
     d["adjust_reason"] = q["res"].get("adjust_reason") or d.get("adjust_reason") or ""
     for i, it in enumerate(d["items"]):
-        if it.get("weighed"):
+        if it.get("weighed") or not it.get("code"):
             continue
         code = str(it["code"]).strip().upper()
         was = q["pieces"].get(code) or {}
@@ -293,6 +293,8 @@ def _sale(hub, dev, api, s, q):
         d["items"][i] = {"weighed": {"type": was["type"], "weight": round(float(was["weight"]) + float(it.get("resize") or 0), 3), "karat": was["karat"],
                                      "making_mode": was["making_mode"], "making_value": was["making_value"] if mk in (None, "") else mk,
                                      "note": was.get("title") or was["type"]}, "gram_price": it.get("gram_price"), "_own": True}
+        if it.get("sum") is not None:
+            d["items"][i]["sum"] = it["sum"]
         old = s.one("""SELECT i.number FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id JOIN pieces p ON p.id=ii.piece_id
                        WHERE p.code=? AND i.status='ok' ORDER BY i.created_at DESC LIMIT 1""", (code,))
         twice.append("القطعة %s: %s" % (code, "انباعت كمان في فاتورة %s" % old["number"] if old and p and p["status"] == "sold"
@@ -326,6 +328,11 @@ def _shift(hub, dev, api, s, q):
     sh = ops.current_shift(s, q["uid"]) or s.one("SELECT * FROM shifts WHERE opened_at>=? AND desk IS NULL ORDER BY opened_at LIMIT 1", (q["ts"],))
     if not sh:
         return getattr(api, q["m"])(*q["a"])
+    import book
+    for r in q.get("ops") or []:                       # its own drawer's money joins this one when the whole list has arrived (finish)
+        if r["kind"] == "open" and r["ref"] != sh["id"]:
+            book.take(s, r, 0)
+            s.set_setting("book_join", dict(s.setting("book_join") or {}, **{r["ref"]: sh["id"]}))
     if sh["opened_at"] > q["ts"]:
         before = s.one("SELECT MAX(closed_at) c FROM shifts WHERE desk IS NULL AND id<>?", (sh["id"],))["c"] or ""
         s.db.execute("UPDATE shifts SET opened_at=? WHERE id=?", (max(q["ts"], before), sh["id"]))
@@ -346,6 +353,14 @@ def finish(hub, dev, q=None):
     about sales the site never heard of."""
     import ops
     import sync_client
+    with hub.app.lock:
+        import book
+        for a, b in (hub.app.store.setting("book_join") or {}).items():
+            for c, v in book.curs(hub.app.store, "d:" + a).items():
+                if abs(v) > .004:
+                    book.moved(hub.app.store, core.new_id(), {"id": "", "name": "البرنامج"}, a, b, c, v)
+        if hub.app.store.setting("book_join"):
+            hub.app.store.set_setting("book_join", None)
     late, hub.late = hub.late, []
     x = (q or {}).get("sync") or {}
     with hub.app.lock:
@@ -683,8 +698,9 @@ class Off:
                     head = first_no(s.mode, self.head["pre"], 0)[:-7] + k
                     q["no"] = head + "%06d" % self._next(k, "invoices", "number", head)
                 q["code"] = {"pre": self.head["pre"], "from": self._next("C", "pieces", "code", self.head["pre"])}
-                if m in ("create_sale", "debt_pay"):
-                    q["vno"] = {k: v + "%05d" % self._next(v, "vouchers", "number", v) for k, v in (("debt", self._vno("DB")), ("receipt", self._vno("RC")))}
+                if m in ("create_sale", "debt_pay", "book_do"):
+                    q["vno"] = {k: v + "%05d" % self._next(v, "vouchers", "number", v) for k, v in (("debt", self._vno("DB")), ("receipt", self._vno("RC"))) +
+                                ((("out", self._vno("PY")), ("pledge", self._vno("RH"))) if m == "book_do" else ())}
                 if m == "card_issue":
                     h = "9%02d" % (self.head.get("idx", 0) % 100)
                     q["card"] = h + "%04d" % max(self._next("V", "cards", "number", "VIP-" + h), self._next("V", "cards", "number", "GFT-" + h))
@@ -715,6 +731,9 @@ class Off:
                     self._w("DELETE FROM w WHERE id=?", (i,))
             if not r.get("ok"):
                 return r
+            if p.get("made"):                                   # the money and weight lines exactly as they were written here
+                import book
+                q["ops"] = book.dump(s, p["made"])
             q["code"]["used"] = p["code"].get("n", 0)
             if q["code"]["used"]:
                 self._used("C", q["code"]["from"] + q["code"]["used"] - 1)

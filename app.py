@@ -598,6 +598,8 @@ class Api:
         return self._opsu("save_supplier", d)
 
     def supplier_tx(self, d):
+        if __import__("book").on(self._s) and not core.past().get("late"):
+            return {"ok": False, "error": "حركات الموردين صارت في «الحسابات»"}
         return self._opsu("supplier_tx", d)
 
     def _doc(self, kind, o):
@@ -1400,7 +1402,7 @@ class Api:
 
     # ---- invoices
     def create_sale(self, d):
-        def f():
+        def f(d=d):
             import cards
             import ops
             uid, s = self._need_login(), self._s
@@ -1432,9 +1434,34 @@ class Api:
                     raise GoldError("البيع الآجل يحتاج جوال العميل")
                 pm = pm or "credit"
             done = {}
+            import book
+            bk = book.on(s) and (d.get("book") or d.get("pays") is not None)      # the book's sale: whole amounts, and how each currency was paid
+            if book.on(s) and not bk and not core.past().get("late"):
+                raise GoldError("حدّث البرنامج: البيع صار بالنظام الجديد")
+            if bk:
+                me = book.person(s, uid)
+                if vip:
+                    raise GoldError("بطاقات VIP متوقفة")
+                items = d["items"] if d.get("book") else book.sale_items(s, me, d)
+                d = dict(d, items=items)
+                gamt, adj, reason = 0, 0, ""
 
             def settle(v):                            # inside the sale: refused here, nothing at all is saved
                 total = float(v["total"])
+                if bk:
+                    p = book.sale_pays(s, me, d, total)
+                    if p["debt"]:
+                        done["debt_voucher"] = ledger.add_sale_debt(s, uid, v, round(total - p["debt"], 2), d.get("days") or d.get("due_days"), commit=False)
+                    if p["gift"]:
+                        done.update(card_paid=p["gift"], card_balance=cards.spend(s, uid, gift, p["gift"], v["number"], commit=False), card_number=cards.find(s, gift)["number"])
+                    rows = p["pays"]
+                    kinds = {"cash" if x["m"] == "cash" else "gift" if x["m"] == "gift" else "transfer" for x in rows}
+                    how = "credit" if p["debt"] else "mixed" if len(kinds) > 1 else (list(kinds) or ["cash"])[0]
+                    one = rows[0] if len(rows) == 1 and rows[0]["cur"] != "YER" else None
+                    cash = sum(x["amt"] * (x["rate"] or 0) for x in rows if x["m"] == "cash") - sum(x["amt"] * (x["rate"] or 0) for x in p["change"] if x["m"] == "cash")
+                    s.db.execute("UPDATE invoices SET pay_method=?, pay_currency=?, pay_foreign=?, cash_in=? WHERE id=?", (how, one and one["cur"], one and one["amt"], round(cash, 2), v["id"]))
+                    book.sale_done(s, me, v, d, p, d["items"])
+                    return
                 card = min(gamt, max(0.0, total)) if gift else 0
                 if credit:                            # checked before the drawer line below fits the paid amount into the bill
                     done["debt_voucher"] = ledger.add_sale_debt(s, uid, v, d.get("paid_now") or 0, d.get("due_days"), card=card, commit=False)
@@ -1447,7 +1474,7 @@ class Api:
                                 pay_currency=d.get("currency") if d.get("currency") in ("SAR", "USD") else None,
                                 pay_foreign=d.get("foreign_amount") if d.get("currency") in ("SAR", "USD") else None,
                                 exchange=d.get("exchange") if isinstance(d.get("exchange"), list) else None,
-                                exchange_ok=bool(d.get("exchange")) and s.check_manager_password(d.get("exchange_password") or ""),
+                                exchange_ok=(bk and bool(d.get("exchange")) and bool(d.get("pw")) and s.check_manager_password(str(d["pw"]))) or bool(d.get("exchange")) and s.check_manager_password(d.get("exchange_password") or ""),
                                 settle=settle)
             if credit:
                 done["debt_balance"] = ledger.owed(s, d.get("customer_phone"))
@@ -1555,6 +1582,8 @@ class Api:
 
     def debt_pay(self, phone, amount, note="", method="cash"):
         import ledger
+        if __import__("book").on(self._s) and not core.past().get("late"):
+            return {"ok": False, "error": "السداد صار على كل فاتورة لحالها من «الحسابات»"}
         return self._run(lambda: ledger.receive(self._s, self._need_login(), phone, amount, note, method))
 
     def voucher(self, number):
@@ -1637,6 +1666,23 @@ class Api:
             import ops
             uid = self._need_login()
             ops.till_gate(self._s, uid)
+            import book
+            if book.on(self._s):
+                s, me = self._s, book.person(self._s, uid)
+                if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
+                    raise GoldError("اكتب اسم البائع — ما تطلع فاتورة شراء بدون اسم")
+                book.buy_check(s, me, d)
+                s._hold = True                                # the paper and its money are saved together, or neither
+                try:
+                    inv = s.create_purchase(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""), d.get("customer_id_note", ""))
+                    rows = book.buy_done(s, me, inv, d)
+                    yer = round(sum(x["amt"] * (x["rate"] or 0) for x in rows if x["m"] == "cash"), 2)
+                    s.db.execute("UPDATE invoices SET cash_out=? WHERE id=?", (yer, inv["id"]))
+                finally:
+                    s._hold = False
+                s.db.commit()
+                inv = dict(inv, cash_out=yer)
+                return self._id_keep(inv, d)
             if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
                 raise GoldError("اكتب اسم البائع — ما تطلع فاتورة شراء بدون اسم")
             sh = ops.current_shift(self._s, uid)
@@ -1649,17 +1695,36 @@ class Api:
                 self._s.db.execute("UPDATE invoices SET cash_out=? WHERE id=?", (round(out, 2), inv["id"]))
                 self._s.db.commit()
                 inv = dict(inv, cash_out=round(out, 2))
-            c = getattr(self, "_idcard", None)
-            if c and d.get("id_token") and d["id_token"] == c["token"]:       # this seller's card, never the one before
-                try:
-                    import seller_id
-                    seller_id.save(self._s, inv["number"], c["img"])
-                except Exception as e:                    # the voucher is already saved: say so, never save it twice
-                    self._print_log("id save %s: %r" % (inv["number"], e))
-                    inv["id_failed"] = True
-            self._idcard = None
-            return inv
+            return self._id_keep(inv, d)
         return self._run(f)
+
+    def _id_keep(self, inv, d):
+        c = getattr(self, "_idcard", None)
+        if c and d.get("id_token") and d["id_token"] == c["token"]:       # this seller's card, never the one before
+            try:
+                import seller_id
+                seller_id.save(self._s, inv["number"], c["img"])
+            except Exception as e:                    # the voucher is already saved: say so, never save it twice
+                self._print_log("id save %s: %r" % (inv["number"], e))
+                inv["id_failed"] = True
+        self._idcard = None
+        return inv
+
+    # ---- the money and weight book (book.py): one door to do, one to ask
+    def book_do(self, m, d=None):
+        import book
+        r = self._run(lambda: book.do(self._s, self._need_login(), str(m), d))
+        if r.get("ok"):
+            try:
+                if hasattr(self._app._sync, "poke"):
+                    self._app._sync.poke()                    # the phones hear it now
+            except Exception:
+                pass
+        return r
+
+    def list_book(self, m, d=None):
+        import book
+        return self._run(lambda: book.look(self._s, self._need_login(), str(m), d))
 
     # ---- the customer's name by voice: live words while speaking (the microphone button next to the name)
     def voice_start(self, live=True, kind="name"):

@@ -7,10 +7,12 @@ from core import GoldError
 SCHEMA = """CREATE TABLE IF NOT EXISTS cuts (id TEXT PRIMARY KEY, ts TEXT NOT NULL, karat INTEGER NOT NULL, grams REAL NOT NULL, kind TEXT NOT NULL,
   invoice_id TEXT, user_id TEXT, note TEXT);
 CREATE INDEX IF NOT EXISTS ix_cuts_inv ON cuts(invoice_id);"""
-KINDS = {"long": "تطويل", "short": "تقصير", "in": "إضافة", "out": "سحب", "weigh": "وزن فعلي"}
+KINDS = {"long": "تطويل", "short": "تقصير", "in": "إضافة", "out": "سحب", "weigh": "وزن فعلي", "back": "إلغاء فاتورة"}
 
 
 def balance(s, karat=21):
+    if __import__("book").on(s):
+        return __import__("book").bal(s, "cuts", "g%d" % int(karat))
     return round(float(s.one("SELECT COALESCE(SUM(grams),0) g FROM cuts WHERE karat=?", (int(karat),))["g"]), 3)
 
 
@@ -30,6 +32,8 @@ def board(s):
 def move(s, uid, kind, grams, note="", karat=21):
     """By hand: in | out | weigh (the scale's word: the difference is written as a line of its own)."""
     s.require(uid, "owner", "manager", "accountant")
+    if __import__("book").on(s):
+        raise GoldError("مخزون القصات يتعدل من «الخزنة» ← «المطابقة»")
     try:
         g, k = round(float(grams), 3), int(karat or 21)
     except (TypeError, ValueError):

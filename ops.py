@@ -492,6 +492,18 @@ def drawer(s, sh):
     of the others (paid now on credit, cash and transfer, the rest after a card), debts paid in cash, cards sold or charged for
     cash. Out: gold bought, as far as it was paid from the drawer, and the cash of a sale voided after its own shift had closed.
     The suppliers are the owner's own account: never here."""
+    import book
+    if book.on(s) and s.one("SELECT 1 FROM bk WHERE id=?", ("o" + sh["id"],)):
+        x = book.drawer(s, sh)
+        d = {"opening": 0.0, "sales": 0.0, "part": 0.0, "debts": 0.0, "cards": 0.0, "buys": 0.0, "voids": 0.0, "buys_other": 0.0, "book": x}
+        for r in x["rows"]:
+            k = {"open": "opening", "sale": "sales", "debt_pay": "debts", "buy": "buys", "void": "voids", "card": "cards"}.get(r["kind"], "moves")
+            d[k] = round(d.get(k, 0) + r["YER"], 2)
+        if sh.get("closed_at"):                            # handed over and taken: what it held then
+            x["cur"] = (json.loads(sh.get("cur") or "{}").get("expected")) or x["cur"]
+        d["expected"] = x["cur"]["YER"]
+        d["foreign"] = [{"cur": c, "amount": x["cur"][c]} for c in ("SAR", "USD") if abs(x["cur"][c]) > .004]
+        return d
     a, b = sh["opened_at"], sh.get("closed_at") or "9999"
     mine = bool(sh.get("desk"))                           # a seller's own drawer: what he did, and nothing else (desk.py)
     who, arg = _whose(sh)
@@ -605,9 +617,12 @@ def open_shift(s, uid, opening_cash=0, manager_password=""):
             raise GoldError("كلمة سر المدير غير صحيحة")
         u = s.user(uid) or {}
         notify(s, "shift", f"⚠️ انفتحت وردية بدون إقفال يوم {day}", f"فتحها {u.get('name') or ''} بكلمة سر المدير.")
+    import book
     sid = new_id()
     s.db.execute("INSERT INTO shifts (id,user_id,branch_id,opened_at,opening_cash) VALUES (?,?,?,?,?)",
-                 (sid, uid, _branch(s, uid), now(), float(opening_cash or 0)))
+                 (sid, uid, _branch(s, uid), now(), book.cash_of(opening_cash or 0)["YER"] if book.on(s) else float(opening_cash or 0)))
+    if book.on(s):
+        book.shift_opened(s, sid, book.person(s, uid), book.cash_of(opening_cash or 0))
     s.log(uid, "shift_open", "shift", sid, {"opening_cash": opening_cash})
     s.db.commit()
     return current_shift(s, uid)
@@ -617,6 +632,12 @@ def close_shift(s, uid, counted_cash, note=""):
     sh = current_shift(s, uid)
     if not sh:
         raise GoldError("ما فيه وردية مفتوحة")
+    import book
+    got = None
+    if book.on(s) and s.one("SELECT 1 FROM bk WHERE id=?", ("o" + sh["id"],)):       # each currency by itself; the manager's password closes it, so it is the safe's now
+        got = book.shift_taken(s, sh["id"], book.person(s, uid), book.cash_of(counted_cash), note, "المحل")
+        counted_cash = got["got"]["YER"]
+        s.db.execute("UPDATE shifts SET cur=? WHERE id=?", (json.dumps({"counted": got["got"], "expected": got["exp"], "got": got["got"], "why": note}, ensure_ascii=False), sh["id"]))
     s.db.execute("UPDATE shifts SET closed_at=?, counted_cash=?, expected_cash=?, note=?, branch_id=COALESCE(branch_id,?) WHERE id=?",
                  (now(), float(counted_cash or 0), sh["expected_now"], (note or "")[:200], sh.get("branch_id"), sh["id"]))
     s.log(uid, "shift_close", "shift", sh["id"], {"counted": counted_cash, "expected": sh["expected_now"]})
@@ -654,7 +675,7 @@ def stocktake_start(s, uid, branch_id=None):
 
 
 def _expected(s, branch_id):
-    sql = "SELECT code, type, title, weight, branch_id, set_code, set_slot, set_title, photos FROM pieces WHERE status IN ('available','reserved')"
+    sql = "SELECT code, type, title, weight, branch_id, set_code, set_slot, set_title, photos FROM pieces WHERE status IN ('available','reserved') AND lent IS NULL"
     args = ()
     if branch_id:
         sql += " AND branch_id=?"

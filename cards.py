@@ -109,6 +109,9 @@ def issue(s, uid, d):
     kind = d.get("kind")
     if kind not in KINDS:
         raise GoldError("اختر نوع البطاقة: VIP أو هدية")
+    import book
+    if kind == "vip" and book.on(s):
+        raise GoldError("بطاقات VIP متوقفة: السعر صار بالاتفاق")
     cu = norm_uid(d.get("uid"))
     if len(cu) < 4:
         raise GoldError("قرّب البطاقة من القارئ أو اكتب رقمها")
@@ -136,6 +139,8 @@ def issue(s, uid, d):
     if kind == "gift":
         _tx(s, cid, "issue", bal, bal, None, uid, "إصدار بطاقة هدية")
         _method(s, d.get("method"))
+        if book.on(s):
+            book.card(s, uid, cid, bal, d.get("method"), number)
     s.log(uid, "card_issue", "card", cid, {"number": number, "kind": kind, "amount": bal, "pct": pct})
     s.db.commit()
     return view(s, find(s, cu))
@@ -183,6 +188,8 @@ def topup(s, uid, raw, amount, note="", method="cash"):
     s.db.execute("UPDATE cards SET balance=? WHERE id=?", (bal, c["id"]))
     _tx(s, c["id"], "topup", amt, bal, None, uid, note or "شحن رصيد")
     _method(s, method)
+    if __import__("book").on(s):
+        __import__("book").card(s, uid, c["id"], amt, method, c["number"])
     s.log(uid, "card_topup", "card", c["id"], {"number": c["number"], "amount": amt})
     s.db.commit()
     return view(s, find(s, c["uid"]))

@@ -274,7 +274,7 @@ def who(s, cookie):
         s.db.execute("DELETE FROM desk_sess WHERE uid=?", (x["uid"],))
         s.db.commit()
         raise Out("انتهى الدخول. سجّل الدخول")
-    u = s.one("SELECT id, name FROM desk_users WHERE id=? AND active=1", (x["uid"],))
+    u = s.one("SELECT id, name, role FROM desk_users WHERE id=? AND active=1", (x["uid"],))
     if not u:
         raise Out("الحساب موقوف. كلّم المالك")
     if now - x["seen"] > 60:
@@ -356,13 +356,14 @@ def _adders(s):
 def state(s, u):
     sh, pr, f = _mine(s, u["id"]), s.current_prices() or {}, core.features(s)
     c = s.setting("desk_count")
-    out = {"add": _adds(s, u["id"]), "asked": u["id"] in _asks(s), "adders": _adders(s) if _boss_(s, u["id"]) else None, "counting": _counting(s), "count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")) or _counting(s), "lock": "" if sh else _lock(s), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
+    import book
+    out = {"book": dict(book.look(s, _uid(u["id"]), "start", {}), role=u["role"]) if book.on(s) else None, "add": _adds(s, u["id"]), "asked": u["id"] in _asks(s), "adders": _adders(s) if _boss_(s, u["id"]) else None, "counting": _counting(s), "count": count_state(s, c, u["name"]) if c else None, "name": u["name"], "stop": bool(s.setting("desk_stop")) or _counting(s), "lock": "" if sh else _lock(s), "debts": f.get("debts") is not False, "buy": f.get("buy") is not False, "demo": s.mode == "demo",
            "price": {k: pr.get(k) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy")}, "shift": None, "in": [], "out": [], "to": [], "day": "" if sh else _wait_day(s)}
     if sh:
         n = s.one("SELECT COUNT(*) n FROM invoices WHERE desk=? AND kind='sale' AND status='ok'", (sh["id"],))["n"]
         b = s.one("SELECT COUNT(*) n FROM invoices WHERE desk=? AND kind='purchase' AND status='ok'", (sh["id"],))["n"]
         out["shift"] = {"id": sh["id"], "at": sh["opened_at"], "n": n, "b": b, "old": _old(s, sh)}
-        q = "SELECT m.id, m.amount, m.note, m.by_name, x.name FROM desk_moves m LEFT JOIN shifts h ON h.id=m.%s LEFT JOIN desk_users x ON x.id=h.desk WHERE m.state='wait' AND m.%s=? ORDER BY m.ts"
+        q = "SELECT m.id, m.amount, m.cur, m.note, m.by_name, x.name FROM desk_moves m LEFT JOIN shifts h ON h.id=m.%s LEFT JOIN desk_users x ON x.id=h.desk WHERE m.state='wait' AND m.%s=? ORDER BY m.ts"
         out["in"] = s.q(q % ("src", "dst"), (sh["id"],))
         out["out"] = s.q(q % ("dst", "src"), (sh["id"],))
         out["to"] = [{"id": x["id"], "name": x["name"]} for x in _desks(s) if x["id"] != sh["id"]]
@@ -377,6 +378,9 @@ def look(s, u, m, d):
         return state(s, u)
     if m == "count":
         return count_put(s, u, d)
+    if m[:3] == "bk_":                               # the book's own questions
+        import book
+        return book.look(s, _uid(u["id"]), m[3:], d)
     if m == "known":                                 # the line was cut long ago: did that press arrive?
         r = s.one("SELECT res FROM desk_ev WHERE u=? AND uid=? AND st='ok'", (str(d.get("u") or ""), u["id"]))
         return {"done": bool(r), "r": json.loads(r["res"]) if r else None}
@@ -388,8 +392,10 @@ def look(s, u, m, d):
         why = _why_not(s, p)
         if why:
             raise GoldError(why)
+        if p.get("lent"):
+            raise GoldError("القطعة %s عند %s" % (p["code"], p["lent"]))
         x = s.piece_price(p)
-        return {"code": p["code"], "title": p.get("title") or p["type"], "karat": p["karat"], "weight": p["weight"], "total": x["total"], "making": x["making"],
+        return {"origin": p.get("origin") or "", "code": p["code"], "title": p.get("title") or p["type"], "karat": p["karat"], "weight": p["weight"], "total": x["total"], "making": x["making"],
                 "gram": x["gram_price"], "mode": p["making_mode"], "mv": p["making_value"]}
     if m == "job":                                   # is it out of the shop's printer yet?
         import desk_print
@@ -595,6 +601,11 @@ def _mend(s):
         elif r["kind"] == "piece":
             _piece_in(s, _uid(r["uid"]), d)
             res = {"codes": d["codes"]}
+        elif r["kind"] == "book":                   # saved with its operation, or not at all
+            if not s.one("SELECT 1 FROM presses WHERE u=?", (r["u"],)):
+                s.db.execute("DELETE FROM desk_ev WHERE u=?", (r["u"],))
+                s.db.commit()
+                continue
         elif r["kind"] == "pay":
             res = {"number": d["vno"]["receipt"]}
             _mark(s, r["seq"])
@@ -680,6 +691,8 @@ def act(app, uid, m, d, u):
             return json.loads(r["res"])
         if not on(s):
             raise Out(OFF)
+        if m[:3] == "bk_":
+            return _book(app, s, s.one("SELECT id, name, role FROM desk_users WHERE id=?", (uid,)), m[3:], d, u)
         fn = {"open": _open, "sale": _sale, "buy": _buy, "pay": _pay, "give": _give, "take": _take, "hand": _hand, "piece": _piece, "adder": _adder}.get(m)
         if not fn:
             raise GoldError("أمر غير معروف")
@@ -709,10 +722,15 @@ def _open(app, s, me, d, u):
         raise GoldError(why)
     if len(_desks(s)) >= MOST:
         raise GoldError("فيه %d أدراج مفتوحة، وهذا الحد الأعلى. لازم واحد يسلّم درجه" % MOST)
-    q = {"id": hashlib.sha256(("shift|" + u).encode()).hexdigest()[:32], "cash": _num(d.get("cash") or 0)}
+    import book
+    bk = book.cash_of(d.get("cash") or 0) if book.on(s) else None
+    q = {"id": hashlib.sha256(("shift|" + u).encode()).hexdigest()[:32], "cash": bk["YER"] if bk else _num(d.get("cash") or 0), "bk": bk}
     ts = _now(s, True)
     _start(s, u, me["id"], "open", ts, q)
     s.db.execute("INSERT INTO shifts (id,user_id,branch_id,opened_at,opening_cash,desk) VALUES (?,?,?,?,?,?)", (q["id"], _uid(me["id"]), s.main_branch_id(), ts, q["cash"], me["id"]))
+    if bk:
+        core._PAST.d = {"ts": ts}
+        book.shift_opened(s, q["id"], dict(me), bk)
     return _end(s, u, q, {"id": q["id"]})
 
 
@@ -749,8 +767,9 @@ def _sale(app, s, me, d, u):
     sh = _sh(s, me)
     if s.setting("desk_stop") or _counting(s):
         raise GoldError(STOPPED)
-    a = _sale_in(s, d)
-    if d.get("total") is not None:                # the amount the seller told the customer
+    import book
+    a = _sale_bk(s, me, sh, d, u) if book.on(s) else _sale_in(s, d)
+    if d.get("total") is not None and not a.get("book"):                # the amount the seller told the customer
         def sold(i):
             p = s.piece(i["code"])
             return s.piece_price(dict(p, weight=round(p["weight"] + (i.get("resize") or 0), 3)), None, i.get("making"))["total"]
@@ -758,7 +777,7 @@ def _sale(app, s, me, d, u):
         if abs(t - float(d["total"])) > len(a["items"]) + len(a.get("trade_in") or []):
             raise GoldError("تغيّر المبلغ. راجع المبلغ الجديد ثم اضغط دفع")
     q = {"shift": sh["id"], "a": [a], "no": _next(s, "S"), "prices": s.current_prices(), "vno": {"debt": _next(s, "DB")} if a.get("credit") else None,
-         "pieces": {i["code"]: s.one("SELECT * FROM pieces WHERE code=?", (i["code"],)) for i in a["items"]}}
+         "pieces": {i["code"]: s.one("SELECT * FROM pieces WHERE code=?", (i["code"],)) for i in a["items"] if i.get("code")}}
     q["scan"] = s.scan_of(s.setting("secret"), q["no"])
     ts = _now(s)
     _start(s, u, me["id"], "sale", ts, q)
@@ -772,7 +791,7 @@ def _sale(app, s, me, d, u):
     phone = a["customer_phone"]
     if phone:                                     # like a sale that comes from the shop's program (pos_sync)
         w = list(s.setting("wa_invoice_pending", []) or [])
-        w.append({"phone": phone, "name": a["customer_name"][:40], "number": q["no"], "total": float(q["res"]["total"]), "codes": [i["code"] for i in a["items"]][:12]})
+        w.append({"phone": phone, "name": a["customer_name"][:40], "number": q["no"], "total": float(q["res"]["total"]), "codes": [i["code"] for i in a["items"] if i.get("code")][:12]})
         s.set_setting("wa_invoice_pending", w[-200:], False)
     res = _end(s, u, q, _answer(s, q["no"]))
     _paper_out(s, q["no"])
@@ -782,6 +801,52 @@ def _sale(app, s, me, d, u):
             cb(q["no"])
         except Exception as e:
             print("desk card:", e, flush=True)
+    return res
+
+
+def _sale_bk(s, me, sh, d, u):
+    """The book's sale from a phone: pieces with one whole amount, gold without a label with its own, and how it was paid."""
+    import book
+    core._PAST.d = {"u": u + "i", "desk": sh["id"]}            # its codes come out of the press's name, the same in every book
+    for it in d.get("items") or []:
+        code = str((it or {}).get("code") or "").strip().upper()
+        if code:
+            p = s.one("SELECT * FROM pieces WHERE code=?", (code,))
+            why = _why_not(s, p) if p else "ما فيه قطعة بهذا الرقم: " + code
+            if why:
+                raise GoldError(why)
+    clean = []
+    for it in (d.get("items") or [])[:60]:
+        it = it or {}
+        if it.get("code"):
+            clean.append({"code": str(it["code"]).strip().upper(), "resize": round(_num(it.get("rz") or 0, "التطويل أو التقصير", -5000, 5000), 3)})
+        else:
+            clean.append({k: it[k] for k in ("scrap", "ext", "added", "amount") if k in it})
+    x = {"items": clean, "price": d.get("price"), "ask": str(d.get("ask") or "")[:80], "pw": d.get("pw"), "sure": bool(d.get("sure"))}
+    m = {"id": me["id"], "name": me["name"], "role": me["role"]}
+    items = book.sale_items(s, m, x)
+    tr = [{"karat": int(_num((t or {}).get("karat") or 21, "العيار")), "weight": _num(t.get("weight"), "وزن ذهب العميل", .01, 5000)} for t in (d.get("trade") or [])[:10]]
+    if d.get("credit") and core.features(s).get("debts") is False:
+        raise GoldError("البيع بالدين موقوف")
+    return {"book": 1, "items": items, "customer_name": _txt(d.get("name"), 80), "customer_phone": _txt(d.get("phone"), 20), "phone": _txt(d.get("phone"), 20), "trade_in": tr or None, "pays": d.get("pays") or [],
+            "change": d.get("change") or [], "bal": d.get("bal") or [], "credit": bool(d.get("credit")), "days": int(_num(d.get("days") or 0, "المهلة", 0, 3650)) or None, "ask": x["ask"], "ok_by": x.get("ok_by") or "",
+            "seen": d.get("seen"), "seen24": d.get("seen24")}
+
+
+def _book(app, s, me, m, d, u):
+    """A press on the book from a phone: one line, remembered by its name; the laptops hear the operation itself (book.round_)."""
+    import book
+    if m in ("sup_in", "sup_pay", "sup_scrap", "sup_adj", "move", "match", "cfg", "rev", "ans", "cust_out") and me["role"] not in core.BOSS:
+        raise GoldError("للمالك أو المحاسب")
+    ts = _now(s)
+    _start(s, u, me["id"], "book", ts, {"m": m})
+    core._PAST.d = {"u": u, "ts": ts}
+    s.db.execute("INSERT OR IGNORE INTO presses VALUES (?,?)", (u, ts))          # saved with the operation itself (_mend looks for it)
+    r = book.do(s, _uid(me["id"]), m, d) or {}
+    core._PAST.d = None
+    res = _end(s, u, {"m": m}, r)
+    if r.get("number"):
+        _paper_out(s, r["number"])
     return res
 
 
@@ -797,8 +862,13 @@ def _buy(app, s, me, d, u):
         x = {"type": _txt(it.get("type"), 40) or "كسر ذهب", "karat": int(_num(it.get("karat") or 21, "العيار")), "weight": _num(it.get("weight"), "الوزن", .01, 5000), "as_scrap": True}
         if it.get("gram"):
             x["gram_price"] = _num(it["gram"], "سعر الجرام", 1)
+        if it.get("org") in core.ORIGINS:
+            x["origin"] = it["org"]
         items.append(x)
     a = {"items": items, "customer_name": _txt(d.get("name"), 80), "customer_phone": _txt(d.get("phone"), 20), "customer_id_note": _txt(d.get("idno"), 60)}
+    import book
+    if book.on(s):
+        a["pays"] = d.get("pays")
     q = {"shift": sh["id"], "a": [a], "no": _next(s, "P"), "prices": s.current_prices()}
     q["scan"] = s.scan_of(s.setting("secret"), q["no"])
     ts = _now(s)
@@ -970,7 +1040,11 @@ def _give(app, s, me, d, u):
 
 
 def _move(s, uid, u, src, dst, d, by):
-    q = {"id": hashlib.sha256(("move|" + u).encode()).hexdigest()[:32], "src": src, "dst": dst, "amount": _num(d.get("amount"), "المبلغ", 1), "note": _txt(d.get("note"), 80), "by": by}
+    import book
+    cur = d.get("cur") if d.get("cur") in book.CUR and book.on(s) else "YER"
+    q = {"id": hashlib.sha256(("move|" + u).encode()).hexdigest()[:32], "src": src, "dst": dst, "amount": _num(d.get("amount"), "المبلغ", 1), "note": _txt(d.get("note"), 80), "by": by, "cur": cur}
+    if book.on(s) and src:
+        book.enough(s, [["d:" + src, cur, -q["amount"]]])
     ts = _now(s)
     _start(s, u, uid, "move", ts, q)
     _move_in(s, ts, q)
@@ -978,7 +1052,8 @@ def _move(s, uid, u, src, dst, d, by):
 
 
 def _move_in(s, ts, q):
-    s.db.execute("INSERT OR IGNORE INTO desk_moves (id,ts,src,dst,amount,note,by_name,state) VALUES (?,?,?,?,?,?,?,'wait')", (q["id"], ts, q["src"], q["dst"], q["amount"], q["note"], q["by"]))
+    s.db.execute("INSERT OR IGNORE INTO desk_moves (id,ts,src,dst,amount,note,by_name,state,cur) VALUES (?,?,?,?,?,?,?,'wait',?)",
+                 (q["id"], ts, q["src"], q["dst"], q["amount"], q["note"], q["by"], q.get("cur") or "YER"))
 
 
 def _take(app, s, me, d, u):
@@ -996,6 +1071,10 @@ def _moved(s, uid, u, m, ok, by):
     ts = _now(s, True)
     _start(s, u, uid, "moved", ts, q)
     s.db.execute("UPDATE desk_moves SET state=?, done_ts=?, done_by=? WHERE id=?", ("ok" if ok else "no", ts, by, m["id"]))
+    import book
+    if ok and book.on(s):
+        core._PAST.d = {"ts": ts}
+        book.moved(s, m["id"], {"id": uid or "", "name": by}, m["src"], m["dst"], m.get("cur") or "YER", m["amount"])
     return _end(s, u, q, {})
 
 
@@ -1005,7 +1084,8 @@ def _hand(app, s, me, d, u):
         raise GoldError("ما عندك درج مفتوح")
     if d.get("cash") in (None, ""):
         raise GoldError("اكتب المبلغ اللي عدّيته")
-    return _close(s, me["id"], u, sh, _num(d["cash"]), _txt(d.get("note"), 120), me["name"], None)
+    import book
+    return _close(s, me["id"], u, sh, book.cash_of(d["cash"]) if book.on(s) else _num(d["cash"]), _txt(d.get("note"), 120), me["name"], None)
 
 
 def _close(s, uid, u, sh, counted, note, name, boss):
@@ -1013,12 +1093,23 @@ def _close(s, uid, u, sh, counted, note, name, boss):
     import ops
     if s.one("SELECT 1 FROM desk_moves WHERE state='wait' AND (src=? OR dst=?)", (sh["id"], sh["id"])):
         raise GoldError("فيه مبلغ محوّل ما انحسم. أكّد استلامه أو الغه أول")
+    import book
     ts = _now(s, True)
     n = ops.shift_numbers(s, dict(sh, closed_at=ts))
-    q = {"shift": sh["id"], "counted": counted, "expected": n["expected_now"], "note": note, "boss": boss}
+    bk = None
+    if isinstance(counted, dict):                              # each currency by itself; it is the safe's only after the management counts it
+        bk = {"counted": counted, "expected": book.curs(s, "d:" + sh["id"]), "why": note}
+        counted = counted["YER"]
+    q = {"shift": sh["id"], "counted": counted, "expected": bk["expected"]["YER"] if bk else n["expected_now"], "note": note, "boss": None if bk else boss, "bk": bk}
     _start(s, u, uid, "hand", ts, q)
     _hand_in(s, ts, q)
-    res = _end(s, u, q, {"ok": True})
+    res = _end(s, u, q, {"ok": True, "bk": bk})
+    if bk:
+        df = {c: round(bk["counted"][c] - bk["expected"][c], 2) for c in book.CUR}
+        _tell(s, "🧾 درج %s: %s" % (name, "قفله " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم)\n%s\nينتظر العد والاعتماد في «الأدراج»" % (
+            _money(n["sales_amount"]), n["sales_n"], n["grams"], "\n".join("%s: المتوقع %s · المعدود %s · %s" % (book.CURN[c], _money(bk["expected"][c]), _money(bk["counted"][c]), _diff(df[c]))
+                                                                            for c in book.CUR if c == "YER" or bk["expected"][c] or bk["counted"][c])))
+        return res
     _tell(s, "🧾 درج %s: %s" % (name, "قفله " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم) · المتوقع %s · المعدود %s · %s%s" % (
         _money(n["sales_amount"]), n["sales_n"], n["grams"], _money(n["expected_now"]), _money(counted), _diff(counted - n["expected_now"]), "" if boss else "\nينتظر موافقتك في «الأدراج»"))
     return res
@@ -1027,6 +1118,8 @@ def _close(s, uid, u, sh, counted, note, name, boss):
 def _hand_in(s, ts, q):
     s.db.execute("UPDATE shifts SET closed_at=?, counted_cash=?, expected_cash=?, note=?, ok_at=?, ok_by=? WHERE id=?",
                  (ts, q["counted"], q["expected"], q["note"], ts if q["boss"] else None, q["boss"], q["shift"]))
+    if q.get("bk"):
+        s.db.execute("UPDATE shifts SET cur=? WHERE id=?", (json.dumps(q["bk"], ensure_ascii=False), q["shift"]))
 
 
 def _diff(x):
@@ -1097,8 +1190,17 @@ def _boss(s, op, d, by, u):
             raise GoldError("الدرج ما تسلّم للحين")
         if sh["ok_at"]:
             return {}
+        import book
         q, ts = {"shift": sh["id"], "by": by}, _now(s)
         _start(s, u, None, "ok", ts, q)
+        if sh.get("cur"):                          # the management counts what it was handed; what is missing or over is written with its reason
+            core._PAST.d = {"ts": ts}
+            b = json.loads(sh["cur"])
+            r = book.shift_taken(s, sh["id"], {"id": str(d.get("uid") or ""), "name": by}, book.cash_of(d["got"]) if isinstance(d.get("got"), dict) else b["counted"], d.get("why") or b.get("why") or "",
+                                 (s.one("SELECT name FROM desk_users WHERE id=?", (sh["desk"],)) or {}).get("name") or "")
+            core._PAST.d = None
+            q["cur"] = dict(b, got=r["got"], expected=r["exp"], why=_txt(d.get("why") or b.get("why"), 160))
+            s.db.execute("UPDATE shifts SET cur=? WHERE id=?", (json.dumps(q["cur"], ensure_ascii=False), sh["id"]))
         s.db.execute("UPDATE shifts SET ok_at=?, ok_by=? WHERE id=?", (ts, by, sh["id"]))
         return _end(s, u, q, {})
     if op == "close":
@@ -1108,7 +1210,8 @@ def _boss(s, op, d, by, u):
         if d.get("cash") in (None, ""):
             raise GoldError("اكتب المبلغ اللي عدّيته")
         name = sh.pop("name")
-        return _close(s, None, u, sh, _num(d["cash"]), _txt(d.get("note"), 120), name, by)
+        import book
+        return _close(s, None, u, sh, book.cash_of(d["cash"]) if book.on(s) else _num(d["cash"]), _txt(d.get("note"), 120), name, by)
     if op == "give":
         dst = str(d.get("to") or "")
         if dst not in {x["id"] for x in _desks(s)}:
@@ -1258,6 +1361,13 @@ def round_(s, d):
             s.set_setting("desk_count", None, False)
     for c in (d.get("cust") or [])[:500]:
         _customer_in(s, c, cur)
+    import book
+    bk = book.round_(s, d["book"]) if isinstance(d.get("book"), dict) else None
+    no = []                                          # not here yet: they say it again next round
+    for c, o in list((d.get("org") or {}).items())[:3000]:                # the gold's kind of the pieces entered on the laptops
+        if o in core.ORIGINS:
+            if not s.db.execute("UPDATE pieces SET origin=? WHERE code=?", (o, str(c)[:20])).rowcount:
+                no.append(c)
     s.db.commit()
     _mend(s)
     ev, size, more = [], 0, False
@@ -1267,7 +1377,7 @@ def round_(s, d):
             more = True
             break
         ev.append(dict(r, d=json.loads(r["d"])))
-    return {"on": on(s), "ep": ep, "ev": ev, "more": more}
+    return {"on": on(s), "ep": ep, "ev": ev, "more": more or bool(bk and bk["more"]), "book": bk, "org_no": no}
 
 
 def _users_in(s, rows):
@@ -1311,6 +1421,8 @@ def _customer_in(s, c, cur):
         s.db.execute("INSERT INTO customers (id,name,phone,created_at) VALUES (?,?,?,?)", (core.new_id(), name, ph, core.now()))
     elif name and x["name"] != name:
         s.db.execute("UPDATE customers SET name=? WHERE id=?", (name, x["id"]))
+    if s.setting("book_on"):                       # every invoice's debt comes by its own operation now
+        return
     had = s.one("SELECT COALESCE(SUM(amount),0) a FROM debts WHERE phone=? AND kind<>'opening' AND (seq IS NULL OR seq<=?)", (ph, cur))["a"]
     s.db.execute("DELETE FROM debts WHERE phone=? AND kind='opening'", (ph,))
     if abs(owe - had) > .004:
@@ -1318,12 +1430,17 @@ def _customer_in(s, c, cur):
 
 
 # ================================================================ on the shop's laptops
+_ORG = {}         # {book: {code: the gold's kind}} as the site has it
 _TOLD = {}        # this program's memory of what the site already has: {book: {"ep":…, "c": {phone: [name, owed]}}}
 
 
 def round_body(s):
     """What goes up with every round. The customers only as they change."""
-    out = {"seq": int(s.setting("desk_seq") or 0), "ep": s.setting("desk_ep")}
+    import book
+    out = {"seq": int(s.setting("desk_seq") or 0), "ep": s.setting("desk_ep"), "book": book.round_body(s)}
+    org = {r["code"]: r["origin"] for r in s.q("SELECT code, origin FROM pieces WHERE origin IS NOT NULL AND status IN ('available','reserved') ORDER BY created_at DESC LIMIT 3000")}
+    if _ORG.get(s.path) != org:
+        out["org"] = {c: o for c, o in org.items() if (_ORG.get(s.path) or {}).get(c) != o}
     out["users"] = s.q("SELECT id,username,name,salt,pw_hash,active,role FROM users WHERE active IN (0,1) AND username NOT LIKE 'pos_branch_%'" + ("" if on(s) else " AND role='seller'"))      # the owner and the accountant sell there too
     if on(s):
         out["closed"] = {"day": s.setting("closed_day") or "", "at": s.setting("closed_at") or ""}
@@ -1363,9 +1480,19 @@ def apply(s, r, sent, lock=None):
     if ep and s.setting("desk_ep") != ep:
         s.set_setting("desk_ep", ep)
         s.set_setting("desk_seq", 0)
+        if sent and sent.get("ep"):
+            import book
+            book.again(s)
+            sent = dict(sent, book=None)
+            r = dict(r, book=None, more=True)
     t = _TOLD.get(s.path)
     if t and sent and t["ep"] == sent.get("ep") == ep:
         t["c"].update({c[0]: [c[1], c[2]] for c in sent.get("cust") or []})
+    if sent and sent.get("org"):
+        _ORG[s.path] = dict(_ORG.get(s.path) or {}, **{c: o for c, o in sent["org"].items() if c not in (r.get("org_no") or [])})
+    if isinstance(r.get("book"), dict):
+        import book
+        r["_bk"] = book.apply(s, r["book"], (sent or {}).get("book"))
     n = 0
     for e in r.get("ev") or []:
         if int(e["seq"]) <= int(s.setting("desk_seq") or 0):
@@ -1412,6 +1539,8 @@ def _write_down(s, e, q, uid, lock):
     import ops
     import till_off
     k, ts = e["kind"], e["ts"]
+    if k == "book":                                # its operation came by itself
+        return
     owner = s.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1")["id"]
     nm = (s.one("SELECT name FROM users WHERE id=?", (uid,)) or {}).get("name") or "بائع"
     if k in ("sale", "buy"):
@@ -1432,6 +1561,9 @@ def _write_down(s, e, q, uid, lock):
         s.log(uid, "piece_open" if q["on"] else "piece_shut", "user", q["id"], {"name": q["name"]})
     elif k == "open":
         s.db.execute("INSERT INTO shifts (id,user_id,branch_id,opened_at,opening_cash,desk) VALUES (?,?,?,?,?,?)", (q["id"], uid or owner, s.main_branch_id(), ts, q["cash"], str(e.get("uid") or "")))
+        if q.get("bk"):
+            import book
+            book.shift_opened(s, q["id"], {"id": str(e.get("uid") or ""), "name": nm}, q["bk"])
     elif k == "pay":
         if uid and s.one("SELECT 1 FROM users WHERE id=? AND active=1", (uid,)):
             ledger.receive(s, uid, q["phone"], q["amount"], "", q["how"])
@@ -1441,6 +1573,10 @@ def _write_down(s, e, q, uid, lock):
         _move_in(s, ts, q)
     elif k == "moved":
         s.db.execute("UPDATE desk_moves SET state=?, done_ts=?, done_by=? WHERE id=?", ("ok" if q["ok"] else "no", ts, q["by"], q["id"]))
+        import book
+        x = s.one("SELECT * FROM desk_moves WHERE id=?", (q["id"],))
+        if q["ok"] and x and book.on(s):
+            book.moved(s, q["id"], {"id": uid or "", "name": q["by"]}, x["src"], x["dst"], x.get("cur") or "YER", x["amount"])
     elif k == "hand":
         sh = s.one("SELECT * FROM shifts WHERE id=?", (q["shift"],))
         if not sh:
@@ -1448,10 +1584,12 @@ def _write_down(s, e, q, uid, lock):
         here = ops.shift_numbers(s, dict(sh, closed_at=ts))["expected_now"]
         _hand_in(s, ts, q)
         s.log(uid, "shift_close", "shift", q["shift"], {"counted": q["counted"], "expected": q["expected"], "by": q["boss"] or nm})
-        if abs(here - q["expected"]) >= 1:                       # the two books must agree to the riyal: if not, it is said, never hidden
+        if abs(here - q["expected"]) >= 1 and not q.get("bk"):                       # the two books must agree to the riyal: if not, it is said, never hidden
             ops.notify(s, "till", "راجع درج " + nm, "المتوقع في الموقع %s وفي دفتر المحل %s. راجع فواتيره اليوم." % (_money(q["expected"]), _money(here)))
     elif k == "ok":
         s.db.execute("UPDATE shifts SET ok_at=?, ok_by=? WHERE id=?", (ts, q["by"], q["shift"]))
+        if q.get("cur"):
+            s.db.execute("UPDATE shifts SET cur=? WHERE id=?", (json.dumps(q["cur"], ensure_ascii=False), q["shift"]))
     elif k == "void":
         inv = s.one("SELECT status FROM invoices WHERE number=?", (q["number"],))
         if inv and inv["status"] == "void":
