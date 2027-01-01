@@ -61,11 +61,19 @@ def ensure(s):
                         ("shifts", "DELETE"), ("stocktakes", "DELETE"), ("desk_moves", "DELETE"), ("trade_ins", "DELETE"), ("exchanges", "DELETE"), ("card_tx", "DELETE")):
             s.db.execute("CREATE TRIGGER IF NOT EXISTS keep_%s_%s BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'السجل ما ينمسح ولا يتعدل'); END" % (t, what.lower(), what, t))
         s.db.execute("CREATE TRIGGER IF NOT EXISTS keep_debts_delete BEFORE DELETE ON debts WHEN OLD.kind<>'opening' BEGIN SELECT RAISE(ABORT, 'السجل ما ينمسح ولا يتعدل'); END")
+        # the real shop works by this book from its first minute (2 Jan 2027): nobody has to switch it on. A real book that already worked the old way is left as it is
+        if s.setting("book_on") is None and not any(s.one("SELECT 1 FROM %s LIMIT 1" % t) for t in ("pieces", "invoices", "debts", "shifts", "suppliers")):
+            s.set_setting("book_on", {"ts": core.now(), "by": ""}, False)
     s.db.commit()
 
 
 def on(s):
     return bool(s.setting("book_on"))
+
+
+def unopened(s):
+    """The real shop's book works, and nobody has written yet what the safe and the other places opened with."""
+    return on(s) and s.mode == "live" and not s.one("SELECT 1 FROM bk WHERE kind='golive' LIMIT 1")
 
 
 def clock(s):
@@ -1541,6 +1549,9 @@ def old_debts(s):
 
 def before_live(s):
     """What the opening screen shows: what this book already knows."""
+    if unopened(s):
+        pr = s.current_prices() or {}
+        return {"auto": True, "price": pr.get("k21_sell"), "buy": pr.get("k21_buy"), "cfg": cfg(s), "debts": [0, 0], "sups": [], "shift": [], "scrap": 0, "cuts": 0}
     if on(s):
         raise GoldError("النظام الجديد شغّال من قبل")
     import cuts
@@ -1609,8 +1620,9 @@ def golive(s, uid, d):
         return {"on": True}
     if op(s, oid):
         return {"on": True}
-    if on(s):
-        raise GoldError("النظام الجديد شغّال من قبل")
+    auto = unopened(s)                                                 # already working: only what each place opens with is written
+    if on(s) and not auto:
+        raise GoldError("أرصدة البداية مكتوبة من قبل" if s.mode == "live" else "النظام الجديد شغّال من قبل")
     if not boss(me):
         raise GoldError("التشغيل للمالك أو المدير أو المحاسب")
     if site(s):
@@ -1628,9 +1640,14 @@ def golive(s, uid, d):
         a, _, u = k.partition(":")
         if (a, u) not in MACC:
             raise GoldError("رصيد غير معروف")
-        ls.append([a, u, num(v or 0, ACC[a])])
+        ls.append([a, u, round(num(v or 0, ACC[a]) - (bal(s, a, u) if auto else 0), 3)])      # what is there now, whatever moved before he wrote it
     s.backup()
     _golive_price(s, uid, ref, buy)
+    if auto:
+        post(s, oid, "golive", me, {"cfg": c, "price": ref}, ls)
+        s.log(uid, "book_first", "settings", None, {"price": ref})
+        s.db.commit()
+        return {"on": True}
     ds, rest = old_debts(s)
     for x in ds:
         post(s, core.new_id(), "deb0", me, {"name": x["name"], "phone": x["phone"], "debt": x["debt"], "total": x["total"], "due": x["due"], "at": x["at"]}, [["deb:" + x["no"], "YER", x["left"]]], party=x["phone"], ref=x["no"])
@@ -1819,7 +1836,7 @@ def shorts(s, a, b):
 def _pages(s):
     """The pages the program shows only while there is something in them: reservations, gift cards."""
     from core import site_open
-    return {"res": bool(site_open(s) or s.one("SELECT 1 FROM reservations WHERE status IN ('pending','active') LIMIT 1")),
+    return {"first": unopened(s), "res": bool(site_open(s) or s.one("SELECT 1 FROM reservations WHERE status IN ('pending','active') LIMIT 1")),
             "gift": bool(s.one("SELECT 1 FROM cards WHERE kind='gift' AND status='active' LIMIT 1"))}
 
 

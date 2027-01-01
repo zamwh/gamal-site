@@ -66,12 +66,12 @@ def old(store, data): r = o(store, {k: v for k, v in data.items() if k != "desk"
 pos_sync.sync = old; x = go(); pos_sync.sync = o
 check("14 a site that doesn't know the drawers yet: the program goes on", x.get("ok") and x.get("desk_more") is False, x)
 # ---- the real mode
-live = core.Store("live", tempfile.mkdtemp()); live.db.execute("INSERT INTO branches VALUES ('b','جمال المشرقي','إب','','')"); live.db.commit()
+live = core.Store("live", tempfile.mkdtemp()); live.set_setting("book_on", None); live.db.execute("INSERT INTO branches VALUES ('b','جمال المشرقي','إب','','')"); live.db.commit()
 o1 = live.create_user("owner", "المالك", "owner", "12345678"); live.set_prices(o1, 52000, 50000); live._one_branch()
 class A: pass
 la = A(); import threading; la.lock = threading.RLock(); la.store = live; la.bot = None; la.wa = None; la.analytics = None
 key = "k" * 40; keep = live_lock.branch_of; live_lock.branch_of = lambda st, k: "b" if k == key else None
-sm = core.Store("live", tempfile.mkdtemp()); sm.db.execute("INSERT INTO branches VALUES ('m','جمال المشرقي','إب','','')"); sm.db.commit(); o2 = sm.create_user("nash", "المالك", "owner", "12345678"); sm._one_branch(); sm.set_prices(o2, 52000, 50000)
+sm = core.Store("live", tempfile.mkdtemp()); sm.set_setting("book_on", None); sm.db.execute("INSERT INTO branches VALUES ('m','جمال المشرقي','إب','','')"); sm.db.commit(); o2 = sm.create_user("nash", "المالك", "owner", "12345678"); sm._one_branch(); sm.set_prices(o2, 52000, 50000)
 sid = sm.create_user("s1", "بائع", "seller", "123456", "m")
 def rnd():
     d = {"key": key, "desk": desk.round_body(sm)}; r = pos_sync.sync(live, d); sm._x = desk.apply(sm, r["desk"], d["desk"]); return r["desk"]

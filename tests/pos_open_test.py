@@ -31,7 +31,7 @@ code = api.till_pair()["data"]["code"]; main_dir = core.BASE_DIR; core.BASE_DIR 
 T.join(code); l = T.Link(beat=.3).start(); core.BASE_DIR = main_dir
 api.set_prices({"k21_sell": 52000, "k21_buy": 50000}); b = a.store.branches()[0]["id"]; o = a.store.one("SELECT id FROM users")["id"]
 pc = a.store.add_piece(o, "خاتم", 21, 3, "gram", 3000, b); pc = pc["code"] if isinstance(pc, dict) else pc
-r = l.call("login", ["boss", "12345678"]); l.call("shift_open", [0]); r = l.call("create_sale", [{"items": [{"code": pc}], "customer_name": "عميل", "pay_method": "cash"}])
+TOT = round(a.store.piece(pc)["weight"] * a.store.current_prices()["k21_sell"]); r = l.call("login", ["boss", "12345678"]); l.call("shift_open", [{"YER": 0}]); r = l.call("create_sale", [{"items": [{"code": pc}], "price": TOT, "pays": [{"m": "cash", "cur": "YER", "amt": TOT}], "customer_name": "عميل"}])     # the real mode works by the new book from its first minute
 n += 1; good = r["ok"] and r["data"]["number"].startswith("S") and a.store.piece(pc)["status"] == "sold" and l.call("info", [])["data"]["mode"] == "live"; ok += good
 print("ok  " if good else "FAIL", "a real-mode sale from the second laptop, same book", "" if good else r)
 print("%d/%d passed" % (ok, n)); os._exit(0 if ok == n else 1)

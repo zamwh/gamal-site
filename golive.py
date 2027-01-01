@@ -83,6 +83,10 @@ def build_live(demo):
                                usd_rate, sar_rate, user_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             (core.new_id(), pr["k21_sell"], pr["k21_buy"], pr["k18_sell"], pr["k18_buy"], pr["k24_sell"], pr["k24_buy"],
                              pr["pound_sell"], pr["pound_buy"], pr["usd_rate"], pr["sar_rate"], uid, core.now()))
+        import book              # the currencies' rates as written in the trial; the new accounts are on by themselves (book.ensure)
+        rates = {k: v for k, v in book.cfg(demo).items() if v}
+        if rates:
+            book.post(live, core.new_id(), "cfg", {"name": "من التجربة"}, {"cfg": rates}, [])
         live.db.commit()
         live._one_branch()
         live.db.commit()
@@ -99,7 +103,7 @@ def build_live(demo):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-IDLE = {"settings", "branches", "users", "prices", "audit", "notifications", "presses", "sqlite_sequence"}     # rows here are not the shop's work
+IDLE = {"settings", "branches", "users", "prices", "audit", "notifications", "presses", "sqlite_sequence", "bk", "bl"}     # rows here are not the shop's work
 
 
 def _look(path):
@@ -177,7 +181,8 @@ def go_live(app, ready=None):
     return txt + ("النظام يعيد تشغيل نفسه الحين ويرجع خلال دقيقة على الحقيقي.\n"
                   "بعدها:\n1) اضغط «⚙️ التحكم» ← «🔑 كلمة سر لوحة التحكم» وحط كلمة سر جديدة (القديمة ما تشتغل في الحقيقي).\n"
                   "2) في جهاز المحل: اضغط «الانتقال للوضع الحقيقي»، ويوصلك هنا رمز. اكتبه في الجهاز.\n"
-                  "3) في الجهاز: «الإعداد الأول». وينربط بالموقع لحاله.\n\n"
+                  "3) في الجهاز: «الإعداد الأول». وينربط بالموقع لحاله.\n"
+                  "4) نظام الحسابات شغّال من أول دخول. اكتب «أرصدة البداية»: الموجود في الخزنة والكسر والقصات.\n\n"
                   "بيانات التجربة محفوظة كما هي، وتقدر ترجع لها من نفس الزر."), bk
 
 

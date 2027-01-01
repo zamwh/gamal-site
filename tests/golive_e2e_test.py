@@ -46,7 +46,7 @@ try:
           (site.get("demo"), len(site.get("pieces") or []), n_trial_online))
 
     # ---- the shop's real computer: first setup, then it links itself, once the owner's code was typed on it (live_lock.py)
-    shop = core.Store("live", tempfile.mkdtemp())
+    shop = core.Store("live", tempfile.mkdtemp()); shop.set_setting("book_on", None)      # the older way of selling goes on working; the new one from the first minute: live_on_test.py
     shop.db.execute("INSERT INTO branches VALUES (?,?,?,?,?)", (core.new_id(), "جمال المشرقي للذهب والمجوهرات", "بجوار البوابة الرئيسية لمركز جرعان، إب", "", ""))
     shop.db.commit(); shop.create_user("owner", "صاحب المحل", "owner", "Strong#2026"); shop._one_branch(); shop.db.commit()
     so_ = shop.login("owner", "Strong#2026")["id"]
