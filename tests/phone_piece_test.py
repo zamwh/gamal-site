@@ -106,7 +106,7 @@ def job(c): return desk_print.state(S, "L:" + c)["st"]
 
 
 PC = dict(type="خاتم", title="خاتم ورد", karat=21, weight=5.125, count=1, mode="gram", mv=3500, origin="دبي أصلي", online=True)
-r = act("sami", "piece", **PC); check("18 a seller can't add a piece before it is opened for him", "مقفولة" in r.get("error", ""), r)
+r = act("sami", "piece", **PC); check("18 a seller can't add a piece before it is opened for him", "مغلقة" in r.get("error", ""), r)
 me = lambda n: S.one("SELECT id, name FROM desk_users WHERE id=?", (U[n],))
 check("19 his page knows it", not desk.state(S, me("sami"))["add"] and desk.state(S, me("acc"))["add"])
 try: desk.look(S, me("sami"), "added", {}); no = False
@@ -130,7 +130,7 @@ def no_photo(**d):
     except core.GoldError: return True
 check("20g not a photo, not a place, not a piece: refused", no_photo(code=cs, role="orig", data="data:text/html;base64,PGI+") and no_photo(code=cs, role="x", data=jpg("red")) and no_photo(code="NONE", role="orig", data=jpg("red")))
 go(2); check("20h the photo comes down to the laptop", core.piece_roles(s.piece(cs))["orig"] == core.piece_roles(S.piece(cs))["orig"] and os.path.exists(os.path.join(s.base_dir, "media", s.mode, core.piece_roles(s.piece(cs))["orig"])))
-act("acc", "adder", id=U["sami"], on=False); check("20i closed: no piece, no photo, no label", "مقفولة" in act("sami", "piece", **PC).get("error", "") and no_photo(code=cs, role="orig", data=jpg("red")) and not desk.state(S, me("sami"))["add"])
+act("acc", "adder", id=U["sami"], on=False); check("20i closed: no piece, no photo, no label", "مغلقة" in act("sami", "piece", **PC).get("error", "") and no_photo(code=cs, role="orig", data=jpg("red")) and not desk.state(S, me("sami"))["add"])
 act("acc", "adder", id=U["sami"], on=True); t_ = desk._today; desk._today = lambda: "2099-01-01"; x_ = desk.state(S, me("sami"))["add"]; desk._today = t_
 check("20j the next day it is closed by itself", not x_ and desk.state(S, me("sami"))["add"]); act("acc", "adder", id=U["sami"], on=False)
 PR = desk_print.Printer(app, force=True); api.print_opts({"pr": "EPSON"})
@@ -188,10 +188,10 @@ async def ui():
         S.set_prices(S.one("SELECT id FROM users WHERE username='owner'")["id"], 60000, 58000); await pg.evaluate("refresh(true)"); await pg.wait_for_timeout(500)
         check("41 the price changed meanwhile: what he typed stays", await pg.input_value("#pw") == "٣٫٤٥" and await pg.input_value("#pt") == "حلق هلال")
         if SH: await pg.evaluate("document.querySelector('#toast').hidden=true"); await pg.screenshot(path=SH + "/piece_full.png")
-        OUT.clear(); await pg.click("#ps"); await said(pg, "انطبعت الملصقات", 30)
+        OUT.clear(); await pg.click("#ps"); await said(pg, "طُبعت الملصقات", 30)
         check("42 saved and printed, both labels", len(OUT) == 2 and OUT[0][1]["type"] == "حلق" and OUT[0][1]["weight"] == 3.45, OUT)
         for _ in range(60):
-            if "انحفظت الصور" in await pg.inner_text(".ov"): break
+            if "حُفظت الصور" in await pg.inner_text(".ov"): break
             await pg.wait_for_timeout(200)
         ro = [core.piece_roles(S.piece(z[0]))["orig"] for z in OUT]; im_ = Image.open(os.path.join(S.base_dir, "media", S.mode, ro[0])) if ro[0] else None; check("42b its photo went with it, made lighter on the phone, and both pieces share it", ro[0] and ro[0] == ro[1] and max(im_.size) <= 2000, (ro, await pg.inner_text(".ov")))
         if SH: await pg.screenshot(path=SH + "/piece_done.png")
@@ -199,7 +199,7 @@ async def ui():
         check("43 ready for the next one: the weight is empty, the kind and origin stay", await pg.input_value("#pw") == "" and "on" in (await pg.get_attribute('#pk [data-k="حلق"]', "class") or ""))
         await pg.click("#pl [data-f]"); await pg.wait_for_selector(".ov .ph.has img"); await pg.set_input_files('.ov [data-r=card]', f_)
         for _ in range(60):
-            if "انحفظت الصورة" in await pg.inner_text(".ov"): break
+            if "حُفظت الصورة" in await pg.inner_text(".ov"): break
             await pg.wait_for_timeout(200)
         check("43b a photo added later to a piece already in", await pg.locator(".ov .ph.has").count() == 2)
         if SH: await pg.screenshot(path=SH + "/piece_photos.png")
@@ -213,13 +213,13 @@ async def ui():
         await pg.fill("#pw", "9"); await pg.evaluate("refresh(true)"); await pg.wait_for_timeout(600); check("43d the accountant sees it at once, and what he is typing stays", "سامي" in await pg.inner_text("#toast") and await pg.locator('nav [data-t=piece] i').count() == 1 and await pg.input_value("#pw") == "9")
         await pg.evaluate("document.querySelector('#toast').hidden=true;document.querySelector('#pa').parentNode.scrollIntoView()"); 
         if SH: await pg.screenshot(path=SH + "/adders.png")
-        await pg.click('#pa .ln:first-child button'); await pg.wait_for_timeout(700); check("43e one press opens it", "اقفلها" in await pg.inner_text("#pa") and await pg.locator('nav [data-t=piece] i').count() == 0 and await pg.input_value("#pw") == "9")
+        await pg.click('#pa .ln:first-child button'); await pg.wait_for_timeout(700); check("43e one press opens it", "أغلقها" in await pg.inner_text("#pa") and await pg.locator('nav [data-t=piece] i').count() == 0 and await pg.input_value("#pw") == "9")
         await g.evaluate("refresh(true)"); await g.wait_for_timeout(700); check("43f and the form opens on his phone by itself", await g.is_visible("#pk") and not await g.locator("#pa").count())
         await cx2.close(); await pg.fill("#pw", "")
         TROUBLE.append("printer_unavailable"); await pg.click("#pl [data-l]"); await said(pg, "طافية", 20)
-        await pg.click("[data-ag]"); await said(pg, "انطبع الملصق", 20); check("44 the printer was off: he is told, and prints it again from the list", True)
+        await pg.click("[data-ag]"); await said(pg, "طُبع الملصق", 20); check("44 the printer was off: he is told, and prints it again from the list", True)
         await pg.click(".ov [data-x]")
-        PR.off = True; desk_print._SEEN.clear(); desk_print.LIVE = -1; await pg.click("#pl [data-l]"); await said(pg, "ما فيه لابتوب", 20); check("45 the laptop is off: the piece is saved, and he is told what to do", True)
+        PR.off = True; desk_print._SEEN.clear(); desk_print.LIVE = -1; await pg.click("#pl [data-l]"); await said(pg, "لا يوجد لابتوب", 20); check("45 the laptop is off: the piece is saved, and he is told what to do", True)
         if SH: await pg.screenshot(path=SH + "/piece_off.png")
         check("46 no error on the page", not errs, errs)
         await pg.click(".ov [data-x]"); await cx.close(); await b.close()

@@ -244,9 +244,9 @@ async def m():
         c = await pg.evaluate("__calls")
         check('28 «print» sends this piece, 3 copies and the settings straight to the program, once',
               len(c) == 1 and c[0][0] == 'print_label' and c[0][1] == code and c[0][2] == 3 and c[0][3]['pr'] == 'ZDesigner ZD421', c)
-        check('29 a second press meanwhile says «wait» and sends nothing', 'لسه' in await pg.inner_text('#toast'))
+        check('29 a second press meanwhile says «wait» and sends nothing', 'ما زال' in await pg.inner_text('#toast'))
         await pg.wait_for_timeout(800)
-        check('30 done: «printed» and the button is back', 'انطبعت 3' in await pg.inner_text('#toast') and not await pg.evaluate("document.body.classList.contains('printing')"))
+        check('30 done: «printed» and the button is back', 'طُبعت 3' in await pg.inner_text('#toast') and not await pg.evaluate("document.body.classList.contains('printing')"))
         await pg.evaluate("window.__psd=0; window.__psr='printer_unavailable'; directLabel.t=0; doPrint()"); await pg.wait_for_timeout(300)
         check('31 a stopped printer is said plainly; the screen never opens a print window', 'مطفأة' in await pg.inner_text('#toast') and await pg.evaluate("__opened") == 0)
         await pg.evaluate("localStorage.setItem('gm_label', JSON.stringify(Object.assign(lbGet(), {sz:'40x30'})))")

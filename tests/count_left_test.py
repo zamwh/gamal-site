@@ -36,7 +36,7 @@ async def main():
         await scan(codes["خاتم"][490:499] + codes["سلسلة"] + codes["حلق"][:23]); await pg.wait_for_timeout(2500); a = await shown()
         check("6 the last three, large, by name", sorted(a) == sorted([codes["خاتم"][499]] + codes["حلق"][23:]) and await pg.evaluate("$('fcMiss').classList.contains('few')") and "خاتم رقم 500" in await pg.inner_text("#fcMiss"), a); await shot("c4_last")
         await pg.evaluate("setTheme('dark')"); await shot("c4_dark"); await pg.evaluate("setTheme('light')")
-        await scan([codes["خاتم"][499]] + codes["حلق"][23:]); await pg.wait_for_timeout(1500); check("7 none left: says so", "كل القطع انمسحت" in await pg.inner_text("#fcMiss") and not await shown())
+        await scan([codes["خاتم"][499]] + codes["حلق"][23:]); await pg.wait_for_timeout(1500); check("7 none left: says so", "كل القطع مُسحت" in await pg.inner_text("#fcMiss") and not await shown())
         check("8 no error on the screen", not errs, errs)
     print("%d/%d passed" % (OK, N), flush=True); os._exit(0 if OK == N else 1)
 

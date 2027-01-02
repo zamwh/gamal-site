@@ -274,7 +274,7 @@ class Api:
         with self._app.lock:
             c = sync_client._cfg(self._s)
         if not c.get("url") or not c.get("key"):
-            raise GoldError("البرنامج مو مربوط بالسيرفر. اطلب من صاحب المحل يغيّر كلمة السر من حسابه")
+            raise GoldError("البرنامج غير مربوط بالسيرفر. اطلب من صاحب المحل يغيّر كلمة السر من حسابه")
         req = urllib.request.Request(c["url"].rstrip("/") + path, json.dumps(dict(body, key=c["key"])).encode(), {"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -285,7 +285,7 @@ class Api:
             except ValueError:
                 raise GoldError("تعذر الاتصال بالسيرفر")
         except OSError:
-            raise GoldError("ما فيه اتصال بالسيرفر الحين. جرّب بعد شوي")
+            raise GoldError("لا يوجد اتصال بالسيرفر الآن. حاول بعد قليل")
 
     def pw_reset_request(self, username):
         """«نسيت كلمة السر»: the server sends a code to the owner's Telegram."""
@@ -304,7 +304,7 @@ class Api:
     def pw_reset_finish(self, username, code, new_password):
         def f():
             if len(new_password or "") < 6:
-                raise GoldError("كلمة السر لازم تكون 6 أحرف على الأقل")
+                raise GoldError("كلمة السر يجب أن تكون 6 أحرف على الأقل")
             self._server_post("/api/pos/pw_check", {"username": username, "code": code})
             with self._app.lock:
                 return self._s.reset_password(username, new_password)
@@ -409,7 +409,7 @@ class Api:
             except OSError:
                 if what == "live_ask" and sync_client.live_before(s.base_dir):       # the shop's own computer, no internet now
                     return self._to_live()
-                raise GoldError("ما قدرت أوصل للموقع. تأكد من النت وجرّب مرة ثانية")
+                raise GoldError("تعذّر الوصول إلى الموقع. تأكد من الإنترنت وحاول مرة أخرى")
             if r.get("status") != "on":
                 return r
             if what == "live_enter":             # a new key is waiting for it: an old one (a computer let in again) is dropped
@@ -428,7 +428,7 @@ class Api:
             if self._uid:
                 self._s.require(self._uid, "owner")
             if mode != "demo":
-                raise GoldError("الوضع الحقيقي يحتاج الرمز اللي يوصل المالك في تليجرام")
+                raise GoldError("الوضع الحقيقي يحتاج الرمز الذي يصل المالك في تليجرام")
             write_mode(mode)
             self._app.load(mode)
             self._uid = None
@@ -478,7 +478,7 @@ class Api:
         def f():
             self._s.require(self._need_login(), "owner")
             if self._s.mode == "live":
-                raise GoldError("في الوضع الحقيقي الجهاز ينربط لحاله بعد الرمز")
+                raise GoldError("في الوضع الحقيقي الجهاز يُربط تلقائياً بعد الرمز")
             return sync_client.configure(self._s, d.get("url", ""), d.get("key", ""), d.get("prefix", ""))
         return self._run(f)
 
@@ -600,7 +600,7 @@ class Api:
 
     def supplier_tx(self, d):
         if __import__("book").on(self._s) and not core.past().get("late"):
-            return {"ok": False, "error": "حركات الموردين صارت في «الحسابات»"}
+            return {"ok": False, "error": "حركات الموردين أصبحت في «الحسابات»"}
         return self._opsu("supplier_tx", d)
 
     def _doc(self, kind, o):
@@ -658,7 +658,7 @@ class Api:
                 except PermissionError:
                     continue
             else:
-                raise GoldError("الملف مفتوح في برنامج ثاني، اقفله وجرّب")
+                raise GoldError("الملف مفتوح في برنامج آخر، أغلقه وحاول")
             if sys.platform == "win32":
                 try:
                     os.startfile(p)                      # noqa: lint-ok (Windows only)
@@ -668,7 +668,7 @@ class Api:
         except GoldError as e:
             return {"ok": False, "error": str(e)}
         except Exception as e:
-            return {"ok": False, "error": "ما قدرت أحفظ الملف: " + str(e)}
+            return {"ok": False, "error": "تعذّر حفظ الملف: " + str(e)}
 
     @prints.anywhere
     def sheet_print(self, kind, o=None, opts=None):
@@ -794,7 +794,7 @@ class Api:
             try:
                 return self._server_post("/api/pos/desk", body)
             except GoldError as e:
-                if "ما فيه اتصال" not in str(e):
+                if "لا يوجد اتصال" not in str(e):
                     raise
                 if i == 2:
                     raise GoldError(__import__("desk").NET)
@@ -835,7 +835,7 @@ class Api:
                 import ops
                 with self._app.lock:
                     if ops.counting(self._s):
-                        raise GoldError("الجرد شغّال. أنهِ الجرد أول، بعدها افتح البيع لهم")
+                        raise GoldError("الجرد جارٍ. أنهِ الجرد أولاً، بعدها افتح البيع لهم")
                 self._desk_pull()
             r = self._desk_ask(op, d)
             self._desk_pull()
@@ -923,7 +923,7 @@ class Api:
             self._s.require(self._need_login(), "owner")
             h = getattr(self._app, "_hub", None)
             if not h:
-                raise GoldError("الربط ما اشتغل على هذا الجهاز. اقفل البرنامج وافتحه")
+                raise GoldError("الربط لم يعمل على هذا الجهاز. أغلق البرنامج وافتحه")
             return fn(h)
         return self._run(f)
 
@@ -982,7 +982,7 @@ class Api:
 
         def f():
             if not (self.till_can_join().get("data") or {}).get("may"):
-                raise GoldError("هذا هو جهاز المحل الرئيسي، ما ينربط كجهاز ثاني")
+                raise GoldError("هذا هو جهاز المحل الرئيسي، لا يُربط كجهاز آخر")
             r = till_link.join(code)
             threading.Timer(2.5, till_link.restart).start()
             return r
@@ -1035,7 +1035,7 @@ class Api:
             import base64, re as _re
             m = _re.match(r"data:image/(png|jpeg|jpg|webp);base64,(.+)$", data_url or "", _re.S)
             if not m:
-                raise GoldError("الشعار لازم يكون PNG أو JPG")
+                raise GoldError("الشعار يجب أن يكون PNG أو JPG")
             from web import media_dir
             from PIL import Image
             import io
@@ -1443,7 +1443,7 @@ class Api:
             uid, s = self._need_login(), self._s
             ops.till_gate(s, uid)                     # only with the branch's shift open, never during/after a stocktake
             if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
-                raise GoldError("اكتب اسم العميل — ما تطلع فاتورة بدون اسم")
+                raise GoldError("اكتب اسم العميل — لا تظهر فاتورة بدون اسم")
             pr = s.current_prices() or {}
             if any(d.get(a) and pr.get(b) and abs(float(d[a]) - float(pr[b])) > .01 for a, b in (("seen", "k21_sell"), ("seen24", "k24_sell"))):     # two laptops: the other one just changed it
                 raise GoldError("تغيّر سعر الذهب قبل لحظات. راجع المبلغ الجديد ثم اضغط دفع")
@@ -1472,7 +1472,7 @@ class Api:
             import book
             bk = book.on(s) and (d.get("book") or d.get("pays") is not None)      # the book's sale: whole amounts, and how each currency was paid
             if book.on(s) and not bk and not core.past().get("late"):
-                raise GoldError("حدّث البرنامج: البيع صار بالنظام الجديد")
+                raise GoldError("حدّث البرنامج: البيع أصبح بالنظام الجديد")
             if bk:
                 me = book.person(s, uid)
                 if vip:
@@ -1579,7 +1579,7 @@ class Api:
                 os.startfile(d)                      # noqa: lint-ok (Windows only)
             return {"ok": True, "data": d}
         except Exception as e:
-            return {"ok": False, "error": "ما قدرت أفتح المجلد: %s" % e}
+            return {"ok": False, "error": "تعذّر فتح المجلد: %s" % e}
 
     # ---- NFC cards (VIP and gift)
     def _cards(self, fn, *a):
@@ -1618,7 +1618,7 @@ class Api:
     def debt_pay(self, phone, amount, note="", method="cash"):
         import ledger
         if __import__("book").on(self._s) and not core.past().get("late"):
-            return {"ok": False, "error": "السداد صار على كل فاتورة لحالها من «الحسابات»"}
+            return {"ok": False, "error": "السداد أصبح على كل فاتورة على حدة من «الحسابات»"}
         return self._run(lambda: ledger.receive(self._s, self._need_login(), phone, amount, note, method))
 
     def voucher(self, number):
@@ -1705,7 +1705,7 @@ class Api:
             if book.on(self._s):
                 s, me = self._s, book.person(self._s, uid)
                 if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
-                    raise GoldError("اكتب اسم البائع — ما تطلع فاتورة شراء بدون اسم")
+                    raise GoldError("اكتب اسم البائع — لا تظهر فاتورة شراء بدون اسم")
                 book.buy_check(s, me, d)
                 s._hold = True                                # the paper and its money are saved together, or neither
                 try:
@@ -1719,7 +1719,7 @@ class Api:
                 inv = dict(inv, cash_out=yer)
                 return self._id_keep(inv, d)
             if len(" ".join(str(d.get("customer_name") or "").split())) < 2:
-                raise GoldError("اكتب اسم البائع — ما تطلع فاتورة شراء بدون اسم")
+                raise GoldError("اكتب اسم البائع — لا تظهر فاتورة شراء بدون اسم")
             sh = ops.current_shift(self._s, uid)
             have = max(0.0, float(sh["expected_now"])) if sh else None      # what the drawer holds before he is paid
             inv = self._s.create_purchase(uid, d["items"], d.get("customer_name", ""), d.get("customer_phone", ""),
@@ -1773,7 +1773,7 @@ class Api:
             import sync_client
             c = sync_client._cfg(self._s)
             if not (c.get("url") and c.get("key")):
-                raise GoldError("البرنامج مو مربوط بالموقع — الصوت يحتاج الربط")
+                raise GoldError("البرنامج غير مربوط بالموقع — الصوت يحتاج الربط")
             return c
         r = self._run(f)
         if not r.get("ok"):
@@ -1782,7 +1782,7 @@ class Api:
         try:
             mic.start(r["data"]["url"], r["data"]["key"], live=bool(live), kind=kind)
         except Exception as e:
-            return {"ok": False, "error": "ما قدرت أفتح الميكروفون: %s" % e}
+            return {"ok": False, "error": "تعذّر فتح الميكروفون: %s" % e}
         return {"ok": True, "data": True}
 
     def voice_poll(self):
@@ -1838,7 +1838,7 @@ class Api:
         except GoldError as e:
             return {"ok": False, "error": str(e)}
         except Exception as e:
-            return {"ok": False, "error": str(e)[:200] or "المساعد ما رد"}
+            return {"ok": False, "error": str(e)[:200] or "المساعد لم يستجب"}
 
     # ---- the screen's own settings (printing fit, labels, paper, auto-print, night look) kept in the program's database:
     # the window's memory is wiped when the program closes, so these would otherwise go back to the defaults
@@ -1888,12 +1888,12 @@ class Api:
             self._s.require(uid, "owner")
             if do == "shift_open":
                 r = ops.open_shift(self._s, uid, float(fl.get("cash") if fl.get("cash") not in (None, "") else p.get("cash") or 0))
-                return {"text": "انفتحت الوردية، والدرج %s ريال." % "{:,.0f}".format(r["opening_cash"])}
+                return {"text": "فُتحت الوردية، والدرج %s ريال." % "{:,.0f}".format(r["opening_cash"])}
             if do == "shift_close":
                 need_pw()
                 r = ops.close_shift(self._s, uid, float(fl.get("cash") or 0), "من المساعد")
                 diff = float(r.get("counted_cash") or 0) - float(r.get("expected_cash") or 0)
-                return {"text": "انقفلت الوردية. المتوقع %s · المعدود %s · %s" % ("{:,.0f}".format(r.get("expected_cash") or 0), "{:,.0f}".format(r.get("counted_cash") or 0),
+                return {"text": "أُغلقت الوردية. المتوقع %s · المعدود %s · %s" % ("{:,.0f}".format(r.get("expected_cash") or 0), "{:,.0f}".format(r.get("counted_cash") or 0),
                                                                               "مطابق" if abs(diff) < 1 else ("زيادة " if diff > 0 else "عجز ") + "{:,.0f}".format(abs(diff)))}
             if do == "stocktake_start":
                 need_pw()
@@ -1912,25 +1912,25 @@ class Api:
             if do == "close_day":
                 need_pw()
                 r = ops.close_day(self._s, uid)
-                return {"text": "انقفل اليوم وانرسل التقرير.\n" + "\n".join(r.get("lines") or []), "closed": True}
+                return {"text": "أُغلق اليوم وأُرسل التقرير.\n" + "\n".join(r.get("lines") or []), "closed": True}
             if do == "set_prices":
                 need_pw()
                 prm = {k: float(p[k]) for k in ("k21_sell", "k21_buy", "k24_sell", "k24_buy", "pound_sell", "pound_buy") if p.get(k)}
                 self._s.set_prices(uid, **prm)
                 import sync_client
                 sync_client.mark_price_changed(self._s)
-                return {"text": "اعتمدت أسعار اليوم: بيع %s · شراء %s. توصل للموقع والقناة." % ("{:,.0f}".format(prm["k21_sell"]), "{:,.0f}".format(prm["k21_buy"]))}
+                return {"text": "اعتمدت أسعار اليوم: بيع %s · شراء %s. تصل للموقع والقناة." % ("{:,.0f}".format(prm["k21_sell"]), "{:,.0f}".format(prm["k21_buy"]))}
             if do == "restock_done":
                 r = ops.restock_done(self._s, uid)
                 return {"text": "تمام، بدأ عدّ الجرامات من جديد (التنبيه عند %s جرام)." % "{:,.0f}".format(r["threshold_g"])}
             if do == "restock_limit":
                 r = ops.set_restock_threshold(self._s, uid, p.get("grams") or 0)
-                return {"text": "تنبيه الشراء صار كل %s جرام." % "{:,.0f}".format(r["threshold_g"])}
+                return {"text": "تنبيه الشراء أصبح كل %s جرام." % "{:,.0f}".format(r["threshold_g"])}
             if do == "backup":
                 self._s.backup()
                 return {"text": "تمت النسخة الاحتياطية."}
             if do == "whatsapp":
-                return {"text": "انفتح واتساب العميل، اضغط إرسال.", "url": None, "number": p.get("number")}
+                return {"text": "فُتح واتساب العميل، اضغط إرسال.", "url": None, "number": p.get("number")}
             raise GoldError("أمر غير معروف")
         r = self._run(f)
         if r.get("ok") and do == "whatsapp":                    # the link is made outside the lock (same as the share button)
@@ -2144,7 +2144,7 @@ class Api:
         import ops
         s = self._s
         i = s.one("SELECT total, customer_name FROM invoices WHERE number=?", (str(number),)) or {}
-        ops.notify(s, "shift", "انلغت الفاتورة " + str(number), "ألغاها %s · المبلغ %s ر.ي · العميل %s\nالسبب: %s" % (
+        ops.notify(s, "shift", "أُلغيت الفاتورة " + str(number), "ألغاها %s · المبلغ %s ر.ي · العميل %s\nالسبب: %s" % (
             s.user(self._uid)["name"], "{:,.0f}".format(i.get("total") or 0), i.get("customer_name") or "", str(reason)[:200]))
 
     # ---- website orders waiting for the shop's word (orders.py on the server)

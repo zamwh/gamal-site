@@ -65,7 +65,7 @@ assert api.desk_do("on")["ok"]; go(6)
 check("1 not yet: the book sleeps, everything as before", not book.on(s) and not api.book_do("exp", {})["ok"] and lk("sami", "state")["book"] is None)
 OPEN = {"safe:YER": 20e6, "safe:SAR": 5000, "safe:USD": 2000, "kur:YER": 3e6, "srf:YER": 1e6, "scrap:g21": 200, "cuts:g21": 30, "links:g21": 4}
 r = api.book_do("golive", {"price": REF, "buy": 290000, "usd": 1600, "sar": 420, "open": OPEN})
-check("2 refused while a drawer is open", not r["ok"] and "مقفولة" in r["error"], r)
+check("2 refused while a drawer is open", not r["ok"] and "إغلاق كل الأدراج" in r["error"], r)
 assert api.shift_close(s.one("SELECT 1")["1"] and ops.current_shift(s, o)["expected_now"], "", "123456")["ok"]; go()
 r = api.book_do("golive", {"price": REF, "buy": 290000, "usd": 1600, "sar": 420, "open": OPEN}); check("3 the first day", r["ok"] and book.on(s), r); go()
 check("4 the site heard it, and the phones work by it", book.on(S) and lk("sami", "state")["book"]["ref"] == REF and same() is True, same())
@@ -126,8 +126,8 @@ check("31 longer from the cuttings and from two pieces, in one operation", r[0] 
 LONG = r[1]["id"]; x = book.op(s, LONG); check("32 one name, both pieces' weights before and after, who and when", x["who"] == "علي" and x["d"]["w"][P[10]] == [15, 12] and [h["id"] for h in book.piece_log(s, P[10])] == [LONG] and LONG in [h["id"] for h in book.piece_log(s, P[9])])
 def conserved(t): return all(abs(t.one("SELECT COALESCE(SUM(amt),0) a FROM bl WHERE op=? AND unit LIKE 'g%'", (r_["id"],))["a"]) < .002 for r_ in t.q("SELECT id FROM bk WHERE kind IN ('short','long')"))
 check("33 no gram appears or disappears", conserved(s))
-r = bk("rev", {"id": LONG, "why": "غلط في القطعة"}); go(); check("34 put right: every weight as it was, the first one still there to see", r["ok"] and s.piece(P[9])["weight"] == S.piece(P[9])["weight"] == 12 and s.piece(P[10])["weight"] == 15 and book.op(s, LONG) and book.undone(s, LONG) and same() is True, (r, same()))
-r = bk("rev", {"id": LONG, "why": "مرة ثانية"}); check("35 only once", not r["ok"])
+r = bk("rev", {"id": LONG, "why": "خطأ في القطعة"}); go(); check("34 put right: every weight as it was, the first one still there to see", r["ok"] and s.piece(P[9])["weight"] == S.piece(P[9])["weight"] == 12 and s.piece(P[10])["weight"] == 15 and book.op(s, LONG) and book.undone(s, LONG) and same() is True, (r, same()))
+r = bk("rev", {"id": LONG, "why": "مرة أخرى"}); check("35 only once", not r["ok"])
 r = ph("ali", "bk_rev", {"id": LONG, "why": "xx"}); check("36 never by a seller", r[0] == "no")
 
 # ---- outside shops
@@ -137,7 +137,7 @@ n0 = s.one("SELECT COUNT(*) n FROM pieces WHERE status='available'")["n"]; x = b
 for n in range(3): r = ph("sami", "sale", SALE(items=[{"ext": IT[n], "amount": 3100000}], price=None, pays=[{"m": "cash", "cur": "YER", "amt": 3100000}])); assert r[0] == "ok", r
 go(); r = ph("sami", "sale", SALE(items=[{"ext": IT[0], "amount": 3100000}], price=None, pays=[{"m": "cash", "cur": "YER", "amt": 3100000}])); check("38 one sold can't be sold again", r[0] == "no", r)
 bk("pend_who", {"id": s.one("SELECT id FROM users WHERE username='ali'")["id"]}); go(); r = ph("ali", "bk_ext_set", {"id": IT[3], "how": "back"}); go(); L = {x["id"]: x["left"]["st"] for x in book.ext_items(s, E1)}
-check("39 three sold, one returned, one waiting: each by itself", r[0] == "ok" and [L[i] for i in IT] == ["انباعت وباقي حسابها"] * 3 + ["رجعت", "معلقة"] and s.one("SELECT COUNT(*) n FROM pieces WHERE status='available'")["n"] == n0, L)
+check("39 three sold, one returned, one waiting: each by itself", r[0] == "ok" and [L[i] for i in IT] == ["بيعت وباقي حسابها"] * 3 + ["رجعت", "معلقة"] and s.one("SELECT COUNT(*) n FROM pieces WHERE status='available'")["n"] == n0, L)
 r = ph("ali", "bk_ext_set", {"id": IT[0], "how": "back"}); check("40 a sold one can't be returned", r[0] == "no")
 sc = book.bal(s, "scrap", "g21"); r = ph("acc", "bk_ext_set", {"id": IT[0], "how": "scrap"}); go(); st = book.ext_state(s, book.op(s, IT[0]))
 check("41 paid back in scrap: 10 g out of the scrap once, the making still owed", r[0] == "ok" and book.bal(s, "scrap", "g21") == sc - 10 and st["g"] == 0 and st["m"] == 20000 and not st["done"] and same() is True, (r, st, same()))
@@ -172,7 +172,7 @@ r = ph("ali", "bk_cust_out", {"phone": "770000003", "pays": [{"m": "cash", "cur"
 r = bk("cust_out", {"phone": "770000003", "pays": [{"m": "cash", "cur": "YER", "amt": 300000, "src": "safe"}]}); check("59 and never more than he has", not r["ok"], r)
 
 # ---- suppliers
-r = bk("sup_in", {"sup": sid, "mode": "gold", "g": 50, "mk": 250000}); r = bk("sup_adj", {"sup": sid, "v": 6700000, "m": 350000, "why": "حساب قديم بالفلوس"}); check("60 gold to be given back in scrap, gold bought; the making by itself", book.sup_bal(s, sid) == {"v": 6700000, "m": 350000, "g": 50}, book.sup_bal(s, sid))
+r = bk("sup_in", {"sup": sid, "mode": "gold", "g": 50, "mk": 250000}); r = bk("sup_adj", {"sup": sid, "v": 6700000, "m": 350000, "why": "حساب قديم بالنقد"}); check("60 gold to be given back in scrap, gold bought; the making by itself", book.sup_bal(s, sid) == {"v": 6700000, "m": 350000, "g": 50}, book.sup_bal(s, sid))
 sc = book.bal(s, "scrap", "g21"); r = bk("sup_scrap", {"sup": sid, "g": 50}); check("61 all the weight returned in scrap: the making is still owed", r["ok"] and book.sup_bal(s, sid) == {"v": 6700000, "m": 350000, "g": 0} and book.bal(s, "scrap", "g21") == sc - 50, r)
 da = book.bal(S, DA); z, d0 = book.bal(s, "safe"), book.bal(s, "d:" + ops.current_shift(s, o)["id"])
 r = bk("sup_pay", {"sup": sid, "what": "m", "pays": [{"m": "cash", "cur": "YER", "amt": 200000, "src": "safe"}, {"m": "cash", "cur": "YER", "amt": 100000, "src": DA}, {"m": "cash", "cur": "YER", "amt": 50000}]}); go()
@@ -182,7 +182,7 @@ r = bk("sup_pay", {"sup": sid, "what": "v", "pays": [{"m": "srf", "cur": "USD", 
 
 # ---- expenses, moves, a mistake
 r = bk("exp", {"cat": "أجور عمال", "to": "محمد", "pays": [{"m": "cash", "cur": "YER", "amt": 300000, "src": "safe"}, {"m": "cash", "cur": "YER", "amt": 100000, "src": DS}]}); EXP = r["data"]["id"]; z = book.bal(s, "safe"); ds = book.bal(s, DS)
-r = bk("rev", {"id": EXP, "why": "انكتب مرتين"}); go(); check("65 a wrong expense is turned round: the money back where it was, both lines to be seen", r["ok"] and book.bal(s, "safe") == z + 300000 and book.bal(S, DS) == ds + 100000 and [x["undone"] for x in book.outs(s, *[core.now()[:10]] * 2)["rows"] if x["kind"] == "exp"] == [True] and same() is True, (r, same()))
+r = bk("rev", {"id": EXP, "why": "كُتب مرتين"}); go(); check("65 a wrong expense is turned round: the money back where it was, both lines to be seen", r["ok"] and book.bal(s, "safe") == z + 300000 and book.bal(S, DS) == ds + 100000 and [x["undone"] for x in book.outs(s, *[core.now()[:10]] * 2)["rows"] if x["kind"] == "exp"] == [True] and same() is True, (r, same()))
 r = bk("move", {"a": "safe", "b": "kur", "cur": "YER", "amt": 1000000}); check("66 cash taken to الكريمي", r["ok"] and book.bal(s, "kur") == 4200000, book.bal(s, "kur"))
 r = ph("sami", "give", {"to": "", "amount": 50, "cur": "SAR"}); go(); ds = book.bal(s, DS, "SAR"); z = book.bal(s, "safe", "SAR"); m = lk("acc", "state"); M = S.one("SELECT id FROM desk_moves WHERE state='wait'")["id"]
 r2 = api.desk_do("take", {"id": M, "ok": True}); go(); check("67 50 riyals handed to the management: the safe's once they say they have them", r[0] == "ok" and r2["ok"] and book.bal(s, DS, "SAR") == ds - 50 and book.bal(s, "safe", "SAR") == z + 50 and same() is True, (r, r2, same()))
@@ -194,7 +194,7 @@ r = ph("ali", "bk_debt_pay", {"no": VN, "pays": [{"m": "cash", "cur": "YER", "am
 x1 = {k: v for k, v in ((a["acct"], a["a"]) for a in s.q("SELECT acct||unit acct, ROUND(SUM(amt),2) a FROM bl GROUP BY acct, unit")) if v}; df = {k: round(x1.get(k, 0) - x0.get(k, 0), 2) for k in set(x0) | set(x1) if abs(x1.get(k, 0) - x0.get(k, 0)) > .01}
 check("68 cancelled: dollars, الكريمي, scrap, cuttings and debt all back; what he had paid on it is his", r["ok"] and df == {DA + "YER": 100000, "deb:" + VN + "YER": -100000} and s.piece(n)["status"] == "available" and s.piece(n)["weight"] == S.piece(n)["weight"] == 21 and same() is True, (r, df, same()))
 r = bk("deb_back", {"no": VN}); check("69 and moves to his balance", r["ok"] and book.customer(s, "770000002")["bal"] == {"YER": 100000} and ledger.owed(s, "770000002") == 0, (r, ledger.owed(s, "770000002")))
-sc, d0 = book.bal(s, "scrap", "g21"), book.bal(s, DA); r = api.void_invoice(BUYN, "غلط"); go(); check("70 a purchase too", r["ok"] and book.bal(s, "scrap", "g21") == sc - 10 and book.bal(s, DA) == d0 + 2900000 and s.invoice(BUYN)["status"] == S.invoice(BUYN)["status"] == "void" and same() is True, (r, same()))
+sc, d0 = book.bal(s, "scrap", "g21"), book.bal(s, DA); r = api.void_invoice(BUYN, "خطأ"); go(); check("70 a purchase too", r["ok"] and book.bal(s, "scrap", "g21") == sc - 10 and book.bal(s, DA) == d0 + 2900000 and s.invoice(BUYN)["status"] == S.invoice(BUYN)["status"] == "void" and same() is True, (r, same()))
 
 # ---- the same press twice, two at once
 n = [p_["code"] for p_ in s.q("SELECT code FROM pieces WHERE status='available' AND weight=22")][0]; k = uuid.uuid4().hex; R = []; T = [threading.Thread(target=lambda: R.append(ph("sami", "sale", SALE(items=[{"code": n}], price=22 * REF, pays=[{"m": "cash", "cur": "YER", "amt": 22 * REF}]), k))) for _ in range(6)]; d0 = book.bal(S, DS); [t.start() for t in T]; [t.join() for t in T]
@@ -236,9 +236,9 @@ check("G12 written as it was: gold, money, a debt; no safe, no drawer, no scrap 
 check("G13 the same debt in the customers' ledger of both books, once", ledger.owed(s, "770000779") == ledger.owed(S, "770000779") == 900000)
 NO_ = c["debts"][0]["no"]; r = ph("ali", "bk_debt_pay", {"no": NO_, "pays": [{"m": "cash", "cur": "YER", "amt": 400000}]}); go(); check("G14 paid like any other", r[0] == "ok" and gcust(s, "770000779")["owed"] == 500000 and ledger.owed(s, "770000779") == 500000, r)
 r = ph("ali", "bk_pledge", {"no": NO_, "what": "سلسلة", "g": 6}); go(); check("G15 and a pledge can stand on it", r[0] == "ok" and gcust(s, "770000779")["pledges"][0]["g"] == 6, r)
-O_ = book.look(s, uid_, "olds", {}); r = bk("rev", {"id": next(x["id"] for x in O_ if x["owe"]), "why": "غلط"}); check("G16 a debt something was paid on isn't turned round", not r["ok"] and "سداد" in r["error"], r)
+O_ = book.look(s, uid_, "olds", {}); r = bk("rev", {"id": next(x["id"] for x in O_ if x["owe"]), "why": "خطأ"}); check("G16 a debt something was paid on isn't turned round", not r["ok"] and "سداد" in r["error"], r)
 r = bk("rev", {"id": next(x["id"] for x in O_ if x["gold"]), "why": "مكتوب مرتين"}); go(); check("G17 a balance written by mistake is", r["ok"] and gcust(s, "770000779")["gold"] == 0 and not gcust(s, "770000779")["bal"] and same() is True, (r, same()))
-r = bk("old", {"name": "ثالث", "phone": "770000780", "owe": 50000}); go(); r3 = bk("rev", {"id": r["data"]["id"], "why": "غلط"}); go(); check("G18 a debt alone, put right, leaves nothing", r["ok"] and r3["ok"] and ledger.owed(s, "770000780") == ledger.owed(S, "770000780") == 0 and not gcust(s, "770000780")["debts"] and same() is True, (r, r3, same()))
+r = bk("old", {"name": "ثالث", "phone": "770000780", "owe": 50000}); go(); r3 = bk("rev", {"id": r["data"]["id"], "why": "خطأ"}); go(); check("G18 a debt alone, put right, leaves nothing", r["ok"] and r3["ok"] and ledger.owed(s, "770000780") == ledger.owed(S, "770000780") == 0 and not gcust(s, "770000780")["debts"] and same() is True, (r, r3, same()))
 sc = book.bal(s, "scrap", "g21"); r = bk("ext_new", {"shop": E1, "dir": "in", "what": "scrap", "g": 9, "old": True}); go(); check("G19 an outside shop's scrap from before: owed, and not added to the scrap again", r["ok"] and book.bal(s, "scrap", "g21") == sc and same() is True, (r, same()))
 r = bk("match", {"rows": [{"a": "amn", "u": "g21", "got": book.bal(s, "amn", "g21")}]}); go(); check("G20 the gold in trust is weighed with the rest", r["ok"] and r["data"]["bad"] == 0, r)
 import book_sheet as _bs; x = _bs.doc(s, uid_, "bk_cust", {"id": "770000777"}); check("G21 his statement ends with his gold", x["rows"] and any("ذهب" in a[0] for a in x["sum"]), x.get("sum"))
@@ -253,7 +253,7 @@ r = api.desk_do("approve", {"id": DS[2:], "got": {"YER": e["YER"] - 5000, "SAR":
 check("81 the management counts and accepts: now it is the safe's, each currency as it is; what is missing stays written by name and reason", r["ok"] and {c: round(y[c] - z[c], 2) for c in book.CUR} == {"YER": e["YER"] - 5000, "SAR": e["SAR"], "USD": e["USD"]} and not any(book.curs(s, DS).values()) and book.bal(s, "diff:" + U["sami"]) == 5000 and [x["why"] for x in book.shorts(s, *[core.now()[:10]] * 2)] == ["فكة ناقصة"] and same() is True, (r, same()))
 e = book.curs(S, DA); ph("ali", "hand", {"cash": e}); r = api.desk_do("approve", {"id": DA[2:], "got": e}); go(); check("82 his advance is closed by it", r["ok"] and book.bal(s, "adv:" + U["ali"]) == 0 and same() is True, (r, book.bal(s, "adv:" + U["ali"])))
 e = book.curs(s, SH); r = api.shift_close(dict(e, USD=e["USD"] + 10), "", "123456"); check("83 a difference without a reason isn't accepted", not r["ok"] and "السبب" in r["error"], r); r = api.shift_close(e, "", "123456"); check("84 the laptop's drawer", r["ok"] and not any(book.curs(s, SH).values()), r)
-r = bk("match", {"rows": [{"a": "safe", "u": "YER", "got": book.bal(s, "safe") - 1000, "why": "مصروف ما انكتب", "who": "المحاسب"}, {"a": "scrap", "u": "g21", "got": book.bal(s, "scrap", "g21")}, {"a": "kur", "u": "YER", "got": book.bal(s, "kur")}]}); go()
+r = bk("match", {"rows": [{"a": "safe", "u": "YER", "got": book.bal(s, "safe") - 1000, "why": "مصروف لم يُكتب", "who": "المحاسب"}, {"a": "scrap", "u": "g21", "got": book.bal(s, "scrap", "g21")}, {"a": "kur", "u": "YER", "got": book.bal(s, "kur")}]}); go()
 check("85 what is really there against the book: the difference stays to be seen", r["ok"] and r["data"]["bad"] == 1 and len(book.shorts(s, *[core.now()[:10]] * 2)) == 2 and same() is True, (r, same()))
 
 # ---- nothing is ever removed; the copy comes back whole

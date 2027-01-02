@@ -111,7 +111,7 @@ async def main():
             await A.wait_for_timeout(50)
             if OUT: break
         el = time.time() - t0; await A.wait_for_timeout(1400); no = OUT[0][0] if OUT else ""
-        check("11 the paper came out of the laptop's printer by itself (%.1f s after «دفع»), with its margins" % el, len(OUT) == 1 and el < 5 and OUT[0][1]["margin"] == 3, OUT); t = await A.inner_text(".ov"); check("12 he sees that it printed", "انطبعت من طابعة المحل" in t and "واتساب" in t, t); await shot(A, "6_printed")
+        check("11 the paper came out of the laptop's printer by itself (%.1f s after «دفع»), with its margins" % el, len(OUT) == 1 and el < 5 and OUT[0][1]["margin"] == 3, OUT); t = await A.inner_text(".ov"); check("12 he sees that it printed", "طُبعت من طابعة المحل" in t and "واتساب" in t, t); await shot(A, "6_printed")
         a, z = s.invoice(no), S.invoice(no)
         check("13 the two books say the same", a["total"] == z["total"] == want and a["pay_currency"] == z["pay_currency"] == "SAR" and a["pay_foreign"] == 9000 and [(x["weight"], x["making"], x["resize"]) for x in a["items"]] == [(x["weight"], x["making"], x["resize"]) for x in z["items"]] == [(11.0, 27500, 1.0), (9.0, 27000, -2.0)], (a, z))
         check("14 the cuttings: one gram out, two in", cuts.balance(s) == 45 and cuts.balance(S) == 1, (cuts.balance(s), cuts.balance(S)))
@@ -140,8 +140,8 @@ async def main():
         # voided: the gold goes back
         r = await asyncio.to_thread(api.void_invoice, no, "تجربة"); check("31 voided: the cuttings and the pieces as they were, on both books", r["ok"] and cuts.balance(s) == 49 and cuts.balance(S) == 0 and s.piece(P_[0])["weight"] == S.piece(P_[0])["weight"] == 10, (r, cuts.balance(s), cuts.balance(S)))
         # the laptop away
-        PR.off = True; await asyncio.sleep(1); PR.join(30); desk_print._SEEN.clear(); n0 = len(OUT); await sale(A, P_[4], 3000); await A.wait_for_timeout(600); t = await A.inner_text(".ov"); check("32 the laptop is away: the sale is done, and he is told about the paper", "تمت الفاتورة" in t and "ما فيه لابتوب" in t and len(OUT) == n0, t); await shot(A, "13_away")
-        pr2 = desk_print.Printer(app, force=True); pr2.start(); await A.wait_for_timeout(6500); check("33 it comes back: the paper comes out, once", len(OUT) == n0 + 1 and "انطبعت" in await A.inner_text(".ov"), (OUT[n0:], await A.inner_text(".ov")))
+        PR.off = True; await asyncio.sleep(1); PR.join(30); desk_print._SEEN.clear(); n0 = len(OUT); await sale(A, P_[4], 3000); await A.wait_for_timeout(600); t = await A.inner_text(".ov"); check("32 the laptop is away: the sale is done, and he is told about the paper", "تمت الفاتورة" in t and "لا يوجد لابتوب" in t and len(OUT) == n0, t); await shot(A, "13_away")
+        pr2 = desk_print.Printer(app, force=True); pr2.start(); await A.wait_for_timeout(6500); check("33 it comes back: the paper comes out, once", len(OUT) == n0 + 1 and "طُبعت" in await A.inner_text(".ov"), (OUT[n0:], await A.inner_text(".ov")))
         pr2.off = True; pr2.join(30); await A.click(".ov [data-x]"); await sale(A, P_[5], 3000); S.db.execute("UPDATE desk_job SET at=at-700 WHERE st='new'"); S.db.commit(); n0 = len(OUT); pr3 = desk_print.Printer(app, force=True); pr3.start(); await A.wait_for_timeout(3000); check("34 a paper nobody took in ten minutes doesn't come out in the morning", len(OUT) == n0)
         # an answer lost on the way: asked again under the same name, printed once
         x = desk_print.Printer(app, force=True); x.done["j"] = {"ok": True, "why": ""}; x._api = lambda: type("Z", (), {"_server_post": lambda self, *a, **k: {"jobs": [{"id": "j", "no": "X"}]}})(); n0 = len(OUT); x.round(0); x.round(0); check("35 the same order twice: one paper, two answers", len(OUT) == n0 and [a["id"] for a in x.ack] == ["j"] and x.ack[0]["ok"])
@@ -154,6 +154,6 @@ async def main():
         S.set_setting("desk_said", {"day": desk._today(), "n": desk.SAY}); x = await A.evaluate("post('voice',{audio:btoa('RIFF'+'x'.repeat(4000))}).then(()=>'in',e=>e.e)"); check("38 the day's limit on said names", "حد الصوت" in x, x)
         # a hundred orders while the laptop is asking: every one once
         check("39 no error on any screen", not (perr + A.errs + O.errs + C.errs), perr + A.errs + O.errs + C.errs)
-        go(3); x = [s.one("SELECT COUNT(*) n, SUM(total) t FROM invoices WHERE desk IS NOT NULL AND status='ok'"), S.one("SELECT COUNT(*) n, SUM(total) t FROM invoices WHERE desk IS NOT NULL AND status='ok'")]; check("40 at the end the books agree", x[0] == x[1] and not s.one("SELECT 1 FROM notifications WHERE title LIKE '%ما انحفظت%'"), x)
+        go(3); x = [s.one("SELECT COUNT(*) n, SUM(total) t FROM invoices WHERE desk IS NOT NULL AND status='ok'"), S.one("SELECT COUNT(*) n, SUM(total) t FROM invoices WHERE desk IS NOT NULL AND status='ok'")]; check("40 at the end the books agree", x[0] == x[1] and not s.one("SELECT 1 FROM notifications WHERE title LIKE '%لم تُحفظ%'"), x)
         print("SUMMARY %d / %d" % (OK, N)); sys.stdout.flush(); os._exit(0 if OK == N else 1)
 asyncio.run(main())

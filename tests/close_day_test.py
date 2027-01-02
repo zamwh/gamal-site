@@ -27,7 +27,7 @@ if v is not None:
     check("2 the stocktake shows «scanned X of Y» live", str(v["n"] - 2) in v["count"] and str(v["n"]) in v["count"], v["count"][:200])
     check("3 after the stocktake the close comes back with it done and the missing count", "عدّ الدرج" in v["second"] and "ناقص 2" in v["second"], v["second"][:300])
     check("4 the cash drawer is counted with the manager password", "مطابق" in v["third"] and "إقفال اليوم وإرسال التقرير" in v["third"], v["third"][:300])
-    check("5 the final report lists sales, stocktake, drawer and backup", all(x in v["done"] for x in ("انقفل اليوم", "الجرد", "الدرج", "النسخة الاحتياطية: تمت")), v["done"])
+    check("5 the final report lists sales, stocktake, drawer and backup", all(x in v["done"] for x in ("أُغلق اليوم", "الجرد", "الدرج", "النسخة الاحتياطية: تمت")), v["done"])
     s = held[0]
     box = s.setting("notice_outbox", []) or []
     kinds = [n["kind"] for n in box]

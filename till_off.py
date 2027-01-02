@@ -33,7 +33,7 @@ HERE = {"login", "logout", "sync_now", "backup_now", "assistant_ask", "assistant
         "test_chat", "desk_do", "count_phones", "pw_reset_request", "list_printers", "print_invoice", "print_label", "print_trays", "sheet_print"}
 PRINTS = {"print_invoice", "sheet_print", "print_label", "print_trays"}
 USERS = {"create_user", "owner_update_user", "update_my_account", "pw_reset_finish"}      # the account's row travels, never a typed password
-NEEDS = "هذا يتسوى من اللابتوب الرئيسي"
+NEEDS = "هذا يُسوّى من اللابتوب الرئيسي"
 NAMES = {"shift_open": "فتح وردية", "shift_close": "إقفال الوردية", "close_day": "إقفال اليوم", "stocktake_start": "بدء جرد", "stocktake_close": "إنهاء الجرد",
          "stocktake_add": "مسحات الجرد", "set_prices": "سعر الذهب", "debt_pay": "سداد دين", "void_invoice": "إلغاء فاتورة", "add_piece": "إضافة قطعة",
          "create_set": "إضافة طقم", "supplier_tx": "حركة مورد", "save_supplier": "بيانات مورد", "save_customer": "بيانات عميل", "card_issue": "بطاقة جديدة",
@@ -151,11 +151,11 @@ def replay(hub, dev, q):
             if q.get("book") != book_id(s):
                 if str(q.get("book")).startswith("demo-"):       # practice, and the shop has opened its real book since
                     return {"st": "done"}
-                return _stuck(hub, q, "الدفتر المفتوح في اللابتوب الرئيسي غير اللي انباع منه")
+                return _stuck(hub, q, "الدفتر المفتوح في اللابتوب الرئيسي غير ما بيع منه")
             no = (q.get("res") or {}).get("number")
             sold = m in ("create_sale", "create_purchase")
             if m == "lost":
-                return _stuck(hub, q, "طفى اللابتوب وهي تنحفظ، وما نقدر نتأكد منها")
+                return _stuck(hub, q, "انطفأ اللابتوب وهي تُحفظ، ولا يمكننا التأكد منها")
             if _done(s, q):
                 return {"st": "done"}
             main = None
@@ -169,7 +169,7 @@ def replay(hub, dev, q):
             if main:
                 if main != no:
                     _alias(s, no, main)
-                    ops.notify(s, "till", "فاتورة لها رقمين", "الفاتورة المطبوعة %s من «%s» محفوظة هنا برقم %s. هي نفسها، انحسبت مرة وحدة." % (no, dev["name"], main))
+                    ops.notify(s, "till", "فاتورة لها رقمين", "الفاتورة المطبوعة %s من «%s» محفوظة هنا برقم %s. هي نفسها، حُسبت مرة واحدة." % (no, dev["name"], main))
                 return {"st": "done"}
             if not s.one("SELECT 1 FROM users WHERE id=? AND active=1", (q["uid"],)):
                 q["uid"] = s.one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY rowid LIMIT 1")["id"]
@@ -255,13 +255,13 @@ def _stuck(hub, q, why):
     import ops
     d, r = (q.get("a") or [{}])[0], q.get("res") or {}
     if isinstance(d, dict) and r.get("number"):
-        body = "%s %s · %s · %s %s · %s ر.ي\n%s\nالسبب: %s\nاكتبها يدوي بعد ما تراجعها." % (
+        body = "%s %s · %s · %s %s · %s ر.ي\n%s\nالسبب: %s\nاكتبها يدوي بعد أن تراجعها." % (
             "سند شراء" if q["m"] == "create_purchase" else "فاتورة بيع", r["number"], q["ts"][:16], d.get("customer_name") or "", d.get("customer_phone") or "",
             "{:,.0f}".format(float(r.get("total") or 0)), "\n".join("• " + str(x) for x in q.get("what") or []), why)
     else:
         what = " · ".join(str(x)[:60] for x in q.get("a") or [] if isinstance(x, (str, int, float)) and str(x) and not re.fullmatch(r"[0-9a-f]{32}", str(x)))
-        body = "%s%s · %s\nالسبب: %s\nراجعها وأعدها إذا لازم." % (NAMES.get(q["m"], "عملية"), " (%s)" % what if what else "", q["ts"][:16], why)
-    ops.notify(hub.app.store, "till", "عملية من اللابتوب الثاني ما انحفظت", body)
+        body = "%s%s · %s\nالسبب: %s\nراجعها وأعدها إذا يجب." % (NAMES.get(q["m"], "عملية"), " (%s)" % what if what else "", q["ts"][:16], why)
+    ops.notify(hub.app.store, "till", "عملية من اللابتوب الثاني لم تُحفظ", body)
     print("till stuck:", q["m"], why, flush=True)
     return {"st": "stuck"}
 
@@ -297,13 +297,13 @@ def _sale(hub, dev, api, s, q):
             d["items"][i]["sum"] = it["sum"]
         old = s.one("""SELECT i.number FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id JOIN pieces p ON p.id=ii.piece_id
                        WHERE p.code=? AND i.status='ok' ORDER BY i.created_at DESC LIMIT 1""", (code,))
-        twice.append("القطعة %s: %s" % (code, "انباعت كمان في فاتورة %s" % old["number"] if old and p and p["status"] == "sold"
-                                        else "محجوزة هنا" if p and p["status"] == "reserved" else "مو متاحة هنا"))
+        twice.append("القطعة %s: %s" % (code, "بيعت أيضاً في فاتورة %s" % old["number"] if old and p and p["status"] == "sold"
+                                        else "محجوزة هنا" if p and p["status"] == "reserved" else "غير متاحة هنا"))
     core._PAST.d.update(no=q["res"]["number"], total=q["res"]["total"], vno=q.get("vno"))
     r = api.create_sale(d)
     core._PAST.d.update(no=None, total=None)
     if r.get("ok") and twice:
-        ops.notify(s, "till", "راجع قطعة انباعت مرتين", "فاتورة %s من «%s» وقت انقطاع الاتصال:\n%s\nالفاتورة ومبلغها محفوظين. راجع أي قطعة طلعت فعلاً." % (
+        ops.notify(s, "till", "راجع قطعة بيعت مرتين", "فاتورة %s من «%s» وقت انقطاع الاتصال:\n%s\nالفاتورة ومبلغها محفوظين. راجع أي قطعة خرجت فعلاً." % (
             q["res"]["number"], dev["name"], "\n".join(twice)))
     return r
 
@@ -374,9 +374,9 @@ def finish(hub, dev, q=None):
         sales, after = [y for y in late if y[0] == "create_sale"], sum(1 for y in late if y[2])
         if late and (after or not x.get("ok")):
             buys = len(late) - len(sales)
-            ops.notify(s, "till", "وصل شغل اللابتوب الثاني", "كان يشتغل والرئيسي مو متصل: %d فاتورة بمبلغ %s ر.ي%s. كلها محفوظة الآن.%s" % (
+            ops.notify(s, "till", "وصل شغل اللابتوب الثاني", "كان يعمل والرئيسي غير متصل: %d فاتورة بمبلغ %s ر.ي%s. كلها محفوظة الآن.%s" % (
                 len(sales), "{:,.0f}".format(sum(y[1] for y in sales)), "، و%d سند شراء" % buys if buys else "",
-                "\nمنها %d ما دخلت في عدّ الدرج. راجع الدرج والجرد." % after if after else ""))
+                "\nمنها %d لم تدخل في عدّ الدرج. راجع الدرج والجرد." % after if after else ""))
     sy = getattr(hub.app, "_sync", None)
     if hasattr(sy, "poke"):
         sy.poke()
@@ -685,7 +685,7 @@ class Off:
             if m == "assistant_do" and a and a[0] in ("whatsapp", "backup"):
                 return fn(self.api, *a)
             if not self.head.get("full") and m not in AGAIN:       # the main laptop is one update behind: it would not understand the rest yet
-                return {"ok": False, "error": "هذا يحتاج اللابتوب الرئيسي مرة وحدة بعد التحديث. افتح البرنامج فيه وانتظر دقيقة"}
+                return {"ok": False, "error": "هذا يحتاج اللابتوب الرئيسي مرة واحدة بعد التحديث. افتح البرنامج فيه وانتظر دقيقة"}
             u, self.tl.u = getattr(self.tl, "u", None) or uuid.uuid4().hex, None
             api, s = self.api, self.app.store
             d = a[0] if a and isinstance(a[0], dict) else {}

@@ -87,8 +87,8 @@ def _doc(s, uid, kind, o):
         return dict(d, title="البيع والشراء بالنوع", head=["الموظف", "الحركة", "النوع", "القطع", "الوزن (جم)", "القيمة (ر.ي)", "متوسط الجرام"], w=[20, 10, 16, 9, 14, 20, 16], num={3: 0, 4: 2, 5: 0, 6: 0}, rows=rows)
     if k == "outs":
         x = L("outs")
-        rows = [[r["ts"][:16], r["no"], " · ".join(y for y in (r["say"], r["to"], r["note"]) if y) + (" (انرجعت)" if r["undone"] else ""), p["srcn"], p["amt"], _u(p["cur"]), r["who"]] for r in x["rows"] for p in r["pays"]]
-        return dict(d, title="دفتر الخارج", head=["الوقت", "السند", "على إيش", "من وين", "المبلغ", "العملة", "كتبها"], w=[16, 13, 32, 16, 16, 10, 15], num={4: 2 if any(r[4] % 1 for r in rows) else 0}, rows=rows,
+        rows = [[r["ts"][:16], r["no"], " · ".join(y for y in (r["say"], r["to"], r["note"]) if y) + (" (أُرجعت)" if r["undone"] else ""), p["srcn"], p["amt"], _u(p["cur"]), r["who"]] for r in x["rows"] for p in r["pays"]]
+        return dict(d, title="دفتر الخارج", head=["الوقت", "السند", "فيمَ", "من أين", "المبلغ", "العملة", "كتبها"], w=[16, 13, 32, 16, 16, 10, 15], num={4: 2 if any(r[4] % 1 for r in rows) else 0}, rows=rows,
                     sum=[(_u(c), "{:,.0f}".format(x["tot"][c])) for c in CUR if x["tot"][c]])
     if k == "closes":
         R, rows = L("closes"), []
@@ -101,7 +101,7 @@ def _doc(s, uid, kind, o):
         rows = [[r["ts"][:16], r["where"], _u(r["u"]), r["exp"], r["got"], r["diff"], r["why"], r["who"], r["by"]] for r in L("shorts")]
         return dict(d, title="الفروقات", head=["الوقت", "المكان", "الوحدة", "المفروض", "الموجود", "الفرق", "السبب", "المسؤول", "كتبها"], w=[15, 14, 9, 15, 15, 13, 24, 14, 14], num={3: 2, 4: 2, 5: 2}, rows=rows)
     if k == "moves":
-        rows = [[r["ts"][:16], r["say"], r["no"], r["what"] + (" (انرجعت)" if r["undone"] else ""), r["who"]] for r in L("moves")]
+        rows = [[r["ts"][:16], r["say"], r["no"], r["what"] + (" (أُرجعت)" if r["undone"] else ""), r["who"]] for r in L("moves")]
         return dict(d, title="كل الحركات", head=["الوقت", "الحركة", "الرقم", "التفاصيل", "الموظف"], w=[15, 16, 14, 52, 15], num={}, rows=rows)
     if k == "plg":
         rows = [[r["ts"][:10], r["name"], r["phone"], r["no"], r["what"], r["g"], r["left"], r["due"], "تأخر" if r["late"] else r["stn"], r["out"]["ts"][:10] if r["out"] else ""] for r in L("pledges")]
@@ -117,7 +117,7 @@ def _doc(s, uid, kind, o):
                     w=[12, 13, 28, 11, 14, 12, 15, 19], num={3: 2, 4: 0, 5: 2, 6: 0}, rows=rows, sum=[("له عندنا", q(w)), ("لنا عنده", q(h))])
     if k == "sup":
         x = book.look(s, uid, "sup", {"id": o.get("id")})
-        rows = [[r["ts"][:10], r["say"] + (" (انرجعت)" if r["undone"] else ""), r["what"], r["ch"]["v"] or None, r["ch"]["g"] or None, r["ch"]["m"] or None, r["run"]["v"], r["run"]["g"], r["run"]["m"]] for r in x["rows"]][::-1]
+        rows = [[r["ts"][:10], r["say"] + (" (أُرجعت)" if r["undone"] else ""), r["what"], r["ch"]["v"] or None, r["ch"]["g"] or None, r["ch"]["m"] or None, r["run"]["v"], r["run"]["g"], r["run"]["m"]] for r in x["rows"]][::-1]
         z = x["bal"]
         return dict(d, title="كشف حساب مورد", name="كشف %s %s" % (x["name"], day), info=[("المورد", x["name"]), ("الجوال", x["phone"] or "—")],
                     head=["التاريخ", "الحركة", "التفاصيل", "قيمة", "وزن", "مصنعية", "باقي القيمة", "باقي الوزن", "باقي المصنعية"], w=[11, 15, 27, 14, 9, 12, 15, 11, 14], num={3: 0, 4: 2, 5: 0, 6: 0, 7: 2, 8: 0}, rows=rows,
@@ -148,8 +148,8 @@ def _doc(s, uid, kind, o):
     if k == "ledger":
         x = L("ledger", {"side": o.get("side"), "who": o.get("who")})
         z = lambda q: " ".join("%+.2f %s" % (v, _u(u)) if u[0] == "g" else "%s %s" % ("{:+,.0f}".format(v), _u(u)) for u, v in q.items())
-        rows = [[r["ts"][:16], r["say"] + (" (انرجعت)" if r["undone"] else ""), r["name"], r["what"], z(r["our"]), z(r["mon"]), r["who"]] for r in x["rows"]]
-        return dict(d, title="كشف الحركات", head=["الوقت", "الحركة", "الاسم", "التفاصيل", "لنا / علينا", "الفلوس", "الموظف"], w=[15, 15, 18, 36, 19, 19, 14], num={}, rows=rows)
+        rows = [[r["ts"][:16], r["say"] + (" (أُرجعت)" if r["undone"] else ""), r["name"], r["what"], z(r["our"]), z(r["mon"]), r["who"]] for r in x["rows"]]
+        return dict(d, title="كشف الحركات", head=["الوقت", "الحركة", "الاسم", "التفاصيل", "لنا / علينا", "النقد", "الموظف"], w=[15, 15, 18, 36, 19, 19, 14], num={}, rows=rows)
     if k in ("worth", "summary"):
         return summary_doc(d, book.look(s, uid, "summary", {}))
     if k == "sides":

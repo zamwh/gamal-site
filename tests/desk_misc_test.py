@@ -37,7 +37,7 @@ n_ = len(SENT); desk.login(site, {"username": "sami", "password": "123456"}, "gm
 check("4d he tries again after a minute: the card comes again, the same number; not before", a_ == n_ and len(SENT) == n_ + 2 and r2["code"] == r["code"] in SENT[-1][1], (n_, a_, len(SENT)))
 c = "gm_desk=" + ck["gm_desk"]
 check("5 the accountant approves from his phone", "وافقت" in press(b[0]["callback_data"], "2")[0] and "المحاسب" in S.one("SELECT by_name b FROM desk_dev")["b"] and "ما فيه جهاز ينتظر" in press("c:nd")[0] and desk.poll(site, c)[0]["st"] == "ok")
-check("6 pressed again by the owner: said, nothing breaks", "انحسم" in press(b[0]["callback_data"])[0])
+check("6 pressed again by the owner: said, nothing breaks", "حُسم" in press(b[0]["callback_data"])[0])
 d = desk.login(site, {"username": "sami", "password": "123456"}, c)[1]; c2 = c + "; gm_dsess=" + d["gm_dsess"]
 check("7 in", desk.who(S, c2)["name"] == "سامي")
 press("c:dk0:" + S.one("SELECT id FROM desk_dev")["id"])
@@ -98,7 +98,7 @@ def no(m, d):
     try: desk.act(la, sid, m, d, u()); return ""
     except core.GoldError as e: return str(e)
 P2 = live.add_piece(o1, "خاتم", 21, 3, "gram", 2000, "b")
-check("20 yesterday's drawer must be handed over first", hour < 5 or "ما تسلّم" in no("sale", {"items": [{"code": P2["code"]}], "pay": "cash", "name": "علي أحمد"}))
+check("20 yesterday's drawer must be handed over first", hour < 5 or "لم يُسلَّم" in no("sale", {"items": [{"code": P2["code"]}], "pay": "cash", "name": "علي أحمد"}))
 no("hand", {"cash": 5}); live.set_setting("desk_closed", {"day": "2020-01-01", "at": "x"})
-check("21 and a new one waits until the owner closes that day", "ما انقفل" in no("open", {"cash": 1})); desk._boss(live, "go", {}, "المالك", u()); check("22 or lets them begin", no("open", {"cash": 1}) == "")
+check("21 and a new one waits until the owner closes that day", "لم يُغلق" in no("open", {"cash": 1})); desk._boss(live, "go", {}, "المالك", u()); check("22 or lets them begin", no("open", {"cash": 1}) == "")
 print("SUMMARY %d / %d" % (OK, N)); sys.stdout.flush(); os._exit(0 if OK == N else 1)

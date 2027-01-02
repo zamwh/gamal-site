@@ -15,7 +15,7 @@ from core import GoldError
 SCHEMA = "CREATE TABLE IF NOT EXISTS desk_job (id TEXT PRIMARY KEY, no TEXT NOT NULL, st TEXT NOT NULL, why TEXT, at REAL NOT NULL, sent REAL)"
 KEEP, AGAIN, LIVE, HOLD = 600, 12, 45, 20      # an order's life; asked again when unanswered; the laptop counts as there; how long its question is held
 _CV, _SEEN = threading.Condition(), {}
-WHY = {"no_printer": "ما فيه طابعة مختارة في اللابتوب", "printer_unavailable": "الطابعة طافية أو مفصولة", "busy": "الطابعة مشغولة", "not_windows": "هذا الجهاز ما يطبع"}
+WHY = {"no_printer": "لا توجد طابعة مختارة في اللابتوب", "printer_unavailable": "الطابعة طافية أو مفصولة", "busy": "الطابعة مشغولة", "not_windows": "هذا الجهاز لا يطبع"}
 
 
 # ---------------------------------------------------------------- on the site
@@ -234,7 +234,7 @@ class Printer(threading.Thread):
                 time.sleep(i)
             desk.pull(self.app, rounds=3)
         else:
-            return {"ok": False, "why": "القطعة ما وصلت اللابتوب. اطبع الملصق مرة ثانية"}
+            return {"ok": False, "why": "القطعة لم تصل اللابتوب. اطبع الملصق مرة أخرى"}
         lab = self._opts().get("lab")
         if not self.second and not (lab or {}).get("pr") and not (getattr(self.app, "_hub", None) and self.app._hub.prints("label")):                   # never the paper printer by mistake
             return {"ok": False, "why": "اختر طابعة الملصقات في اللابتوب: الإعدادات، الأجهزة والملصقات"}
@@ -246,8 +246,8 @@ class Printer(threading.Thread):
             time.sleep(1)
         if r.get("ok") and r.get("data") is True:
             return {"ok": True, "why": ""}
-        return {"ok": False, "why": {"no_printer": "ما فيه طابعة ملصقات مختارة في اللابتوب", "printer_unavailable": "طابعة الملصقات طافية أو مفصولة"}.get(r.get("data"))
-                or WHY.get(r.get("data")) or r.get("error") or "الملصق ما انطبع. تأكد من الطابعة والرول"}
+        return {"ok": False, "why": {"no_printer": "لا توجد طابعة ملصقات مختارة في اللابتوب", "printer_unavailable": "طابعة الملصقات طافية أو مفصولة"}.get(r.get("data"))
+                or WHY.get(r.get("data")) or r.get("error") or "الملصق لم يُطبع. تأكد من الطابعة والرول"}
 
     def paper(self, no):
         import desk
@@ -262,7 +262,7 @@ class Printer(threading.Thread):
                     break
             time.sleep(1 + i)
         else:
-            return {"ok": False, "why": "الفاتورة ما وصلت اللابتوب. اطبعها مرة ثانية"}
+            return {"ok": False, "why": "الفاتورة لم تصل اللابتوب. اطبعها مرة أخرى"}
         if no not in self.told and no not in self.pics:
             self.pics.append(no)
         for i in range(25):
@@ -272,4 +272,4 @@ class Printer(threading.Thread):
             time.sleep(1)
         if r.get("ok") and r.get("data") is True:
             return {"ok": True, "why": ""}
-        return {"ok": False, "why": WHY.get(r.get("data")) or r.get("error") or "الطابعة ما طبعت. تأكد من الورق والطابعة"}
+        return {"ok": False, "why": WHY.get(r.get("data")) or r.get("error") or "الطابعة لم تطبع. تأكد من الورق والطابعة"}

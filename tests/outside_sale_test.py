@@ -52,7 +52,7 @@ ds = ops.day_status(s, seller)
 check("14 close-day drawer step gets the withdrawn amount", round(ds["outside"]) == amt + low + amt3 and ds["expected_cash"] == n["expected_now"], ds)
 closed = ops.close_shift(s, seller, n["expected_now"])
 note = s.one("SELECT body FROM notifications WHERE kind='shift' ORDER BY rowid DESC LIMIT 1")["body"]
-check("15 the shift report says how much went to another shop", "انسحب لمحل آخر" in note and f"{amt + low + amt3:,.0f}" in note, note)
+check("15 the shift report says how much went to another shop", "سُحب لمحل آخر" in note and f"{amt + low + amt3:,.0f}" in note, note)
 
 # 16 reports
 f = reports.figures(s, day, day)
@@ -102,7 +102,7 @@ check("27 no «photos needed» notice for it on the server", not srv.one("SELECT
 # 27b voiding an invoice: the other shop's gold goes back to that shop, never onto our shelf (stocktake, cashier list)
 iv = s.create_sale(owner, [O("خاتم", 2, 120000)], "عميل", "")
 pid_ = s.one("SELECT piece_id FROM invoice_items WHERE invoice_id=(SELECT id FROM invoices WHERE number=?)", (iv["number"],))["piece_id"]
-s.void_invoice(owner, iv["number"], "غلط")
+s.void_invoice(owner, iv["number"], "خطأ")
 check("27b a voided other-shop line never comes back as our piece", s.one("SELECT status FROM pieces WHERE id=?", (pid_,))["status"] == "inactive")
 # 27c a refused invoice leaves nothing: not a half-made piece, not a used number (two other-shop lines, refused after them)
 n_p, seq_p, seq_i = s.one("SELECT COUNT(*) n FROM pieces")["n"], s.setting("piece_seq"), s.setting("invoice_seq")

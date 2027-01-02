@@ -44,7 +44,7 @@ def door(s, uid, d):
     elif d.get("pw") and keeper(me):
         n, t = _BAD.get(k, (0, 0))
         if n >= TRIES and t > time.time():
-            raise GoldError("كلمة السر غلط أكثر من مرة. جرّب بعد %d دقائق" % max(1, round((t - time.time()) / 60)))
+            raise GoldError("كلمة السر خطأ أكثر من مرة. حاول بعد %d دقائق" % max(1, round((t - time.time()) / 60)))
         u = s.one("SELECT salt, pw_hash FROM %s WHERE id=? AND active=1" % _users(s), (me["id"],)) or {}
         if not u.get("salt") or not hmac.compare_digest(u["pw_hash"], core._hash_pw(str(d["pw"])[:200], u["salt"])):
             _BAD[k] = ((n if t > time.time() else 0) + 1, time.time() + IDLE)
@@ -58,9 +58,9 @@ def guard(s, uid, me):
     if B.late():
         return
     if not keeper(me):
-        raise GoldError("الخزنة للمالك والمحاسب بس")
+        raise GoldError("الخزنة للمالك والمحاسب فقط")
     if not is_open(s, uid, True):
-        raise GoldError("الخزنة مقفولة. اكتب كلمة السر")
+        raise GoldError("الخزنة مغلقة. اكتب كلمة السر")
 
 
 # ================================================================ what the shop owns, and what is only kept in it
@@ -112,16 +112,16 @@ def worth(s):
     gold = lambda a: round(sum(fine(v, k[1:]) for k, v in B.units(s, a).items() if k[0] == "g"), 3)
     st, un = stock(s), unlabelled(s)
     he, we, here = _ext_sides(s)
-    have = [{"k": "stock", "say": "القطع المعروضة", "g": st["g"], "n": st["n"]}] + ([{"k": "unl", "say": "ذهب ما عليه ملصق للحين", "g": un["g"]}] if un["g"] else []) + \
+    have = [{"k": "stock", "say": "القطع المعروضة", "g": st["g"], "n": st["n"]}] + ([{"k": "unl", "say": "ذهب ليس عليه ملصق حتى الآن", "g": un["g"]}] if un["g"] else []) + \
         [{"k": a, "say": B.ACC[a], "g": gold(a)} for a in B.GOLD]
     deb = round(sum(x["a"] for x in s.q("SELECT SUM(amt) a FROM bl WHERE acct LIKE 'deb:%' AND unit='YER' GROUP BY acct HAVING SUM(amt)>.4")), 2)
     back = round(sum(-x["a"] for x in s.q("SELECT SUM(amt) a FROM bl WHERE acct LIKE 'deb:%' AND unit='YER' GROUP BY acct HAVING SUM(amt)<-.4")), 2)
     owed = [{"k": "deb", "say": "ديون على العملاء", "YER": deb}, {"k": "he", "say": "معلقات عند المحلات", "g": he["g"], "YER": he["m"], "n": he["n"]}, {"k": "emp", "say": "سلف على الموظفين", "YER": sums("emp:%", "YER")}]
     sup = {u: round(-sum(x["a"] for x in s.q("SELECT SUM(amt) a FROM bl WHERE acct LIKE 'sup:%' AND unit=?", (u,)) if x["a"]), 3) + 0.0 for u in ("g21", "YER")}
     due = sums("amd:%", "g21")
-    owe = [{"k": "sup", "say": "الموردين", "g": sup["g21"], "YER": sup["YER"]}, {"k": "we", "say": "معلقات للمحلات علينا", "g": we["g"], "YER": we["m"], "n": we["n"]},
-           {"k": "cust", "say": "فلوس العملاء عندنا", "YER": round(sums("cust:%", "YER") + back, 2), "SAR": sums("cust:%", "SAR"), "USD": sums("cust:%", "USD")},
-           {"k": "amd", "say": "بدل أمانات انباعت", "g": due}]
+    owe = [{"k": "sup", "say": "الموردون", "g": sup["g21"], "YER": sup["YER"]}, {"k": "we", "say": "معلقات للمحلات علينا", "g": we["g"], "YER": we["m"], "n": we["n"]},
+           {"k": "cust", "say": "نقد العملاء عندنا", "YER": round(sums("cust:%", "YER") + back, 2), "SAR": sums("cust:%", "SAR"), "USD": sums("cust:%", "USD")},
+           {"k": "amd", "say": "بدل أمانات بيعت", "g": due}]
     net = {"g": 0.0, **{c: 0.0 for c in B.CUR}}
     for sign, L in ((1, mon + have + owed), (-1, owe)):
         for x in L:
@@ -130,7 +130,7 @@ def worth(s):
     net = {u: round(v, 3 if u == "g" else 2) + 0.0 for u, v in net.items()}
     am = [x for x in ams(s) if x["st"] == "here"]
     kept = [{"k": "am", "say": "قطع العملاء الأمانة", "g": round(sum(x["g"] for x in am), 3), "n": len(am)}, {"k": "amn", "say": "ذهب العملاء بالوزن", "g": B.bal(s, "amn", "g21")},
-            {"k": "plg", "say": "الرهونات", "g": B.bal(s, "plg", "g21")}, {"k": "here", "say": "قطع محلات ما انباعت", "g": here["g"], "n": here["n"]}]
+            {"k": "plg", "say": "الرهونات", "g": B.bal(s, "plg", "g21")}, {"k": "here", "say": "قطع محلات لم تُبَع", "g": here["g"], "n": here["n"]}]
     val = lambda x: round(sum(x[c] * rt[c] for c in B.CUR) + x["g"] * buy)
     o = s.one("SELECT ts, who, d FROM bk WHERE kind='open_ok' ORDER BY ts DESC, rowid DESC LIMIT 1")
     return {"money": mon, "gold": have, "owed": owed, "owe": owe, "kept": kept, "keptg": round(sum(x["g"] for x in kept), 3), "net": net, "val": val(net), "buy": buy, "rates": rt, "unl": un,
@@ -278,7 +278,7 @@ def do_open_ok(s, me, d, oid):
 
 
 # ================================================================ a customer's own piece, kept with us
-AST = {"here": "عندنا", "sold": "انباعت، نطلب بدلها", "out": "استلمها", "paid": "اندفع بدلها", "off": "ملغاة"}
+AST = {"here": "عندنا", "sold": "بيعت، نطلب بدلها", "out": "استلمها", "paid": "دُفع بدلها", "off": "ملغاة"}
 
 
 def ams(s, phone="", one=""):
@@ -308,7 +308,7 @@ def do_am_in(s, me, d, oid):
     if frm:
         p = B._piece(s, frm)
         if p["status"] != "sold" and not B.late():
-            raise GoldError("القطعة %s في المحل وما انباعت. بِعها له أول، وبعدها سجلها أمانة" % p["code"])
+            raise GoldError("القطعة %s في المحل ولم تُبَع. بِعها له أولاً، وبعدها سجلها أمانة" % p["code"])
         d = dict(d, title=p.get("title") or p["type"], type=p["type"], g=d.get("g") or p["weight"])
     gg, title = B.num(d.get("g"), "وزن القطعة", .01, 9000), B.need(d.get("title"), "وصف القطعة")
     if B.site(s):
@@ -340,7 +340,7 @@ def ams_sold(s, me, v):
         x = x[0]
         B.post(s, "q%d%s" % (i, v["id"]), "am_sold", me, {"phone": x["phone"], "name": x["name"], "code": p["code"], "title": x["title"], "g": x["g"], "no": v["number"]},
                [["am:" + x["id"], "g21", -x["g"]], ["amd:" + x["id"], "g21", x["g"]]], party=x["phone"], ref=x["id"])
-        B.tell(s, "انباعت قطعة أمانة", "%s · %s · للعميل %s %s\nالفاتورة %s. نطلب له بدلها، وتبقى عليها علامة في «أمانات العملاء»." % (x["title"], B.gr(x["g"]), x["name"], x["phone"], v["number"]))
+        B.tell(s, "بيعت قطعة أمانة", "%s · %s · للعميل %s %s\nالفاتورة %s. نطلب له بدلها، وتبقى عليها علامة في «أمانات العملاء»." % (x["title"], B.gr(x["g"]), x["name"], x["phone"], v["number"]))
 
 
 def ams_void(s, me, inv):
@@ -348,7 +348,7 @@ def ams_void(s, me, inv):
         if not B.undone(s, r["id"]):
             o = B.op(s, r["id"])
             if B.bal(s, "amd:" + o["ref"], "g21") + .004 < o["d"]["g"] and not B.late():
-                raise GoldError("القطعة أمانة للعميل %s، وأخذ بدلها. صحح البدل أول" % o["d"]["name"])
+                raise GoldError("القطعة أمانة للعميل %s، وأخذ بدلها. صحح البدل أولاً" % o["d"]["name"])
             B._turn(s, me, o, "إلغاء الفاتورة " + inv["number"], "r" + o["id"])
 
 
@@ -356,9 +356,9 @@ def do_am_sub(s, me, d, oid):
     """The one that came instead: a labelled piece of ours becomes his."""
     x, p = _am(s, d), B._piece(s, d.get("code"))
     if x["st"] != "sold" and not B.late():
-        raise GoldError("هذي الأمانة ما تحتاج بدل")
+        raise GoldError("هذه الأمانة لا تحتاج بدل")
     if (p["status"] != "available" or p.get("am")) and not B.late():
-        raise GoldError("القطعة %s مو متاحة في المحل" % p["code"])
+        raise GoldError("القطعة %s غير متاحة في المحل" % p["code"])
     B.post(s, oid, "am_sub", me, {"phone": x["phone"], "name": x["name"], "code": p["code"], "title": p.get("title") or p["type"], "g": p["weight"], "was": x["due"]},
            [["amd:" + x["id"], "g21", -x["due"]], ["am:" + x["id"], "g21", p["weight"]]], party=x["phone"], ref=x["id"])
     return {"id": oid}
@@ -368,7 +368,7 @@ def do_am_pay(s, me, d, oid):
     """He takes money for the sold one instead of another piece."""
     x = _am(s, d)
     if x["st"] != "sold" and not B.late():
-        raise GoldError("هذي الأمانة ما انباعت")
+        raise GoldError("هذه الأمانة لم تُبَع")
     rows, ls, val = B.pays_of(s, me, d.get("pays"), out=True)
     if not rows:
         raise GoldError("اكتب المبلغ")
@@ -382,7 +382,7 @@ def do_am_pay(s, me, d, oid):
 def do_am_out(s, me, d, oid):
     x = _am(s, d)
     if x["st"] != "here" and not B.late():
-        raise GoldError("القطعة مو عندنا: " + x["stn"])
+        raise GoldError("القطعة ليست عندنا: " + x["stn"])
     B.post(s, oid, "am_out", me, {"phone": x["phone"], "name": x["name"], "code": x["code"], "title": x["title"], "g": x["g"]}, [["am:" + x["id"], "g21", -x["g"]]], party=x["phone"], ref=x["id"])
     return {"id": oid}
 
@@ -405,7 +405,7 @@ def follow(s, k, r, d):
 def unfollow(s, k, r, d):
     up = lambda q: s.db.execute("UPDATE pieces SET %s, updated_at=? WHERE code=?" % q, (r["ts"], d.get("code")))
     if k == "am_in":
-        up("status='inactive', notes='أمانة انكتبت غلط'")
+        up("status='inactive', notes='أمانة كُتبت خطأ'")
     elif k == "am_sub":
         up("am=NULL, am_who=NULL")
     elif k == "am_out":
@@ -436,9 +436,9 @@ def emp_lines(s, emp, cat, val, cut):
     a = "emp:" + emp["id"]
     if cut:
         if cat != SAL:
-            raise GoldError("الخصم من الراتب بس")
+            raise GoldError("الخصم من الراتب فقط")
         if cut > B.bal(s, a) + .5 and not B.late():
-            raise GoldError("السلف الباقية على %s %s بس" % (emp["name"], B.money(B.bal(s, a))))
+            raise GoldError("السلف الباقية على %s %s فقط" % (emp["name"], B.money(B.bal(s, a))))
     return ([[a, "YER", val]] if cat == ADV else []) + ([[a, "YER", -cut]] if cut else [])
 
 
@@ -451,9 +451,9 @@ def do_emp_back(s, me, d, oid):
     B.rates_ok(s, rows)
     left = B.bal(s, "emp:" + emp["id"])
     if val > left + 100 and not B.late():
-        raise GoldError("السلف الباقية عليه %s بس" % B.money(left))
+        raise GoldError("السلف الباقية عليه %s فقط" % B.money(left))
     val = min(val, left) if not B.late() else val
-    e = {"name": emp["name"], "emp": emp["id"], "pays": rows, "total": val, "left": round(left - val, 2), "vno": B.vno(s, "RC"), "vnote": "رجّع من السلفة"}
+    e = {"name": emp["name"], "emp": emp["id"], "pays": rows, "total": val, "left": round(left - val, 2), "vno": B.vno(s, "RC"), "vnote": "أرجع من السلفة"}
     B.post(s, oid, "emp_back", me, e, ls + [["emp:" + emp["id"], "YER", -val]], party=emp["id"])
     return {"id": oid, "number": e["vno"]}
 
@@ -511,7 +511,7 @@ def do_ext_note(s, me, d, oid):
         raise GoldError("التاريخ غير صحيح")
     note = B.txt(d.get("note"), 160)
     if len(note) < 2 and not day:
-        raise GoldError("اكتب إيش صار")
+        raise GoldError("اكتب ما حدث")
     B.post(s, oid, "ext_note", me, {"shop": o["d"]["shop"], "name": o["d"]["name"], "note": note, "day": day}, [], party=o["party"], ref=o["id"])
     return {"id": oid}
 
@@ -596,7 +596,7 @@ def rep(s, k, a, b):
         nm = {r["phone"]: r["name"] for r in s.q("SELECT phone, name FROM customers")}
         rows = [[nm.get(p) or "", p, round(x["new"]), round(x["paid"]), round(x["left"]), round(x["bal"]), round(x["g"], 2)] for p, x in R.items() if any(abs(v) > .4 for v in x.values())]
         rows.sort(key=lambda r: -r[4])
-        return _tab("العملاء والديون", ["العميل", "الجوال", "ديون جديدة", "سدد", "الباقي عليه", "له فلوس", "له ذهب (جم)"], rows, {2: 0, 3: 0, 4: 0, 5: 0, 6: 2}, [22, 16, 15, 15, 16, 14, 13])
+        return _tab("العملاء والديون", ["العميل", "الجوال", "ديون جديدة", "سدد", "الباقي عليه", "له نقد", "له ذهب (جم)"], rows, {2: 0, 3: 0, 4: 0, 5: 0, 6: 2}, [22, 16, 15, 15, 16, 14, 13])
     if k == "rsup":
         rows = []
         for i, x in B.parties(s, "sup").items():
@@ -609,7 +609,7 @@ def rep(s, k, a, b):
                     t[w] = t.get(w, 0) + abs(v)
             if t:
                 rows.append([x["name"], round(f(t, "+g"), 2), round(f(t, "-g"), 2), round(f(t, "Lg"), 2), round(f(t, "+m", "+v")), round(f(t, "-m", "-v")), round(f(t, "Lm", "Lv"))])
-        return _tab("الموردين", ["المورد", "استلمنا (جم)", "سددنا (جم)", "باقي ذهب (جم)", "مصنعية علينا", "سددنا منها", "باقي فلوس"], rows, {1: 2, 2: 2, 3: 2, 4: 0, 5: 0, 6: 0}, [24, 15, 15, 16, 16, 16, 16])
+        return _tab("الموردون", ["المورد", "استلمنا (جم)", "سددنا (جم)", "باقي ذهب (جم)", "مصنعية علينا", "سددنا منها", "باقي نقد"], rows, {1: 2, 2: 2, 3: 2, 4: 0, 5: 0, 6: 0}, [24, 15, 15, 16, 16, 16, 16])
     if k == "rpend":
         rows = [[x["day"], x["shop"], "أخذنا منه" if x["dir"] == "in" else "أخذ منا", x["name"] + (" " + x["code"] if x.get("code") else ""), x["g"], x["mk"] or None, x["left"]["st"], x["who"]] for x in B.ext_items(s) if a <= x["day"] <= b]
         return _tab("المعلقات", ["التاريخ", "المحل", "الحركة", "القطعة", "الوزن", "المصنعية", "الحالة", "الموظف"], rows, {4: 2, 5: 0}, [13, 18, 13, 28, 11, 14, 17, 14])
@@ -628,7 +628,7 @@ def rep(s, k, a, b):
     if k == "exps":
         x = emps(s, a, b)
         rows = [[r["ts"][:10], r["no"], r["say"], r["to"], r["note"], r["total"], r["who"]] for r in x["rows"] if not r["undone"]]
-        return _tab("المصروفات", ["التاريخ", "السند", "النوع", "لمين", "ملاحظة", "المبلغ (ر.ي)", "كتبها"], rows, {5: 0}, [13, 14, 17, 18, 26, 18, 15])
+        return _tab("المصروفات", ["التاريخ", "السند", "النوع", "لمن", "ملاحظة", "المبلغ (ر.ي)", "كتبها"], rows, {5: 0}, [13, 14, 17, 18, 26, 18, 15])
     if k == "emprep":
         rows = [[u["name"], round(u["sal"]), round(u["adv"]), round(u["other"]), round(u["left"])] for u in emps(s, a, b)["staff"]]
         return _tab("حسابات الموظفين", ["الموظف", "رواتب", "سلف أخذها", "مصاريف له", "باقي عليه سلف"], rows, {1: 0, 2: 0, 3: 0, 4: 0}, [26, 18, 18, 18, 20])

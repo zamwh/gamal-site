@@ -75,7 +75,7 @@ check("13 the list is sent once a day", dues.telegram_round(srv, D(15)) == 0 and
 # --- the call is not finished until a result is written
 n0 = len(srv.bot.sent)
 check("13a before noon no nudge", dues.nudge_round(srv, D(11)) == 0)
-check("13b at 12:30 (3 hours after the list went out) both unconfirmed customers get a nudge card", dues.nudge_round(srv, D(12, 30)) == 2 and len(srv.bot.sent) == n0 + 2 and all("لسه ما انسجلت" in m["text"] for m in srv.bot.sent[n0:]))
+check("13b at 12:30 (3 hours after the list went out) both unconfirmed customers get a nudge card", dues.nudge_round(srv, D(12, 30)) == 2 and len(srv.bot.sent) == n0 + 2 and all("ما زال لم تُسجَّل" in m["text"] for m in srv.bot.sent[n0:]))
 check("13c …and not again straight away", dues.nudge_round(srv, D(12, 40)) == 0)
 msg = dues.on_callback(srv, {"data": "dc:p3:0777333444"}, "أبو علي", today=TODAY.isoformat())
 r = ss.one("SELECT call_status, follow, call_by FROM pos_dues WHERE key='A2'")

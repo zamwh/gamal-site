@@ -30,9 +30,9 @@ CODE_TTL = 1800             # the 4 digits on a new device
 TZ = 3                      # the shop's clock (Aden): the site's server may be on another
 BATCH, BYTES = 60, 160_000  # lines in one answer: the shop's line cuts long ones
 CFG = ("min_making_gram", "credit_limit", "buy_price_range", "min_scrap_margin")      # the shop's rules a sale here must follow
-OFF = "الكاشير عبر الإنترنت مو مفعّل. كلّم المالك"
+OFF = "الكاشير عبر الإنترنت غير مفعّل. تواصل مع المالك"
 STOPPED = "بدأ الجرد. البيع والشراء موقوفين، سلّم درجك"
-NET = "هذا يحتاج النت، لأن أدراج البائعين على الموقع. تأكد من النت وجرّب مرة ثانية"
+NET = "هذا يحتاج الإنترنت، لأن أدراج البائعين على الموقع. تأكد من الإنترنت وحاول مرة أخرى"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS desk_moves (id TEXT PRIMARY KEY, ts TEXT NOT NULL, src TEXT, dst TEXT, amount REAL NOT NULL, note TEXT,
@@ -200,7 +200,7 @@ def login(app, data, cookie, ip="", ua=""):
                 d = None
             if not d:
                 if s.one("SELECT COUNT(*) n FROM desk_dev WHERE st='wait'")["n"] >= 10:
-                    raise GoldError("طلبات كثيرة تنتظر الموافقة. كلّم المالك أو المحاسب")
+                    raise GoldError("طلبات كثيرة تنتظر الموافقة. تواصل مع المالك أو المحاسب")
                 used = {r["code"] for r in s.q("SELECT code FROM desk_dev WHERE st='wait'")}
                 code = next(c for c in iter(lambda: "%04d" % secrets.randbelow(10000), None) if c not in used)
                 tok = secrets.token_urlsafe(32)
@@ -235,7 +235,7 @@ def _ask(app, did, name, code, what):
     _ASKED[did] = time.time()
     bot = getattr(app, "bot", None)
     if bot and hasattr(bot, "notify_card"):
-        bot.notify_card("🧾 جهاز جديد يطلب الدخول للكاشير\nالبائع: %s\nالجهاز: %s\nالرقم على شاشته: %s\n\nوافق بس إذا الرقم اللي عند البائع نفس هذا الرقم." % (name, what, code),
+        bot.notify_card("🧾 جهاز جديد يطلب الدخول للكاشير\nالبائع: %s\nالجهاز: %s\nالرقم على شاشته: %s\n\nوافق فقط إذا الرقم الذي عند البائع نفس هذا الرقم." % (name, what, code),
                         [{"text": "✅ الرقم مطابق، موافق", "callback_data": "c:dk1:" + did}, {"text": "❌ ارفض", "callback_data": "c:dk0:" + did}])
 
 
@@ -257,9 +257,9 @@ def poll(app, cookie):
 def decide(s, did, ok, by):
     d = s.one("SELECT v.*, u.name who FROM desk_dev v LEFT JOIN desk_users u ON u.id=v.uid WHERE v.id=?", (str(did),))
     if not d or d["st"] == "wait" and time.time() - float(d["asked"] or 0) >= CODE_TTL:
-        raise GoldError("الطلب انتهى. خل البائع يدخل مرة ثانية")
+        raise GoldError("الطلب انتهى. اطلب من البائع أن يدخل مرة أخرى")
     if ok and d["st"] != "wait":
-        raise GoldError("الطلب انحسم من قبل" if d["st"] == "ok" else "الجهاز موقوف. خل البائع يدخل مرة ثانية ويطلع رقم جديد")
+        raise GoldError("الطلب حُسم من قبل" if d["st"] == "ok" else "الجهاز موقوف. اطلب من البائع أن يدخل مرة أخرى ويظهر رقم جديد")
     s.db.execute("UPDATE desk_dev SET st=?, by_name=?, at=? WHERE id=?", ("ok" if ok else "no", _txt(by, 60), _now(s), d["id"]))
     if not ok:
         s.db.execute("DELETE FROM desk_sess WHERE dev=?", (d["id"],))
@@ -277,14 +277,14 @@ def who(s, cookie):
         raise Out("سجّل الدخول")
     x = s.one("SELECT * FROM desk_sess WHERE h=?", (_h(t),))
     if not x or x["dev"] != d["id"]:
-        raise Out("انفتح حسابك من جهاز ثاني، أو انتهى الدخول. سجّل الدخول")
+        raise Out("فُتح حسابك من جهاز آخر، أو انتهى الدخول. سجّل الدخول")
     if now - x["at"] > SESSION or now - x["seen"] > IDLE:
         s.db.execute("DELETE FROM desk_sess WHERE uid=?", (x["uid"],))
         s.db.commit()
         raise Out("انتهى الدخول. سجّل الدخول")
     u = s.one("SELECT id, name, role FROM desk_users WHERE id=? AND active=1", (x["uid"],))
     if not u:
-        raise Out("الحساب موقوف. كلّم المالك")
+        raise Out("الحساب موقوف. تواصل مع المالك")
     if now - x["seen"] > 60:
         s.db.execute("UPDATE desk_sess SET seen=? WHERE uid=?", (now, x["uid"]))
         s.db.execute("UPDATE desk_dev SET seen=? WHERE id=?", (now, d["id"]))
@@ -330,19 +330,19 @@ def _counting(s):
 def _lock(s):
     """Why a seller's drawer can't be opened now, or "". (31 Dec 2026: never during a count, and only with the shop's shift open.)"""
     if s.setting("desk_stop") or _counting(s):
-        return "بدأ الجرد. ما تنفتح أدراج جديدة لين يتقفل اليوم"
+        return "بدأ الجرد. لا تُفتح أدراج جديدة حتى يُغلق اليوم"
     day = _wait_day(s)
     if day:
-        return "يوم %s ما انقفل. كلّم المالك أو المحاسب يقفله" % day
+        return "يوم %s لم يُغلق. تواصل مع المالك أو المحاسب يغلقه" % day
     if (s.setting("desk_shop") or {}).get("shift") is False:
-        return "وردية المحل مقفولة. المالك أو المحاسب يفتحها من اللابتوب أول"
+        return "وردية المحل مغلقة. المالك أو المحاسب يفتحها من اللابتوب أولاً"
     return ""
 
 
 def go_on(s):
     """«افتح البيع لهم»: never while a count is open."""
     if _counting(s):
-        raise GoldError("الجرد شغّال. أنهِ الجرد أول، بعدها افتح البيع لهم")
+        raise GoldError("الجرد جارٍ. أنهِ الجرد أولاً، بعدها افتح البيع لهم")
     s.set_setting("desk_stop", None, False)
     s.set_setting("desk_count", None, False)
 
@@ -424,7 +424,7 @@ def look(s, u, m, d):
         code = ops.scan_code(d.get("code"))[:20]
         p = s.one("SELECT * FROM pieces WHERE code=?", (code,))
         if not p:
-            raise GoldError("ما فيه قطعة بهذا الرقم: " + (code or "—"))
+            raise GoldError("لا توجد قطعة بهذا الرقم: " + (code or "—"))
         why = _why_not(s, p)
         if why:
             raise GoldError(why)
@@ -455,7 +455,7 @@ def look(s, u, m, d):
         import desk_print
         code = ops.scan_code(d.get("code"))[:20]
         if not s.one("SELECT 1 FROM pieces WHERE code=?", (code,)):
-            raise GoldError("ما فيه قطعة بهذا الرقم")
+            raise GoldError("لا توجد قطعة بهذا الرقم")
         if m == "label":
             desk_print.add(s, "L:" + code)
         return desk_print.state(s, "L:" + code)
@@ -499,7 +499,7 @@ def _why_not(s, p):
         return "القطعة %s مباعة" % p["code"]
     if held:
         return "القطعة %s محجوزة. بيعها من لابتوب المحل" % p["code"]
-    return "القطعة %s مو متاحة للبيع" % p["code"]
+    return "القطعة %s غير متاحة للبيع" % p["code"]
 
 
 def _own(s, u, number):
@@ -672,7 +672,7 @@ def _sale_in(s, d):
         code = str((it or {}).get("code") or "").strip().upper()
         p = s.one("SELECT * FROM pieces WHERE code=?", (code,))
         if not p:
-            raise GoldError("ما فيه قطعة بهذا الرقم: " + code)
+            raise GoldError("لا توجد قطعة بهذا الرقم: " + code)
         why = _why_not(s, p)
         if why:
             raise GoldError(why)
@@ -748,9 +748,9 @@ def act(app, uid, m, d, u):
 def _sh(s, me):
     sh = _mine(s, me["id"])
     if not sh:
-        raise GoldError("افتح درجك أول")
+        raise GoldError("افتح درجك أولاً")
     if _old(s, sh):
-        raise GoldError("درجك من يوم %s ما تسلّم. عدّه وسلّمه أول" % sh["opened_at"][:10])
+        raise GoldError("درجك من يوم %s لم يُسلَّم. عدّه وسلّمه أولاً" % sh["opened_at"][:10])
     return sh
 
 
@@ -761,7 +761,7 @@ def _open(app, s, me, d, u):
     if why:
         raise GoldError(why)
     if len(_desks(s)) >= MOST:
-        raise GoldError("فيه %d أدراج مفتوحة، وهذا الحد الأعلى. لازم واحد يسلّم درجه" % MOST)
+        raise GoldError("يوجد %d أدراج مفتوحة، وهذا الحد الأعلى. يجب أن يسلّم أحدهم درجه" % MOST)
     import book
     bk = book.cash_of(d.get("cash") or 0) if book.on(s) else None
     q = {"id": hashlib.sha256(("shift|" + u).encode()).hexdigest()[:32], "cash": bk["YER"] if bk else _num(d.get("cash") or 0), "bk": bk}
@@ -788,7 +788,7 @@ def said(app, raw):
     """The customer's name, said on the seller's device -> written (voice.py, the shop's key). A day has its limit."""
     v = getattr(app, "voice", None)
     if not v:
-        raise GoldError("الصوت مو متاح الحين. اكتب الاسم")
+        raise GoldError("الصوت غير متاح الآن. اكتب الاسم")
     with app.lock:
         s, t = app.store, _today()
         c = s.setting("desk_said") or {}
@@ -799,7 +799,7 @@ def said(app, raw):
     text, why = v.name_from_voice(raw)
     if why:
         print("desk voice:", why, flush=True)
-        raise GoldError(why if "سمعت" in why else "ما قدرت أكتب الاسم. جرّب مرة ثانية أو اكتبه")
+        raise GoldError(why if "سمعت" in why else "تعذّرت كتابة الاسم. حاول مرة أخرى أو اكتبه")
     return {"text": text}
 
 
@@ -825,7 +825,7 @@ def _sale(app, s, me, d, u):
     r = _api(app, _uid(me["id"])).create_sale(a)
     core._PAST.d = None
     if not r.get("ok"):
-        raise GoldError(r.get("error") or "ما انحفظت")
+        raise GoldError(r.get("error") or "لم تُحفظ")
     q["res"] = s.one("SELECT number, total, adjust_reason, cash_in, cash_out FROM invoices WHERE number=?", (q["no"],))
     _mark(s, s.one("SELECT seq FROM desk_ev WHERE u=?", (u,))["seq"])
     phone = a["customer_phone"]
@@ -852,7 +852,7 @@ def _sale_bk(s, me, sh, d, u):
         code = str((it or {}).get("code") or "").strip().upper()
         if code:
             p = s.one("SELECT * FROM pieces WHERE code=?", (code,))
-            why = _why_not(s, p) if p else "ما فيه قطعة بهذا الرقم: " + code
+            why = _why_not(s, p) if p else "لا توجد قطعة بهذا الرقم: " + code
             if why:
                 raise GoldError(why)
     clean = []
@@ -917,7 +917,7 @@ def _buy(app, s, me, d, u):
     r = _api(app, _uid(me["id"])).create_purchase(a)
     core._PAST.d = None
     if not r.get("ok"):
-        raise GoldError(r.get("error") or "ما انحفظت")
+        raise GoldError(r.get("error") or "لم تُحفظ")
     q["res"] = s.one("SELECT number, total, adjust_reason, cash_in, cash_out FROM invoices WHERE number=?", (q["no"],))
     res = _end(s, u, q, _answer(s, q["no"]))
     _paper_out(s, q["no"])
@@ -994,7 +994,7 @@ def _photos(s, code):
     return {k: "/media/" + v if v else "" for k, v in core.piece_roles(s.piece(code)).items()}
 
 
-SHUT = "إضافة القطع مقفولة عليك. اطلبها من المالك أو المدير أو المحاسب"
+SHUT = "إضافة القطع مغلقة عليك. اطلبها من المالك أو المدير أو المحاسب"
 
 
 def _free_code(s):
@@ -1009,7 +1009,7 @@ def _piece(app, s, me, d, u):
     if not _adds(s, me["id"]):
         raise GoldError(SHUT)
     if _counting(s):
-        raise GoldError("الجرد شغّال. أضف القطعة بعد ما ينتهي الجرد")
+        raise GoldError("الجرد جارٍ. أضف القطعة بعد أن ينتهي الجرد")
     k = _txt(d.get("type"), 30)
     if not k:
         raise GoldError("اختر النوع")
@@ -1043,7 +1043,7 @@ def _piece_in(s, uid, q, quiet=False):
             s._quiet = had or quiet or bool(q.get("ph")) or c != q["codes"][0]          # one «photos needed» notice for the lot
             p = s.one("SELECT id, type, weight FROM pieces WHERE code=?", (c,))
             if p and (p["type"] != q["type"] or abs(p["weight"] - q["weight"]) > .0005):
-                raise GoldError("الرقم %s لقطعة ثانية في هذا الدفتر" % c)
+                raise GoldError("الرقم %s لقطعة أخرى في هذا الدفتر" % c)
             if p:
                 s.db.execute("UPDATE pieces SET origin=COALESCE(origin,?), twin=COALESCE(twin,?) WHERE id=?", (q["origin"] or None, twin, p["id"]))
             else:
@@ -1075,7 +1075,7 @@ def _give(app, s, me, d, u):
     sh = _sh(s, me)
     dst = str(d.get("to") or "")
     if dst and dst not in {x["id"] for x in _desks(s) if x["id"] != sh["id"]}:
-        raise GoldError("الدرج اللي اخترته مو مفتوح")
+        raise GoldError("الدرج الذي اخترته غير مفتوح")
     return _move(s, me["id"], u, sh["id"], dst or None, d, me["name"])
 
 
@@ -1100,9 +1100,9 @@ def _take(app, s, me, d, u):
     sh = _mine(s, me["id"])
     m = s.one("SELECT * FROM desk_moves WHERE id=? AND state='wait'", (str(d.get("id") or ""),))
     if not sh or not m or sh["id"] not in (m["src"], m["dst"]):
-        raise GoldError("العملية هذي انتهت")
+        raise GoldError("العملية هذه انتهت")
     if d.get("ok") and m["dst"] != sh["id"]:
-        raise GoldError("اللي يستلم هو اللي يأكد")
+        raise GoldError("المستلم هو من يؤكد")
     return _moved(s, me["id"], u, m, bool(d.get("ok")), me["name"])
 
 
@@ -1121,9 +1121,9 @@ def _moved(s, uid, u, m, ok, by):
 def _hand(app, s, me, d, u):
     sh = _mine(s, me["id"])
     if not sh:
-        raise GoldError("ما عندك درج مفتوح")
+        raise GoldError("ليس لديك درج مفتوح")
     if d.get("cash") in (None, ""):
-        raise GoldError("اكتب المبلغ اللي عدّيته")
+        raise GoldError("اكتب المبلغ الذي عددته")
     import book
     return _close(s, me["id"], u, sh, book.cash_of(d["cash"]) if book.on(s) else _num(d["cash"]), _txt(d.get("note"), 120), me["name"], None)
 
@@ -1132,7 +1132,7 @@ def _close(s, uid, u, sh, counted, note, name, boss):
     """The drawer is counted and closed. The seller is told only that it arrived. boss: the owner closed it for someone who forgot."""
     import ops
     if s.one("SELECT 1 FROM desk_moves WHERE state='wait' AND (src=? OR dst=?)", (sh["id"], sh["id"])):
-        raise GoldError("فيه مبلغ محوّل ما انحسم. أكّد استلامه أو الغه أول")
+        raise GoldError("يوجد مبلغ محوّل لم يُحسم. أكّد استلامه أو الغه أولاً")
     import book
     ts = _now(s, True)
     n = ops.shift_numbers(s, dict(sh, closed_at=ts))
@@ -1146,11 +1146,11 @@ def _close(s, uid, u, sh, counted, note, name, boss):
     res = _end(s, u, q, {"ok": True, "bk": bk} if bk else {"ok": True})
     if bk:
         df = {c: round(bk["counted"][c] - bk["expected"][c], 2) for c in book.CUR}
-        _tell(s, "🧾 درج %s: %s" % (name, "قفله " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم)\n%s\nينتظر العد والاستلام في «إقفال اليوم»" % (
+        _tell(s, "🧾 درج %s: %s" % (name, "إغلاقه " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم)\n%s\nينتظر العد والاستلام في «إقفال اليوم»" % (
             _money(n["sales_amount"]), n["sales_n"], n["grams"], "\n".join("%s: المتوقع %s · المعدود %s · %s" % (book.CURN[c], _money(bk["expected"][c]), _money(bk["counted"][c]), _diff(df[c]))
                                                                             for c in book.CUR if c == "YER" or bk["expected"][c] or bk["counted"][c])))
         return res
-    _tell(s, "🧾 درج %s: %s" % (name, "قفله " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم) · المتوقع %s · المعدود %s · %s%s" % (
+    _tell(s, "🧾 درج %s: %s" % (name, "إغلاقه " + boss if boss else "سلّمه"), "المبيعات %s ر.ي (%d فاتورة، %.2f جم) · المتوقع %s · المعدود %s · %s%s" % (
         _money(n["sales_amount"]), n["sales_n"], n["grams"], _money(n["expected_now"]), _money(counted), _diff(counted - n["expected_now"]), "" if boss else "\nينتظر موافقتك في «الأدراج»"))
     return res
 
@@ -1198,7 +1198,7 @@ def pos(app, data):
 
 def switch(s, yes, by=""):
     if not yes and _desks(s):
-        raise GoldError("فيه أدراج مفتوحة. لازم تتسلّم كلها قبل الإيقاف")
+        raise GoldError("توجد أدراج مفتوحة. يجب أن تُسلَّم كلها قبل الإيقاف")
     s.set_setting("desks_on", bool(yes), False)
     if not yes:
         s.db.execute("DELETE FROM desk_sess")
@@ -1227,7 +1227,7 @@ def _boss(s, op, d, by, u):
     if op == "approve":
         sh = s.one("SELECT * FROM shifts WHERE id=? AND desk IS NOT NULL", (str(d.get("id") or ""),))
         if not sh or not sh["closed_at"]:
-            raise GoldError("الدرج ما تسلّم للحين")
+            raise GoldError("الدرج لم يُسلَّم حتى الآن")
         if sh["ok_at"]:
             return {}
         import book
@@ -1246,23 +1246,23 @@ def _boss(s, op, d, by, u):
     if op == "close":
         sh = s.one("SELECT h.*, d.name FROM shifts h JOIN desk_users d ON d.id=h.desk WHERE h.id=? AND h.closed_at IS NULL", (str(d.get("id") or ""),))
         if not sh:
-            raise GoldError("الدرج مقفول من قبل")
+            raise GoldError("الدرج مغلق من قبل")
         if d.get("cash") in (None, ""):
-            raise GoldError("اكتب المبلغ اللي عدّيته")
+            raise GoldError("اكتب المبلغ الذي عددته")
         name = sh.pop("name")
         import book
         return _close(s, None, u, sh, book.cash_of(d["cash"]) if book.on(s) else _num(d["cash"]), _txt(d.get("note"), 120), name, by)
     if op == "give":
         dst = str(d.get("to") or "")
         if dst not in {x["id"] for x in _desks(s)}:
-            raise GoldError("الدرج مو مفتوح")
+            raise GoldError("الدرج غير مفتوح")
         return _move(s, None, u, None, dst, d, by)
     if op == "take":
         m = s.one("SELECT * FROM desk_moves WHERE id=? AND state='wait'", (str(d.get("id") or ""),))
         if not m:
-            raise GoldError("العملية هذي انتهت")
+            raise GoldError("العملية هذه انتهت")
         if d.get("ok") and m["dst"]:
-            raise GoldError("البائع اللي يستلم هو اللي يأكد")
+            raise GoldError("البائع المستلم هو من يؤكد")
         return _moved(s, None, u, m, bool(d.get("ok")), by)
     if op == "void":
         no = str(d.get("number") or "").strip().upper()
@@ -1569,7 +1569,7 @@ KINDS = {"open": "فتح درج", "sale": "فاتورة بيع", "buy": "سند 
 def _stuck(s, e, q, why):
     import ops
     nm = (s.one("SELECT name FROM users WHERE id=?", (str(e.get("uid") or ""),)) or {}).get("name") or ""
-    ops.notify(s, "till", "عملية من كاشير المتصفح ما انحفظت في دفتر المحل", "%s %s · %s · %s · %s ر.ي\nالسبب: %s\nراجعها واكتبها يدوي." % (
+    ops.notify(s, "till", "عملية من كاشير المتصفح لم تُحفظ في دفتر المحل", "%s %s · %s · %s · %s ر.ي\nالسبب: %s\nراجعها واكتبها يدوي." % (
         KINDS.get(e["kind"], "عملية"), (q.get("res") or {}).get("number") or q.get("number") or "", nm, e["ts"][:16],
         _money(float((q.get("res") or {}).get("total") or q.get("amount") or q.get("counted") or 0)), why))
 
@@ -1691,11 +1691,11 @@ def day_check(s):
     x = s.q("SELECT u.name, h.closed_at FROM shifts h JOIN users u ON u.id=h.user_id WHERE h.desk IS NOT NULL AND h.ok_at IS NULL ORDER BY h.opened_at")
     op, wt = [r["name"] for r in x if not r["closed_at"]], [r["name"] for r in x if r["closed_at"]]
     if op:
-        raise GoldError("لازم تتسلّم الأدراج أول: " + "، ".join(op))
+        raise GoldError("يجب تسليم الأدراج أولاً: " + "، ".join(op))
     if wt:
         raise GoldError("أدراج تنتظر موافقتك في «أدراج البائعين»: " + "، ".join(wt))
     if s.one("SELECT 1 FROM desk_moves WHERE state='wait'"):
-        raise GoldError("فيه مبلغ محوّل ما انحسم. راجعه في «أدراج البائعين»")
+        raise GoldError("يوجد مبلغ محوّل لم يُحسم. راجعه في «أدراج البائعين»")
 
 
 def day_lines(s, day):

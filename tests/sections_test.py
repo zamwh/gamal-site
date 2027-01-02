@@ -120,7 +120,7 @@ async def ui():
         br, pg, errs = await open_ui(p, api)
         w = pg.wait_for_timeout
         nav = await pg.evaluate("[...document.querySelectorAll('#nav a')].map(a=>a.innerText.trim())")
-        check("25 eight sections, the settings last", len(nav) == 8 and nav[3] == "الموردين" and nav[-1] == "الإعدادات", nav)
+        check("25 eight sections, the settings last", len(nav) == 8 and nav[3] == "الموردون" and nav[-1] == "الإعدادات", nav)
         for v, g in (("cards", "cust"), ("res", "cust"), ("inv", "dash"), ("prices", "dash"), ("count", "shifts"), ("day", "shifts")):
             await pg.evaluate(f"go('{v}')"); await w(250)
             if (await pg.evaluate("[document.querySelector('#nav a.on').dataset.v,document.querySelector('.view.on').id,!!document.querySelector('#subn .on')]")) != [g, "v-" + v, True]:

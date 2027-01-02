@@ -41,7 +41,7 @@ async def m():
         await pg.keyboard.type(codes[5], delay=0); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(120)
         fl = await pg.evaluate("[$('fcFlash').className, $('fcFlash').innerText]")
         if SHOTS: await pg.screenshot(path=os.path.join(SHOTS, "fc_red.png"))
-        check("4 a label counted before: the screen flashes red «انمسحت» with the time it was first counted", 'r' in fl[0] and 'انمسحت' in fl[1] and 'من قبل الساعة' in fl[1], fl)
+        check("4 a label counted before: the screen flashes red «مُسحت» with the time it was first counted", 'r' in fl[0] and 'مُسحت' in fl[1] and 'من قبل الساعة' in fl[1], fl)
         await pg.wait_for_timeout(1200)
         check("5 ...and it is not counted again (no count of repeats anywhere)", await pg.inner_text('#fcN') == '100' and 'مكرر' not in await pg.inner_text('#countBox'))
         await pg.keyboard.type(codes[100], delay=0); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(100)

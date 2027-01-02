@@ -49,7 +49,7 @@ async def m():
         await pg.evaluate("go('sale')"); await pg.wait_for_timeout(800)
         await pg.fill('#tlC-sale', '1000'); await pg.click('#tlock-sale .btn.gold'); await pg.wait_for_timeout(800)
         t = await pg.inner_text('#modal')
-        check("8 the cashier: «اليوم اللي قبل ما انقفل» with a box for the manager's password", 'ما انقفل' in t and await pg.evaluate("!!$('shPw')"), t)
+        check("8 the cashier: «اليوم السابق لم يُغلق» with a box for the manager's password", 'لم يُغلق' in t and await pg.evaluate("!!$('shPw')"), t)
         await pg.fill('#shPw', '123456'); await pg.click('#shPwOk'); await pg.wait_for_timeout(1000)
         check("9 the password opens the shift and the cashier", ops.current_shift(s2, o2) and not await pg.evaluate("$('tlock-sale').classList.contains('on')"))
         check("10 no page errors", not errs, errs)

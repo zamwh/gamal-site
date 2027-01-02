@@ -12,10 +12,10 @@ async def m():
     async with async_playwright() as p:
         b, pg, errs = await H.open_ui(p, api)
         await pg.click('#nav a[data-v=set]'); await pg.wait_for_timeout(600); await pg.evaluate("showPane('backup')"); await pg.wait_for_timeout(300)
-        t = await pg.inner_text('#bkSt'); check('1 nothing sent yet', 'ما وصلت' in t, t)
+        t = await pg.inner_text('#bkSt'); check('1 nothing sent yet', 'لم تصل' in t, t)
         await pg.click('#bkSend'); await pg.wait_for_timeout(300); check('2 the button asks for a copy', B.status(s)["wait"] and W._ev.is_set())
         W.round(); await pg.evaluate("backupSt()"); await pg.wait_for_timeout(300)
-        t = await pg.inner_text('#bkSt'); check('3 then it shows when the last one arrived', 'آخر نسخة' in t and 'جاري' not in t, t)
+        t = await pg.inner_text('#bkSt'); check('3 then it shows when the last one arrived', 'آخر نسخة' in t and 'جارٍ' not in t, t)
         await pg.evaluate("syncChip()"); await pg.wait_for_timeout(300); check('4 no warning in the top bar', 'متأخرة' not in await pg.inner_text('#syncChip'))
         real = B.status; B.status = lambda s: dict(real(s), late=True)
         await pg.evaluate("syncChip()"); await pg.wait_for_timeout(300); check('5 late: the top bar says so', 'متأخرة' in await pg.inner_text('#syncChip')); B.status = real

@@ -317,13 +317,13 @@ class Store:
                 if name not in have:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
         # Nov 2026: the One Mall address had an invented floor/shop number, and the branch order differed from the owner's
-        if self.one("SELECT 1 FROM branches WHERE address=?", ("خط السبل — مركز وان مول، الدور الأول، المحل رقم 3",)):
-            self.db.execute("UPDATE branches SET name='الفرع الثالث', address='السبل — داخل ون مول' WHERE address=?", ("خط السبل — مركز وان مول، الدور الأول، المحل رقم 3",))
+        if self.one("SELECT 1 FROM branches WHERE address=?", ("خط السبل — مركز وإن مول، الدور الأول، المحل رقم 3",)):
+            self.db.execute("UPDATE branches SET name='الفرع الثالث', address='السبل — داخل ون مول' WHERE address=?", ("خط السبل — مركز وإن مول، الدور الأول، المحل رقم 3",))
             self.db.execute("UPDATE branches SET name='الفرع الثاني' WHERE address='بجوار البوابة الرئيسية لمركز جرعان'")
         self._one_shop()
         # the log is only ever added to (owner, 31 Dec 2026): the database itself refuses to change or remove a line, whoever asks. The real shop's papers too: cancelled, never deleted
         for t, what in (("audit", "DELETE"), ("audit", "UPDATE")) + ((("invoices", "DELETE"),) if self.mode == "live" else ()):
-            self.db.execute("CREATE TRIGGER IF NOT EXISTS keep_%s_%s BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'السجل ما ينمسح ولا يتعدل'); END" % (t, what.lower(), what, t))
+            self.db.execute("CREATE TRIGGER IF NOT EXISTS keep_%s_%s BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'السجل لا يُمسح ولا يُعدَّل'); END" % (t, what.lower(), what, t))
         import cuts
         self.db.executescript(cuts.SCHEMA)
         import ops
@@ -377,9 +377,9 @@ class Store:
         if role not in ROLES:
             raise GoldError("رتبة غير معروفة")
         if by and role == "owner" and self.user(by)["role"] != "owner":
-            raise GoldError("حساب صاحب محل جديد يضيفه صاحب المحل بس")
+            raise GoldError("حساب صاحب محل جديد يضيفه صاحب المحل فقط")
         if len(password) < (8 if role in ("owner", "manager", "accountant") and not demo else 6):
-            raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % (8 if role in ("owner", "manager", "accountant") else 6))
+            raise GoldError("كلمة السر يجب أن تكون %d أحرف على الأقل" % (8 if role in ("owner", "manager", "accountant") else 6))
         salt = secrets.token_hex(16)
         uid = new_id()
         try:
@@ -405,11 +405,11 @@ class Store:
         if new_password:
             need = 8 if u["role"] in ("owner", "manager", "accountant") else 6
             if len(new_password) < need:
-                raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % need)
+                raise GoldError("كلمة السر يجب أن تكون %d أحرف على الأقل" % need)
             salt = secrets.token_hex(16)
             sets += ["salt=?", "pw_hash=?"]; args += [salt, _hash_pw(new_password, salt)]
         if not sets:
-            raise GoldError("ما غيّرت شيء")
+            raise GoldError("لم أغيّر شيئاً")
         try:
             self.db.execute("UPDATE users SET " + ",".join(sets) + " WHERE id=?", args + [uid])
         except sqlite3.IntegrityError:
@@ -427,7 +427,7 @@ class Store:
         if target_id == by:
             raise GoldError("حسابك أنت تغيّره من «حسابي»")
         if (t["role"] == "owner" or role == "owner") and self.user(by)["role"] != "owner":      # nobody shuts the owner out of his own shop
-            raise GoldError("حساب صاحب المحل ما يغيّره إلا صاحب المحل")
+            raise GoldError("حساب صاحب المحل لا يغيّره إلا صاحب المحل")
         sets, args = [], []
         if delete:
             sets.append("active=2")
@@ -439,7 +439,7 @@ class Store:
             if new_password:
                 need = 8 if (role or t["role"]) in ("owner", "manager", "accountant") else 6
                 if len(new_password) < need:
-                    raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % need)
+                    raise GoldError("كلمة السر يجب أن تكون %d أحرف على الأقل" % need)
                 salt = secrets.token_hex(16)
                 sets += ["salt=?", "pw_hash=?"]; args += [salt, _hash_pw(new_password, salt)]
             if role is not None and role != t["role"]:
@@ -451,11 +451,11 @@ class Store:
             if active is not None:
                 sets.append("active=?"); args.append(1 if active else 0)
         if not sets:
-            raise GoldError("ما غيّرت شيء")
+            raise GoldError("لم أغيّر شيئاً")
         if (delete or active == 0 or (role is not None and role != "owner")) and t["role"] == "owner":
             others = self.one("SELECT COUNT(*) n FROM users WHERE role='owner' AND active=1 AND id!=?", (target_id,))["n"]
             if not others:
-                raise GoldError("لازم يبقى صاحب محل واحد على الأقل")
+                raise GoldError("يجب أن يبقى صاحب محل واحد على الأقل")
         try:
             self.db.execute("UPDATE users SET " + ",".join(sets) + " WHERE id=?", args + [target_id])
         except sqlite3.IntegrityError:
@@ -516,7 +516,7 @@ class Store:
             raise GoldError("اسم المستخدم غير موجود")
         need = 8 if u["role"] in ("owner", "manager", "accountant") else 6
         if len(new_password or "") < need:
-            raise GoldError("كلمة السر لازم تكون %d أحرف على الأقل" % need)
+            raise GoldError("كلمة السر يجب أن تكون %d أحرف على الأقل" % need)
         salt = secrets.token_hex(16)
         self.db.execute("UPDATE users SET salt=?, pw_hash=? WHERE id=?", (salt, _hash_pw(new_password, salt), u["id"]))
         self.log(u["id"], "password_reset", "user", u["id"], {"via": "telegram code"})
@@ -545,7 +545,7 @@ class Store:
     def require(self, uid, *roles):
         u = self.user(uid)
         if u["role"] not in roles and not (u["role"] in BOSS and ("owner" in roles or "manager" in roles)):      # see BOSS
-            raise GoldError("ما عندك صلاحية لهذه العملية")
+            raise GoldError("ليس لديك صلاحية لهذه العملية")
         return u
 
     # ---- prices
@@ -573,7 +573,7 @@ class Store:
         opt = lambda v: num(v) if v else None
         for k24, k21, w in ((opt(k24_sell), k21_sell, "بيع"), (opt(k24_buy), k21_buy, "شراء")):      # the bars' price typed by hand: a missing or extra zero stops here
             if k24 and not k21 < k24 < k21 * 1.5:
-                raise GoldError("راجع سعر %s جرام عيار 24: لازم يكون أعلى من عيار 21 وقريب منه (المحسوب %s)" % (w, "{:,.0f}".format(derive(k21, 24))))
+                raise GoldError("راجع سعر %s جرام عيار 24: يجب أن يكون أعلى من عيار 21 وقريب منه (المحسوب %s)" % (w, "{:,.0f}".format(derive(k21, 24))))
         if opt(k24_sell) and opt(k24_buy) and num(k24_buy) > num(k24_sell):
             raise GoldError("سعر شراء عيار 24 أعلى من سعر البيع")
         row = {
@@ -605,7 +605,7 @@ class Store:
     def gram_price(self, karat, side="sell"):
         p = self.current_prices()
         if not p:
-            raise GoldError("ما فيه سعر لليوم. أدخل سعر الذهب أولاً")
+            raise GoldError("لا يوجد سعر لليوم. أدخل سعر الذهب أولاً")
         if int(karat) not in KARATS:
             raise GoldError("عيار غير مدعوم")
         return float(p[f"k{int(karat)}_{side}"])
@@ -720,7 +720,7 @@ class Store:
         if weight != weight or weight in (float("inf"), float("-inf")) or making_value != making_value or making_value < 0:
             raise GoldError("الوزن أو المصنعية رقم غير صحيح")
         if weight <= 0:
-            raise GoldError("الوزن لازم يكون أكبر من صفر")
+            raise GoldError("الوزن يجب أن يكون أكبر من صفر")
         if making_mode not in ("gram", "fixed"):
             raise GoldError("نوع المصنعية غير صحيح")
         if not self.one("SELECT id FROM branches WHERE id=?", (branch_id,)):
@@ -851,7 +851,7 @@ class Store:
         p = self.one("""SELECT p.*, b.name AS branch_name FROM pieces p
                         JOIN branches b ON b.id=p.branch_id WHERE p.code=?""", (code.strip().upper(),))
         if not p:
-            raise GoldError("ما فيه قطعة بهذا الرقم")
+            raise GoldError("لا توجد قطعة بهذا الرقم")
         return p
 
     # ---- sets (Dec 2026): a set is its own pieces, each with its own barcode, sold alone or together. It stays a set
@@ -877,7 +877,7 @@ class Store:
         have = {x["slot"] for x in parts}
         miss = [b for b in SET_BASE if b not in have]
         if miss:
-            raise GoldError("الطقم لازم فيه على الأقل: " + " و".join(SET_BASE) + " (ناقص: " + "، ".join(miss) + ")")
+            raise GoldError("يجب أن يكون في الطقم على الأقل: " + " و".join(SET_BASE) + " (ناقص: " + "، ".join(miss) + ")")
         u = self.user(uid)
         branch_id = branch_id or u["branch_id"] or self.main_branch_id() or self.branches()[0]["id"]
         made, code = [], None
@@ -969,7 +969,7 @@ class Store:
             raise GoldError("يمكن فقط التفعيل أو الإيقاف من هنا")
         p = self.piece(code)
         if p["status"] == "sold":
-            raise GoldError("القطعة مباعة ومقفولة")
+            raise GoldError("القطعة مباعة ومغلقة")
         self.db.execute("UPDATE pieces SET status=?, updated_at=? WHERE id=?", (status, now(), p["id"]))
         self.log(uid, "piece_status", "piece", p["id"], {"code": p["code"], "from": p["status"], "to": status, "reason": reason})
         self.db.commit()
@@ -1043,7 +1043,7 @@ class Store:
            this shop's sales, grams and drawer (category «outside», invoices.outside)."""
         u = self.user(uid)
         if not items:
-            raise GoldError("الفاتورة فاضية")
+            raise GoldError("الفاتورة فارغة")
         items = [dict(i) for i in items]
         if any(i.get("weighed") for i in items):
             known = [self.piece(i["code"])["branch_id"] for i in items if not i.get("weighed")]
@@ -1176,12 +1176,12 @@ class Store:
                 scan = str(e.get("scan") or "") if isinstance(e, dict) else ""
                 num = self.parse_invoice_scan(scan)
                 if not num or num != x["old_number"]:
-                    raise GoldError("الاستبدال بالفاتورة الأصلية بس: امسح الباركود اللي تحت رقم الفاتورة")
+                    raise GoldError("الاستبدال بالفاتورة الأصلية فقط: امسح الباركود الذي تحت رقم الفاتورة")
             exch.append(x)
         if exch and not synced and u["role"] not in BOSS and not exchange_ok:
             raise GoldError("الاستبدال يحتاج كلمة سر المدير")
         if any(x["code"] in [str(i.get("code") or "").upper() for i in items] for x in exch):
-            raise GoldError("ما ينفع تستبدل القطعة بنفسها")
+            raise GoldError("لا يصح أن تستبدل القطعة بنفسها")
         exch_total = sum(x["line_total"] for x in exch)
         trade_total += exch_total
         total = round(subtotal + adjust_amount - deposit - trade_total)
@@ -1194,7 +1194,7 @@ class Store:
         elif total < 0 and (exch or trades) and pay_method in (None, "", "cash"):
             pass        # Dec 2026: an exchange, or his old gold worth more than what he buys: one invoice, the rest back in cash
         elif total < 0 and (exch or trades):
-            raise GoldError("الفرق للعميل يرجع له نقداً بس")
+            raise GoldError("الفرق للعميل يرجع له نقداً فقط")
         elif total < 0:
             raise GoldError("الإجمالي لا يمكن أن يكون بالسالب")
         inv_id, ts = new_id(), now()
@@ -1282,7 +1282,7 @@ class Store:
         number = self.parse_invoice_scan(scan)
         inv = self.one("SELECT id, number, customer_name, status, kind FROM invoices WHERE number=?", (number,)) if number else None
         if not inv or inv["kind"] != "sale":
-            raise GoldError("امسح الباركود اللي تحت رقم الفاتورة الأصلية (كتابة الرقم أو باركود القطعة ما تنفع)")
+            raise GoldError("امسح الباركود الذي تحت رقم الفاتورة الأصلية (كتابة الرقم أو باركود القطعة لا تصلح)")
         if inv["status"] != "ok":
             raise GoldError("الفاتورة %s ملغاة" % inv["number"])
         out = []
@@ -1307,11 +1307,11 @@ class Store:
         if p["status"] != "sold":
             if synced:
                 return None
-            raise GoldError(f"القطعة {code} مو مباعة (حالتها الآن في المحل)")
+            raise GoldError(f"القطعة {code} غير مباعة (حالتها الآن في المحل)")
         if p.get("category") == "outside":
             if synced:
                 return None
-            raise GoldError(f"القطعة {code} من محل آخر، ما تنستبدل هنا")
+            raise GoldError(f"القطعة {code} من محل آخر، لا تُستبدل هنا")
         it = self.one("""SELECT ii.weight, ii.karat, ii.making, i.id inv_id, i.number FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
                          WHERE ii.piece_id=? AND i.kind='sale' AND i.status='ok' ORDER BY i.created_at DESC LIMIT 1""", (p["id"],))
         w = round(float(it["weight"] if it else p["weight"]), 3)
@@ -1353,7 +1353,7 @@ class Store:
                 if abs(gp - base) > .5 and u["role"] not in BOSS:
                     raise GoldError("تغيير سعر ذهب العميل لصاحب المحل أو المدير")
                 if gp > self.gram_price(k, "sell"):
-                    raise GoldError("سعر ذهب العميل ما يزيد عن سعر البيع اليوم")
+                    raise GoldError("سعر ذهب العميل لا يزيد عن سعر البيع اليوم")
                 self._check_buy_price(gp, base)
             out.append({"karat": k, "weight": w, "base_gram_price": base, "gram_price": round(gp, 2), "line_total": round(w * gp),
                         "note": str(t.get("note") or "")[:80]})
@@ -1365,8 +1365,8 @@ class Store:
         """Used gold is bought near today's buying price, whoever is at the till: an extra zero or a minus never goes through."""
         rng = float(self.setting("buy_price_range", self.BUY_RANGE) or self.BUY_RANGE)
         if not (gp > 0 and abs(gp - base) <= rng + .5):
-            raise GoldError(f"سعر الجرام لازم يكون بين {max(1, base - rng):,.0f} و {base + rng:,.0f} (سعر الشراء اليوم {base:,.0f}). "
-                            "إذا السعر تغيّر، حدّث سعر اليوم أول")
+            raise GoldError(f"سعر الجرام يجب أن يكون بين {max(1, base - rng):,.0f} و {base + rng:,.0f} (سعر الشراء اليوم {base:,.0f}). "
+                            "إذا السعر تغيّر، حدّث سعر اليوم أولاً")
 
     def create_purchase(self, uid, items, customer_name, customer_phone="", customer_id_note=""):
         """Buy used gold. items: [{"type","karat","weight","gram_price", "as_scrap": bool}]"""
@@ -1374,7 +1374,7 @@ class Store:
         if not customer_name.strip():
             raise GoldError("اسم البائع مطلوب في سند الشراء")
         if not items:
-            raise GoldError("السند فاضي")
+            raise GoldError("السند فارغ")
         branch_id = u["branch_id"] or self.branches()[0]["id"]
         inv_id, ts = new_id(), now()
         number = self._next_invoice_no("purchase")
@@ -1492,7 +1492,7 @@ class Store:
                 raise GoldError("إلغاء سندات الشراء غير متاح في هذه النسخة")
             for p in self.q("SELECT id, code, status FROM pieces WHERE notes=?", ("من سند " + number,)):      # a clean piece bought with it leaves the shelf too
                 if p["status"] == "sold" and not past().get("late"):
-                    raise GoldError(f"القطعة {p['code']} من هذا السند انباعت")
+                    raise GoldError(f"القطعة {p['code']} من هذا السند بيعت")
                 self.db.execute("UPDATE pieces SET status='inactive', updated_at=? WHERE id=?", (now(), p["id"]))
         for it in inv["items"]:
             if it["piece_id"]:              # another shop's gold goes back to that shop, never onto this shop's shelf
@@ -1537,7 +1537,7 @@ class Store:
         if kind not in ("deposit", "full"):
             raise GoldError("نوع الطلب غير معروف")
         if not accepted:
-            raise GoldError("لازم توافق على الشروط قبل التحويل")
+            raise GoldError("يجب أن توافق على الشروط قبل التحويل")
         if not customer_name.strip() or len(customer_phone.strip()) < 7:
             raise GoldError("الاسم ورقم الجوال مطلوبان")
         if not payer_name.strip() or not receipt:
@@ -1582,7 +1582,7 @@ class Store:
         for c in codes:
             p = self.piece(c)
             if p["status"] != "available" or not online_ok(self, p) or p["code"] in held:
-                raise GoldError(f"القطعة {c} ما عادت متاحة، شيلها من الطلب وكمّل بالباقي" if len(codes) > 1 else "القطعة غير متاحة حالياً")
+                raise GoldError(f"القطعة {c} لم تعد متاحة، أزلها من الطلب وأكمل بالباقي" if len(codes) > 1 else "القطعة غير متاحة حالياً")
 
     def order_amount(self, codes, kind):
         """What this order's transfer must be, at the price now."""
@@ -1594,7 +1594,7 @@ class Store:
         rows = [r for r in self.q("SELECT * FROM reservations WHERE piece_id=? AND status='pending'", (piece_id,)) if r["id"] not in keep]
         for r in rows:
             self.db.execute("UPDATE reservations SET status='cancelled', hold=0, closed_at=?, close_note=? WHERE id=?",
-                            (now(), "راحت: " + ("انباعت في المحل قبل تأكيد التحويل" if why == "sold" else "تأكد طلب ثاني قبله"), r["id"]))
+                            (now(), "راحت: " + ("بيعت في المحل قبل تأكيد التحويل" if why == "sold" else "تأكد طلب آخر قبله"), r["id"]))
         if rows:
             self.db.commit()
             import orders
@@ -1610,14 +1610,14 @@ class Store:
         Each piece gets its own row (number-1, number-2…) tied by grp = the order number; confirming one confirms all."""
         codes = list(dict.fromkeys(str(c).strip().upper() for c in codes if str(c).strip()))[:20]
         if not codes:
-            raise GoldError("ما فيه قطع في الطلب")
+            raise GoldError("لا توجد قطع في الطلب")
         if len(codes) == 1:
             return self.request_reservation(codes[0], customer_name, customer_phone, accepted, kind, payer_name, receipt,
                                             source, session, pickup, meta)
         if kind not in ("deposit", "full"):
             raise GoldError("نوع الطلب غير معروف")
         if not accepted:
-            raise GoldError("لازم توافق على الشروط قبل التحويل")
+            raise GoldError("يجب أن توافق على الشروط قبل التحويل")
         if not customer_name.strip() or len(customer_phone.strip()) < 7:
             raise GoldError("الاسم ورقم الجوال مطلوبان")
         if not payer_name.strip() or not receipt:
@@ -1628,7 +1628,7 @@ class Store:
         for c in codes:
             p = self.piece(c)
             if p["status"] != "available" or not online_ok(self, p) or c in held:
-                raise GoldError(f"القطعة {c} ما عادت متاحة، شيلها من الطلب وكمّل بالباقي")
+                raise GoldError(f"القطعة {c} لم تعد متاحة، أزلها من الطلب وأكمل بالباقي")
             ps.append(p)
         pct = float(self.setting("reservation")["deposit_pct"])
         seq = int(self.setting("res_seq", 0)) + 1
@@ -1886,7 +1886,7 @@ def online_branch(s):
 
 # features the shop can switch on/off (from the Telegram «⚙️ التحكم ← 🧩 الميزات»). Everything is on unless switched off.
 FEATURES = [("buy", "شراء الذهب (الكسر)"), ("weight", "البيع بالوزن"), ("debts", "البيع بالدين والسندات"),
-            ("cards", "بطاقات VIP والهدايا"), ("res", "الحجوزات"), ("cust", "العملاء"), ("sup", "الموردين"),
+            ("cards", "بطاقات VIP والهدايا"), ("res", "الحجوزات"), ("cust", "العملاء"), ("sup", "الموردون"),
             ("shifts", "الورديات"), ("count", "الجرد"), ("dash", "التقارير"), ("labels", "طباعة الملصقات"),
             ("ai", "المساعد داخل البرنامج"), ("report", "تقرير آخر اليوم على تليجرام"),
             ("contact_site", "زر الموقع في صفحة التواصل (رمز الفاتورة)")]

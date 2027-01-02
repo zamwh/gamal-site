@@ -128,7 +128,7 @@ elif MODE == "screen":
             check("1 the accountant has the button on the first page", await P.locator("#bkTip .btn.gold").count() == 1)
             await P.click("#bkTip .btn.gold"); await P.wait_for_selector("#iG"); check("2 and it opens the page itself", "اللابتوب الرئيسي" not in await P.inner_text("#bkFirst"))
             r = await asyncio.to_thread(do, "book_do", "golive", GO); check("3 pressed on the other laptop meanwhile", r["ok"], r)
-            await P.wait_for_function("window._bkRe===1", timeout=15000); check("4 this one is told, and starts again by itself", "اشتغل نظام الحسابات" in await P.inner_text("#modal"))
+            await P.wait_for_function("window._bkRe===1", timeout=15000); check("4 this one is told, and starts again by itself", "بدأ العمل بنظام الحسابات" in await P.inner_text("#modal"))
             await P.wait_for_function("window._bkRe===undefined", timeout=9000); check("5 back at the sign-in", await P.evaluate("USER==null")); check("6 no errors", not errs, errs)
     asyncio.run(main())
 elif MODE == "alone":
@@ -146,14 +146,14 @@ elif MODE == "alone":
     sh = ops.current_shift(s, o); D_ = book.curs(s, "d:" + sh["id"]); print("     the drawer", sh["expected_now"], D_, [(r["id"], r["closed_at"]) for r in s.q("SELECT id, closed_at FROM shifts")][-3:])
     check("11 what the main one sold in the old way meanwhile is in: the debt once, and its drawer's money", book.customer(s, "777000888")["owed"] == OWE2 and book.customer(S, "777000888")["owed"] == OWE2 and D_["YER"] >= 800000, (book.customer(s, "777000888")["owed"], OWE2, D_))
     r = api.shift_close({"YER": D_["YER"]}, "", "123456"); check("12 and that drawer closes with no difference", r["ok"] and not any(r_["diff"] for r_ in book.shorts(s, "2000", "2999")), r)
-    check("10 nobody was told of something stuck", not s.one("SELECT 1 FROM notifications WHERE title LIKE '%ما انكتب%' OR body LIKE '%ما انكتب%'") and book.customer(s, "777000999")["owed"] == OWE)
+    check("10 nobody was told of something stuck", not s.one("SELECT 1 FROM notifications WHERE title LIKE '%لم يُكتب%' OR body LIKE '%لم يُكتب%'") and book.customer(s, "777000999")["owed"] == OWE)
 else:
     fresh()
     with Off_():
         copy = off.app.store; real = sync_client.run_once
         def cut(*a, **k): raise OSError("no line")
-        sync_client.run_once = cut; r = do("book_do", "golive", GO); check("1 apart and without a line: it waits, so it is never written twice", not r["ok"] and "النت" in r["error"] and not book.on(copy), r)
-        until(lambda: not any(x["live"] for x in app._hub.status()["devices"]), 20); r = api.book_do("golive", GO); check("2 the same from the main one while the other is away", not r["ok"] and "النت" in r["error"] and not book.on(s), r)
+        sync_client.run_once = cut; r = do("book_do", "golive", GO); check("1 apart and without a line: it waits, so it is never written twice", not r["ok"] and "الإنترنت" in r["error"] and not book.on(copy), r)
+        until(lambda: not any(x["live"] for x in app._hub.status()["devices"]), 20); r = api.book_do("golive", GO); check("2 the same from the main one while the other is away", not r["ok"] and "الإنترنت" in r["error"] and not book.on(s), r)
         sync_client.run_once = real; r = api.book_do("golive", GO); check("3 the line is back: the main one switches on", r["ok"] and book.on(s), r); sync_client.run_once(s)
         r = do("book_do", "golive", GO); check("4 and the second, pressing after it, hears that it is on", not r["ok"] and "من قبل" in r["error"] and book.on(copy), r)
     for _ in range(3): tills()

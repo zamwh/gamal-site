@@ -82,7 +82,7 @@ check("15 back to the trial: marked, the real book kept", golive.read_mode(d) ==
 app.store = demo
 msg2, _ = golive.go_live(app)
 live2 = core.Store("live", d)
-check("16 live again: the same real book, nothing rebuilt", live2.setting("marker") == "real work" and "اللي كانت محفوظة" in msg2, msg2)
+check("16 live again: the same real book, nothing rebuilt", live2.setting("marker") == "real work" and "كانت محفوظة" in msg2, msg2)
 check("16b it holds work, so its settings are left and the owner is warned", "⚠️" in msg2 and "القطع 1" in msg2 and len(aside()) == 1, msg2)
 app.store = live2
 check("17 already live: nothing happens", golive.go_live(app)[0].startswith("النظام أصلاً"))

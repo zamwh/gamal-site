@@ -122,7 +122,7 @@ try:
     check("13 the drawer expects only the shop's own cash", round(sh["expected_now"]) == 200000 + own and round(sh["outside"]) == 509000, sh)
     ops.close_shift(shop, so_, sh["expected_now"])
     note = shop.one("SELECT body FROM notifications WHERE kind='shift' ORDER BY rowid DESC LIMIT 1")["body"]
-    check("14 the shift report says «انسحب لمحل آخر 509,000»", "انسحب لمحل آخر 509,000" in note, note)
+    check("14 the shift report says «سُحب لمحل آخر 509,000»", "سُحب لمحل آخر 509,000" in note, note)
 
     # ---- the server restarts (an update, a reboot): it stays on the real book
     srv.terminate(); srv.wait(10)

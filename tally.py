@@ -152,10 +152,10 @@ def _sets(mine, ent):
 def words(r):
     """One kind's result for the report."""
     if r["got"] is None:
-        return "%s: ما انعدّت (المسجل %d)" % (r["k"], r["exp"])
+        return "%s: لم تُعدّ (المسجل %d)" % (r["k"], r["exp"])
     d = r["diff"]
     t = "%s بالعدد: %d" % (r["k"], r["got"])
-    return t + (" ✅" if r["ok"] else " · ناقص %d" % -d if d < 0 else " · زايد %d" % d if d > 0 else " · عدد القطع مطابق وتوزيعها على الأطقم مختلف")
+    return t + (" ✅" if r["ok"] else " · ناقص %d" % -d if d < 0 else " · زائد %d" % d if d > 0 else " · عدد القطع مطابق وتوزيعها على الأطقم مختلف")
 
 
 def load(t):

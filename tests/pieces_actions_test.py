@@ -29,5 +29,5 @@ if v is not None:
     check("5 the header avatar is the role's drawn icon, not a letter", v["avatar"])
     check("6 the label window shows a big QR", v["qr"])
     check("7 scanning the label link reads the piece", v["code"] in v["read"] and "قرأ القطعة" in v["read"], v["read"])
-    check("8 an unknown scan says so", "ما هي قطعة معروفة" in v["bad"], v["bad"])
+    check("8 an unknown scan says so", "ليست قطعة معروفة" in v["bad"], v["bad"])
 done()

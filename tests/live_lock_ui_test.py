@@ -21,12 +21,12 @@ async def m():
         T = lambda: pg.inner_text("#modal")
         async def shot(n):
             if SH: await pg.wait_for_timeout(300); await pg.screenshot(path=os.path.join(SH, n + ".png"))
-        ANS["live_ask"] = {"status": "locked", "msg": "الوضع الحقيقي مقفول على جهاز المحل، هذا الجهاز للتجربة"}
+        ANS["live_ask"] = {"status": "locked", "msg": "الوضع الحقيقي مغلق على جهاز المحل، هذا الجهاز للتجربة"}
         await pg.evaluate("toggleMode(true).then(()=>$('tlMain').click())"); await pg.wait_for_timeout(500)
-        check("1 a second computer: the message, no code box", "مقفول على جهاز المحل، هذا الجهاز للتجربة" in await T() and not await pg.query_selector("#lvC"), await T()); await shot("lv_locked")
+        check("1 a second computer: the message, no code box", "مغلق على جهاز المحل، هذا الجهاز للتجربة" in await T() and not await pg.query_selector("#lvC"), await T()); await shot("lv_locked")
         await pg.click("#modal .btn"); ANS["live_ask"] = OSError("no net"); await pg.wait_for_timeout(1300)
         await pg.evaluate("toggleMode(true).then(()=>$('tlMain').click())"); await pg.wait_for_timeout(500)
-        check("2 no internet: it says so and the window closes", "النت" in await pg.inner_text("#toast") and await pg.evaluate("$('mbg').style.display") == "none" and app.store.mode == "demo")
+        check("2 no internet: it says so and the window closes", "الإنترنت" in await pg.inner_text("#toast") and await pg.evaluate("$('mbg').style.display") == "none" and app.store.mode == "demo")
         ANS["live_ask"] = {"status": "code"}; await pg.evaluate("toggleMode(true).then(()=>$('tlMain').click())"); await pg.wait_for_timeout(500)
         check("3 the code box, ready to type", "تليجرام المالك" in await T() and await pg.evaluate("document.activeElement.id") == "lvC", await T())
         await pg.keyboard.type("482"); await shot("lv_code"); n = len(SEEN); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(300)

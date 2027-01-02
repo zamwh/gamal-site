@@ -28,7 +28,7 @@ from core import GoldError
 KEY = "shop_backup"                      # {ok, since, wait, err}
 CHUNK = 256 * 1024
 MAX = 48_000_000                         # a Telegram bot sends files up to 50 MB
-UNLINKED = "الجهاز مو مربوط بالموقع، تنرسل أول ما ينربط"
+UNLINKED = "الجهاز غير مربوط بالموقع، تُرسل فور أن يُربط"
 DAY, LATE = 86400, 2 * 86400
 
 
@@ -85,7 +85,7 @@ def _post(url, body):
             why = json.loads(e.read()).get("error")
         except Exception:
             why = ""
-        raise GoldError(why or "الموقع ما استلم النسخة (%s)" % e.code)
+        raise GoldError(why or "الموقع لم يستلم النسخة (%s)" % e.code)
 
 
 class Sender(threading.Thread):
@@ -142,7 +142,7 @@ class Sender(threading.Thread):
                 self._next = time.time() + min(3600, 120 * 2 ** min(self._fails - 1, 5))      # 2, 4, 8 ... minutes, an hour at most
                 with self.app.lock:
                     if self.app.store is s:
-                        _save(s, err=str(e)[:200] if isinstance(e, GoldError) else "ما وصل للموقع، نعيد المحاولة")
+                        _save(s, err=str(e)[:200] if isinstance(e, GoldError) else "لم يصل للموقع، نعيد المحاولة")
                 return "failed"
             self._fails, self._next, self._ready = 0, 0, None
             with self.app.lock:
@@ -170,7 +170,7 @@ class Sender(threading.Thread):
             if a.get("sent"):
                 return
             off = max(0, min(int(a.get("have") or 0), len(raw)))
-        raise GoldError("ما اكتمل إرسال النسخة")
+        raise GoldError("لم يكتمل إرسال النسخة")
 
 
 def _paper(s):
@@ -233,10 +233,10 @@ def receive(app, d):
                 return {"have": have}
         if not _check(p, sha):
             os.remove(p)
-            raise GoldError("النسخة وصلت تالفة، تنرسل من جديد")
+            raise GoldError("النسخة وصلت تالفة، تُرسل من جديد")
         bot, chats = getattr(app, "bot", None), list((tg.get("staff") or {}).keys())[:1]
         if bot is None or not tg.get("token") or not chats:
-            raise GoldError("تليجرام المالك مو مربوط بالموقع")
+            raise GoldError("تليجرام المالك غير مربوط بالموقع")
         import guard
         pdf = d.get("kind") == "closing"
         if pdf:
@@ -254,7 +254,7 @@ def receive(app, d):
         except Exception as e:
             os.replace(out, p)                                         # kept: the next try only sends it
             print("shop backup send:", type(e).__name__, flush=True)
-            raise GoldError("تليجرام ما استلم النسخة، نعيد المحاولة")
+            raise GoldError("تليجرام لم يستلم النسخة، نعيد المحاولة")
         os.remove(out)
         with app.lock:
             app.store.set_setting("shop_backup_seen", (seen + [sha])[-20:])

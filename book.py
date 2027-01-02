@@ -39,8 +39,8 @@ KIND = {"golive": "بداية النظام", "deb0": "دين سابق", "sale": 
         "ask": "طلب", "ans": "رد على طلب", "short": "تقصير", "long": "تطويل", "ext_in": "أخذنا من محل", "ext_out": "أخذ منا محل", "ext_set": "تسوية مع محل", "sup_in": "استلام من مورد",
         "sup_pay": "دفع لمورد", "sup_scrap": "كسر لمورد", "sup_adj": "تعديل حساب مورد", "exp": "مصروف", "cust_in": "إيداع عميل", "cust_out": "سحب عميل", "debt_pay": "سداد دين",
         "deb_back": "من فاتورة ملغاة للرصيد", "pledge": "رهن", "pledge_out": "تسليم رهن", "adv": "سلفة", "match": "مطابقة", "move": "نقل مبلغ", "rev": "تصحيح", "void": "إلغاء فاتورة",
-        "paper": "حركة على الورق", "paper_ok": "انكتبت الورقة", "party": "محل أو مورد", "card": "بطاقة هدية",
-        "am_in": "أمانة قطعة", "am_sold": "انباعت أمانة", "am_sub": "بدل أمانة", "am_out": "تسليم أمانة", "am_pay": "دفع بدل أمانة", "ext_note": "متابعة معلقة", "emp_back": "موظف رجّع سلفة", "open_g": "ذهب المحل بالوزن",
+        "paper": "حركة على الورق", "paper_ok": "كُتبت الورقة", "party": "محل أو مورد", "card": "بطاقة هدية",
+        "am_in": "أمانة قطعة", "am_sold": "بيعت أمانة", "am_sub": "بدل أمانة", "am_out": "تسليم أمانة", "am_pay": "دفع بدل أمانة", "ext_note": "متابعة معلقة", "emp_back": "موظف أرجع سلفة", "open_g": "ذهب المحل بالوزن",
         "open_ok": "اعتماد الرصيد الافتتاحي"}
 
 
@@ -61,8 +61,8 @@ def ensure(s):
     if s.mode == "live":                                             # no one removes or rewrites a paper or a movement, the owner too
         for t, what in (("bk", "DELETE"), ("bk", "UPDATE"), ("bl", "DELETE"), ("bl", "UPDATE"), ("invoice_items", "DELETE"), ("vouchers", "DELETE"), ("supplier_tx", "DELETE"),
                         ("shifts", "DELETE"), ("stocktakes", "DELETE"), ("desk_moves", "DELETE"), ("trade_ins", "DELETE"), ("exchanges", "DELETE"), ("card_tx", "DELETE")):
-            s.db.execute("CREATE TRIGGER IF NOT EXISTS keep_%s_%s BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'السجل ما ينمسح ولا يتعدل'); END" % (t, what.lower(), what, t))
-        s.db.execute("CREATE TRIGGER IF NOT EXISTS keep_debts_delete BEFORE DELETE ON debts WHEN OLD.kind<>'opening' BEGIN SELECT RAISE(ABORT, 'السجل ما ينمسح ولا يتعدل'); END")
+            s.db.execute("CREATE TRIGGER IF NOT EXISTS keep_%s_%s BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'السجل لا يُمسح ولا يُعدَّل'); END" % (t, what.lower(), what, t))
+        s.db.execute("CREATE TRIGGER IF NOT EXISTS keep_debts_delete BEFORE DELETE ON debts WHEN OLD.kind<>'opening' BEGIN SELECT RAISE(ABORT, 'السجل لا يُمسح ولا يُعدَّل'); END")
         # the real shop works by this book from its first minute (2 Jan 2027): nobody has to switch it on. A real book that already worked the old way is left as it is
         if s.setting("book_on") is None and not any(s.one("SELECT 1 FROM %s LIMIT 1" % t) for t in ("pieces", "invoices", "debts", "shifts", "suppliers")):
             s.set_setting("book_on", {"ts": core.now(), "by": ""}, False)
@@ -389,7 +389,7 @@ def _cash(s, me):
         return a
     if holdings.keeper(me) or late():
         return "safe"
-    raise GoldError("افتح درجك أول")
+    raise GoldError("افتح درجك أولاً")
 
 
 def pays_of(s, me, rows, out=False, gift=False):
@@ -407,9 +407,9 @@ def pays_of(s, me, rows, out=False, gift=False):
         acct = m if m != "cash" else str(p.get("src") or "") or _cash(s, me)
         if m == "cash" and p.get("src"):
             if acct != "safe" and not s.one("SELECT 1 FROM shifts WHERE id=? AND closed_at IS NULL", (acct[2:],)) and not late():
-                raise GoldError("الدرج اللي اخترته مقفول")
+                raise GoldError("الدرج الذي اخترته مغلق")
             if acct != shop_drawer(s, me) and not (holdings.keeper(me) if acct == "safe" else boss(me)) and not late():
-                raise GoldError("الدفع من درج ثاني أو من الخزنة للمالك أو المحاسب")
+                raise GoldError("الدفع من درج آخر أو من الخزنة للمالك أو المحاسب")
         row = {"m": m, "cur": cur, "amt": amt, "rate": r, "src": acct}
         res.append(row)
         if m != "gift":
@@ -421,7 +421,7 @@ def pays_of(s, me, rows, out=False, gift=False):
 def rates_ok(s, rows):
     for p in rows:
         if not p["rate"]:
-            raise GoldError("سعر صرف %s ما انكتب. يكتبه المالك أو المحاسب من «الخزنة»" % CURN[p["cur"]])
+            raise GoldError("سعر صرف %s لم يُكتب. يكتبه المالك أو المحاسب من «الخزنة»" % CURN[p["cur"]])
 
 
 def where(s, acct):
@@ -445,8 +445,8 @@ def enough(s, ls):
             if have + x < -.004:
                 h = money(max(0, have), u) if u in CUR else gr(max(0, have))
                 if site(s) and a.startswith("d:"):                       # a seller counts his drawer before he is told what is in it
-                    raise GoldError("الدرج ما يكفي. اطلب سلفة من الخزنة")
-                raise GoldError("%s فيه %s بس%s" % (where(s, a), h, ". اطلب سلفة من الخزنة" if a.startswith("d:") else ""))
+                    raise GoldError("الدرج لا يكفي. اطلب سلفة من الخزنة")
+                raise GoldError("%s فيه %s فقط%s" % (where(s, a), h, ". اطلب سلفة من الخزنة" if a.startswith("d:") else ""))
 
 
 def vno(s, pre):
@@ -484,7 +484,7 @@ def sale_items(s, me, d):
             if o.get("kind") != "ext_in" or o["d"].get("what") != "piece":
                 raise GoldError("القطعة الخارجية غير موجودة")
             if not late() and not ext_state(s, o)["open"]:
-                raise GoldError("قطعة «%s» انباعت أو انتهت من قبل" % o["d"]["name"])
+                raise GoldError("قطعة «%s» بيعت أو انتهت من قبل" % o["d"]["name"])
             it = {"weighed": {"type": o["d"]["name"], "weight": o["d"]["g"], "karat": 21, "amount": num(it.get("amount"), "مبلغ القطعة", 1), "outside": True}, "kind": "ext", "ext": o["id"]}
         elif it.get("added"):
             x = it["added"]
@@ -527,7 +527,7 @@ def _price_ok(s, me, d, total, ws):
     worst = max(ws, key=lambda x: abs(x[1] * k - x[1]))
     gp, ref = worst[1] * k, worst[1]
     if price_why(s, gp, ref) and not d.get("sure"):
-        raise GoldError("راجع المبلغ: سعر الجرام طلع %s. يمكن فيه صفر زايد أو ناقص" % "{:,.0f}".format(gp))
+        raise GoldError("راجع المبلغ: سعر الجرام الناتج %s. يمكن فيه صفر زائد أو ناقص" % "{:,.0f}".format(gp))
 
 
 def sale_pays(s, me, d, total):
@@ -544,7 +544,7 @@ def sale_pays(s, me, d, total):
             if cur not in CUR or len(phone) < 7:
                 raise GoldError("الرصيد المسبق يحتاج جوال العميل")
             if not late() and bal(s, "cust:" + phone, cur) + .004 < amt:
-                raise GoldError("رصيد العميل %s بس" % money(bal(s, "cust:" + phone, cur), cur))
+                raise GoldError("رصيد العميل %s فقط" % money(bal(s, "cust:" + phone, cur), cur))
             from_bal.append({"cur": cur, "amt": amt, "rate": rate(s, cur)})
             none += [] if rate(s, cur) else [from_bal[-1]]
             val += amt * rate(s, cur)
@@ -558,13 +558,13 @@ def sale_pays(s, me, d, total):
     tol = max([100.0] + [p["rate"] for p in rows + back if p["cur"] != "YER"])      # coins of another currency are not given back
     if credit:
         if total <= 0:
-            raise GoldError("ما فيه مبلغ يتسجل دين")
+            raise GoldError("لا يوجد مبلغ يُسجَّل دين")
         if rest <= 0:
-            raise GoldError("المدفوع يغطي الفاتورة. شيل «آجل»")
+            raise GoldError("المدفوع يغطي الفاتورة. أزل «آجل»")
         if len(phone) < 7:
             raise GoldError("البيع الآجل يحتاج جوال العميل")
     elif abs(rest) > tol + .5 and not late():
-        raise GoldError(("باقي على العميل %s" if rest > 0 else "المدفوع زايد %s. اكتب الباقي اللي رجعته له") % money(abs(rest)))
+        raise GoldError(("باقي على العميل %s" if rest > 0 else "المدفوع زائد %s. اكتب الباقي الذي رجعته له") % money(abs(rest)))
     enough(s, ls + bls)
     return {"pays": rows, "change": back, "bal": from_bal, "lines": ls + bls + [["cust:" + phone, b["cur"], -b["amt"]] for b in from_bal], "debt": rest if credit else 0,
             "odd": 0 if credit else rest, "phone": phone, "gift": sum(p["amt"] for p in rows if p["m"] == "gift")}
@@ -573,7 +573,7 @@ def sale_pays(s, me, d, total):
 def gold_ok(s, phone, grams):
     """Has he that much gold with us?"""
     if not late() and bal(s, "cust:" + phone, "g21") + .004 < grams:
-        raise GoldError("رصيده من الذهب %s بس" % gr(max(0, bal(s, "cust:" + phone, "g21"))))
+        raise GoldError("رصيده من الذهب %s فقط" % gr(max(0, bal(s, "cust:" + phone, "g21"))))
 
 
 def sale_done(s, me, v, d, pay, items):
@@ -678,7 +678,7 @@ def _piece(s, code):
     import ops
     p = s.one("SELECT * FROM pieces WHERE code=?", (ops.scan_code(code)[:20],))
     if not p:
-        raise GoldError("ما فيه قطعة بهذا الرقم: " + str(code or "—")[:20])
+        raise GoldError("لا توجد قطعة بهذا الرقم: " + str(code or "—")[:20])
     if p.get("lent") and not late():
         raise GoldError("القطعة عند " + p["lent"])
     if p["status"] not in ("available", "sold", "reserved") and not late():
@@ -691,7 +691,7 @@ def do_short(s, me, d, oid):
     cut, w0 = num(d.get("cut"), "الوزن المزال", .01, 5000), p["weight"]
     w1 = num(d.get("w1"), "الوزن الجديد", .01, 5000) if d.get("w1") not in (None, "") else round(w0 - cut, 3)
     if not late() and abs(w0 - cut - w1) > TOL:
-        raise GoldError("الأوزان ما تتطابق: كانت %s وانقص منها %s، فلازم يصير %s" % (gr(w0), gr(cut), gr(w0 - cut)))
+        raise GoldError("الأوزان لا تتطابق: كانت %s وانقص منها %s، فيجب أن يصبح %s" % (gr(w0), gr(cut), gr(w0 - cut)))
     k = g(p["karat"])
     post(s, oid, "short", me, {"code": p["code"], "title": p.get("title") or p["type"], "sold": p["status"] == "sold", "cut": cut, "w": {p["code"]: [w0, w1]}},
          [["stock", k, w1 - w0], ["cuts", k, cut], ["scale", k, round(w0 - w1 - cut, 3)]], ref=p["code"])
@@ -725,13 +725,13 @@ def _long(s, me, d, oid):
                 raise GoldError("القطعة %s مكررة" % q["code"])
             seen.add(q["code"])
             if q["status"] != "available" and not late():
-                raise GoldError("القطعة %s مو متاحة في المحل" % q["code"])
+                raise GoldError("القطعة %s غير متاحة في المحل" % q["code"])
             if q["karat"] != p["karat"]:
                 raise GoldError("العيار مختلف بين القطعتين")
             w0 = q["weight"]
             w1 = num(x.get("w1"), "الوزن الجديد للقطعة المصدر", .01, 5000)
             if not late() and abs(w0 - gg - w1) > TOL:
-                raise GoldError("القطعة %s: كانت %s وانتقل منها %s، فلازم يصير وزنها %s" % (q["code"], gr(w0), gr(gg), gr(w0 - gg)))
+                raise GoldError("القطعة %s: كانت %s وانتقل منها %s، فيجب أن يصبح وزنها %s" % (q["code"], gr(w0), gr(gg), gr(w0 - gg)))
             w[q["code"]] = [w0, w1]
             ls += [["stock", k, w1 - w0], ["scale", k, round(w0 - w1 - gg, 3)]]
             src.append({"t": t, "g": gg, "code": q["code"], "title": q.get("title") or q["type"], "w": [w0, w1]})
@@ -743,13 +743,13 @@ def _long(s, me, d, oid):
             raise GoldError("مصدر الوزن غير معروف")
         add += gg
     if not add:
-        raise GoldError("اختر من وين الوزن")
+        raise GoldError("اختر من أين الوزن")
     enough(s, [x for x in ls if x[0] in GOLD])
     add = round(add, 3)
     w0 = p["weight"]
     w1 = num(d.get("w1"), "الوزن الجديد", .01, 9000) if d.get("w1") not in (None, "") else round(w0 + add, 3)
     if not late() and abs(w0 + add - w1) > TOL:
-        raise GoldError("الأوزان ما تتطابق: كانت %s وانضاف %s، فلازم يصير %s" % (gr(w0), gr(add), gr(w0 + add)))
+        raise GoldError("الأوزان لا تتطابق: كانت %s وأُضيف %s، فيجب أن يصبح %s" % (gr(w0), gr(add), gr(w0 + add)))
     w[p["code"]] = [w0, w1]
     ls += [["stock", k, w1 - w0], ["scale", k, round(w0 + add - w1, 3)]]
     first = (s.one("""SELECT i.number FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id WHERE ii.piece_id=? AND i.status='ok' ORDER BY i.created_at DESC LIMIT 1""", (p["id"],)) or {}).get("number") \
@@ -814,7 +814,7 @@ def _ext_new(s, me, d, oid):
     if way == "out" and what == "piece" and d.get("code"):
         p = _piece(s, d["code"])
         if p["status"] != "available" and not late():
-            raise GoldError("القطعة مو متاحة في المحل")
+            raise GoldError("القطعة غير متاحة في المحل")
         code, gg, name = p["code"], p["weight"], name or p.get("title") or p["type"]
     if not gg > 0:
         raise GoldError("اكتب الوزن")
@@ -851,7 +851,7 @@ def ext_state(s, o):
     hist = [dict(r, d=json.loads(r["d"])) for r in s.q("SELECT id, ts, who, d FROM bk WHERE kind='ext_set' AND ref=? ORDER BY ts", (i,)) if not undone(s, r["id"])]
     back = any(h["d"]["how"] == "back" for h in hist)
     done = abs(gl) < .005 and abs(ml) < .5
-    st = "ملغاة" if off else "رجعت" if back else "تسوّت" if done else "انباعت وباقي حسابها" if sold else "تسوية جزئية" if hist else "معلقة"
+    st = "ملغاة" if off else "رجعت" if back else "سُوّيت" if done else "بيعت وباقي حسابها" if sold else "تسوية جزئية" if hist else "معلقة"
     return {"g": abs(gl), "m": abs(ml), "sold": sold, "done": done or off, "back": back, "open": not (done or off or sold), "st": st, "hist": [{"id": h["id"], "ts": h["ts"], "who": h["who"], "how": h["d"]["say"]} for h in hist]}
 
 
@@ -864,14 +864,14 @@ def do_ext_set(s, me, d, oid):
         raise GoldError("متابعة المعلقات عند " + (holdings.follower(s)["name"] or "الإدارة"))
     x, st, how, i = o["d"], ext_state(s, o), d.get("how"), o["id"]
     if st["done"] and not late():
-        raise GoldError("هذي الحركة منتهية: " + st["st"])
+        raise GoldError("هذه الحركة منتهية: " + st["st"])
     sign = 1 if o["kind"] == "ext_in" else -1                          # +1 clears what we owe
     ls, rows, val, say, gone = [], [], 0, "", False
     if how == "back":
         if st["sold"] and not late():
-            raise GoldError("القطعة انباعت، ما ترجع. سوّها بالكسر أو بالمبلغ")
+            raise GoldError("القطعة بيعت، لا ترجع. سجّلها بالكسر أو بالمبلغ")
         if st["hist"] and not late():
-            raise GoldError("بدأت تسويتها. صحح التسوية أول")
+            raise GoldError("بدأت تسويتها. صحح التسوية أولاً")
         ls = [["ei:%s:g" % i, "g21", sign * st["g"]], ["ei:%s:m" % i, "YER", sign * st["m"]]]
         if x["what"] != "piece":
             ls.append(["links" if x["what"] == "link" else "scrap", "g21", -sign * st["g"]])
@@ -879,7 +879,7 @@ def do_ext_set(s, me, d, oid):
     elif how == "scrap":
         gg = num(d.get("g") or st["g"], "وزن الكسر", .01, 9000)
         if gg > st["g"] + .005 and not late():
-            raise GoldError("الباقي %s بس" % gr(st["g"]))
+            raise GoldError("الباقي %s فقط" % gr(st["g"]))
         ls = [["ei:%s:g" % i, "g21", sign * gg], ["scrap", "g21", -sign * gg]]
         say, gone = "كسر " + gr(gg), gg > st["g"] - .005
     elif how in ("gold", "mk"):
@@ -889,13 +889,13 @@ def do_ext_set(s, me, d, oid):
         rates_ok(s, rows)
         if how == "mk":
             if val > st["m"] + 100 and not late():
-                raise GoldError("المصنعية الباقية %s بس" % money(st["m"]))
+                raise GoldError("المصنعية الباقية %s فقط" % money(st["m"]))
             ls.append(["ei:%s:m" % i, "YER", sign * min(val, st["m"])])
             say = "مصنعية " + money(val)
         else:
             gg = num(d.get("g") or st["g"], "الوزن", .01, 9000)
             if gg > st["g"] + .005 and not late():
-                raise GoldError("الباقي %s بس" % gr(st["g"]))
+                raise GoldError("الباقي %s فقط" % gr(st["g"]))
             ls.append(["ei:%s:g" % i, "g21", sign * gg])
             say, gone = "قيمة %s: %s" % (gr(gg), money(val)), gg > st["g"] - .005
     else:
@@ -994,7 +994,7 @@ def do_sup_pay(s, me, d, oid):
         return {"id": oid, "number": e["vno"]}
     tol = max([1.0] + [p["rate"] for p in rows if p["cur"] != "YER"])
     if val > b[what] + tol and not late():
-        raise GoldError("الباقي له من %s %s بس" % ("المصنعية" if what == "m" else "قيمة الذهب", money(max(0, b[what]))))
+        raise GoldError("الباقي له من %s %s فقط" % ("المصنعية" if what == "m" else "قيمة الذهب", money(max(0, b[what]))))
     enough(s, ls)
     val = min(val, b[what]) if abs(val - b[what]) <= tol else val
     e = {"sup": x["name"], "to": x["name"], "what": what, "pays": rows, "total": val, "left": round(b[what] - val, 2), "vno": vno(s, "PY"),
@@ -1010,11 +1010,11 @@ def do_sup_scrap(s, me, d, oid):
     ls = [["scrap", "g21", -gg]]
     if val:                                                            # he takes scrap for gold that was bought with money: at the price they agreed
         if val > b["v"] + 1 and not late():
-            raise GoldError("الباقي له من قيمة الذهب %s بس" % money(max(0, b["v"])))
+            raise GoldError("الباقي له من قيمة الذهب %s فقط" % money(max(0, b["v"])))
         ls.append(["sup:%s:v" % x["id"], "YER", val])
     else:
         if gg > b["g"] + .005 and not late():
-            raise GoldError("الباقي له بالوزن %s. لو الكسر مقابل مبلغ، اكتب قيمته" % gr(max(0, b["g"])))
+            raise GoldError("الباقي له بالوزن %s. إذا الكسر مقابل مبلغ، اكتب قيمته" % gr(max(0, b["g"])))
         ls.append(["sup:%s:g" % x["id"], "g21", gg])
     enough(s, ls)
     post(s, oid, "sup_scrap", me, {"sup": x["name"], "g": gg, "val": val, "note": txt(d.get("note"), 160)}, ls, party=x["id"])
@@ -1050,9 +1050,9 @@ def do_exp(s, me, d, oid):
     if emp and not boss(me) and not late():
         raise GoldError("حسابات الموظفين للمالك أو المحاسب")
     if cat == "أخرى" and len(txt(d.get("note"), 160)) < 2:
-        raise GoldError("اكتب المبلغ على إيش انصرف")
+        raise GoldError("اكتب فيمَ صُرف المبلغ")
     enough(s, ls)
-    e = {"cat": cat, "to": to, "note": txt(d.get("note"), 160), "pays": rows, "total": round(val + cut, 2), "cut": cut, "emp": emp["id"] if emp else "", "adv": bool(emp and cat == holdings.ADV), "vno": vno(s, "PY"), "vnote": " · ".join(x for x in (cat, "انخصم منه سلف " + money(cut) if cut else "", txt(d.get("note"), 120)) if x)}
+    e = {"cat": cat, "to": to, "note": txt(d.get("note"), 160), "pays": rows, "total": round(val + cut, 2), "cut": cut, "emp": emp["id"] if emp else "", "adv": bool(emp and cat == holdings.ADV), "vno": vno(s, "PY"), "vnote": " · ".join(x for x in (cat, "خُصم منه سلف " + money(cut) if cut else "", txt(d.get("note"), 120)) if x)}
     post(s, oid, "exp", me, e, ls, party=e["emp"])
     if not boss(me):
         tell(s, "مصروف من درج " + me["name"], "%s · %s %s" % (" + ".join(money(p["amt"], p["cur"]) for p in rows), cat, e["note"]))
@@ -1064,9 +1064,9 @@ def do_move(s, me, d, oid):
     a, b, cur, amt = str(d.get("a") or ""), str(d.get("b") or ""), str(d.get("cur") or "YER"), num(d.get("amt"), "المبلغ", .01)
     for x in (a, b):
         if x not in ("safe", "kur", "srf") and not (x.startswith("d:") and (late() or s.one("SELECT 1 FROM shifts WHERE id=? AND closed_at IS NULL", (x[2:],)))):
-            raise GoldError("اختر من وين وإلى وين")
+            raise GoldError("اختر من أين وإلى أين")
     if a == b or cur not in CUR:
-        raise GoldError("اختر من وين وإلى وين")
+        raise GoldError("اختر من أين وإلى أين")
     ls = [[a, cur, -amt], [b, cur, amt]]
     enough(s, ls)
     post(s, oid, "move", me, {"a": a, "b": b, "an": where(s, a), "bn": where(s, b), "cur": cur, "amt": amt, "note": txt(d.get("note"), 120)}, ls)
@@ -1179,13 +1179,13 @@ def do_debt_pay(s, me, d, oid):
     no = str(d.get("no") or "").strip().upper()
     x = next((x for x in debts_of(s) if x["no"] == no and not x["void"]), None)
     if not x:
-        raise GoldError("الفاتورة ما عليها دين")
+        raise GoldError("الفاتورة ليس عليها دين")
     rows, ls, val = pays_of(s, me, d.get("pays"))
     for b in (d.get("bal") or [])[:3]:                                 # from the money he left with us
         cur, amt = b.get("cur"), num(b.get("amt") or 0)
         if amt and cur in CUR:
             if not late() and bal(s, "cust:" + x["phone"], cur) + .004 < amt:
-                raise GoldError("رصيد العميل %s بس" % money(bal(s, "cust:" + x["phone"], cur), cur))
+                raise GoldError("رصيد العميل %s فقط" % money(bal(s, "cust:" + x["phone"], cur), cur))
             rows.append({"m": "bal", "cur": cur, "amt": amt, "rate": rate(s, cur), "src": ""})
             ls.append(["cust:" + x["phone"], cur, -amt])
             val += amt * rate(s, cur)
@@ -1194,7 +1194,7 @@ def do_debt_pay(s, me, d, oid):
     rates_ok(s, rows)
     tol = max([1.0] + [p["rate"] for p in rows if p["cur"] != "YER"])
     if val > x["left"] + tol and not late():
-        raise GoldError("الباقي على هذي الفاتورة %s بس" % money(x["left"]))
+        raise GoldError("الباقي على هذه الفاتورة %s فقط" % money(x["left"]))
     val = x["left"] if abs(val - x["left"]) <= tol and val >= x["left"] - (tol if any(p["cur"] != "YER" for p in rows) else 0) else val
     left = round(x["left"] - val, 2)
     e = {"phone": x["phone"], "name": x["name"], "pays": rows, "total": round(val, 2), "left": left, "vno": vno(s, "RC"), "vnote": "سداد الفاتورة " + no}
@@ -1252,7 +1252,7 @@ def do_cust_out(s, me, d, oid):
     gold_ok(s, ph, gg)
     for p in rows:
         if not late() and bal(s, "cust:" + ph, p["cur"]) + .004 < sum(x["amt"] for x in rows if x["cur"] == p["cur"]):
-            raise GoldError("رصيده %s بس" % money(bal(s, "cust:" + ph, p["cur"]), p["cur"]))
+            raise GoldError("رصيده %s فقط" % money(bal(s, "cust:" + ph, p["cur"]), p["cur"]))
     enough(s, ls)
     nm = (s.one("SELECT name FROM customers WHERE phone=?", (ph,)) or {}).get("name") or ""
     e = {"phone": ph, "name": nm, "to": nm, "pays": rows, "total": val, "gold": gg, "note": txt(d.get("note"), 120), "vno": vno(s, "PY")}
@@ -1265,7 +1265,7 @@ def do_deb_back(s, me, d, oid):
     """He had paid part of an invoice that was cancelled afterwards: that money is his balance now."""
     x = next((x for x in debts_of(s) if x["no"] == str(d.get("no") or "") and x["left"] < -.4), None)
     if not x:
-        raise GoldError("ما له مبلغ على هذي الفاتورة")
+        raise GoldError("ليس له مبلغ على هذه الفاتورة")
     post(s, oid, "deb_back", me, {"phone": x["phone"], "name": x["name"], "total": -x["left"]}, [["deb:" + x["no"], "YER", -x["left"]], ["cust:" + x["phone"], "YER", -x["left"]]], party=x["phone"], ref=x["no"])
     return {"id": oid}
 
@@ -1288,12 +1288,12 @@ def do_pledge_out(s, me, d, oid):
     if not p or p["st"] == "out":
         raise GoldError("الرهن مسلّم من قبل")
     if p["st"] != "paid" and not late():
-        raise GoldError("باقي على العميل %s. الذهب يبقى لين يسدد كامل" % money(p["left"]))
+        raise GoldError("باقي على العميل %s. الذهب يبقى حتى يسدد كامل" % money(p["left"]))
     post(s, oid, "pledge_out", me, {"phone": p["phone"], "name": p["name"], "what": p["what"], "g": p["g"]}, [["plg", "g21", -p["g"]]], party=p["phone"], ref=p["id"])
     return {"id": oid}
 
 
-PST = {"open": "قائم", "paid": "مسدد بانتظار الاستلام", "out": "تم التسليم"}
+PST = {"open": "قائم", "paid": "مسدَّد بانتظار الاستلام", "out": "تم التسليم"}
 
 
 def pledges(s, phone="", a="", b=""):
@@ -1319,7 +1319,7 @@ def do_ask(s, me, d, oid):
     if d.get("what") == "adv":
         a = shop_drawer(s, me)
         if not a:
-            raise GoldError("افتح درجك أول")
+            raise GoldError("افتح درجك أولاً")
         cur = d.get("cur") if d.get("cur") in CUR else "YER"
         e = {"what": "adv", "amt": num(d.get("amt"), "المبلغ", 1), "cur": cur, "to": a, "note": txt(d.get("note"), 120)}
         say = "يطلب سلفة " + money(e["amt"], cur)
@@ -1351,7 +1351,7 @@ def do_ans(s, me, d, oid):
     if yes and o["d"]["what"] == "adv":
         x = o["d"]
         if not late() and not s.one("SELECT 1 FROM shifts WHERE id=? AND closed_at IS NULL", (x["to"][2:],)):
-            raise GoldError("درجه تقفل من وقت الطلب")
+            raise GoldError("أُغلق درجه منذ وقت الطلب")
         amt = num(d.get("amt") or x["amt"], "المبلغ", 1)
         ls = [["safe", x["cur"], -amt], [x["to"], x["cur"], amt], ["adv:" + o["uid"], x["cur"], amt]]
         enough(s, ls)
@@ -1397,7 +1397,7 @@ def shift_taken(s, sid, me, got, why="", whose=""):
         if a:
             ls.append(["adv:" + who, c, -a])
     if diff and len(txt(why, 160)) < 2 and not late():
-        raise GoldError("فيه فرق: %s. اكتب السبب" % "، ".join("%s %s" % ("زيادة" if v > 0 else "عجز", money(abs(v), c)) for c, v in diff.items()))
+        raise GoldError("يوجد فرق: %s. اكتب السبب" % "، ".join("%s %s" % ("زيادة" if v > 0 else "عجز", money(abs(v), c)) for c, v in diff.items()))
     post(s, "c" + sid, "acc", me, {"exp": have, "got": got, "diff": diff, "why": txt(why, 160), "name": whose}, ls, party=who, ref=sid)
     return {"exp": have, "got": got, "diff": diff}
 
@@ -1461,7 +1461,7 @@ def do_match(s, me, d, oid):
         df = round(got - exp, 3)
         if abs(df) > .004:
             if not late() and len(txt(x.get("why"), 160)) < 2:
-                raise GoldError("فيه فرق في %s: اكتب السبب" % ACC[a])
+                raise GoldError("يوجد فرق في %s: اكتب السبب" % ACC[a])
             ls += [[a, u, df], ["diff:" + (txt(x.get("who"), 40) or a), u, -df]]
         rows.append({"a": a, "u": u, "exp": exp, "got": got, "diff": df, "why": txt(x.get("why"), 160) if df else "", "who": txt(x.get("who"), 40) if df else ""})
     if not rows:
@@ -1485,7 +1485,7 @@ def do_cfg(s, me, d, oid):
         if d.get(k) not in (None, ""):
             c[k] = num(d[k], n, 1, hi)
     if not c:
-        raise GoldError("ما فيه شي يتغير")
+        raise GoldError("لا يوجد شيء يتغير")
     post(s, oid, "cfg", me, {"cfg": c}, [])
     return cfg(s)
 
@@ -1511,9 +1511,9 @@ def uid_of(me, s):
 def do_rev(s, me, d, oid):
     o = op(s, d.get("id"))
     if not o or o["kind"] not in TURN:
-        raise GoldError("هذي العملية ما تتصحح من هنا")
+        raise GoldError("هذه العملية لا تُصحَّح من هنا")
     if undone(s, o["id"]):
-        raise GoldError("تصححت من قبل")
+        raise GoldError("صُحّحت من قبل")
     why = need(d.get("why"), "سبب التصحيح", 160)
     k, x = o["kind"], o["d"]
     if k in ("move", "match", "ans") and not late():
@@ -1521,36 +1521,36 @@ def do_rev(s, me, d, oid):
     if not late() and k[:3] == "am_":
         q = (holdings.ams(s, one=o["id"] if k == "am_in" else o["ref"]) or [{"hist": []}])[0]
         if q["hist"] and (k == "am_in" or q["hist"][-1]["id"] != o["id"]):
-            raise GoldError("صارت على هذي الأمانة حركة بعدها. صحح الأحدث أول")
+            raise GoldError("أصبحت على هذه الأمانة حركة بعدها. صحح الأحدث أولاً")
         if k == "am_out" and s.one("SELECT 1 FROM pieces WHERE code=? AND status<>'inactive'", (x["code"],)):
             raise GoldError("القطعة تغيّرت بعدها")
     if not late():
         if k in ("ext_in", "ext_out"):
             st = ext_state(s, o)
             if st["hist"] or st["sold"]:
-                raise GoldError("عليها تسوية أو بيع. صححها أول")
+                raise GoldError("عليها تسوية أو بيع. صححها أولاً")
         if k == "deb0":
             if not x.get("old"):
                 raise GoldError("هذا الدين انتقل من الفواتير القديمة")
             if abs(bal(s, "deb:" + o["ref"]) - x["debt"]) > .4:
-                raise GoldError("عليه سداد. صحح السداد أول")
+                raise GoldError("عليه سداد. صحح السداد أولاً")
             if any(p["no"] == o["ref"] and p["st"] != "out" for p in pledges(s, o["party"])):
-                raise GoldError("عليه رهن. صحح الرهن أول")
+                raise GoldError("عليه رهن. صحح الرهن أولاً")
         if k == "cust_in":
             for a, u, v in lines(s, o["id"]):
                 if a.startswith("cust:") and bal(s, a, u) + .004 < v:
                     raise GoldError("العميل استخدم من هذا الرصيد")
         if k == "pledge" and any(not undone(s, r["id"]) for r in s.q("SELECT id FROM bk WHERE kind='pledge_out' AND ref=?", (o["id"],))):
-            raise GoldError("الرهن مسلّم. صحح التسليم أول")
+            raise GoldError("الرهن مسلّم. صحح التسليم أولاً")
         if k == "long" and x.get("inv"):
-            raise GoldError("هذا التطويل بفاتورة %s. ألغِ الفاتورة وينلغي معها" % x["inv"])
+            raise GoldError("هذا التطويل بفاتورة %s. ألغِ الفاتورة ويُلغى معها" % x["inv"])
         if k in ("short", "long"):
             for c, (a, b) in x["w"].items():
                 p = s.one("SELECT weight, status FROM pieces WHERE code=?", (c,))
                 if p and abs(p["weight"] - b) > .002:
-                    raise GoldError("وزن القطعة %s تغيّر بعدها. صحح الأحدث أول" % c)
+                    raise GoldError("وزن القطعة %s تغيّر بعدها. صحح الأحدث أولاً" % c)
                 if p and p["status"] == "sold" and not x.get("sold"):
-                    raise GoldError("القطعة %s انباعت بعدها" % c)
+                    raise GoldError("القطعة %s بيعت بعدها" % c)
         enough(s, [[("safe" if a.startswith("d:") and (s.one("SELECT closed_at c FROM shifts WHERE id=?", (a[2:],)) or {"c": "?"})["c"] else a), u, -v] for a, u, v in lines(s, o["id"])])
     _turn(s, me, o, why, oid)
     for y in x.get("src") or []:                                      # the joint an outside shop gave for it goes back to being owed or not, by itself
@@ -1595,7 +1595,7 @@ def before_live(s):
         pr = s.current_prices() or {}
         return {"auto": True, "price": pr.get("k21_sell"), "buy": pr.get("k21_buy"), "cfg": cfg(s), "debts": [0, 0], "sups": [], "shift": [], "scrap": 0, "cuts": 0}
     if on(s):
-        raise GoldError("النظام الجديد شغّال من قبل")
+        raise GoldError("النظام الجديد يعمل من قبل")
     import cuts
     import ops
     d, rest = old_debts(s)
@@ -1621,7 +1621,7 @@ def ask_first(app, alone=False):
             print("golive ask:", repr(e), flush=True)
             bad = True
         if bad and away:
-            raise GoldError("التشغيل الحين يحتاج النت، لأن اللابتوب الثاني ما هو متصل. شغّل اللابتوبين مع بعض، أو تأكد من النت")
+            raise GoldError("التشغيل الآن يحتاج الإنترنت، لأن اللابتوب الثاني غير متصل. شغّل اللابتوبين معاً، أو تأكد من الإنترنت")
 
 
 def _golive_price(s, uid, ref, buy):
@@ -1664,14 +1664,14 @@ def golive(s, uid, d):
         return {"on": True}
     auto = unopened(s)                                                 # already working: only what each place opens with is written
     if on(s) and not auto:
-        raise GoldError("أرصدة البداية مكتوبة من قبل" if s.mode == "live" else "النظام الجديد شغّال من قبل")
+        raise GoldError("أرصدة البداية مكتوبة من قبل" if s.mode == "live" else "النظام الجديد يعمل من قبل")
     if not boss(me):
         raise GoldError("التشغيل للمالك أو المدير أو المحاسب")
     if site(s):
         raise GoldError("التشغيل من برنامج المحل على أي لابتوب")
     b = before_live(s)
     if b["shift"]:
-        raise GoldError("لازم كل الأدراج مقفولة ومعتمدة أول: " + "، ".join(b["shift"]))
+        raise GoldError("يجب إغلاق كل الأدراج واعتمادها أولاً: " + "، ".join(b["shift"]))
     ref = num(d.get("price"), "سعر البيع", 1, 1e8)
     buy = num(d.get("buy") or b["buy"], "سعر الشراء", 1, 1e8)
     if buy > ref:
@@ -1733,7 +1733,7 @@ def _say(k, d):
     if k == "sup_adj":
         return "%s · %s" % (d["sup"], d["why"])
     if k == "exp":
-        return " · ".join(x for x in (d["cat"], d.get("to"), d.get("note"), p, "انخصم سلف " + money(d["cut"]) if d.get("cut") else "") if x)
+        return " · ".join(x for x in (d["cat"], d.get("to"), d.get("note"), p, "خُصم سلف " + money(d["cut"]) if d.get("cut") else "") if x)
     if k == "emp_back":
         return "%s · %s" % (d["name"], p)
     if k in ("cust_in", "cust_out", "debt_pay"):
@@ -1746,7 +1746,7 @@ def _say(k, d):
         return "%s ← %s · %s" % (d["bn"], d["an"], money(d["amt"], d["cur"]))
     if k in ("ask", "ans"):
         t = "سلفة " + money(d["amt"], d["cur"]) if d["what"] == "adv" else "سعر البيع"
-        return t if k == "ask" else "%s · %s%s" % (d["name"], t, "" if d["ok"] else " · انرفضت")
+        return t if k == "ask" else "%s · %s%s" % (d["name"], t, "" if d["ok"] else " · رُفضت")
     if k == "rev":
         return "%s · %s" % (d["say"], d["why"])
     if k == "void":
@@ -1829,9 +1829,9 @@ def day_lines(s, day):
         out.append("الفروقات: " + "، ".join("%s %s %s" % (x["where"], "زيادة" if x["diff"] > 0 else "نقص", money(abs(x["diff"]), x["u"]) if x["u"] in CUR else gr(abs(x["diff"]))) for x in bad[:6]) + " ⚠️")
     m, w = last_match(s), papers(s)
     if not m or m["ts"][:10] != day:
-        out.append("مطابقة الخزنة والذهب: ما انعملت اليوم")
+        out.append("مطابقة الخزنة والذهب: لم تُنشأ اليوم")
     if w:
-        out.append("حركات على الورق ما انكتبت: %d ⚠️" % len(w))
+        out.append("حركات على الورق لم تُكتب: %d ⚠️" % len(w))
     return out
 
 
@@ -1900,7 +1900,7 @@ def look(s, uid, m, d):
             raise GoldError("للمالك أو المحاسب")
         return before_live(s)
     if not on(s):
-        raise GoldError("النظام الجديد ما اشتغل للحين")
+        raise GoldError("النظام الجديد لم يعمل حتى الآن")
     day = clock(s)[:10]
     a, b = str(d.get("a") or day)[:10], str(d.get("b") or d.get("a") or day)[:10]
     if m == "start":
@@ -2018,14 +2018,14 @@ def do(s, uid, m, d):
     if m not in DO and m not in holdings.DO:
         raise GoldError("أمر غير معروف")
     if not on(s):
-        raise GoldError("النظام الجديد ما اشتغل للحين")
+        raise GoldError("النظام الجديد لم يعمل حتى الآن")
     me = person(s, uid)
     if m in MINE and not boss(me) and not late():
         raise GoldError("للمالك أو المحاسب")
     if m in holdings.SHUT:
         holdings.guard(s, uid, me)
     if m in ("ans", "cfg") and not holdings.keeper(me) and not late():
-        raise GoldError("الخزنة للمالك والمحاسب بس")
+        raise GoldError("الخزنة للمالك والمحاسب فقط")
     oid = core.new_id()
     made = (core.past().get("ops") or {})
     if made:                                                          # it happened on the other laptop: written exactly as it was there

@@ -71,9 +71,9 @@ def parcel(api, m, a):
     finally:
         SINK.jobs = None
     if not r.get("ok"):
-        raise GoldError(r.get("error") or "ما انطبع")
+        raise GoldError(r.get("error") or "لم يُطبع")
     if not jobs:
-        raise GoldError("ما قدرنا نجهز الورقة للطباعة. جرّب مرة ثانية")
+        raise GoldError("تعذّر تجهيز الورقة للطباعة. حاول مرة أخرى")
     out = []
     for fn, x, k in jobs:
         if fn == "gdi_pages":

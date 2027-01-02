@@ -52,7 +52,7 @@ MAIN_ONLY = {"switch_mode", "live_ask", "live_enter", "reset_demo", "reset_demo_
              "till_remove", "till_join", "till_can_join", "till_first", "till_firewall", "till_status"}
 MAX_BODY = 48_000_000          # a piece with its photos
 BASE = os.environ.get("GAMAL_CODE_DIR") or getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-ONLY_MAIN = "هذا يتسوى من اللابتوب الرئيسي"
+ONLY_MAIN = "هذا يُسوّى من اللابتوب الرئيسي"
 CUT = "انقطع الاتصال باللابتوب الرئيسي"
 # what changes the shop's book, a paper or money: never dropped half way, and kept in the journal
 READS = re.compile(r"^(info|features|login_users|notifications|branches|piece|label|invoice|report|audit|users|analytics|dashboard|suppliers|customers|"
@@ -221,7 +221,7 @@ def till_api_class():
                 self._need_login()
                 c = sync_client._cfg(self._s)
                 if not (c.get("url") and c.get("key")):
-                    raise GoldError("البرنامج مو مربوط بالموقع — الصوت يحتاج الربط")
+                    raise GoldError("البرنامج غير مربوط بالموقع — الصوت يحتاج الربط")
                 return {"url": c["url"], "key": c["key"]}
             return self._run(f)
 
@@ -235,7 +235,7 @@ def till_api_class():
             except GoldError as e:
                 return {"ok": False, "error": str(e)}
             except Exception as e:
-                return {"ok": False, "error": "ما قدرت أجهز الملف: " + str(e)}
+                return {"ok": False, "error": "تعذّر تجهيز الملف: " + str(e)}
 
     def no(name):
         def f(self, *a, **k):
@@ -422,7 +422,7 @@ class Hub:
     def pair_start(self):
         with self.lk:
             if not self.start():
-                raise GoldError("ما قدرت أفتح الربط على هذا اللابتوب: " + self.error[:80])
+                raise GoldError("تعذّر فتح الربط على هذا اللابتوب: " + self.error[:80])
             self.code = {"code": "%06d" % secrets.randbelow(10 ** 6), "until": time.time() + CODE_TTL, "tries": 0, "half": {}}
             return self.pair_state()
 
@@ -462,7 +462,7 @@ class Hub:
             if not hmac.compare_digest(_proof(k, b"second"), str(d.get("proof"))):
                 c["tries"] += 1
                 return {"st": "wrong", "left": TRIES - c["tries"]}
-            dev = {"id": secrets.token_hex(8), "name": (re.sub(r"[<>&\"']", "", str(d.get("name") or "")).strip() or "لابتوب ثاني")[:40],
+            dev = {"id": secrets.token_hex(8), "name": (re.sub(r"[<>&\"']", "", str(d.get("name") or "")).strip() or "لابتوب ثانٍ")[:40],
                    "key": secrets.token_hex(32), "at": core.now()[:16]}
             self.devices = [x for x in self.devices if x.get("pc") != d.get("pc")] + [dict(dev, pc=str(d.get("pc") or dev["id"])[:40])]
             self._save()
@@ -470,7 +470,7 @@ class Hub:
         try:
             import ops
             with self.app.lock:
-                ops.notify(self.app.store, "till", "ارتبط لابتوب ثاني بنقطة البيع", "%s\nإذا ما كنت أنت، افصله من الإعدادات ← الأجهزة والملصقات." % dev["name"])
+                ops.notify(self.app.store, "till", "ارتبط لابتوب ثانٍ بنقطة البيع", "%s\nإذا لم تكن أنت، افصله من الإعدادات ← الأجهزة والملصقات." % dev["name"])
                 self.app.store.log(None, "till_linked", "till", dev["id"], {"name": dev["name"]})
                 self.app.store.db.commit()
         except Exception as e:
@@ -633,7 +633,7 @@ class Hub:
                     return {"st": "gone"}
                 if float(q.get("age") or 0) > LATE:
                     c = s.calls[n] = _Call()
-                    c.res = json.dumps({"ok": False, "error": CUT + ". ما انحفظت العملية، أعدها"}, ensure_ascii=False)
+                    c.res = json.dumps({"ok": False, "error": CUT + ". لم تُحفظ العملية، أعدها"}, ensure_ascii=False)
                     c.ev.set()
                 else:
                     c = s.calls[n] = _Call()
@@ -654,7 +654,7 @@ class Hub:
                 raise GoldError("أمر غير معروف")
             keep = bool(u) and not READS.match(m)
             if keep and self._j("SELECT 1 FROM j WHERE u=?", (u,)):      # already here: sold alone and handed over, and this old message came after it
-                raise GoldError("انحفظت من قبل")
+                raise GoldError("حُفظت من قبل")
             if keep:
                 self._j("INSERT OR REPLACE INTO j (u,dev,m,t,r) VALUES (?,?,?,?,NULL)", (u, s.dev, m, time.time()))
             res = json.dumps(fn(*a), ensure_ascii=False, default=str)
@@ -826,7 +826,7 @@ def join(code, ports=PORTS, udp=UDP, hints=()):
         raise GoldError("الرمز 6 أرقام")
     mains = find(lambda c: c.get("pairing"), wait=2, ports=ports, udp=udp, hints=hints)
     if not mains:
-        raise GoldError("ما لقيت اللابتوب الرئيسي. تأكد أن الجهازين على نفس الواي فاي، وأن الرمز ظاهر الآن على شاشة الرئيسي")
+        raise GoldError("لم يُعثر على اللابتوب الرئيسي. تأكد أن الجهازين على نفس الواي فاي، وأن الرمز ظاهر الآن على شاشة الرئيسي")
     said = {}
     for m in mains:
         try:
@@ -858,10 +858,10 @@ def join(code, ports=PORTS, udp=UDP, hints=()):
             print("till join:", repr(e), flush=True)
             said = said or {"st": "net"}
     if said.get("st") == "wrong":
-        raise GoldError("الرمز غلط. باقي لك %d محاولات" % said["left"] if said.get("left") else "محاولات كثيرة غلط. اطلع رمز جديد من اللابتوب الرئيسي")
+        raise GoldError("الرمز خطأ. باقي لك %d محاولات" % said["left"] if said.get("left") else "محاولات كثيرة خطأ. اطلع رمز جديد من اللابتوب الرئيسي")
     if said.get("st") == "closed":
         raise GoldError("الرمز انتهى. اطلع رمز جديد من اللابتوب الرئيسي")
-    raise GoldError("انقطع الاتصال أثناء الربط، جرّب مرة ثانية")
+    raise GoldError("انقطع الاتصال أثناء الربط، حاول مرة أخرى")
 
 
 def _pc():
@@ -1218,8 +1218,8 @@ class Link:
                     h, _ = self._send({"op": "ask", "u": u})
                     if h.get("st") == "done":
                         return h["r"]
-                    return {"ok": False, "gone": True, "error": "ما نقدر نتأكد أن العملية انحفظت. راجع آخر العمليات قبل ما تعيدها" if h.get("st") == "unsure"
-                            else "ما انحفظت العملية: البرنامج في اللابتوب الرئيسي انفتح من جديد. ادخل وأعدها"}
+                    return {"ok": False, "gone": True, "error": "لا يمكن التأكد من أن العملية حُفظت. راجع آخر العمليات قبل أن تعيدها" if h.get("st") == "unsure"
+                            else "لم تُحفظ العملية: البرنامج في اللابتوب الرئيسي فُتح من جديد. ادخل وأعدها"}
                 return {"ok": False, "error": "خطأ في الاتصال"}
             except Down as e:
                 sent = sent or n is not None and str(e) != "away"
@@ -1230,15 +1230,15 @@ class Link:
                         continue                     # answered above, from the copy
                     if off.on and time.time() - t0 > 8:
                         self._done(sid, n)
-                        return {"ok": False, "error": CUT + " قبل ما نتأكد أن العملية انحفظت. راجعها بعد ما يرجع الاتصال"}
+                        return {"ok": False, "error": CUT + " قبل أن نتأكد أن العملية حُفظت. راجعها بعد أن يرجع الاتصال"}
                 if str(e) == "removed" and time.time() - t0 > 3:
                     self._done(sid, n)
-                    return {"ok": False, "error": "هذا اللابتوب انفصل من الرئيسي"}
+                    return {"ok": False, "error": "هذا اللابتوب فُصل من الرئيسي"}
                 if not keep and (self.state != "up" or time.time() - t0 > 6):
                     self._done(sid, n)
                     return {"ok": False, "error": CUT}
                 if sid is None and time.time() - t0 > LATE:         # never left this laptop
-                    return {"ok": False, "error": CUT + ". ما انحفظت العملية"}
+                    return {"ok": False, "error": CUT + ". لم تُحفظ العملية"}
                 time.sleep(.5)                       # what changes the book waits for a sure answer; the screen says why
         # not reached
 
@@ -1306,7 +1306,7 @@ class SecondApi:
         """Back to a computer of its own (the trial). The main laptop keeps everything."""
         if self._l.off:
             if self._l.off.owes():
-                return {"ok": False, "error": "فيه شغل انعمل هنا وما وصل للابتوب الرئيسي (%d فاتورة). وصّله بالرئيسي أول، وبعدها فك الربط" % self._l.off.count()}
+                return {"ok": False, "error": "يوجد عمل أُجري هنا ولم يصل للابتوب الرئيسي (%d فاتورة). وصّله بالرئيسي أولاً، وبعدها فك الربط" % self._l.off.count()}
             self._l.off.wipe()
         self._l.stopped = True
         try:
@@ -1379,7 +1379,7 @@ class SecondApi:
                 except PermissionError:
                     continue
             else:
-                raise OSError("الملف مفتوح في برنامج ثاني")
+                raise OSError("الملف مفتوح في برنامج آخر")
             if sys.platform == "win32":
                 try:
                     os.startfile(p)                  # noqa: lint-ok (Windows only)
@@ -1387,7 +1387,7 @@ class SecondApi:
                     pass
             return {"ok": True, "data": {"path": p, "file": os.path.basename(p)}}
         except OSError as e:
-            return {"ok": False, "error": "ما قدرت أحفظ الملف: " + str(e)}
+            return {"ok": False, "error": "تعذّر حفظ الملف: " + str(e)}
 
     def voice_start(self, live=True, kind="name"):
         r = self._l.call("voice_link", [])
@@ -1398,7 +1398,7 @@ class SecondApi:
         try:
             mic.start(self._voice["url"], self._voice["key"], live=bool(live), kind=kind if kind in ("name", "ask", "piece") else "name")
         except Exception as e:
-            return {"ok": False, "error": "ما قدرت أفتح الميكروفون: %s" % e}
+            return {"ok": False, "error": "تعذّر فتح الميكروفون: %s" % e}
         return {"ok": True, "data": True}
 
     def voice_poll(self):

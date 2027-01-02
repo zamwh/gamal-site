@@ -232,7 +232,7 @@ def sheet_doc(s, kind, a, b, owner=False):
         d["total"] = ["المجموع", "", "%d سند" % len(ok), "", tot(4), tot(5)]
         d["sum"] = [("الشراء", "{:,.0f} ر.ي".format(tot(5))), ("الجرامات", "{:,.2f} جم".format(tot(4)))]
     elif kind == "disc":
-        d.update(title="تقرير الخصومات", head=["الفاتورة", "الوقت", "مين سواه", "القطعة", "الوزن (جم)", "الخصم (ر.ي)"], w=[14, 19, 22, 38, 14, 18], num={4: 2, 5: 0},      # the making itself is on no paper
+        d.update(title="تقرير الخصومات", head=["الفاتورة", "الوقت", "من أجراه", "القطعة", "الوزن (جم)", "الخصم (ر.ي)"], w=[14, 19, 22, 38, 14, 18], num={4: 2, 5: 0},      # the making itself is on no paper
                  rows=[[r["number"], r["created_at"][:16], r["who"], ((r["code"] or "") + " " + (r["title"] or "") + (" · " + r["why"] if r["why"] else "")).strip(), r["weight"], r["off"]] for r in rows])
         d["total"] = ["المجموع", "", "%d خصم" % len(rows), "", None, tot(5)]
         d["sum"] = [(n, "{:,.0f} ر.ي".format(m)) for n, _, m in by_who(rows)[:6]]
@@ -251,7 +251,7 @@ def sheet_doc(s, kind, a, b, owner=False):
                  w=[22, 20, 20, 10, 13, 18] + ([18] if owner else []), num={3: 0, 4: 2, 5: 0},
                  rows=[[r["user_name"], r["opened_at"][:16], (r["closed_at"] or "مفتوحة")[:16], r["sales_n"], r["grams"], r["sales_amount"]] + ([out(r)] if owner else []) for r in rows])
     else:
-        d.update(title="تقرير الجرد", head=["البداية", "النهاية", "سواه", "المفروض", "الموجود", "الناقص", "القطع الناقصة"], w=[19, 19, 18, 11, 11, 10, 34], num={3: 0, 4: 0, 5: 0},
+        d.update(title="تقرير الجرد", head=["البداية", "النهاية", "أجراه", "المفروض", "الموجود", "الناقص", "القطع الناقصة"], w=[19, 19, 18, 11, 11, 10, 34], num={3: 0, 4: 0, 5: 0},
                  rows=[[r["started_at"][:16], (r["closed_at"] or "مفتوح")[:16], r["by"], r["expected_n"], r["found_n"], r["missing_n"], "، ".join(m["code"] or "" for m in r["missing"][:12])] for r in rows])
     d["name"] = d["title"] + " " + when
     return d

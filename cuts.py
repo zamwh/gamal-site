@@ -33,7 +33,7 @@ def move(s, uid, kind, grams, note="", karat=21):
     """By hand: in | out | weigh (the scale's word: the difference is written as a line of its own)."""
     s.require(uid, "owner", "manager", "accountant")
     if __import__("book").on(s):
-        raise GoldError("مخزون القصات يتعدل من «الخزنة» ← «المطابقة»")
+        raise GoldError("مخزون القصات يُعدَّل من «الخزنة» ← «المطابقة»")
     try:
         g, k = round(float(grams), 3), int(karat or 21)
     except (TypeError, ValueError):
@@ -44,7 +44,7 @@ def move(s, uid, kind, grams, note="", karat=21):
         raise GoldError("اكتب الوزن")
     have = balance(s, k)
     if kind == "out" and g > have + .0005:
-        raise GoldError("مخزون القصات فيه %.2f جم بس" % have)
+        raise GoldError("مخزون القصات فيه %.2f جم فقط" % have)
     d = g if kind == "in" else -g if kind == "out" else round(g - have, 3)
     if d:
         s.db.execute("INSERT INTO cuts VALUES (?,?,?,?,?,?,?,?)", (core.new_id(), core.now(), k, d, kind, None, uid, str(note or "").strip()[:120]))

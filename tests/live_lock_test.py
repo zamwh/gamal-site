@@ -68,7 +68,7 @@ r = shop.enter(cs[1][0]); check("8 and it is gone", not r["ok"] and "اطلب ر
 again(); shop.ask(); good = codes()[-1][0]; bad = "000000" if good != "000000" else "111111"
 rs = [shop.enter(bad) for _ in range(5)]
 check("9 five wrong codes: closed for 30 minutes", all(not x["ok"] for x in rs) and "30" in rs[4]["error"], rs[4])
-check("10 the owner is alerted with the computer's name", len(alerts("5 رموز غلط")) == 1 and "SHOP-PC" in alerts("5 رموز غلط")[0]["text"])
+check("10 the owner is alerted with the computer's name", len(alerts("5 رموز خطأ")) == 1 and "SHOP-PC" in alerts("5 رموز خطأ")[0]["text"])
 r = shop.enter(good); r2 = (again(), shop.ask())[1]
 check("11 even the right code, and a new request, wait now", not r["ok"] and not r2["ok"] and "دقيقة" in r2["error"], (r, r2))
 other = PC("OTHER", "10.0.0.1"); r = other.ask()
@@ -98,7 +98,7 @@ check("20 on the real book the old shared key and the card open nothing", live_l
 # ---- everybody else is refused
 n = len(codes()); r = lap.ask()
 check("21 a second computer: refused with the message, no code sent, the owner told its name", r["data"] == {"status": "locked", "msg": live_lock.LOCKED} and len(codes()) == n
-      and len(alerts("انرفض")) == 1 and "LAPTOP" in alerts("انرفض")[0]["text"], r)
+      and len(alerts("رُفض")) == 1 and "LAPTOP" in alerts("رُفض")[0]["text"], r)
 check("22 no pairing card for it either; it stays on the trial", lap.link() == "trial" and lap.app.store.mode == "demo")
 IP["v"] = lap.ip; m = json.loads(urllib.request.urlopen(urllib.request.Request(URL + "/api/pos/update/manifest", b'{"key":""}', {"Content-Type": "application/json"})).read())
 check("23 the trial computer still gets the program's updates", "r" in m and "error" not in m, m)
@@ -146,7 +146,7 @@ t, cb = k.press("c:lc"); check("41 and the owner's page still shows the computer
 b = kit(); b.bot.call = lambda *a, **kw: {"ok": False}; d = {"pid": "a" * 12, "secret": "s" * 30, "name": "X"}
 try: live_lock.ask(b.app, d, "1"); r = "sent"
 except core.GoldError as e: r = str(e)
-check("42 Telegram refused the message: it says so and no code stays", "ما قدرت" in r and not b.store.setting("live_codes"), r)
+check("42 Telegram refused the message: it says so and no code stays", "تعذّر" in r and not b.store.setting("live_codes"), r)
 b.bot.call = lambda *a, **kw: {"ok": True}; b.store.set_setting("live_asks", []); live_lock.ask(b.app, d, "1")
 try: live_lock.enter(b.app, dict(d, secret="z" * 30, code="1"), "1"); r = True
 except core.GoldError: r = False

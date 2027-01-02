@@ -24,7 +24,7 @@ CODE_TTL = 600            # a code is good for 10 minutes
 WINDOW = 1800             # «السماح بجهاز حقيقي جديد»: 30 minutes
 TRIES, LOCK = 5, 1800     # five wrong codes: 30 minutes without trying
 SKIP = {"live_codes", "live_fail", "live_asks", "live_notes"}     # working state, never carried to another book (golive.py)
-LOCKED = "الوضع الحقيقي مقفول على جهاز المحل، هذا الجهاز للتجربة"
+LOCKED = "الوضع الحقيقي مغلق على جهاز المحل، هذا الجهاز للتجربة"
 
 
 # ---------------------------------------------------------------- the real book, wherever the server is now
@@ -175,8 +175,8 @@ def _later(app, text):
 
 def _refuse(app, pid, name):
     if _count(app.store, "live_notes", pid, 600, 10):
-        _later(app, f"⛔ جهاز ثاني حاول يدخل الوضع الحقيقي وانرفض.\nالجهاز: {name}\nالوقت: {core.now()[:16]}\n\n"
-                    "ما انرسل له رمز. لو هذا جهاز جديد للمحل: ⚙️ التحكم ← 🩺 ← 🔧 ← «💻 الجهاز الحقيقي» ← «السماح بجهاز حقيقي جديد».")
+        _later(app, f"⛔ جهاز آخر حاول يدخل الوضع الحقيقي ورُفض.\nالجهاز: {name}\nالوقت: {core.now()[:16]}\n\n"
+                    "لم يُرسل له رمز. إذا هذا جهاز جديد للمحل: ⚙️ التحكم ← 🩺 ← 🔧 ← «💻 الجهاز الحقيقي» ← «السماح بجهاز حقيقي جديد».")
     return {"status": "locked", "msg": LOCKED}
 
 
@@ -192,12 +192,12 @@ def ask(app, data, ip):
             return _refuse(app, pid, name)
         m = _held(s, pid, ip)
         if m:
-            raise GoldError(f"محاولات غلط كثيرة. جرّب بعد {m} دقيقة")
+            raise GoldError(f"محاولات خطأ كثيرة. حاول بعد {m} دقيقة")
         net = _sha(ip)[:16]
         if sum(1 for r in (s.setting("live_asks", []) or []) if r[0] == net and time.time() - r[1] < 3600) >= 8:
-            raise GoldError("انطلبت رموز كثيرة. جرّب بعد ساعة")
+            raise GoldError("طُلبت رموز كثيرة. حاول بعد ساعة")
         if not _count(s, "live_asks", pid, 45, 60) or not _count(s, "live_asks", net, 0, 60):
-            raise GoldError("انطلب رمز قبل شوي. انتظر دقيقة وجرّب")
+            raise GoldError("طُلب رمز قبل قليل. انتظر دقيقة وحاول")
         code, salt = f"{secrets.randbelow(1000000):06d}", secrets.token_hex(8)
         codes = {k: v for k, v in (s.setting("live_codes", {}) or {}).items() if time.time() - v["ts"] < CODE_TTL}
         codes[pid] = {"h": core._hash_pw(code, salt), "s": salt, "ts": time.time(), "sec": _sha(data.get("secret")), "name": name,
@@ -205,16 +205,16 @@ def ask(app, data, ip):
         s.set_setting("live_codes", codes)
         s.db.commit()
         trial = s.mode == "demo"
-    ok = _owner(app, f"🔐 رمز الوضع الحقيقي: {code}\n\nالجهاز: {name}\nالوقت: {core.now()[:16]}\nصالح 10 دقائق ولمرة وحدة، ولهذا الجهاز بس.\n\n"
+    ok = _owner(app, f"🔐 رمز الوضع الحقيقي: {code}\n\nالجهاز: {name}\nالوقت: {core.now()[:16]}\nصالح 10 دقائق ولمرة واحدة، ولهذا الجهاز فقط.\n\n"
                 + ("بعد كتابته ينتقل الموقع للبيانات الحقيقية وتختفي منه القطع التجريبية.\n" if trial else "")
-                + "إذا ما طلبته أنت أو المحل، لا تعطيه أحد.")
+                + "إذا لم تطلبه أنت أو المحل، لا تعطه أحداً.")
     if not ok:
         with app.lock:
             codes = dict(app.store.setting("live_codes", {}) or {})
             codes.pop(pid, None)
             app.store.set_setting("live_codes", codes)
             app.store.db.commit()
-        raise GoldError("ما قدرت أرسل الرمز لتليجرام المالك. جرّب بعد شوي")
+        raise GoldError("تعذّر إرسال الرمز إلى تليجرام المالك. حاول بعد قليل")
     return {"status": "code"}
 
 
@@ -243,11 +243,11 @@ def enter(app, data, ip):
             return {"status": "on"}
         m = _held(s, pid, ip)
         if m:
-            raise GoldError(f"محاولات غلط كثيرة. جرّب بعد {m} دقيقة")
+            raise GoldError(f"محاولات خطأ كثيرة. حاول بعد {m} دقيقة")
         codes = dict(s.setting("live_codes", {}) or {})
         c = codes.get(pid)
         if not c or not hmac.compare_digest(c["sec"], _sha(data.get("secret"))):
-            raise GoldError("ما فيه رمز شغّال لهذا الجهاز. اطلب رمز جديد")
+            raise GoldError("لا يوجد رمز يعمل لهذا الجهاز. اطلب رمز جديد")
         if time.time() - c["ts"] > CODE_TTL:
             codes.pop(pid)
             s.set_setting("live_codes", codes)
@@ -267,8 +267,8 @@ def enter(app, data, ip):
                 s.set_setting("live_codes", codes)
             s.db.commit()
             if shut:
-                _later(app, f"🚨 5 رموز غلط للدخول للوضع الحقيقي.\nالجهاز: {c['name']}\nالوقت: {core.now()[:16]}\n\nوقفته نصف ساعة. إذا مو أنتم، لا تعطوا الرمز أحد.")
-                raise GoldError("خمس محاولات غلط. جرّب بعد 30 دقيقة")
+                _later(app, f"🚨 5 رموز خطأ للدخول للوضع الحقيقي.\nالجهاز: {c['name']}\nالوقت: {core.now()[:16]}\n\nوقفته نصف ساعة. إذا لم تكونوا أنتم، لا تعطوا الرمز أحد.")
+                raise GoldError("خمس محاولات خطأ. حاول بعد 30 دقيقة")
             raise GoldError("الرمز غير صحيح")
         # right: used up, whatever happens next
         codes.pop(pid)
@@ -282,9 +282,9 @@ def enter(app, data, ip):
             _, bk = golive.go_live(app, ready=rec)       # written in the real book before the server is marked live
         else:
             rec()
-        note = (f"✅ دخل الوضع الحقيقي.\nالجهاز الحقيقي: {c['name']}\nالوقت: {core.now()[:16]}\n\nمن الحين أي جهاز ثاني ما يقدر يدخل."
-                + ("\n\nالموقع يعيد تشغيل نفسه ويرجع خلال دقيقة على الحقيقي. بعدها: «⚙️ التحكم» ← «🔑 كلمة سر لوحة التحكم» وحط كلمة سر جديدة، "
-                   "القديمة ما تشتغل في الحقيقي.\nبيانات التجربة محفوظة كما هي." if moved else "")
+        note = (f"✅ دخل الوضع الحقيقي.\nالجهاز الحقيقي: {c['name']}\nالوقت: {core.now()[:16]}\n\nمن الآن أي جهاز آخر لا يستطيع الدخول."
+                + ("\n\nالموقع يعيد تشغيل نفسه ويرجع خلال دقيقة على الحقيقي. بعدها: «⚙️ التحكم» ← «🔑 كلمة سر لوحة التحكم» وضع كلمة سر جديدة، "
+                   "القديمة لا تعمل في الحقيقي.\nبيانات التجربة محفوظة كما هي." if moved else "")
                 + ("\n\n" + app.golive_warn if moved and getattr(app, "golive_warn", "") else ""))
 
     def after():
@@ -321,16 +321,16 @@ def view(app):
         on = [(k, r) for k, r in computers(s).items() if r.get("on")]
         any_, w, live = bool(computers(s)), window(s), s.mode == "live"
     if not any_:
-        return ("💻 الجهاز الحقيقي\n\nما فيه جهاز للحين. أول جهاز تكتب فيه الرمز يصير هو جهاز المحل الحقيقي.\n\n"
-                "الطريقة: في جهاز المحل اضغط «الانتقال للوضع الحقيقي»، ويوصلك الرمز هنا.", [])
-    t = "💻 الجهاز الحقيقي\n\n" + ("\n".join(f"• {r['name']} (من {r['ts'][:16]})" for _, r in on) or "انشال الجهاز، وما فيه جهاز حقيقي الحين.")
+        return ("💻 الجهاز الحقيقي\n\nلا يوجد جهاز حتى الآن. أول جهاز تكتب فيه الرمز يصبح هو جهاز المحل الحقيقي.\n\n"
+                "الطريقة: في جهاز المحل اضغط «الانتقال للوضع الحقيقي»، ويصلك الرمز هنا.", [])
+    t = "💻 الجهاز الحقيقي\n\n" + ("\n".join(f"• {r['name']} (من {r['ts'][:16]})" for _, r in on) or "أُزيل الجهاز، ولا يوجد جهاز حقيقي الآن.")
     if not live:
-        t += "\n\nالموقع الحين على التجربة."
+        t += "\n\nالموقع الآن على التجربة."
     if w:
         t += f"\n\n🔓 مسموح لجهاز واحد جديد، باقي {int((w['until'] - time.time()) // 60) + 1} دقيقة. يدخل بالرمز مثل الأول."
         rows = [[{"text": "🔒 إلغاء السماح", "callback_data": "c:lcz"}]]
     else:
-        t += "\n\n🔒 مقفول: أي جهاز ثاني ينرفض ويوصلك تنبيه."
+        t += "\n\n🔒 مغلق: أي جهاز آخر يُرفض ويصلك تنبيه."
         rows = [[{"text": "السماح بجهاز حقيقي جديد", "callback_data": "c:lca"}]]
     return t, rows + [[{"text": f"❌ إزالة {r['name']}", "callback_data": "c:lcr:" + k}] for k, r in on]
 
@@ -339,13 +339,13 @@ def press(app, text):
     """A button of the page (owner only, checked by the bot). Returns (text, rows)."""
     s = app.store
     if text == "c:lca":
-        return ("⚠️ متأكد؟ ينفتح القفل 30 دقيقة لجهاز واحد بس، ويحتاج الرمز اللي يوصلك هنا.\nالجهاز الحقيقي الحالي يبقى شغّال.",
+        return ("⚠️ متأكد؟ يُفتح القفل 30 دقيقة لجهاز واحد فقط، ويحتاج الرمز الذي يصلك هنا.\nالجهاز الحقيقي الحالي يبقى يعمل.",
                 [[{"text": "نعم، اسمح لجهاز واحد", "callback_data": "c:lcy"}]])
     if text.startswith("c:lcr:"):
         r = computers(s).get(text[6:])
         if r and r.get("on"):
-            return (f"⚠️ متأكد تشيل «{r['name']}»؟ يوقف يرسل ويستقبل من الموقع على طول. بياناته تبقى محفوظة عنده، وروابط فواتيره تبقى تفتح للعملاء.",
-                    [[{"text": "نعم، شيله", "callback_data": "c:lcx:" + text[6:]}]])
+            return (f"⚠️ متأكد من إزالة «{r['name']}»؟ يوقف يرسل ويستقبل من الموقع مباشرة. بياناته تبقى محفوظة عنده، وروابط فواتيره تبقى تفتح للعملاء.",
+                    [[{"text": "نعم، أزله", "callback_data": "c:lcx:" + text[6:]}]])
     with app.lock:
         b = _Book(s)
         if text == "c:lcy" and computers(s):

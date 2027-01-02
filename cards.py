@@ -111,7 +111,7 @@ def issue(s, uid, d):
         raise GoldError("اختر نوع البطاقة: VIP أو هدية")
     import book
     if kind == "vip" and book.on(s):
-        raise GoldError("بطاقات VIP متوقفة: السعر صار بالاتفاق")
+        raise GoldError("بطاقات VIP متوقفة: السعر أصبح بالاتفاق")
     cu = norm_uid(d.get("uid"))
     if len(cu) < 4:
         raise GoldError("قرّب البطاقة من القارئ أو اكتب رقمها")

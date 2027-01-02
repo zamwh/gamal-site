@@ -11,11 +11,11 @@ b = io.BytesIO(); im.save(b, "JPEG"); IMG = "data:image/jpeg;base64," + base64.b
 O = [{"number": "R00031", "kind": "deposit", "name": "سالم", "phone": "777100200", "payer": "سالم علي", "amount": 38000, "pieces": [{"code": "A000011", "title": "خاتم خليجي"}], "ts": "2026-12-23 23:42", "night": True, "held": True, "verdict": "ok",
       "lines": [["المبلغ مطابق", 0], ["الحساب حساب المحل", 0], ["تاريخ التحويل: 2026-12-23 23:40", 0], ["رقم العملية أول مرة يستخدم", 0]]},
      {"number": "R00032", "kind": "deposit", "name": "<b>خالد</b>", "phone": "777300400", "payer": "خ", "amount": 510000, "pieces": [{"code": "A000024", "title": "عقد صدر شبك"}], "ts": "2026-12-24 01:10", "night": True, "held": False, "verdict": "suspect",
-      "lines": [["المبلغ مطابق", 0], ["رقم العملية مو ظاهر", 1], ["يشبه طلب وهمي سابق: نفس الشركة والشكل", 1]]}]
+      "lines": [["المبلغ مطابق", 0], ["رقم العملية غير ظاهر", 1], ["يشبه طلب وهمي سابق: نفس الشركة والشكل", 1]]}]
 app, api = H.make_app(); ACTS = []; ST = {"net": True}
-api.web_orders = lambda night=False: {"ok": True, "data": [o for o in O if not any(o["number"] == a[0] for a in ACTS)]} if ST["net"] else {"ok": False, "error": "ما فيه اتصال بالسيرفر الحين. جرّب بعد شوي"}
+api.web_orders = lambda night=False: {"ok": True, "data": [o for o in O if not any(o["number"] == a[0] for a in ACTS)]} if ST["net"] else {"ok": False, "error": "لا يوجد اتصال بالسيرفر الآن. حاول بعد قليل"}
 api.web_receipt = lambda n: {"ok": True, "data": IMG}
-api.web_order_act = lambda n, a: (ACTS.append((n, a)), {"ok": True, "data": {"msg": "تأكد الطلب " + n if a == "ok" else "انلغى الطلب " + n}})[1]
+api.web_order_act = lambda n, a: (ACTS.append((n, a)), {"ok": True, "data": {"msg": "تأكد الطلب " + n if a == "ok" else "أُلغي الطلب " + n}})[1]
 async def m():
     async with async_playwright() as p:
         b, pg, errs = await H.open_ui(p, api); T = lambda: pg.inner_text("#modal"); shown = lambda: pg.evaluate("$('mbg').style.display==='flex'")
@@ -27,7 +27,7 @@ async def m():
         check("3b nothing is cut: the receipt and the closing button are inside the window", await pg.evaluate("(()=>{const m=$('modal').getBoundingClientRect();return [...$('modal').querySelectorAll('.wo-r,#woEnd .btn')].every(e=>{const r=e.getBoundingClientRect();return r.left>=m.left&&r.right<=m.right})&&$('woEnd').getBoundingClientRect().bottom<=Math.min(m.bottom,innerHeight)})()"))
         await pg.mouse.click(5, 400); check("4 a touch beside it doesn't close it", await shown())
         await pg.click("#wo-R00031 .wo-r"); check("5 the receipt opens large", await pg.query_selector(".wo-big") is not None); await pg.click(".wo-big")
-        await pg.click("#wo-R00031 .btn.gold"); check("6 «تأكيد» asks once more", not ACTS and "شفت المبلغ" in await T()); await shot("night_ask"); await pg.click("#wo-R00031 .btn.gold"); await pg.wait_for_timeout(400); check("7 then confirms", ACTS == [("R00031", "ok")], ACTS)
+        await pg.click("#wo-R00031 .btn.gold"); check("6 «تأكيد» asks once more", not ACTS and "رأيت المبلغ" in await T()); await shot("night_ask"); await pg.click("#wo-R00031 .btn.gold"); await pg.wait_for_timeout(400); check("7 then confirms", ACTS == [("R00031", "ok")], ACTS)
         await pg.click("#woEnd .btn"); check("8 closing with one left warns", await shown() and "باقي 1" in await T(), await T()); await pg.click("#woEnd .btn.gold"); await pg.wait_for_timeout(300); check("9 and then lets it go", not await shown() and ACTS[-1] == ("", "close"), ACTS)
         ACTS.clear(); ST["net"] = False; await pg.evaluate("nightReview()"); await pg.wait_for_timeout(300); check("10 no internet: nothing blocks the shop, it comes by itself later", not await shown() and await pg.evaluate("_nightT>0")); ST["net"] = True
         await pg.evaluate("USER.role='seller';nightReview()"); await pg.wait_for_timeout(600); check("11 a seller sees them without buttons", "المالك أو المحاسب" in await T() and not await pg.query_selector("#modal .wo .btn")); await pg.click("#woEnd .btn"); await pg.wait_for_timeout(200); check("12 his closing goes as a reminder", ACTS[-1] == ("", "close") and not await shown())

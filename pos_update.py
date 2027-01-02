@@ -128,7 +128,7 @@ class Updater:
             rb["told"] = True
             st["rolled_back"] = rb
             _save_state(st)
-            self.report("rolled_back", "الإصدار %s ما اشتغل: %s" % (rb.get("r"), rb.get("why", "")))
+            self.report("rolled_back", "الإصدار %s لم يعمل: %s" % (rb.get("r"), rb.get("why", "")))
             return
         _save_state(st)
         if newly and st.get("last_told") != running_r():

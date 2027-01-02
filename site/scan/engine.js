@@ -10,7 +10,7 @@ var Cam=(function(){
   /* ---- the readers: ours on every phone, and the phone's own beside it where there is one */
   function reader(){var a=ZX?Promise.resolve():Promise.resolve().then(function(){return ZXingWASM.prepareZXingModule({overrides:{locateFile:function(){return'/cashier/scan/reader.wasm'}},fireImmediately:true})}).then(function(){ZX=1},function(e){I.err='reader '+(e&&e.message||e)});
     var b=NAT||!window.BarcodeDetector?Promise.resolve():Promise.resolve().then(function(){return BarcodeDetector.getSupportedFormats()}).then(function(f){if(f.indexOf('qr_code')>=0)NAT=new BarcodeDetector({formats:['qr_code']})}).catch(function(){});
-    return Promise.all([a,b]).then(function(){if(!ZX&&!NAT)throw{t:'ما تحمّل القارئ. تأكد من النت وجرّب مرة ثانية'}})}
+    return Promise.all([a,b]).then(function(){if(!ZX&&!NAT)throw{t:'لم يُحمَّل القارئ. تأكد من الإنترنت وحاول مرة أخرى'}})}
   function zx(src,n){return ZXingWASM.readBarcodes(src,{formats:['QRCode'],maxNumberOfSymbols:n||10,tryHarder:true,tryInvert:false,tryDownscale:true}).then(function(L){return L.filter(function(r){return r.isValid&&r.text}).map(function(r){var p=r.position;return{t:r.text,q:[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft]}})})}
   function nat(src){return NAT.detect(src).then(function(L){return L.filter(function(r){return r.rawValue}).map(function(r){return{t:r.rawValue,q:r.cornerPoints}})})}
   /* only what he sees on the screen is read, at the camera's full sharpness; close: the middle of it, twice as large */
@@ -47,10 +47,10 @@ var Cam=(function(){
   function ready(){V.srcObject=ST;var t=track(),c=caps();T0=Date.now();FOC=T0;TRIED[(BACK[CUR]||{}).deviceId||'x']=1;I.cam=(t&&t.label||'').slice(0,40);I.lenses=BACK.length;I.zoom=c.zoom?c.zoom.min+'-'+c.zoom.max:'no';I.focus=(c.focusMode||[]).join('/')||'no';
     return V.play().then(function(){return focus()}).then(function(){return zoom(AND?2:1)}).then(function(){CB.tools&&CB.tools({zoom:!!(c.zoom&&c.zoom.max>=2),torch:!!c.torch,lens:BACK.length>1,near:Z>=2})})}
   function swap(auto){if(BACK.length<2)return;ON=false;var i=(CUR+1)%BACK.length;if(auto)while(TRIED[BACK[i].deviceId]&&i!==CUR)i=(i+1)%BACK.length;I.read=0;return use(i).then(ready).then(function(){ON=true;loop(1)}).catch(function(e){I.err='swap '+(e&&e.name);ON=true;loop(1)})}
-  function why(e){if(e&&e.t)return e.t;var n=e&&e.name;I.err=n||String(e);return n==='NotAllowedError'?'الكاميرا مقفولة على هذه الصفحة. اسمح لها من إعدادات المتصفح، ثم اضغط مرة ثانية':n==='NotFoundError'?'ما لقيت كاميرا في الجهاز':'ما انفتحت الكاميرا. أقفل أي برنامج يستخدمها وجرّب مرة ثانية'}
+  function why(e){if(e&&e.t)return e.t;var n=e&&e.name;I.err=n||String(e);return n==='NotAllowedError'?'الكاميرا مغلقة على هذه الصفحة. اسمح لها من إعدادات المتصفح، ثم اضغط مرة أخرى':n==='NotFoundError'?'لم يُعثر على كاميرا في الجهاز':'لم تُفتح الكاميرا. أقفل أي برنامج يستخدمها وحاول مرة أخرى'}
   return{
     open:function(v,o,box,cb){V=v;O=o;BOX=box;CB=cb;I={ua:(/Android [\d.]+; ?([^;)]+)|iPhone OS [\d_]+/.exec(navigator.userAgent)||[''])[0]+' '+(/(SamsungBrowser|CriOS|Chrome|Version)\/[\d]+/.exec(navigator.userAgent)||[''])[0]};TRIED={};LAST=0;
-      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.reject('هذا المتصفح ما يفتح الكاميرا. افتح الصفحة من Safari في الآيفون أو Chrome في الأندرويد');
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.reject('هذا المتصفح لا يفتح الكاميرا. افتح الصفحة من Safari في الآيفون أو Chrome في الأندرويد');
       return get().then(function(s){ST=s;return Promise.all([reader(),lenses()])}).then(ready).then(function(){ON=true;try{navigator.wakeLock.request('screen').then(function(l){LOCK=l}).catch(function(){})}catch(e){}loop(1)}).catch(function(e){Cam.close();throw why(e)})},
     close:function(){ON=false;PAINT=[];drop();if(LOCK){LOCK.release().catch(function(){});LOCK=null}},
     on:function(){return ON},swap:function(){return swap(false)},

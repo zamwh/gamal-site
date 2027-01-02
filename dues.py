@@ -76,7 +76,7 @@ def whatsapp_round(app, today=None):
 
 
 OUTCOMES = {"p1": ("promise", 1, "وعد بالسداد غداً"), "p3": ("promise", 3, "وعد بالسداد بعد 3 أيام"), "p7": ("promise", 7, "وعد بالسداد بعد أسبوع"),
-            "paid": ("claimed_paid", 1, "قال إنه سدّد (نتأكد من الكاشير)"), "na": ("noanswer", 1, "ما رد، نعيد الاتصال غداً"),
+            "paid": ("claimed_paid", 1, "قال إنه سدّد (نتأكد من الكاشير)"), "na": ("noanswer", 1, "لم يستجب، نعيد الاتصال غداً"),
             "bad": ("wrong", 0, "الرقم خاطئ")}
 
 
@@ -103,16 +103,16 @@ def _card(phone, p, today, nudge=False):
     d = intl(phone)
     t = f"{'⏰ ' if nudge else ''}📞 {p['name'] or 'بدون اسم'}\nالمتبقي: {p['owed']:,.0f} ريال يمني\n📞 +{d}"
     if p["status"] == "claimed_paid":
-        t += "\n⚠️ قال إنه سدّد، لكن لسه عليه في النظام. تأكد منه."
+        t += "\n⚠️ قال إنه سدّد، لكن ما زال عليه في النظام. تأكد منه."
     elif p["status"] == "noanswer":
-        t += "\n(ما رد آخر مرة)"
+        t += "\n(لم يستجب آخر مرة)"
     elif late > 0:
         t += f"\n⚠️ متأخر {late} يوم عن موعده ({p['due']})"
     if nudge:
-        t += "\nلسه ما انسجلت نتيجة الاتصال."
+        t += "\nما زال لم تُسجَّل نتيجة الاتصال."
     kb = [[{"text": "📅 وعد غداً", "callback_data": f"dc:p1:{phone}"}, {"text": "📅 3 أيام", "callback_data": f"dc:p3:{phone}"},
            {"text": "📅 أسبوع", "callback_data": f"dc:p7:{phone}"}],
-          [{"text": "✅ قال سدّد", "callback_data": f"dc:paid:{phone}"}, {"text": "📵 ما رد", "callback_data": f"dc:na:{phone}"},
+          [{"text": "✅ قال سدّد", "callback_data": f"dc:paid:{phone}"}, {"text": "📵 لم يستجب", "callback_data": f"dc:na:{phone}"},
            {"text": "❌ رقم خاطئ", "callback_data": f"dc:bad:{phone}"}],
           [{"text": "💬 واتساب", "url": f"https://wa.me/{d}"}]]
     return t, kb
@@ -147,7 +147,7 @@ def telegram_round(app, now=None):
         return 0
     ok = False
     head = (f"📞 قائمة الاتصال اليوم ({len(people)})\nكل عميل له بطاقة تحتها أزرار. سجّل نتيجة كل اتصال، "
-            "وما ينتهي الاتصال إلا لما تضغط نتيجته، وإلا أذكّرك بعد ساعات وبكرة يطلع متأخر.")
+            "ولا ينتهي الاتصال إلا عندما تضغط نتيجته، وإلا أذكّرك بعد ساعات وغداً يظهر متأخر.")
     for ch in chats:
         try:
             bot.call(token, "sendMessage", {"chat_id": ch, "text": head, "disable_web_page_preview": True}); ok = True
@@ -221,7 +221,7 @@ def summary_round(app, now=None):
         return 0
     txt = f"🧾 ملخص الاتصال اليوم: تم تسجيل {done_n} من {len(listed)}."
     if left:
-        txt += "\nما انسجلت نتيجتهم:\n" + "\n".join(f"• {v['name'] or 'بدون اسم'} (المتبقي {v['owed']:,.0f})" for v in left) + "\nبيطلعون لك بكرة متأخرين."
+        txt += "\nلم تُسجَّل نتيجتهم:\n" + "\n".join(f"• {v['name'] or 'بدون اسم'} (المتبقي {v['owed']:,.0f})" for v in left) + "\nسيظهرون لك غداً متأخرين."
     for ch in chats:
         try:
             bot.call(token, "sendMessage", {"chat_id": ch, "text": txt})
@@ -244,7 +244,7 @@ def on_callback(app, q, who_name="", today=None):
         _table(store)
         rows = store.q("SELECT * FROM pos_dues WHERE phone=? ORDER BY due", (phone,))
         if not rows:
-            return "هذا العميل ما عاد عليه شي في النظام (أو تحدّثت القائمة)."
+            return "هذا العميل لم يبقَ عليه شيء في النظام (أو تحدّثت القائمة)."
         name = rows[0]["name"] or phone
         owed = max(r["owed"] for r in rows)
         if act == "re":

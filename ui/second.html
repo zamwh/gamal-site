@@ -23,12 +23,12 @@ function set(i,h){if($(i)._h!==h){$(i)._h=h;$(i).innerHTML=h}}
 async function look(){let d=null;try{d=(await A().tl_state()).data}catch(e){}
   if(d){const n=E(d.main);if(d.st==='up'||d.st==='off')return location.replace('/pos/index.html');
     if(!ask){$('bar').style.display=d.st==='removed'?'none':'';
-      if(d.st==='removed')set('b',`<h1>انفصل هذا اللابتوب</h1><p>صاحب المحل فصله من «${n}». لربطه من جديد اضغط الزر، ثم اكتب الرمز الجديد في شاشة الدخول.</p>`);
+      if(d.st==='removed')set('b',`<h1>فُصل هذا اللابتوب</h1><p>صاحب المحل فصله من «${n}». لربطه من جديد اضغط الزر، ثم اكتب الرمز الجديد في شاشة الدخول.</p>`);
       else if(Date.now()-T0<7000)set('b',`<h1>نتصل باللابتوب الرئيسي</h1><p>«${n}»</p>`);
-      else set('b',`<h1>ما لقينا اللابتوب الرئيسي</h1><p>شغّل البرنامج في «${n}»، وتأكد أن الجهازين على نفس الواي فاي. نفتح لحالنا أول ما نلقاه.</p>`);
+      else set('b',`<h1>تعذّر العثور على اللابتوب الرئيسي</h1><p>شغّل البرنامج في «${n}»، وتأكد أن الجهازين على نفس الواي فاي. يُفتح البرنامج تلقائياً فور العثور عليه.</p>`);
       set('f',d.st==='removed'?'<button class="g" onclick="go()">جهّزه للربط من جديد</button>':Date.now()-T0<7000?'':'<button onclick="un()">فك الربط من هذا اللابتوب</button>')}}
   setTimeout(look,800)}
-function un(){ask=true;$('bar').style.display='none';set('b','<h1>فك الربط؟</h1><p>هذا اللابتوب يرجع جهاز تجربة لحاله. بيانات المحل في اللابتوب الرئيسي ما يتغير فيها شي.</p>');set('f','<button class="g" onclick="go()">نعم، فك الربط</button><button onclick="ask=false">إلغاء</button>')}
+function un(){ask=true;$('bar').style.display='none';set('b','<h1>فك الربط؟</h1><p>هذا اللابتوب يرجع جهاز تجربة تلقائياً. بيانات المحل في اللابتوب الرئيسي لا يتغير منها شيء.</p>');set('f','<button class="g" onclick="go()">نعم، فك الربط</button><button onclick="ask=false">إلغاء</button>')}
 async function go(){ask=true;const r=await A().till_unlink();if(r&&!r.ok){set('b','<h1>انتظر</h1><p>'+E(r.error)+'</p>');set('f','<button class="g" onclick="ask=false">تمام</button>');return}set('b','<h1>البرنامج يعيد التشغيل…</h1>');set('f','')}
 window.addEventListener('pywebviewready',look);
 </script></body></html>

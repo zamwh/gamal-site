@@ -155,8 +155,8 @@ def on_sale(s, inv):
         if th and g >= th and int(g // th) > int(c.get("alerted") or 0):
             c["alerted"] = int(g // th)
             s.set_setting("restock", c)
-            notify(s, "restock", f"تنبيه شراء: انباع {g:.0f} جرام من آخر شراء",
-                   f"الحد اللي حددته {th:.0f} جرام. لما تشتري، اضغط \"اشتريت\" في التنبيهات عشان يبدأ العد من جديد.")
+            notify(s, "restock", f"تنبيه شراء: بيع {g:.0f} جرام من آخر شراء",
+                   f"الحد الذي حددته {th:.0f} جرام. عندما تشتري، اضغط \"اشتريت\" في التنبيهات لكي يبدأ العد من جديد.")
     except Exception as e:
         print("on_sale:", e, flush=True)
 
@@ -188,7 +188,7 @@ def on_new_piece(s, p):
         r = piece_roles(p)
         miss = [ROLE_AR[k] for k in ("card", "macro", "orig") if not r.get(k)]
         title = f"قطعة جديدة {p['code']}: {p['title'] or p['type']} · {float(p['weight']):.2f} جم"
-        body = ("ناقصها: " + "، ".join(miss)) if miss else "صورها كاملة"
+        body = ("ينقصها: " + "، ".join(miss)) if miss else "صورها كاملة"
         s.db.execute("INSERT INTO notifications (ts,kind,title,body,ref) VALUES (?,?,?,?,?)", (now(), "piece", title, body, p["code"]))
         s.db.commit()
         cb = getattr(s, "piece_cb", None)
@@ -459,13 +459,13 @@ def till_lock(s, uid):
     if not sh and counting(s):
         return COUNTING
     if not sh:
-        return "افتح الوردية أولاً — البيع والشراء ما يشتغلون إلا بوردية مفتوحة"
+        return "افتح الوردية أولاً — البيع والشراء لا يعملون إلا بوردية مفتوحة"
     br = sh.get("branch_id")
     # only a stocktake started during this shift: an old count left open from before (a test, a forgotten one) never locks
     st = s.one("""SELECT status FROM stocktakes WHERE (branch_id IS NULL OR branch_id=?) AND started_at>=?
                   ORDER BY started_at DESC LIMIT 1""", (br, sh["opened_at"]))
     if st:
-        return ("الجرد شغّال" if st["status"] == "open" else "انتهى الجرد") + " — البيع والشراء مقفولين لين تتقفل الوردية"
+        return ("الجرد جارٍ" if st["status"] == "open" else "انتهى الجرد") + " — البيع والشراء مغلقان حتى تُغلق الوردية"
     return ""
 
 
@@ -555,7 +555,7 @@ def shift_numbers(s, sh):
             "outside": round(float(sales["outside"] or 0), 2), "drawer": dr}
 
 
-UNCLOSED = "ما انقفل"      # in the refusal below: the screen then asks for the manager's password
+UNCLOSED = "لم يُغلق"      # in the refusal below: the screen then asks for the manager's password
 
 
 def day_unclosed(s):
@@ -576,7 +576,7 @@ def day_unclosed(s):
     return "" if closed >= last["d"] else last["d"]
 
 
-UNFINISHED = "ما انتهى"
+UNFINISHED = "لم ينتهِ"
 
 
 def open_count(s):
@@ -593,7 +593,7 @@ def counting(s):
         return False
 
 
-COUNTING = "الجرد شغّال. ما تنفتح وردية لين ينتهي الجرد"
+COUNTING = "الجرد جارٍ. لا تُفتح وردية حتى ينتهي الجرد"
 
 
 def open_shift(s, uid, opening_cash=0, manager_password=""):
@@ -605,18 +605,18 @@ def open_shift(s, uid, opening_cash=0, manager_password=""):
         if counting(s):
             raise GoldError(COUNTING)
         if not manager_password:               # one forgotten from another day: finished first, or the manager's word
-            raise GoldError(f"فيه جرد مفتوح من يوم {cnt[:10]} {UNFINISHED}: أنهِه من «الجرد» أول. للطوارئ: كلمة سر المدير")
+            raise GoldError(f"يوجد جرد مفتوح من يوم {cnt[:10]} {UNFINISHED}: أنهِه من «الجرد» أول. للطوارئ: كلمة سر المدير")
         if not s.check_manager_password(manager_password):
             raise GoldError("كلمة سر المدير غير صحيحة")
-        notify(s, "shift", "⚠️ انفتحت وردية وفيه جرد ما انتهى", f"جرد من يوم {cnt[:10]}. فتحها {(s.user(uid) or {}).get('name') or ''} بكلمة سر المدير.")
+        notify(s, "shift", "⚠️ فُتحت وردية مع وجود جرد لم ينتهِ", f"جرد من يوم {cnt[:10]}. فتحها {(s.user(uid) or {}).get('name') or ''} بكلمة سر المدير.")
     day = day_unclosed(s)
     if day:
         if not manager_password:
-            raise GoldError(f"يوم {day} {UNCLOSED}: سوّ الجرد وإقفال اليوم أول. للطوارئ: كلمة سر المدير")
+            raise GoldError(f"يوم {day} {UNCLOSED}: أجرِ الجرد وإقفال اليوم أولاً. للطوارئ: كلمة سر المدير")
         if not s.check_manager_password(manager_password):
             raise GoldError("كلمة سر المدير غير صحيحة")
         u = s.user(uid) or {}
-        notify(s, "shift", f"⚠️ انفتحت وردية بدون إقفال يوم {day}", f"فتحها {u.get('name') or ''} بكلمة سر المدير.")
+        notify(s, "shift", f"⚠️ فُتحت وردية بدون إقفال يوم {day}", f"فتحها {u.get('name') or ''} بكلمة سر المدير.")
     import book
     sid = new_id()
     s.db.execute("INSERT INTO shifts (id,user_id,branch_id,opened_at,opening_cash) VALUES (?,?,?,?,?)",
@@ -631,7 +631,7 @@ def open_shift(s, uid, opening_cash=0, manager_password=""):
 def close_shift(s, uid, counted_cash, note=""):
     sh = current_shift(s, uid)
     if not sh:
-        raise GoldError("ما فيه وردية مفتوحة")
+        raise GoldError("لا توجد وردية مفتوحة")
     import book
     got = None
     if book.on(s) and s.one("SELECT 1 FROM bk WHERE id=?", ("o" + sh["id"],)):       # each currency by itself; the manager's password closes it, so it is the safe's now
@@ -647,7 +647,7 @@ def close_shift(s, uid, counted_cash, note=""):
     notify(s, "shift", f"إغلاق وردية — {u['name']}",
            f"المبيعات {sh['sales_amount']:,.0f} ({sh['sales_n']} فاتورة، {sh['grams']:.2f} جم) · المتوقع في الدرج {sh['expected_now']:,.0f} · "
            f"المعدود {float(counted_cash or 0):,.0f} · {'زيادة' if diff > 0 else 'عجز' if diff < 0 else 'مطابق'} {abs(diff):,.0f}"
-           + (f"\nانسحب لمحل آخر {sh['outside']:,.0f} (ذهب جاب من محل آخر، مو محسوب في المبيعات ولا في الدرج)" if sh.get("outside") else ""))
+           + (f"\nسُحب لمحل آخر {sh['outside']:,.0f} (ذهب أحضر من محل آخر، غير محسوب في المبيعات ولا في الدرج)" if sh.get("outside") else ""))
     r = s.one("SELECT * FROM shifts WHERE id=?", (sh["id"],))
     r.update(shift_numbers(s, r))
     return r
@@ -665,7 +665,7 @@ def shifts(s, limit=60):
 def stocktake_start(s, uid, branch_id=None):
     s.require(uid, *bosses(s))
     if s.one("SELECT 1 FROM stocktakes WHERE status='open' AND COALESCE(branch_id,'')=?", (branch_id or "",)):
-        raise GoldError("فيه جرد مفتوح")
+        raise GoldError("يوجد جرد مفتوح")
     tid = new_id()
     import tally
     s.db.execute("INSERT INTO stocktakes (id,branch_id,user_id,started_at,how) VALUES (?,?,?,?,?)", (tid, branch_id or None, uid, now(), json.dumps(tally.how(s), ensure_ascii=False)))
@@ -766,7 +766,7 @@ def stocktake_check(s, tid, code):
         if inv:
             out.update({"invoice": inv["number"], "sold_at": inv["created_at"], "customer": inv["customer_name"] or ""})
     else:
-        out["why"] = {"inactive": "ملصق قطعة موقوفة (مو في المعروض)", "transfer": "ملصق قطعة محوّلة"}.get(p["status"], "ملصق قطعة مو في المعروض")
+        out["why"] = {"inactive": "ملصق قطعة موقوفة (ليس في المعروض)", "transfer": "ملصق قطعة محوّلة"}.get(p["status"], "ملصق قطعة ليست في المعروض")
     return out
 
 
@@ -799,7 +799,7 @@ def stocktake_add(s, uid, tid, items):
         u = s.user(uid) or {}
         body = f"{a['code']} · {a.get('title') or ''} {('· ' + str(a['weight']) + ' جم') if a.get('weight') else ''}".strip()
         if a.get("invoice"):
-            body += f"\nانباعت بفاتورة {a['invoice']} يوم {str(a.get('sold_at') or '')[:10]}" + (f" للعميل {a['customer']}" if a.get("customer") else "")
+            body += f"\nبيعت بفاتورة {a['invoice']} يوم {str(a.get('sold_at') or '')[:10]}" + (f" للعميل {a['customer']}" if a.get("customer") else "")
         notify(s, "count_alert", f"⚠️ تنبيه جرد: {a['why']}", body + f"\nالموظف: {u.get('name') or ''}", a["code"])
     return {"n": len(sc), "alerts": new_alerts}
 
@@ -867,7 +867,7 @@ def stocktake_close(s, uid, tid):
     body = (f"المتوقع {res['expected_n']} قطعة ({res['expected_g']} جم) · الموجود {res['found_n']} · ناقص {len(res['missing']) + res['short']} · زائد {len(res['extra'])}"
             f"\nجرد: {u.get('name', '')} · المدة {mins} دقيقة")
     if res["am"]["n"]:
-        body += f"\nمنها أمانات عملاء {res['am']['n']} قطعة ({res['am']['g']} جم)، الموجود منها {res['am']['found']}. ما تنحسب من ذهب المحل"
+        body += f"\nمنها أمانات عملاء {res['am']['n']} قطعة ({res['am']['g']} جم)، الموجود منها {res['am']['found']}. لا تُحسب من ذهب المحل"
     if res["kinds"]:
         import tally
         body += "\n" + "\n".join(tally.words(r) for r in res["kinds"])
@@ -941,15 +941,15 @@ def close_day(s, uid):
     s.require(uid, *bosses(s))
     day, since = closing_day(s)
     if _day_closed(s, day, since):
-        raise GoldError("هذا اليوم انقفل من قبل")
+        raise GoldError("هذا اليوم أُغلق من قبل")
     nxt = (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
     # Dec 2026: no closing the day around the controls — today's stocktake finished, and the drawer counted (shift closed
     # with the manager's password), both before the report
     done = s.one("SELECT 1 FROM stocktakes WHERE started_at>=? AND status='closed' LIMIT 1", (since,))
     if not done and not _no_count(s):
-        raise GoldError("لازم تسوي جرد اليوم وتنهيه قبل إقفال اليوم")
+        raise GoldError("يجب أن تجري جرد اليوم وتنهيه قبل إقفال اليوم")
     if current_shift(s, uid):
-        raise GoldError("لازم تعدّ الدرج وتقفل الوردية بكلمة سر المدير قبل إقفال اليوم")
+        raise GoldError("يجب أن تعدّ الدرج وتغلق الوردية بكلمة سر المدير قبل إقفال اليوم")
     import desk
     desk.day_check(s)
     sales = s.one(f"""SELECT {OWN_N} n, COALESCE(SUM({OWN_TOTAL}),0) amount, COALESCE(SUM(outside),0) outside FROM invoices
@@ -961,7 +961,7 @@ def close_day(s, uid):
     sh = s.one("SELECT * FROM shifts WHERE desk IS NULL AND closed_at>=? AND opened_at<? ORDER BY closed_at DESC LIMIT 1", (day, nxt))
     lines = [f"المبيعات: {sales['n']} فاتورة · {sales['amount']:,.0f} ر.ي · {grams['g']:.2f} جم"]
     if sales["outside"]:
-        lines.append(f"انسحب لمحل آخر: {sales['outside']:,.0f} ر.ي (ذهب من محل آخر، مخصوم من الدرج ومو من مبيعات المحل)")
+        lines.append(f"سُحب لمحل آخر: {sales['outside']:,.0f} ر.ي (ذهب من محل آخر، مخصوم من الدرج وليست من مبيعات المحل)")
     import reports
     offs = reports.discounts(s, day, day)
     if offs:
@@ -976,13 +976,13 @@ def close_day(s, uid):
         lines.append("الجرد: " + ("كله موجود ✅" if not lost else f"ناقص {lost} ⚠️ ({'، '.join(what)})")
                      + f" — {res['found_n']} من {res['expected_n']}")
     else:
-        lines.append("الجرد: ما انعمل اليوم ⚠️")
+        lines.append("الجرد: لم يُنشأ اليوم ⚠️")
     if sh:
         diff = float(sh["counted_cash"] or 0) - float(sh["expected_cash"] or 0)
         lines.append(f"{'درج اللابتوب' if s.setting('desks_on') else 'الدرج'}: المتوقع {float(sh['expected_cash'] or 0):,.0f} · المعدود {float(sh['counted_cash'] or 0):,.0f} · "
                      + ("مطابق ✅" if abs(diff) < 1 else f"{'زيادة' if diff > 0 else 'عجز ⚠️'} {abs(diff):,.0f}"))
     else:
-        lines.append("الدرج: ما انعدّ اليوم" if not s.setting("desks_on") else "درج اللابتوب: ما انفتح اليوم")
+        lines.append("الدرج: لم يُعدّ اليوم" if not s.setting("desks_on") else "درج اللابتوب: لم يُفتح اليوم")
     lines += desk.day_lines(s, day)
     import book
     lines += book.day_lines(s, day)

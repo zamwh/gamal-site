@@ -72,7 +72,7 @@ def approve(d, name):
 
 # ---------------------------------------------------------------- off until the owner turns it on
 D = Dev()
-check("1 off: the page opens but no one gets in", b"<html" in D.raw("GET", "/cashier") and "مو مفعّل" in D.login("s0", "pass000")["error"])
+check("1 off: the page opens but no one gets in", b"<html" in D.raw("GET", "/cashier") and "غير مفعّل" in D.login("s0", "pass000")["error"])
 check("2 off: the laptop goes on exactly as before", not api.features()["data"]["desks"] and api.shift_current()["data"]["drawer"].get("moves") is None)
 SEL0 = type(api)(app); SEL0.login("s0", "pass000")
 check("3 a seller can't turn it on, the accountant can", not SEL0.desk_do("on")["ok"] and ACC.desk_do("on")["ok"])
@@ -98,7 +98,7 @@ ACC.desk_do("dev_no", {"id": w["id"]})
 check("15 refused by the accountant: the device stays out", X.ask("poll")["st"] == "no" and X.look("state")["st"] == 401)
 check("16 a stopped device asks again with a new number", X.login("s0", "pass000").get("wait"))
 approve(X, "سامي")
-check("17 one account, one device: the first one is out and told why", "جهاز ثاني" in D.look("state")["error"] and X.look("state")["name"] == "سامي")
+check("17 one account, one device: the first one is out and told why", "جهاز آخر" in D.look("state")["error"] and X.look("state")["name"] == "سامي")
 Y = Dev(); Y.ck = {"gm_dsess": X.ck["gm_dsess"]}
 check("18 a stolen session without its device is worth nothing", Y.look("state")["st"] == 401)
 check("19 another account on an approved device needs no new approval", D.login("s1", "pass100").get("ok") and D.look("state")["name"] == "وليد")
@@ -210,7 +210,7 @@ X.act("give", to=SH["وليد"], amount=15000, note="صرف")
 m = D.look("state")["in"][0]
 check("57 a transfer waits for the one who takes it", m["amount"] == 15000 and m["name"] == "سامي" and ops.shift_numbers(S, S.one("SELECT * FROM shifts WHERE id=?", (SH["وليد"],)))["drawer"]["moves"] == 0)
 check("58 the sender can't confirm it himself, a third one can't touch it", "error" in X.act("take", id=m["id"], ok=True) and "error" in DEV[3].act("take", id=m["id"], ok=True))
-check("59 a drawer with a waiting transfer can't be handed over", "ما انحسم" in X.act("hand", cash=1)["error"] and "ما انحسم" in D.act("hand", cash=1)["error"])
+check("59 a drawer with a waiting transfer can't be handed over", "لم يُحسم" in X.act("hand", cash=1)["error"] and "لم يُحسم" in D.act("hand", cash=1)["error"])
 D.act("take", id=m["id"], ok=True)
 check("60 taken: out of one, into the other", [ops.shift_numbers(S, S.one("SELECT * FROM shifts WHERE id=?", (SH[n],)))["drawer"]["moves"] for n in ("سامي", "وليد")] == [-15000, 15000] and "انتهت" in D.act("take", id=m["id"], ok=True)["error"])
 DEV[2].act("give", to="", amount=7000, note="للمالك"); rounds()
@@ -277,7 +277,7 @@ check("70 the numbers run without a gap or a repeat", [int(r["number"][3:]) for 
 n1 = s.one("SELECT COUNT(*) n FROM invoices")["n"]
 c = C[150]; a = api.create_sale({"items": [{"code": c}], "customer_name": "عميل اللابتوب", "pay_method": "cash"})["data"]
 b = X.act("sale", items=[{"code": c}], pay="cash", name="عميل المتصفح")
-more = [DEV[k % 5].act("sale", items=[{"code": C[151 + k]}], pay="cash", name="وهو مقفول") for k in range(40)]
+more = [DEV[k % 5].act("sale", items=[{"code": C[151 + k]}], pay="cash", name="وهو مغلق") for k in range(40)]
 check("71 laptops off: the sellers go on", all("number" in r for r in more) and s.one("SELECT COUNT(*) n FROM invoices")["n"] == n1 + 1)
 for _ in range(6): rounds()
 check("72 the same piece sold on both while apart: both invoices are kept", s.one("SELECT status FROM invoices WHERE number=?", (b["number"],))["status"] == "ok" and s.one("SELECT total FROM invoices WHERE number=?", (b["number"],))["total"] == b["total"] and s.one("SELECT 1 FROM invoices WHERE number=? AND status='ok'", (a["number"],)))
@@ -334,8 +334,8 @@ keep = sync_client._cfg(s)["url"]; c_ = sync_client._cfg(s); c_["url"] = "http:/
 import desk as _d; _sl = time.sleep; time.sleep = lambda x: _sl(min(x, .01))
 r1_, r2_ = api.stocktake_start(), api.close_day(); time.sleep = _sl
 r1_, r2_ = r1_, r2_
-_sl(1.1); api.shift_open(0); r = api.create_sale({"items": [{"code": C[199]}], "customer_name": "بدون نت", "pay_method": "cash"})
-check("94 without internet the laptop sells as always; only the count and the closing wait, and say why", r["ok"] and "النت" in r1_["error"] and "النت" in r2_["error"], (r, r1_, r2_))
+_sl(1.1); api.shift_open(0); r = api.create_sale({"items": [{"code": C[199]}], "customer_name": "بدون إنترنت", "pay_method": "cash"})
+check("94 without internet the laptop sells as always; only the count and the closing wait, and say why", r["ok"] and "الإنترنت" in r1_["error"] and "الإنترنت" in r2_["error"], (r, r1_, r2_))
 check("95 the drawers page says so instead of breaking", api.desk_state()["ok"] and api.desk_state()["data"]["net"] is False)
 c_["url"] = keep; sync_client._save(s, c_)
 check("96 it can't be switched off with a drawer open", "أدراج مفتوحة" in api.desk_do("off")["error"])
@@ -344,5 +344,5 @@ check("98 off: every device is out, the laptop is back to one drawer", api.desk_
 # a restored server: another beginning
 S.set_setting("desk_ep_site", "zzz"); n = s.one("SELECT COUNT(*) n FROM invoices")["n"]; [rounds() for _ in range(12)]
 check("99 a restored site sends everything again: nothing is written twice", s.one("SELECT COUNT(*) n FROM invoices")["n"] == n and s.setting("desk_ep") == "zzz")
-check("100 no line was ever refused by the shop's book", not s.q("SELECT * FROM notifications WHERE title LIKE '%ما انحفظت%' OR title LIKE 'راجع درج%'"), s.q("SELECT title, body FROM notifications WHERE title LIKE '%ما انحفظت%' OR title LIKE 'راجع درج%'"))
+check("100 no line was ever refused by the shop's book", not s.q("SELECT * FROM notifications WHERE title LIKE '%لم تُحفظ%' OR title LIKE 'راجع درج%'"), s.q("SELECT title, body FROM notifications WHERE title LIKE '%لم تُحفظ%' OR title LIKE 'راجع درج%'"))
 print("SUMMARY %d / %d" % (OK, N)); sys.stdout.flush(); os._exit(0 if OK == N else 1)

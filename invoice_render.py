@@ -571,11 +571,11 @@ def render_voucher(v, dpi=300, copies=("customer", "shop")):
             pg.put(str(v["due"]), 60, 366, 330, 404, 25, INK, "right")
         # the account: before, this voucher, what is left
         w = 1192 / 3.0
-        for i, (a, b, strong) in enumerate((("كان عليه", was, False), ("سدد الآن" if rec else "دين هذي الفاتورة", amt, False), ("الباقي عليه", left, True))):
+        for i, (a, b, strong) in enumerate((("كان عليه", was, False), ("سدد الآن" if rec else "دين هذه الفاتورة", amt, False), ("الباقي عليه", left, True))):
             x1 = 1216 - w * i
             pg.frame(x1 - w + (8 if i < 2 else 0), 480, x1 - (0 if i == 0 else 0), 578, w=3 if strong else 1.8)
             pg.put(a, x1 - w + 20, 489, x1 - 12, 517, 17.5, gold)
-            pg.put((_money(b) if b > 0.4 else "0" if not strong else "ما عليه شي") + (" ريال" if b > 0.4 else ""), x1 - w + 20, 519, x1 - 12, 568, 31 if strong else 26, (20, 20, 20))
+            pg.put((_money(b) if b > 0.4 else "0" if not strong else "لا شيء عليه") + (" ريال" if b > 0.4 else ""), x1 - w + 20, 519, x1 - 12, 568, 31 if strong else 26, (20, 20, 20))
         line = "  ·  ".join(x for x in (("عن: " + str(v["note"])) if v.get("note") else "", ("الفاتورة " + str(v["invoice"])) if v.get("invoice") and str(v["invoice"]) not in str(v.get("note") or "") else "",
                                          ("الموظف: " + str(v["user_name"])) if v.get("user_name") else "") if x)
         pg.put(line, 40, 594, 1200, 626, 17, (70, 58, 36), "right")

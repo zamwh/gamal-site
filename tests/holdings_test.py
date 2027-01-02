@@ -67,7 +67,7 @@ r = say(do("sup_pay", sup=sid, what="g", gp=295000, pays=[{"m": "srf", "cur": "S
 check("18 by a transfer: so many grams at the moment's price, off the exchanger", x["g"] == 10 and book.sup_bal(s, sid)["g"] == 110 and round(bal("srf", "SAR"), 2) == 12976.19, x)
 check("19 and the paper says it", all(z in x["vnote"] for z in ("حوالة الصراف", "مقابل 10 جم", "295,000")) and book.paper_of(s, r["data"]["number"])["line"] == x["vnote"], x["vnote"])
 say(do("sup_pay", sup=sid, what="g", gp=290000, pays=[{"m": "cash", "cur": "YER", "amt": 2900000, "src": "safe"}])); check("20 in cash: off the safe", bal("safe") == 17.1e6 and book.sup_bal(s, sid)["g"] == 100)
-r = do("sup_pay", sup=sid, what="g", gp=290000, pays=[{"m": "kur", "cur": "YER", "amt": 4e6}]); check("21 more than there is there: refused", r["ok"]); say(do("rev", id=r["data"]["id"], why="غلط")); check("22 and a mistake is put right", bal("kur") == 5e6 and book.sup_bal(s, sid)["g"] == 100)
+r = do("sup_pay", sup=sid, what="g", gp=290000, pays=[{"m": "kur", "cur": "YER", "amt": 4e6}]); check("21 more than there is there: refused", r["ok"]); say(do("rev", id=r["data"]["id"], why="خطأ")); check("22 and a mistake is put right", bal("kur") == 5e6 and book.sup_bal(s, sid)["g"] == 100)
 # ---- customers' own pieces
 assert api.shift_open({"YER": 500000})["ok"]
 a1 = say(do("am_in", name="أحمد علي", phone="777000111", title="خاتم العميل", g=7.5))["data"]; a2 = say(do("am_in", name="خالد سعيد", phone="777000222", title="سلسلة العميل", g=8))["data"]
@@ -86,7 +86,7 @@ check("30 the customer's page says it", api.list_book("customer", {"phone": "777
 r = api.void_invoice(r["data"]["number"], "رجع في كلامه"); x = H.ams(s, one=a1["id"])[0]; check("31 the sale cancelled: it is here again", r["ok"] and x["st"] == "here" and x["g"] == 7.5 and x["due"] == 0, (r, x))
 r = say(sale(a1["label"], 2250000, am_ok=[a1["label"]])); say(do("am_sub", id=a1["id"], code=P[5])); x = H.ams(s, one=a1["id"])[0]
 check("32 another one came: that one is his now", x["st"] == "here" and x["code"] == P[5] and x["g"] == 6 and x["due"] == 0 and s.piece(P[5])["am_who"] == "أحمد علي", x)
-check("33 cancelling the sale after that: refused", not api.void_invoice(r["data"]["number"], "غلط")["ok"])
+check("33 cancelling the sale after that: refused", not api.void_invoice(r["data"]["number"], "خطأ")["ok"])
 say(do("am_out", id=a2["id"])); check("34 handed to him: out of the shop", H.ams(s, one=a2["id"])[0]["st"] == "out" and s.piece(a2["label"])["status"] == "inactive")
 r = do("am_in", name="سعيد", phone="777000333", **{"from": P[0]}); check("35 a piece still ours can't be written as his", not r["ok"] and "بِعها" in r["error"], r)
 say(sale(P[0], 1500000)); r = say(do("am_in", name="سعيد", phone="777000333", **{"from": P[0]})); check("36 one he bought and left: its own new label", s.piece(r["data"]["label"])["weight"] == 5 and s.piece(P[0])["status"] == "sold"); a3 = r["data"]
@@ -96,7 +96,7 @@ e1 = say(do("ext_new", shop=sh, dir="out", what="piece", code=P[1], mk=50000))["
 api.logout(); api.login("nasser", "123456"); r = do("ext_new", shop=sh, dir="in", what="piece", name="خاتم النور", g=3, mk=20000); check("38 any employee writes what was taken", r["ok"], r); e2 = r["data"]["id"]
 r = do("ext_set", id=e1, how="back"); check("39 but settling is the other one's", not r["ok"] and "سامي" in r["error"] and not look("pend")["ok"], r)
 api.logout(); api.login("sami", "123456"); r = look("pend"); check("40 who sees it all", r["ok"] and len(r["data"]["items"]) == 2, r)
-say(do("ext_note", id=e1, note="كلمتهم، بكرة", day="2026-01-05")); r = look("pend")["data"]["items"]; check("41 writes what they told him, and a day that passed shows first", r[0]["id"] == e1 and r[0]["late"] and r[0]["last"]["who"] == "سامي", r[0])
+say(do("ext_note", id=e1, note="تواصلت معهم، غداً", day="2026-01-05")); r = look("pend")["data"]["items"]; check("41 writes what they told him, and a day that passed shows first", r[0]["id"] == e1 and r[0]["late"] and r[0]["last"]["who"] == "سامي", r[0])
 say(do("ext_set", id=e2, how="back")); check("42 and settles", len(look("pend")["data"]["items"]) == 1)
 # ---- expenses and the employees
 r = do("exp", cat="سلفة موظف", emp=U["nasser"], pays=[{"m": "cash", "cur": "YER", "amt": 10000}]); check("43 an advance isn't a seller's to give", not r["ok"], r)
@@ -148,7 +148,7 @@ async def main():
         await nv("الخزنة").click(); await L.wait_for_selector("#vW"); await shot(L, "03_door"); await L.fill("#vW", "123456"); await L.click("#vO"); await L.wait_for_selector(".eq4"); await shot(L, "04_sum", True)
         for n_, v_ in (("الموجود", "04a_have"), ("لنا", "04b_ours"), ("علينا", "04c_owe"), ("الأمانات", "04d_kept")): await L.locator("#nav .nsub a", has_text=n_).first.click(); await L.wait_for_selector("#bkBox .wr, #bkBox .gr"); await L.wait_for_timeout(300); await shot(L, v_, True)
         await nv("ممتلكات المحل").click(); await L.wait_for_selector(".own"); await shot(L, "04_own", True)
-        txt = await L.inner_text("#bkBox"); check("63 what the shop owns, and what it only keeps", "صافي ممتلكات المحل" in txt and "الموردين" in txt)
+        txt = await L.inner_text("#bkBox"); check("63 what the shop owns, and what it only keeps", "صافي ممتلكات المحل" in txt and "الموردون" in txt)
         await nv("الحركات والإقفالات").click(); await L.wait_for_selector("#fK"); await L.click('#fK [data-k="closes"]'); await L.wait_for_timeout(500); await L.click('#fK [data-k="exp"]'); await L.wait_for_timeout(600); check("64b the expenses there too", "إيجار" in await L.inner_text("#fL")); await L.click('#fK [data-k="scrap"]'); await L.wait_for_timeout(700); check("64 the scrap's own movements in the safe", "كسر لمورد" in await L.inner_text("#fL"), await L.inner_text("#fL")); await shot(L, "05_safe", True)
         await nv("الرصيد الافتتاحي").click(); await L.wait_for_selector(".opst"); await shot(L, "06_open", True); check("65 the opening steps", await L.locator(".opst").count() == 6)
         await L.click("#o3"); await L.fill("#oN", "مورد ثاني"); await L.fill("#oG", "33"); await L.fill("#oM", "250000"); await L.click("#oZ"); await L.wait_for_timeout(900); check("66 a supplier with what we owe him, in one window", "مورد ثاني" in await L.inner_text("#bkBox") and any(v["g"] == 33 and v["m"] == 250000 for v in [book.sup_bal(s, i) for i in book.parties(s, "sup")]))
@@ -158,7 +158,7 @@ async def main():
         await nv("الموردون").click(); await L.wait_for_selector("#pL .li"); await shot(L, "10_sups"); await L.locator("#pL .li", has_text="مورد الذهب").click(); await L.wait_for_selector('[data-k="pay"]'); await L.click('[data-k="pay"]'); await L.click('#hK [data-v="wire"]'); await L.wait_for_selector("#hC")
         await L.click('#hC [data-v="srf"]'); await L.click('#hU [data-v="SAR"]'); await L.fill("#hA", "1381"); await L.wait_for_timeout(300); q = await L.inner_text("#hQ"); check("68 a transfer: the grams it pays for show as it is typed", "2.00" in q and "98.00" in q, q); await shot(L, "11_pay")
         await L.click("#hY"); await L.wait_for_timeout(1200); check("69 and it is off the exchanger", round(book.sup_bal(s, sid)["g"], 2) == 98, book.sup_bal(s, sid)); await L.evaluate("if(window.closeModal)closeModal()")
-        await nv("الحركات").click(); await L.wait_for_selector("#lB tr"); await shot(L, "12_led"); await L.click('#lK [data-k="debt"]'); await L.wait_for_timeout(600); k = await L.locator("#lB tr").count(); say(do("old", name="يظهر لحاله", phone="777222999", owe=9000)); await L.wait_for_timeout(9000); check("70 a movement made elsewhere shows by itself", "يظهر لحاله" in await L.inner_text("#lB"))
+        await nv("الحركات").click(); await L.wait_for_selector("#lB tr"); await shot(L, "12_led"); await L.click('#lK [data-k="debt"]'); await L.wait_for_timeout(600); k = await L.locator("#lB tr").count(); say(do("old", name="يظهر تلقائياً", phone="777222999", owe=9000)); await L.wait_for_timeout(9000); check("70 a movement made elsewhere shows by itself", "يظهر تلقائياً" in await L.inner_text("#lB"))
         await nv("المعلقات").click(); await L.wait_for_selector("#eL .db"); await shot(L, "13_pend"); await L.click("#eFb"); await L.wait_for_timeout(300); await shot(L, "14_who"); await L.locator(".bk-ov .bx-x").click()
         await nv("المصروفات").click(); await L.wait_for_selector("#nL tr"); await shot(L, "15_exp"); await nv("حسابات الموظفين").click(); await L.wait_for_selector("#nL .db"); await shot(L, "16_emp")
         await L.locator("#nL .db", has_text="ناصر").locator('[data-c="سلفة موظف"]').click(); await L.wait_for_selector("#xP [data-a]"); await L.fill("#xP [data-a]", "30000"); await L.click("#xY"); await L.wait_for_timeout(1200); check("71 an advance from the employee's line", bal("emp:" + U["nasser"]) == 30000, bal("emp:" + U["nasser"])); await L.evaluate("if(window.closeModal)closeModal()")

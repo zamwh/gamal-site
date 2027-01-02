@@ -106,7 +106,7 @@ def _tray(label, k):
                 d.rectangle([qx + c * mod, qy + r * mod, qx + (c + 1) * mod - 1, qy + (r + 1) * mod - 1], fill=0)
     fx, fw = (TAIL["tail"] + TAIL["face"] + TAIL["fold"]) * k, TAIL["face"] * k
     ims = []
-    for t, mm in (("طبق " + label["kind"], 2.6), (str(label["tray"]), 4.6), ("يشيل %d" % label["cap"], 2.1)):
+    for t, mm in (("طبق " + label["kind"], 2.6), (str(label["tray"]), 4.6), ("السعة %d" % label["cap"], 2.1)):
         im = _line(t, "label-plex-ar-700.ttf", "label-plex-lat-700.ttf", int(round(mm * k)))
         ims.append(im.crop(Image.eval(im, lambda v: 255 - v).getbbox()))
     top, bot = 1.4 * k, H - 1.4 * k

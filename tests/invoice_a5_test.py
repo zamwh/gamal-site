@@ -290,7 +290,7 @@ async def ui():
         rows = await pg.eval_on_selector_all('#invT tr td:first-child', 'e=>e.map(x=>x.textContent)')
         check('39 invoices screen: searching by number filters the list', inv['number'] in rows and len(rows) <= 3, rows)
         await pg.fill('#iq', 'لا يوجد أبداً'); await pg.wait_for_timeout(700)
-        check('40 nothing found says so', 'ما فيه فواتير' in await pg.inner_text('#invT'))
+        check('40 nothing found says so', 'لا توجد فواتير' in await pg.inner_text('#invT'))
         await pg.fill('#iq', ''); await pg.fill('#imon', inv['created_at'][:7]); await pg.dispatch_event('#imon', 'change'); await pg.wait_for_timeout(700)
         check('41 by month', inv['number'] in await pg.inner_text('#invT'))
         await pg.evaluate(STUB)

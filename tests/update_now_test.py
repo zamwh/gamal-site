@@ -56,7 +56,7 @@ async def m():
         t1 = await pg.inner_text('#updSt')
         await pg.wait_for_timeout(500)
         t2 = await pg.inner_text('#updSt')
-        check('9 while asking it says «searching»; then «on the newest version (12)»', 'جاري البحث' in t1 and 'آخر نسخة' in t2 and '12' in t2, (t1, t2))
+        check('9 while asking it says «searching»; then «on the newest version (12)»', 'جارٍ البحث' in t1 and 'آخر نسخة' in t2 and '12' in t2, (t1, t2))
         await pg.evaluate("window.__u='cert';window.__k='CERT-20'"); await pg.click('#updBtn'); await pg.wait_for_timeout(500); t = await pg.inner_text('#updSt')
         check('9b the reason, with a code to photograph', 'الاتصال الآمن' in t and 'CERT-20' in t, t); await pg.screenshot(path='/tmp/upd_reason.png'); await pg.evaluate("window.__k=''")
         L = "18:00 — <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED]>"

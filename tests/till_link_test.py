@@ -116,7 +116,7 @@ def tryjoin(c):
     try: return T.join(c, (port,), udp)
     except T.GoldError as e: return str(e)
 r = tryjoin(bad)
-check("4 a wrong code is refused and says how many tries are left", "غلط" in r and "4" in r and not T.linked(), r)
+check("4 a wrong code is refused and says how many tries are left", "خطأ" in r and "4" in r and not T.linked(), r)
 r = [tryjoin(bad) for _ in range(4)]
 check("5 five wrong codes stop it", "كثيرة" in r[-1], r[-1])
 r = tryjoin(st["code"])
@@ -129,7 +129,7 @@ check("8 the right code links, Arabic digits too, and finds the main laptop by i
 check("9 the main laptop sees it was linked", api.till_pair_state()["data"]["st"] == "done" and len(api.till_status()["data"]["devices"]) == 1)
 check("10 the same code never works twice", isinstance(tryjoin(st["code"]), str))
 core.BASE_DIR = box
-check("11 the owner is told", any("لابتوب ثاني" in n["title"] for n in app.store.q("SELECT title FROM notifications")) and any(n["kind"] == "till" for n in app.store.setting("notice_outbox", [])))
+check("11 the owner is told", any("لابتوب ثانٍ" in n["title"] for n in app.store.q("SELECT title FROM notifications")) and any(n["kind"] == "till" for n in app.store.setting("notice_outbox", [])))
 key = hub.devices[0]["key"]
 raw = b"".join(open(os.path.join(dp, f), "rb").read() for dp, _, fs in os.walk(app.store.base_dir) for f in fs if f.endswith(".db"))
 check("12 the key is not inside the shop's book (its copies go to Telegram)", key.encode() not in raw)
@@ -242,7 +242,7 @@ check("40 while it is cut the screen knows it", L.state in ("down", "search") an
 q0 = time.time(); rr = L.call("customers", [""])
 check("41 looking at something while cut: a clear answer, no waiting for ever", not rr["ok"] and time.time() - q0 < 8 and "انقطع" in rr["error"], rr)
 W.mode = None; t.join(15); T.LATE = keep
-check("42 the network came back too late: not sold behind the employee's back, and he is told", not box2["r"]["ok"] and "ما انحفظت" in box2["r"]["error"] and app.store.piece(c[70])["status"] == "available", box2)
+check("42 the network came back too late: not sold behind the employee's back, and he is told", not box2["r"]["ok"] and "لم تُحفظ" in box2["r"]["error"] and app.store.piece(c[70])["status"] == "available", box2)
 def up(l, sec=8):
     end = time.time() + sec
     while time.time() < end and l.state != "up": time.sleep(.1)

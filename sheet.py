@@ -140,7 +140,7 @@ def pages(doc, h_mm=297.0):
         if y + rh > h_mm - foot:
             p, y = begin()
         if kind == "e":
-            p.text("ما فيه حركات في هذي الفترة", L, R, y, y + rh, 3.4, "center", MUT)
+            p.text("لا توجد حركات في هذه الفترة", L, R, y, y + rh, 3.4, "center", MUT)
         else:
             if kind != "r":
                 p.box(L, y + .2, R, y + rh, SOFT)
