@@ -355,6 +355,8 @@ class Api:
             return {"ok": True, "data": []}
 
     def logout(self):
+        import holdings
+        holdings.shut(self._s, self._uid)
         self._uid = None
         return {"ok": True, "data": None}
 
@@ -1495,7 +1497,7 @@ class Api:
                     one = rows[0] if len(rows) == 1 and rows[0]["cur"] != "YER" else None
                     cash = sum(x["amt"] * (x["rate"] or 0) for x in rows if x["m"] == "cash") - sum(x["amt"] * (x["rate"] or 0) for x in p["change"] if x["m"] == "cash")
                     s.db.execute("UPDATE invoices SET pay_method=?, pay_currency=?, pay_foreign=?, cash_in=? WHERE id=?", (how, one and one["cur"], one and one["amt"], round(cash, 2), v["id"]))
-                    book.sale_done(s, me, v, d, p, d["items"])
+                    done["pledge"] = book.sale_done(s, me, v, d, p, d["items"]) or ""
                     return
                 card = min(gamt, max(0.0, total)) if gift else 0
                 if credit:                            # checked before the drawer line below fits the paid amount into the bill

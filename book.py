@@ -8,7 +8,7 @@ same press arriving twice changes nothing and every book ends with the same sums
 Accounts: d:<shift> a drawer · safe · kur الكريمي · srf الصراف · scrap الكسر · cuts القصات · links الوصلات · stock pieces' weight as it moves ·
 deb:<invoice> what is left of a credit sale · cust:<phone> money a customer left with us · sup:<id>:v / :m / :g a supplier's gold in money, making, gold in
 grams (below zero: we owe him) · ei:<operation>:g / :m one item with an outside shop (below zero: we owe) · adv:<person> an advance from the safe ·
-plg gold held as a pledge · amn customers' gold kept with us in trust (each one's grams are in cust:<phone> as g21; never ours, never in the scrap) · diff:<where> what a count found short (+) or over (-).
+oth:<id> somebody outside who lends us or borrows from us, money or gold (above zero: he owes us, below: we owe him) · plg gold held as a pledge · amn customers' gold kept with us in trust (each one's grams are in cust:<phone> as g21; never ours, never in the scrap) · diff:<where> what a count found short (+) or over (-).
 
 It is asleep until «golive»: the opening balances are written once by the owner and the shop works by this book from then on."""
 import datetime as dt
@@ -40,6 +40,7 @@ KIND = {"golive": "بداية النظام", "deb0": "دين سابق", "sale": 
         "sup_pay": "دفع لمورد", "sup_scrap": "كسر لمورد", "sup_adj": "تعديل حساب مورد", "exp": "مصروف", "cust_in": "إيداع عميل", "cust_out": "سحب عميل", "debt_pay": "سداد دين",
         "deb_back": "من فاتورة ملغاة للرصيد", "pledge": "رهن", "pledge_out": "تسليم رهن", "adv": "سلفة", "match": "مطابقة", "move": "نقل مبلغ", "rev": "تصحيح", "void": "إلغاء فاتورة",
         "paper": "حركة على الورق", "paper_ok": "كُتبت الورقة", "party": "محل أو مورد", "card": "بطاقة هدية",
+        "cust_new": "عميل جديد", "oth_in": "استلام من حساب خارجي", "oth_out": "دفع لحساب خارجي", "oth0": "رصيد سابق لحساب خارجي",
         "am_in": "أمانة قطعة", "am_sold": "بيعت أمانة", "am_sub": "بدل أمانة", "am_out": "تسليم أمانة", "am_pay": "دفع بدل أمانة", "ext_note": "متابعة معلقة", "emp_back": "موظف أرجع سلفة", "open_g": "ذهب المحل بالوزن",
         "open_ok": "اعتماد الرصيد الافتتاحي"}
 
@@ -258,7 +259,7 @@ def _follow(s, r):
                       "cash" if any(p["m"] == "cash" for p in d["pays"]) else "transfer"))
     elif k == "deb_back":
         s.db.execute("INSERT INTO debts (phone,name,ts,kind,amount,invoice,note,seq) VALUES (?,?,?,'adjust',?,?,?,0)", (d["phone"], d["name"], r["ts"], float(d["total"]), r["ref"], "انتقل لرصيد العميل"))
-    elif k in ("cust_in", "pledge"):
+    elif k in ("cust_in", "pledge", "cust_new"):
         _people(s, d)
     elif k == "deb0" and d.get("old"):                                 # a debt from before, written by hand after the first day
         _people(s, d)
@@ -284,7 +285,7 @@ def _follow(s, r):
                          (w["phone"], w["name"], r["ts"], float(w["total"]), r["ref"], "تصحيح السداد " + (w.get("vno") or "")))
     elif k == "party" and d.get("t") == "sup" and not s.one("SELECT 1 FROM suppliers WHERE id=?", (r["party"],)):
         s.db.execute("INSERT INTO suppliers (id,name,phone,notes,created_at) VALUES (?,?,?,?,?)", (r["party"], d["name"], d.get("phone") or "", d.get("note") or "", r["ts"]))
-    if k in ("debt_pay", "cust_in", "cust_out", "sup_pay", "exp", "pledge", "ext_set", "am_pay", "emp_back"):
+    if k in ("debt_pay", "cust_in", "cust_out", "sup_pay", "exp", "pledge", "ext_set", "am_pay", "emp_back", "oth_in", "oth_out"):
         _voucher(s, r)
 
 
@@ -406,7 +407,10 @@ def pays_of(s, me, rows, out=False, gift=False):
             r = float(p.get("rate") or 0) if late() else 0
         acct = m if m != "cash" else str(p.get("src") or "") or _cash(s, me)
         if m == "cash" and p.get("src"):
-            if acct != "safe" and not s.one("SELECT 1 FROM shifts WHERE id=? AND closed_at IS NULL", (acct[2:],)) and not late():
+            if acct.startswith("oth:"):                               # somebody lends it: he pays it himself, and it is owed to him
+                if acct[4:] not in parties(s, "oth") or not out:
+                    raise GoldError("الحساب الخارجي غير موجود")
+            elif acct != "safe" and not s.one("SELECT 1 FROM shifts WHERE id=? AND closed_at IS NULL", (acct[2:],)) and not late():
                 raise GoldError("الدرج الذي اخترته مغلق")
             if acct != shop_drawer(s, me) and not (holdings.keeper(me) if acct == "safe" else boss(me)) and not late():
                 raise GoldError("الدفع من درج آخر أو من الخزنة للمالك أو المحاسب")
@@ -428,16 +432,19 @@ def where(s, acct):
     if acct.startswith("d:"):
         r = s.one("SELECT u.name, h.desk FROM shifts h LEFT JOIN users u ON u.id=h.user_id WHERE h.id=?", (acct[2:],)) or {}
         return "درج " + (r.get("name") or "") if r.get("desk") else "درج المحل"
+    if acct.startswith("oth:"):
+        return "سلفة من " + (parties(s, "oth").get(acct[4:]) or {"name": "حساب خارجي"})["name"]
     return ACC.get(acct, acct)
 
 
 def enough(s, ls):
-    """Nothing leaves a place that hasn't got it (not asked again when it is being written down after it happened)."""
+    """No cash and no gold leaves a place that hasn't got it (not asked again when it is being written down after it happened).
+    The two accounts may go below zero (his rule, 2 Jan 2027): that is money we owe them, settled later; cash that isn't there is lent by somebody (oth:)."""
     if late():
         return
     out = {}
     for a, u, x in ls:
-        if a in ("safe", "kur", "srf") + GOLD or a.startswith("d:"):
+        if a in ("safe",) + GOLD or a.startswith("d:"):
             out[(a, u)] = out.get((a, u), 0) + x
     for (a, u), x in out.items():
         if x < 0:
@@ -446,7 +453,7 @@ def enough(s, ls):
                 h = money(max(0, have), u) if u in CUR else gr(max(0, have))
                 if site(s) and a.startswith("d:"):                       # a seller counts his drawer before he is told what is in it
                     raise GoldError("الدرج لا يكفي. اطلب سلفة من الخزنة")
-                raise GoldError("%s فيه %s فقط%s" % (where(s, a), h, ". اطلب سلفة من الخزنة" if a.startswith("d:") else ""))
+                raise GoldError("%s فيه %s فقط%s" % (where(s, a), h, ". اطلب سلفة من الخزنة" if a.startswith("d:") else ". اختر من خانة «من أين» الكريمي أو الصراف أو سلفة من حساب خارجي" if u in CUR else ". سجّل سلفة ذهب من «حسابات خارجية» أولاً"))
 
 
 def vno(s, pre):
@@ -492,11 +499,16 @@ def sale_items(s, me, d):
                   "kind": "added", "added": x}
         elif not (it.get("weighed") and it["weighed"].get("amount")):
             whole.append(it)
+            if it.get("price") not in (None, ""):                     # each piece with the amount the employee wrote for it
+                it["price"] = num(it["price"], "قيمة القطعة", 1)
         items.append(it)
         if it.get("weighed") and site(s) and not it["weighed"].get("code"):
             it["weighed"]["code"] = "KX" + core.new_id()[:10].upper()              # the phones' own names for gold that has no label
     if whole:
-        total = num(d.get("price"), "إجمالي البيع", 1)
+        each = all(it.get("price") for it in whole)
+        if not each and any(it.get("price") for it in whole):
+            raise GoldError("اكتب قيمة كل قطعة")
+        total = sum(it["price"] for it in whole) if each else num(d.get("price"), "إجمالي البيع", 1)
         ws = []
         for it in whole:
             if it.get("weighed"):
@@ -514,11 +526,14 @@ def sale_items(s, me, d):
             raise GoldError("وزن القطع غير صحيح")
         left = round(total)
         for i, (it, (w, r)) in enumerate(zip(whole, ws)):
-            it["sum"] = left if i == len(ws) - 1 else round(total * w * r / base)
+            it["sum"] = round(it.pop("price")) if each else left if i == len(ws) - 1 else round(total * w * r / base)
             left -= it["sum"]
             it["making"] = None
         if not late():
-            _price_ok(s, me, d, total, ws)
+            for it, x in zip(whole, ws) if each else ():
+                _price_ok(s, me, d, it["sum"], [x])
+            if not each:
+                _price_ok(s, me, d, total, ws)
     return items
 
 
@@ -608,6 +623,13 @@ def sale_done(s, me, v, d, pay, items):
     for it in items:
         if it.get("kind") == "added":
             _long(s, me, dict(it["added"], inv=n), "z" + v["id"])
+    pg = "g" + v["id"]
+    if (core.past().get("ops") or {}).get(pg):
+        take(s, core.past()["ops"][pg], 0)
+    elif d.get("pledge") and not late():                               # he leaves gold for what is left on him, in the same press
+        if not pay["debt"]:
+            raise GoldError("الرهن يرتبط بفاتورة عليها دين")
+        return do_pledge(s, me, dict(d["pledge"], no=n), pg)["number"]
 
 
 def void(s, me, inv):
@@ -781,10 +803,10 @@ def parties(s, t):
 
 def do_party(s, me, d, oid):
     t = d.get("t")
-    if t not in ("ext", "sup"):
+    if t not in ("ext", "sup", "oth"):
         raise GoldError("النوع غير معروف")
     if t == "sup" and not boss(me):
-        raise GoldError("الموردين للمالك أو المحاسب")
+        raise GoldError("الموردون للمالك أو المحاسب")
     nm = need(d.get("name"), "الاسم", 60)
     have = parties(s, t)
     pid = str(d.get("id") or "")
@@ -795,6 +817,57 @@ def do_party(s, me, d, oid):
     pid = pid or oid
     post(s, oid, "party", me, {"t": t, "name": nm, "phone": txt(d.get("phone"), 30), "note": txt(d.get("note"), 200)}, [], party=pid)
     return {"id": pid, "name": nm}
+
+
+def do_cust_new(s, me, d, oid):
+    """A customer written down before he buys, owes or leaves anything."""
+    ph, nm = phone_of(d), need(d.get("name"), "اسم العميل")
+    c = s.one("SELECT name FROM customers WHERE phone=?", (ph,))
+    if c and c["name"] and not late():
+        raise GoldError("هذا الجوال مسجل باسم " + c["name"])
+    post(s, oid, "cust_new", me, {"phone": ph, "name": nm, "note": txt(d.get("note"), 120)}, [], party=ph)
+    return {"id": oid, "phone": ph}
+
+
+# ================================================================ outside accounts: whoever lends us or borrows from us, money or gold
+def _oth(s, d):
+    x = parties(s, "oth").get(str(d.get("id") or ""))
+    if not x:
+        raise GoldError("اختر الحساب الخارجي")
+    return x
+
+
+def do_oth(s, me, d, oid):
+    """way: in = we took from him (a loan, or he gives back what he had), out = we gave him (paying back, or lending him), old = what stood between us before, no place moves."""
+    x, way = _oth(s, d), d.get("way")
+    gg, a = num(d.get("g") or 0, "وزن الذهب", 0, 90000), "oth:" + x["id"]
+    e = {"name": x["name"], "to": x["name"], "gold": gg, "note": txt(d.get("note"), 160)}
+    if way == "old":
+        m, k = {c: v for c, v in cash_of(d.get("money") or {}).items() if v}, 1 if d.get("on") == "him" else -1
+        if not m and not gg:
+            raise GoldError("اكتب المبلغ أو وزن الذهب")
+        post(s, oid, "oth0", me, dict(e, money=m, on="him" if k > 0 else "us"), [[a, c, k * v] for c, v in m.items()] + [[a, "g21", k * gg]], party=x["id"])
+        return {"id": oid}
+    if way not in ("in", "out"):
+        raise GoldError("اختر نوع الحركة")
+    out = way == "out"
+    k = 1 if out else -1
+    rows, ls, val = pays_of(s, me, d.get("pays"), out=out)
+    if any(p["src"] == a for p in rows):
+        raise GoldError("لا يمكن الدفع للحساب من نفس الحساب")
+    if not rows and not gg:
+        raise GoldError("اكتب المبلغ أو وزن الذهب")
+    ls += [["scrap", "g21", -k * gg]]
+    enough(s, ls)
+    e.update(pays=rows, total=val, vno=vno(s, "PY" if out else "RC"))
+    e["vnote"] = ("دفعنا له: " if out else "استلمنا منه: ") + _say("oth_" + way, dict(e, name=""))
+    post(s, oid, "oth_" + way, me, e, ls + [[a, p["cur"], k * p["amt"]] for p in rows] + [[a, "g21", k * gg]], party=x["id"])
+    return {"id": oid, "number": e["vno"]}
+
+
+def oths(s):
+    """Each of them with what stands between us: + he owes us, - we owe him."""
+    return [dict(x, bal={u: v for u, v in units(s, "oth:" + i).items() if abs(v) > (.004 if u[0] == "g" else .4)}) for i, x in parties(s, "oth").items()]
 
 
 WHAT = {"piece": "قطعة", "link": "وصلة", "scrap": "كسر"}
@@ -1034,7 +1107,7 @@ def do_sup_adj(s, me, d, oid):
 
 
 # ================================================================ money that goes out, and between our own places
-CATS = ("راتب موظف", "سلفة موظف", "أجور عمال", "إيجار", "كهرباء وماء", "مشتريات", "نقل", "ضيافة", "صيانة", "تحويل لجهة", "أخرى")
+CATS = ("سحب موظف", "أجور عمال", "إيجار", "كهرباء وماء", "مشتريات", "نقل", "ضيافة", "صيانة", "تحويل لجهة", "أخرى")
 
 
 def do_exp(s, me, d, oid):
@@ -1044,7 +1117,7 @@ def do_exp(s, me, d, oid):
     if not rows and not cut:
         raise GoldError("اكتب المبلغ")
     to = emp["name"] if emp else txt(d.get("to"), 80)
-    if emp:                                                            # an advance stays on his account until it is taken off his salary or brought back
+    if emp:                                                            # what he takes is written on his account
         rates_ok(s, rows)
         ls += holdings.emp_lines(s, emp, cat, val, cut)
     if emp and not boss(me) and not late():
@@ -1075,7 +1148,7 @@ def do_move(s, me, d, oid):
 
 def paper_of(s, number):
     """What a paper of this book says, for invoice_render: its name, the amount, each way it was paid, and what is left."""
-    r = s.one("SELECT id, kind, ref, d FROM bk WHERE kind IN ('debt_pay','cust_in','cust_out','sup_pay','exp','pledge','ext_set','am_pay','emp_back') AND json_extract(d,'$.vno')=?", (number,))
+    r = s.one("SELECT id, kind, ref, d FROM bk WHERE kind IN ('debt_pay','cust_in','cust_out','sup_pay','exp','pledge','ext_set','am_pay','emp_back','oth_in','oth_out') AND json_extract(d,'$.vno')=?", (number,))
     if not r:
         v = s.one("SELECT amount, invoice, kind FROM vouchers WHERE number=?", (number,))
         x = v and v["kind"] == "debt" and s.one("SELECT d FROM bk WHERE kind='sale' AND ref=?", (v["invoice"],))
@@ -1089,10 +1162,10 @@ def paper_of(s, number):
         return {"title": "سند رهن", "head": "", "who": "min", "label": "الذهب المرهون عندنا", "big": "%s · %s" % (d["what"], gr(d["g"])), "small": "يرجع لصاحبه بعد سداد الفاتورة كاملة",
                 "boxes": [("الفاتورة", r["ref"]), ("الدين عليها", money(d["debt"]))] + ([("موعد السداد", d["due"])] if d.get("due") else []), "line": ""}
     if d.get("gold"):                                                  # gold he left with us, or took back, and the money with it
-        o = k == "cust_out"
-        return {"title": "سند سحب" if o else "سند إيداع", "head": "", "who": "min", "label": "سلّمناه من رصيده" if o else "استلمنا منه أمانة",
+        o = k in ("cust_out", "oth_out")
+        return {"title": "سند سحب" if o else "سند إيداع", "head": "", "who": "min", "label": ("سلّمناه" if o else "استلمنا منه") if k[:3] == "oth" else "سلّمناه من رصيده" if o else "استلمنا منه أمانة",
                 "big": " + ".join([gr(d["gold"]) + " ذهب عيار 21"] + [money(p["amt"], p["cur"]) for p in d["pays"]]), "small": d.get("what") or "", "boxes": [], "line": d.get("vnote") or ""}
-    out = k in ("cust_out", "sup_pay", "exp", "am_pay") or k == "ext_set" and d.get("out")
+    out = k in ("cust_out", "sup_pay", "exp", "am_pay", "oth_out") or k == "ext_set" and d.get("out")
     ps = d["pays"]
     big = money(ps[0]["amt"], ps[0]["cur"]) if len({p["cur"] for p in ps}) == 1 and len(ps) == 1 else money(d["total"]) if k != "cust_in" else " + ".join(money(p["amt"], p["cur"]) for p in ps)
     way = {"cash": "نقداً", "kur": "الكريمي", "srf": "الصراف", "bal": "من رصيده"}
@@ -1142,7 +1215,7 @@ def customers(s, q=""):
             row(p["phone"])["plg"] += 1
             row(p["phone"])["name"] = p["name"]
     for x in holdings.ams(s):
-        if x["st"] in ("here", "sold"):
+        if x["st"] in ("here", "sold") and not x["t"]:
             r = row(x["phone"])
             r["name"], r["am"], r["amd"] = x["name"], r["am"] + 1, r["amd"] + (x["st"] == "sold")
     nm = {r["phone"]: r["name"] for r in s.q("SELECT phone, name FROM customers")}
@@ -1158,7 +1231,11 @@ def customers(s, q=""):
         for c in s.q("SELECT name, phone FROM customers WHERE name LIKE ? OR phone LIKE ? ORDER BY created_at DESC LIMIT 20", (like, "%" + ph + "%")):
             if c["phone"] not in have and len(c["phone"] or "") > 6:
                 rows.append(dict(row(c["phone"]), name=c["name"]))
-    return sorted(rows, key=lambda r: (-r["late"], -r["owed"], r["name"]))[:80]
+    else:                                                              # and everyone who was written down, the newest first
+        for c in s.q("SELECT name, phone FROM customers ORDER BY created_at DESC LIMIT 300"):
+            if c["phone"] not in m and len(c["phone"] or "") > 6:
+                rows.append(dict(row(c["phone"]), name=c["name"]))
+    return sorted(rows, key=lambda r: (-r["late"], -r["owed"], not (r["bal"] or r["gold"] or r["plg"] or r["am"]), r["name"]))[:300]
 
 
 def customer(s, phone):
@@ -1491,7 +1568,7 @@ def do_cfg(s, me, d, oid):
 
 
 # ================================================================ putting a mistake right
-TURN = ("emp_back", "am_in", "am_sub", "am_out", "am_pay", "exp", "sup_in", "sup_pay", "sup_scrap", "sup_adj", "ext_in", "ext_out", "ext_set", "cust_in", "cust_out", "debt_pay", "short", "long", "pledge", "pledge_out", "move", "match", "ans", "deb0")
+TURN = ("oth_in", "oth_out", "oth0", "emp_back", "am_in", "am_sub", "am_out", "am_pay", "exp", "sup_in", "sup_pay", "sup_scrap", "sup_adj", "ext_in", "ext_out", "ext_set", "cust_in", "cust_out", "debt_pay", "short", "long", "pledge", "pledge_out", "move", "match", "ans", "deb0")
 
 
 def _turn(s, me, o, why, oid):
@@ -1734,6 +1811,8 @@ def _say(k, d):
         return "%s · %s" % (d["sup"], d["why"])
     if k == "exp":
         return " · ".join(x for x in (d["cat"], d.get("to"), d.get("note"), p, "خُصم سلف " + money(d["cut"]) if d.get("cut") else "") if x)
+    if k[:3] == "oth":
+        return " · ".join(x for x in (" + ".join(y for y in ([gr(d["gold"]) + " ذهب"] if d.get("gold") else []) + [money(v, c) for c, v in (d.get("money") or {}).items()] + [p] if y), ("عليه" if d["on"] == "him" else "له") if k == "oth0" else "", d.get("note")) if x)
     if k == "emp_back":
         return "%s · %s" % (d["name"], p)
     if k in ("cust_in", "cust_out", "debt_pay"):
@@ -1772,21 +1851,21 @@ def _say(k, d):
     return d.get("name") or ""
 
 
-OUTS = ("exp", "sup_pay", "cust_out", "ext_set", "am_pay")
+OUTS = ("exp", "sup_pay", "cust_out", "ext_set", "am_pay", "oth_out")
 
 
 def outs(s, a, b):
     """«دفتر الخارج»: every payment that left us, wherever it also shows."""
     rows, tot = [], {c: 0.0 for c in CUR}
-    for r in s.q("SELECT id, ts, who, kind, d, party, ref FROM bk WHERE kind IN ('exp','sup_pay','cust_out','ext_set','am_pay') AND substr(ts,1,10) BETWEEN ? AND ? ORDER BY ts DESC, rowid DESC LIMIT 800", (a, b)):
+    for r in s.q("SELECT id, ts, who, kind, d, party, ref FROM bk WHERE kind IN ('exp','sup_pay','cust_out','ext_set','am_pay','oth_out') AND substr(ts,1,10) BETWEEN ? AND ? ORDER BY ts DESC, rowid DESC LIMIT 800", (a, b)):
         d = json.loads(r["d"])
-        if r["kind"] == "cust_out" and not d["pays"] or r["kind"] == "ext_set" and not (d.get("out") and d.get("pays")):
+        if r["kind"] in ("cust_out", "oth_out") and not d["pays"] or r["kind"] == "ext_set" and not (d.get("out") and d.get("pays")):
             continue
         x = undone(s, r["id"])
         for p in d["pays"]:
             tot[p["cur"]] += 0 if x else p["amt"]
         rows.append({"id": r["id"], "ts": r["ts"], "who": r["who"], "kind": r["kind"], "say": {"exp": d.get("cat"), "sup_pay": "مورد · " + ("مصنعية" if d.get("what") == "m" else "ذهب " + gr(d["g"]) if d.get("what") == "g" else "قيمة ذهب"),
-                     "cust_out": "سحب عميل", "ext_set": "محل خارجي", "am_pay": "بدل أمانة"}.get(r["kind"]), "to": d.get("to") or d.get("sup") or "", "note": d.get("note") or (d.get("say") if r["kind"] == "ext_set" else "") or "",
+                     "cust_out": "سحب عميل", "ext_set": "محل خارجي", "am_pay": "بدل أمانة", "oth_out": "حساب خارجي"}.get(r["kind"]), "to": d.get("to") or d.get("sup") or "", "note": d.get("note") or (d.get("say") if r["kind"] == "ext_set" else "") or "",
                      "pays": [dict(p, srcn=where(s, p["src"])) for p in d["pays"]], "total": d.get("total"), "no": d.get("vno") or "", "undone": x})
     return {"rows": rows, "tot": {k: round(v, 2) for k, v in tot.items()}}
 
@@ -1800,7 +1879,7 @@ def moves(s, a="", b="", acct="", kind="", who="", n=300):
     if acct:
         w.append("EXISTS (SELECT 1 FROM bl l WHERE l.op=b.id AND l.acct=?)"); arg.append(acct)
     out = []
-    for r in s.q("SELECT b.* FROM bk b WHERE %s AND b.kind NOT IN ('deb0','party') ORDER BY b.ts DESC, b.rowid DESC LIMIT %d" % (" AND ".join(w), n), arg):
+    for r in s.q("SELECT b.* FROM bk b WHERE %s AND b.kind NOT IN ('deb0','party','cust_new','oth0') ORDER BY b.ts DESC, b.rowid DESC LIMIT %d" % (" AND ".join(w), n), arg):
         d = json.loads(r["d"])
         x = {"id": r["id"], "ts": r["ts"], "who": r["who"], "kind": r["kind"], "say": name_of(r["kind"], d), "what": _say(r["kind"], d), "no": d.get("vno") or (r["ref"] if r["kind"] in ("sale", "buy", "void") else ""),
              "undone": undone(s, r["id"]), "can": r["kind"] in TURN and not (r["kind"] == "ans" and not d.get("ok"))}
@@ -1856,6 +1935,7 @@ def srcs(s, me):
         for r in s.q("SELECT h.id, h.desk, u.name FROM shifts h JOIN users u ON u.id=h.user_id WHERE h.closed_at IS NULL ORDER BY h.opened_at"):
             if "d:" + r["id"] != a:
                 out.append(["d:" + r["id"], "درج " + r["name"] if r["desk"] else "درج المحل", curs(s, "d:" + r["id"])])
+        out += [["oth:" + i, "سلفة من " + x["name"], {}] for i, x in parties(s, "oth").items()]
     return out
 
 
@@ -1925,6 +2005,8 @@ def look(s, uid, m, d):
         return holdings.pend(s)
     if m == "ams":
         return holdings.ams(s)
+    if m == "whos":                                                    # everyone a piece may belong to
+        return {t: [{"id": x["id"], "name": x["name"], "phone": x["phone"]} for x in parties(s, t).values()] for t in ("sup", "ext", "oth")}
     if m == "ext":
         return {"shops": ext_list(s) if holdings.follows(s, me) else [{"id": x["id"], "name": x["name"]} for x in parties(s, "ext").values()], "papers": papers(s)}
     if m == "ext_items":
@@ -1965,6 +2047,8 @@ def look(s, uid, m, d):
         return safe_view(s)
     if m == "olds":
         return olds(s)
+    if m == "oths":
+        return sorted(oths(s), key=lambda x: x["name"])
     if m == "sups":
         return sorted([dict(x, **sup_bal(s, i)) for i, x in parties(s, "sup").items()], key=lambda x: -(x["v"] + x["m"] + x["g"] * 1000))
     if m == "sup":
@@ -2003,11 +2087,11 @@ def look(s, uid, m, d):
     raise GoldError("أمر غير معروف")
 
 
-DO = {"party": do_party, "ext_new": do_ext_new, "ext_set": do_ext_set, "paper": do_paper, "paper_ok": do_paper_ok, "short": do_short, "long": do_long, "sup_in": do_sup_in, "sup_pay": do_sup_pay,
+DO = {"party": do_party, "cust_new": do_cust_new, "oth": do_oth, "ext_new": do_ext_new, "ext_set": do_ext_set, "paper": do_paper, "paper_ok": do_paper_ok, "short": do_short, "long": do_long, "sup_in": do_sup_in, "sup_pay": do_sup_pay,
       "sup_scrap": do_sup_scrap, "sup_adj": do_sup_adj, "exp": do_exp, "move": do_move, "debt_pay": do_debt_pay, "cust_in": do_cust_in, "old": do_old, "cust_out": do_cust_out, "deb_back": do_deb_back, "pledge": do_pledge,
       "pledge_out": do_pledge_out, "ask": do_ask, "ans": do_ans, "match": do_match, "cfg": do_cfg, "rev": do_rev}
 import holdings      # noqa: E402  (it needs the names above)
-MINE = {"old", "sup_in", "sup_pay", "sup_scrap", "sup_adj", "move", "match", "cfg", "rev", "ans", "cust_out", "open_g", "open_ok", "pend_who", "am_pay", "emp_back"}      # the owner, the manager and the accountant
+MINE = {"oth", "old", "sup_in", "sup_pay", "sup_scrap", "sup_adj", "move", "match", "cfg", "rev", "ans", "cust_out", "open_g", "open_ok", "pend_who", "am_pay", "emp_back"}      # the owner, the manager and the accountant
 
 
 def do(s, uid, m, d):

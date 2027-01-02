@@ -178,7 +178,7 @@ da = book.bal(S, DA); z, d0 = book.bal(s, "safe"), book.bal(s, "d:" + ops.curren
 r = bk("sup_pay", {"sup": sid, "what": "m", "pays": [{"m": "cash", "cur": "YER", "amt": 200000, "src": "safe"}, {"m": "cash", "cur": "YER", "amt": 100000, "src": DA}, {"m": "cash", "cur": "YER", "amt": 50000}]}); go()
 check("62 one payment from the safe and two drawers: taken from each once, off the making once, in the expenses once", r["ok"] and book.sup_bal(s, sid)["m"] == 0 and book.bal(s, "safe") == z - 200000 and book.bal(S, DA) == da - 100000 and [x["total"] for x in book.outs(s, *[core.now()[:10]] * 2)["rows"] if x["kind"] == "sup_pay"] == [350000] and same() is True, (r, same()))
 r = bk("sup_pay", {"sup": sid, "what": "v", "pays": [{"m": "srf", "cur": "SAR", "amt": 1000}, {"m": "srf", "cur": "YER", "amt": 500000}]}); check("63 from الصراف in two currencies", r["ok"] and book.sup_bal(s, sid)["v"] == 6700000 - 920000 and book.bal(s, "srf", "SAR") == 1619, (r, book.sup_bal(s, sid)))
-r = bk("sup_pay", {"sup": sid, "what": "v", "pays": [{"m": "srf", "cur": "USD", "amt": 10}]}); check("64 what isn't there can't be paid", not r["ok"], r)
+r = bk("sup_pay", {"sup": sid, "what": "v", "pays": [{"m": "srf", "cur": "USD", "amt": 10}]}); check("64 the two accounts may go below zero, and what is there is on us", r["ok"], r)
 
 # ---- expenses, moves, a mistake
 r = bk("exp", {"cat": "أجور عمال", "to": "محمد", "pays": [{"m": "cash", "cur": "YER", "amt": 300000, "src": "safe"}, {"m": "cash", "cur": "YER", "amt": 100000, "src": DS}]}); EXP = r["data"]["id"]; z = book.bal(s, "safe"); ds = book.bal(s, DS)

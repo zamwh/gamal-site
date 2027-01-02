@@ -295,6 +295,10 @@ def who(s, cookie):
 def logout(s, cookie):
     t = _cookie(cookie, "gm_dsess")
     if t:
+        r = s.one("SELECT uid FROM desk_sess WHERE h=?", (_h(t),))
+        if r:
+            import holdings
+            holdings.shut(s, _uid(r["uid"]))
         s.db.execute("DELETE FROM desk_sess WHERE h=?", (_h(t),))
         s.db.commit()
 
@@ -662,7 +666,9 @@ def _mark(s, seq):
 def _answer(s, no):
     i = s.one("SELECT number, kind, total FROM invoices WHERE number=?", (no,))
     v = s.one("SELECT number FROM vouchers WHERE invoice=? AND kind='debt'", (no,)) or {}
-    return {"number": i["number"], "kind": i["kind"], "total": i["total"], "debt": v.get("number") or ""}
+    import book
+    g = s.one("SELECT json_extract(d,'$.vno') n FROM bk WHERE kind='pledge' AND ref=? ORDER BY ts LIMIT 1", (no,)) if book.on(s) else None
+    return {"number": i["number"], "kind": i["kind"], "total": i["total"], "debt": v.get("number") or "", "pledge": (g or {}).get("n") or ""}
 
 
 def _sale_in(s, d):
@@ -835,6 +841,8 @@ def _sale(app, s, me, d, u):
         s.set_setting("wa_invoice_pending", w[-200:], False)
     res = _end(s, u, q, _answer(s, q["no"]))
     _paper_out(s, q["no"])
+    if res.get("pledge"):
+        _paper_out(s, res["pledge"])
     cb = getattr(s, "invoice_cb", None)
     if cb:
         try:
@@ -859,7 +867,7 @@ def _sale_bk(s, me, sh, d, u):
     for it in (d.get("items") or [])[:60]:
         it = it or {}
         if it.get("code"):
-            clean.append({"code": str(it["code"]).strip().upper(), "resize": round(_num(it.get("rz") or 0, "التطويل أو التقصير", -5000, 5000), 3)})
+            clean.append({"code": str(it["code"]).strip().upper(), "resize": round(_num(it.get("rz") or 0, "التطويل أو التقصير", -5000, 5000), 3), **({"price": it["price"]} if it.get("price") else {})})
         else:
             clean.append({k: it[k] for k in ("scrap", "ext", "added", "amount") if k in it})
     x = {"items": clean, "price": d.get("price"), "sure": bool(d.get("sure")), "am_ok": [str(c) for c in (d.get("am_ok") or [])[:60]]}
@@ -869,14 +877,14 @@ def _sale_bk(s, me, sh, d, u):
     if d.get("credit") and core.features(s).get("debts") is False:
         raise GoldError("البيع بالدين موقوف")
     return {"book": 1, "items": items, "customer_name": _txt(d.get("name"), 80), "customer_phone": _txt(d.get("phone"), 20), "phone": _txt(d.get("phone"), 20), "trade_in": tr or None, "pays": d.get("pays") or [],
-            "change": d.get("change") or [], "bal": d.get("bal") or [], "credit": bool(d.get("credit")), "days": int(_num(d.get("days") or 0, "المهلة", 0, 3650)) or None,
+            "change": d.get("change") or [], "bal": d.get("bal") or [], "credit": bool(d.get("credit")), "days": int(_num(d.get("days") or 0, "المهلة", 0, 3650)) or None, **({"pledge": {k: d["pledge"].get(k) for k in ("what", "g", "days")}} if isinstance(d.get("pledge"), dict) else {}),
             "seen": d.get("seen"), "seen24": d.get("seen24")}
 
 
 def _book(app, s, me, m, d, u):
     """A press on the book from a phone: one line, remembered by its name; the laptops hear the operation itself (book.round_)."""
     import book
-    if m in ("sup_in", "sup_pay", "sup_scrap", "sup_adj", "move", "match", "cfg", "rev", "ans", "cust_out", "old") and me["role"] not in core.BOSS:
+    if m in ("sup_in", "sup_pay", "sup_scrap", "sup_adj", "move", "match", "cfg", "rev", "ans", "cust_out", "old", "oth") and me["role"] not in core.BOSS:
         raise GoldError("للمالك أو المحاسب")
     ts = _now(s)
     _start(s, u, me["id"], "book", ts, {"m": m})
